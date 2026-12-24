@@ -55,7 +55,9 @@ def get_service(service_id: str, session: SessionDep) -> Service:
 @router.get("/ids/suggest")
 def suggest_id(
     session: SessionDep,
-    kind: Literal["platform", "instance", "profile", "service", "software_product", "team"],
+    kind: Literal[
+        "platform", "instance", "profile", "service", "software_product", "team", "jira_component"
+    ],
     name: Annotated[str, Query(min_length=1)],
     category: PlatformCategory | None = None,
 ) -> dict[str, str]:

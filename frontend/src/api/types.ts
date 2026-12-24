@@ -1,0 +1,424 @@
+// Hand-written mirrors of backend/src/tps/schemas/*. Every band, date, sort order and
+// finding here is computed by the backend; the UI only renders it.
+
+export type LifecycleStatus = 'supported' | 'maintenance' | 'extended' | 'eol' | 'unknown'
+export type SupportEndsBand = 'red' | 'amber' | 'green' | 'gray'
+export type CurrencyBand = 'amber' | 'green' | 'gray'
+export type SupportEndRule = 'vendor' | 'n-minus-2'
+export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'extended'
+export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
+export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
+export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'other'
+export type PlatformModel = 'layered' | 'integrated'
+
+/** `/labels`: enum class name → value → display label. */
+export type Labels = Record<string, Record<string, string>>
+
+// --- Inventory (schemas/inventory.py) ---
+
+export interface AuditMeta {
+  revision: number
+  created_by: string
+  created_at: string
+  updated_by: string
+  updated_at: string
+}
+
+export interface OperationalAssessment {
+  business_criticality: string
+  observability_coverage: string
+  documentation_coverage: string
+  staff_proficiency: string
+  single_point_of_failure: string
+  notes: string | null
+  assessed_at: string | null
+}
+
+export interface RuntimeDependency {
+  dependency_id: string
+  product_id: string
+  recorded_version: string | null
+  provenance: string
+  recorded_lifecycle_phase: LifecycleStatus | null
+}
+
+export interface SoftwareInstallation {
+  installation_id: string
+  product_id: string
+  recorded_version: string | null
+  provenance: string
+  evidence_validity: string
+  owner_chart_installation_id: string | null
+  is_os_layer: boolean
+  recorded_lifecycle_phase: LifecycleStatus | null
+  runtime_dependencies: RuntimeDependency[]
+  assessment: OperationalAssessment
+}
+
+export interface ChartInstallation {
+  chart_installation_id: string
+  product_id: string
+  chart_version: string
+  release_name: string
+  namespace: string
+  repo_url_override: string | null
+}
+
+export interface TeamDraft {
+  team_id: string
+  display_name: string
+}
+export interface Team extends TeamDraft {
+  meta: AuditMeta
+}
+
+export interface SoftwareProductDraft {
+  product_id: string
+  display_name: string
+  purpose: string
+  package_type: 'software' | 'helm-chart'
+  comparison_scope: 'same-line' | 'latest-stable'
+  lifecycle_source: string | null
+  release_source: string | null
+  chart_repo_url: string | null
+  chart_name: string | null
+  candidate_product_ids: string[]
+}
+export interface SoftwareProduct extends SoftwareProductDraft {
+  meta: AuditMeta
+}
+
+export interface PlatformDraft {
+  platform_id: string
+  display_name: string
+  category: PlatformCategory
+  platform_model: PlatformModel
+  team_id: string
+  jira_component: string | null
+  installations: SoftwareInstallation[]
+  assessment: OperationalAssessment
+}
+export interface Platform extends PlatformDraft {
+  meta: AuditMeta
+}
+
+export interface ComponentProfile {
+  profile_id: string
+  display_name: string
+  installations: SoftwareInstallation[]
+}
+
+export interface ServiceInstance {
+  instance_id: string
+  display_name: string
+  hosting_platform_id: string
+  component_profile_id: string
+  environments: string[]
+  chart_installations: ChartInstallation[]
+}
+
+export interface ServiceDraft {
+  service_id: string
+  display_name: string
+  team_id: string
+  jira_component: string | null
+  component_profiles: ComponentProfile[]
+  instances: ServiceInstance[]
+  assessment: OperationalAssessment
+}
+export interface Service extends ServiceDraft {
+  meta: AuditMeta
+}
+
+// --- Changes (schemas/changesets.py) ---
+
+export type TargetType = 'platform' | 'service' | 'software_product' | 'team'
+export type Operation = 'upsert' | 'remove'
+
+export interface FieldDiff {
+  path: string
+  change_type: 'added' | 'modified' | 'removed'
+  old_value: unknown
+  new_value: unknown
+}
+
+export interface ImpactWarning {
+  code: string
+  severity: 'info' | 'warning' | 'blocking'
+  message: string
+  affected_ids: string[]
+}
+
+export interface SharedProfileChoice {
+  profile_id: string
+  scope: 'all_instances' | 'this_instance'
+  instance_id: string | null
+}
+
+export interface ChangeRequest {
+  target_type: TargetType
+  target_id: string
+  operation: Operation
+  base_revision: number
+  payload: object
+  shared_profile_choices: SharedProfileChoice[]
+}
+
+export interface ChangePreview {
+  target_type: TargetType
+  target_id: string
+  operation: Operation
+  base_revision: number
+  diffs: FieldDiff[]
+  impacts: ImpactWarning[]
+}
+
+export interface SaveResult {
+  target_type: TargetType
+  target_id: string
+  operation: Operation
+  revision: number | null
+  preview: ChangePreview
+}
+
+export type DuplicateKind = 'platform' | 'service' | 'instance'
+
+export interface DuplicateRequest {
+  kind: DuplicateKind
+  source_id: string
+  instance_id?: string | null
+  jira_component: 'shared' | 'separate'
+}
+
+export interface DuplicateDraft {
+  target_type: 'platform' | 'service'
+  target_id: string
+  base_revision: number
+  draft: PlatformDraft | ServiceDraft
+  review_paths: string[]
+}
+
+// --- Report (schemas/snapshot.py, schemas/report.py) ---
+
+export interface EvaluatedInstallation {
+  installation_id: string
+  kind: 'software' | 'runtime_dependency' | 'chart'
+  parent_installation_id: string | null
+  product_id: string
+  product_display_name: string
+  recorded_version: string | null
+  version_complete: boolean
+  provenance: string
+  evidence_validity: string
+  owner_chart_installation_id: string | null
+  is_os_layer: boolean
+  lifecycle_status: LifecycleStatus
+  lifecycle_provider: string | null
+  support_ends_band: SupportEndsBand
+  support_end_date: string | null
+  support_end_rule: SupportEndRule | null
+  currency_band: CurrencyBand
+  update_to: string | null
+  sort_key: unknown[]
+}
+
+export interface RiskSummary {
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  earliest_support_end_date: string | null
+  has_confirmed_update: boolean
+  unknown_evidence_count: number
+  sort_key: unknown[]
+}
+
+export interface EvaluatedPlatform extends RiskSummary {
+  platform_id: string
+  display_name: string
+  category: string
+  platform_model: string
+  expandable: boolean
+  team_id: string
+  team_name: string
+  jira_component: string | null
+  installations: EvaluatedInstallation[]
+  assessment: OperationalAssessment
+}
+
+export interface EvaluatedInstance extends RiskSummary {
+  instance_id: string
+  display_name: string
+  hosting_platform_id: string
+  hosting_platform_name: string
+  environments: string[]
+  component_profile_id: string
+  profile_shared_with: string[]
+  installations: EvaluatedInstallation[]
+}
+
+export interface EvaluatedService extends RiskSummary {
+  service_id: string
+  display_name: string
+  team_id: string
+  team_name: string
+  jira_component: string | null
+  instances: EvaluatedInstance[]
+  assessment: OperationalAssessment
+}
+
+export interface ReportRollup {
+  red_count: number
+  amber_count: number
+  green_count: number
+  gray_count: number
+  confirmed_update_count: number
+}
+
+export interface BuildWarning {
+  at: string
+  message: string
+}
+
+export interface SnapshotTeam {
+  team_id: string
+  display_name: string
+}
+
+export interface SnapshotMeta {
+  snapshot_id: string
+  assessment_date: string
+  generated_at: string
+  build_warnings: BuildWarning[]
+  teams: SnapshotTeam[]
+}
+
+export interface Finding {
+  code: FindingCode
+  installation_id: string
+  product_id: string
+  product_display_name: string
+  recorded_version: string | null
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  support_end_date: string | null
+  support_end_rule: SupportEndRule | null
+  instance_ids: string[]
+  installation_count: number
+}
+
+export interface AttentionItem {
+  item_type: 'platform' | 'service' | 'software'
+  item_id: string
+  display_name: string
+  findings: Finding[]
+}
+
+export interface Page {
+  page: number
+  page_size: number
+  total: number
+}
+
+export interface PlatformsView {
+  meta: SnapshotMeta
+  platform_rollup: ReportRollup
+  installation_rollup: ReportRollup
+  needs_attention: AttentionItem[]
+  page: Page
+  rows: EvaluatedPlatform[]
+}
+
+export interface ServicesView {
+  meta: SnapshotMeta
+  service_rollup: ReportRollup
+  installation_rollup: ReportRollup
+  needs_attention: AttentionItem[]
+  page: Page
+  rows: EvaluatedService[]
+}
+
+export interface SoftwareUsage {
+  owner_type: 'platform' | 'instance'
+  owner_id: string
+  owner_display_name: string
+  service_id: string | null
+  service_display_name: string | null
+  team_id: string
+  installation: EvaluatedInstallation
+}
+
+export interface SoftwareRow {
+  product_id: string
+  display_name: string
+  package_type: string
+  installation_count: number
+  most_at_risk: EvaluatedInstallation
+  installations: SoftwareUsage[]
+}
+
+export interface SoftwareView {
+  meta: SnapshotMeta
+  installation_rollup: ReportRollup
+  needs_attention: AttentionItem[]
+  page: Page
+  rows: SoftwareRow[]
+}
+
+export interface MatrixColumn {
+  product_id: string
+  display_name: string
+}
+
+export interface MatrixInstance {
+  instance_id: string
+  display_name: string
+  hosting_platform_id: string
+  hosting_platform_name: string
+  environments: string[]
+  component_profile_id: string
+  profile_shared_with: string[]
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  has_confirmed_update: boolean
+  cells: Record<string, EvaluatedInstallation>
+}
+
+export interface MatrixService {
+  service_id: string
+  display_name: string
+  team_id: string
+  team_name: string
+  instances: MatrixInstance[]
+}
+
+export interface ServiceMatrix {
+  meta: SnapshotMeta
+  columns: MatrixColumn[]
+  services: MatrixService[]
+}
+
+export interface WorkMixEntry {
+  work_type: 'feature' | 'maintenance' | 'unplanned' | 'unspecified'
+  count: number
+  percent: number
+}
+
+export interface CompletedWorkRow {
+  record_type: 'service' | 'instance' | 'platform'
+  record_id: string
+  display_name: string
+  team_id: string
+  ticket_count: number
+  shared_ticket_count: number
+  work_mix: WorkMixEntry[]
+  participant_count: number
+  participants: string[]
+  driver_counts: Record<string, number>
+  instances: CompletedWorkRow[]
+}
+
+export interface CompletedWorkView {
+  meta: SnapshotMeta
+  work_type: WorkFilter
+  sort: CompletedWorkSort
+  rows: CompletedWorkRow[]
+}

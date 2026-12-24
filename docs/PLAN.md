@@ -5,6 +5,29 @@ Rules for working through this plan:
 - Check off items as they're done.
 - At the end of each milestone, the user runs the full test suite.
 
+## Milestone wrap-up (run at the end of every milestone)
+1. Check the change with data, then save the dev data:
+   ```
+   docker compose up -d
+   open http://localhost:5173
+   scripts/db_dump.sh
+   ```
+2. Full test suite, typecheck and lint (report only failures):
+   ```
+   docker compose exec backend pytest
+   docker compose exec backend ruff check src ../tests/backend
+   docker compose exec backend ruff format --check src ../tests/backend
+   docker compose exec frontend npm test
+   docker compose exec frontend npx tsc -b
+   docker compose exec frontend npm run lint
+   ```
+3. Commit the milestone:
+   ```
+   git add -A
+   git commit -m "adding Mn milestone commits"
+   ```
+4. Start a new session with: `Start Mn+1 from docs/PLAN.md`
+
 ## M0: Dev environment
 - [x] `git init`, then commit the baseline
 - [x] `docker-compose.yml` with three services: `db` (postgres:17), `backend` (python:3.14 + uv, source mounted, uvicorn --reload), `frontend` (node LTS, Vite dev server)
@@ -36,9 +59,9 @@ Rules for working through this plan:
 - [x] Endpoints for Overview (Platforms / Services / Software + Needs attention), Service matrix, and Completed work
 
 ## M4: Frontend
-- [ ] App shell, nav with the rebuild control at lower left, `usePreservedViewState`
-- [ ] Overview tabs, Service matrix, Completed work (search, sort, filters)
-- [ ] Editors: platform, service + instance picker, duplicate, teams, catalog, review/save, removal, 409 reload
+- [x] App shell, nav with the rebuild control at lower left, `usePreservedViewState`
+- [x] Overview tabs, Service matrix, Completed work (search, sort, filters)
+- [x] Editors: platform, service + instance picker, duplicate, teams, catalog, review/save, removal, 409 reload
 
 ## M5: Evidence providers
 - [ ] endoflife.date, Rancher Government, K3s/RKE2 channels, GitHub/GitLab releases, Helm repo index

@@ -1,0 +1,25 @@
+// Column explanations (D-9: tooltips with aria labels, no legend). Keep these in step
+// with the backend rules in domain/policy.py and SPEC §5 — update them in the same change.
+
+export const TOOLTIPS = {
+  lifecycle:
+    'Upstream support phase: Supported, Maintenance, Extended or EOL. Unknown when no lifecycle evidence exists. Separate from Support ends.',
+  supportEnds:
+    'Runway to the support-end date. Red: already ended. Amber: ends within 6 calendar months of the assessment date. Green: later. Gray: no usable date or stale chart context. K3s/RKE2 use the earlier of the vendor date and the N−2 rule date.',
+  version:
+    'Recorded version. "15.2 → 15.20" means a newer comparable release is confirmed in scope (same release line by default). An update never implies EOL or a vulnerability. ⚠ marks a K3s/RKE2 version missing its +k3sN / +rke2rN revision (advisory).',
+  team: 'Accountable team.',
+  installations: 'Installations rolled up by support-ends band: red / amber / green / gray.',
+  updates: 'Installations with a confirmed newer comparable release.',
+  needsAttention:
+    'One entry per item; each installation contributes at most its most severe finding: Support ended → EOL → Support ends within 6 months → Extended. Updates and Unknown evidence are not findings.',
+  host: 'Hosting platform of the instance. Platform risk is never inherited from services.',
+  sharedProfile: 'This instance shares its component profile with the listed instances.',
+  tickets: 'Completed Jira tickets, each counted once. Shared tickets have no instance attribution and are not multiplied across instances.',
+  workMix: 'Share of tickets by work type (Feature, Maintenance, Unplanned).',
+  participants:
+    'Distinct people recorded as Assignee or Implementor, counted once per ticket. Participation is not proficiency, labor or capacity.',
+  drivers: 'Ticket counts by Jira driver.',
+  installCount: 'Number of installations of this product across platforms and service instances.',
+  mostAtRisk: 'Only the most-at-risk installation of the product is shown here; expand for every installation.',
+} as const

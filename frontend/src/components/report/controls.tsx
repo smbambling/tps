@@ -1,0 +1,124 @@
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
+import { useState } from 'react'
+
+import { useLabels } from '@/api/queries'
+import type { AttentionItem, Page, SnapshotTeam } from '@/api/types'
+import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+
+import { ColumnHeader, Dot } from './badges'
+import { TOOLTIPS } from './tooltips'
+
+export function TeamFilter({
+  teams,
+  value,
+  onChange,
+}: {
+  teams: SnapshotTeam[]
+  value: string
+  onChange: (team_id: string) => void
+}) {
+  return (
+    <NativeSelect
+      size="sm"
+      aria-label="Team"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <NativeSelectOption value="">All teams</NativeSelectOption>
+      {teams.map((t) => (
+        <NativeSelectOption key={t.team_id} value={t.team_id}>
+          {t.display_name}
+        </NativeSelectOption>
+      ))}
+    </NativeSelect>
+  )
+}
+
+export function Pager({ page, onPage }: { page: Page; onPage: (n: number) => void }) {
+  const pages = Math.max(1, Math.ceil(page.total / page.page_size))
+  if (pages <= 1) return null
+  return (
+    <nav className="flex items-center justify-end gap-2 text-xs" aria-label="Pagination">
+      <Button size="sm" variant="outline" disabled={page.page <= 1} onClick={() => onPage(page.page - 1)}>
+        Previous
+      </Button>
+      <span>
+        Page {page.page} of {pages}
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={page.page >= pages}
+        onClick={() => onPage(page.page + 1)}
+      >
+        Next
+      </Button>
+    </nav>
+  )
+}
+
+export function ExpandButton({
+  open,
+  onToggle,
+  label,
+}: {
+  open: boolean
+  onToggle: () => void
+  label: string
+}) {
+  return (
+    <button
+      type="button"
+      className="inline-flex size-5 items-center justify-center rounded hover:bg-muted"
+      aria-expanded={open}
+      aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`}
+      onClick={onToggle}
+    >
+      {open ? <ChevronDownIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
+    </button>
+  )
+}
+
+/** Renders the backend's de-duplicated findings; never re-derives them. */
+const ATTENTION_PAGE = 10
+
+export function NeedsAttention({ items }: { items: AttentionItem[] }) {
+  const { label } = useLabels()
+  const [pageNo, setPageNo] = useState(1)
+  const page = Math.min(pageNo, Math.max(1, Math.ceil(items.length / ATTENTION_PAGE)))
+  const shown = items.slice((page - 1) * ATTENTION_PAGE, page * ATTENTION_PAGE)
+  return (
+    <section aria-labelledby="needs-attention" className="rounded-lg border p-3">
+      <h2 id="needs-attention" className="mb-2 text-sm font-semibold">
+        <ColumnHeader tip={TOOLTIPS.needsAttention}>Needs attention</ColumnHeader>
+        <span className="ml-2 text-xs font-normal text-muted-foreground">{items.length}</span>
+      </h2>
+      {items.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nothing needs attention.</p>
+      ) : (
+        <ul className="space-y-1 text-sm">
+          {shown.map((item) => (
+            <li key={`${item.item_type}:${item.item_id}`} className="flex flex-wrap gap-x-3">
+              <span className="font-medium">{item.display_name}</span>
+              {item.findings.map((f) => (
+                <span key={f.installation_id} className="inline-flex items-center gap-1 text-xs">
+                  <Dot band={f.support_ends_band} />
+                  {f.product_display_name} {f.recorded_version}: {label('FindingCode', f.code)}
+                  {f.support_end_date && <span className="tabular-nums text-muted-foreground">({f.support_end_date})</span>}
+                  {f.instance_ids.length > 0 && (
+                    <span className="text-muted-foreground">· {f.instance_ids.join(', ')}</span>
+                  )}
+                  {f.installation_count > 1 && (
+                    <span className="text-muted-foreground">· {f.installation_count} installations</span>
+                  )}
+                </span>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Pager page={{ page, page_size: ATTENTION_PAGE, total: items.length }} onPage={setPageNo} />
+    </section>
+  )
+}

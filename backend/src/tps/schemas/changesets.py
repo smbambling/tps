@@ -60,3 +60,25 @@ class SaveResult(StrictModel):
     operation: Operation
     revision: int | None  # None after a removal
     preview: ChangePreview
+
+
+# --- Duplicate (SPEC §2.4, D-24): the backend builds an unsaved draft for the editor. ---
+
+DuplicateKind = Literal["platform", "service", "instance"]
+
+
+class DuplicateRequest(StrictModel):
+    kind: DuplicateKind
+    source_id: str  # platform_id or service_id
+    instance_id: str | None = None  # required for kind="instance"
+    jira_component: Literal["shared", "separate"] = "shared"
+
+
+class DuplicateDraft(StrictModel):
+    """An unsaved draft: opened in the editor, then saved via preview → save."""
+
+    target_type: Literal["platform", "service"]
+    target_id: str
+    base_revision: int  # 0 for a new record; the service's revision for an instance copy
+    draft: dict[str, Any]
+    review_paths: list[str] = Field(default_factory=list)  # names and IDs to review

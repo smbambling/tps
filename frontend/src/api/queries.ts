@@ -1,0 +1,166 @@
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
+import { useCallback } from 'react'
+
+import { api } from './client'
+import type {
+  ChangePreview,
+  ChangeRequest,
+  CompletedWorkSort,
+  CompletedWorkView,
+  DuplicateDraft,
+  DuplicateRequest,
+  Labels,
+  Platform,
+  PlatformsView,
+  SaveResult,
+  Service,
+  ServiceMatrix,
+  ServicesView,
+  SnapshotMeta,
+  SoftwareProduct,
+  SoftwareView,
+  Team,
+  WorkFilter,
+} from './types'
+
+export const keys = {
+  report: ['report'] as const,
+  inventory: ['inventory'] as const,
+  labels: ['labels'] as const,
+}
+
+export interface PageParams {
+  team_id?: string
+  page?: number
+}
+
+const keep = { placeholderData: keepPreviousData }
+
+export const useReportStatus = () =>
+  useQuery({
+    queryKey: [...keys.report, 'status'],
+    queryFn: () => api<SnapshotMeta>('/report/status'),
+  })
+
+export const usePlatformsView = (p: PageParams) =>
+  useQuery({
+    queryKey: [...keys.report, 'platforms', p],
+    queryFn: () => api<PlatformsView>('/report/overview/platforms', { query: { ...p } }),
+    ...keep,
+  })
+
+export const useServicesView = (p: PageParams) =>
+  useQuery({
+    queryKey: [...keys.report, 'services', p],
+    queryFn: () => api<ServicesView>('/report/overview/services', { query: { ...p } }),
+    ...keep,
+  })
+
+export const useSoftwareView = (p: PageParams) =>
+  useQuery({
+    queryKey: [...keys.report, 'software', p],
+    queryFn: () => api<SoftwareView>('/report/overview/software', { query: { ...p } }),
+    ...keep,
+  })
+
+export const useServiceMatrix = (team_id?: string) =>
+  useQuery({
+    queryKey: [...keys.report, 'matrix', team_id],
+    queryFn: () => api<ServiceMatrix>('/report/service-matrix', { query: { team_id } }),
+    ...keep,
+  })
+
+export interface WorkParams {
+  q?: string
+  sort?: CompletedWorkSort
+  work_type?: WorkFilter
+  team_id?: string
+}
+
+export const useCompletedWork = (p: WorkParams) =>
+  useQuery({
+    queryKey: [...keys.report, 'work', p],
+    queryFn: () => api<CompletedWorkView>('/report/completed-work', { query: { ...p } }),
+    ...keep,
+  })
+
+export const useTeams = () =>
+  useQuery({ queryKey: [...keys.inventory, 'teams'], queryFn: () => api<Team[]>('/teams') })
+export const useProducts = () =>
+  useQuery({
+    queryKey: [...keys.inventory, 'products'],
+    queryFn: () => api<SoftwareProduct[]>('/products'),
+  })
+export const usePlatforms = () =>
+  useQuery({
+    queryKey: [...keys.inventory, 'platforms'],
+    queryFn: () => api<Platform[]>('/platforms'),
+  })
+export const useServices = () =>
+  useQuery({
+    queryKey: [...keys.inventory, 'services'],
+    queryFn: () => api<Service[]>('/services'),
+  })
+
+export const usePlatform = (id: string | undefined) =>
+  useQuery({
+    queryKey: [...keys.inventory, 'platforms', id],
+    queryFn: () => api<Platform>(`/platforms/${encodeURIComponent(id!)}`),
+    enabled: !!id,
+  })
+export const useService = (id: string | undefined) =>
+  useQuery({
+    queryKey: [...keys.inventory, 'services', id],
+    queryFn: () => api<Service>(`/services/${encodeURIComponent(id!)}`),
+    enabled: !!id,
+  })
+
+export const useLabels = () => {
+  const q = useQuery({
+    queryKey: keys.labels,
+    queryFn: () => api<Labels>('/labels'),
+    staleTime: Infinity,
+  })
+  const label = useCallback(
+    (enumName: string, value: string | null | undefined) =>
+      value == null ? '' : (q.data?.[enumName]?.[value] ?? value),
+    [q.data],
+  )
+  const options = useCallback(
+    (enumName: string) =>
+      Object.entries(q.data?.[enumName] ?? {}).map(([value, text]) => ({ value, label: text })),
+    [q.data],
+  )
+  return { label, options, ready: q.isSuccess }
+}
+
+export function invalidateAfterWrite(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.inventory }),
+    qc.invalidateQueries({ queryKey: keys.report }),
+  ])
+}
+
+/** Rebuild only refetches queries: routes and view state are untouched. */
+export function useRebuild() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<SnapshotMeta>('/report/rebuild', { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.report }),
+  })
+}
+
+export const previewChange = (req: ChangeRequest) =>
+  api<ChangePreview>('/changes/preview', { method: 'POST', body: req })
+export const saveChange = (req: ChangeRequest) =>
+  api<SaveResult>('/changes/save', { method: 'POST', body: req })
+export const duplicateDraft = (req: DuplicateRequest) =>
+  api<DuplicateDraft>('/changes/duplicate', { method: 'POST', body: req })
+export const suggestId = (kind: string, name: string, category?: string) =>
+  api<{ id: string }>('/ids/suggest', { query: { kind, name, category } })

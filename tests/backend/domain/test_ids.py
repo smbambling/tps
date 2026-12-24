@@ -30,6 +30,11 @@ def test_plain_id():
     assert ids.plain_id("PostgreSQL") == "postgresql"
 
 
+def test_jira_component_is_simple_slug():
+    assert ids.jira_component("SEA OKD Primary") == "sea-okd-primary"
+    assert ids.jira_component("IRRD") == "irrd"
+
+
 def test_collisions_get_numbered():
     existing = {"irrd-sea-vm", "irrd-sea-vm-2"}
     assert ids.platform_id("IRRD SEA", PC.VM, existing) == "irrd-sea-vm-3"

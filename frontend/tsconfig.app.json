@@ -15,7 +15,11 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
-    "paths": { "@/*": ["./src/*"], "*": ["./node_modules/@types/*", "./node_modules/*"] },
+    "paths": {
+      "@/*": ["./src/*"],
+      // Tests in ../tests/frontend resolve deps via these paths; react-router has no top-level "types".
+      "react-router": ["./node_modules/react-router/dist/production/index.d.ts"],
+      "*": ["./node_modules/@types/*", "./node_modules/*"] },
 
     /* Linting */
     "noUnusedLocals": true,

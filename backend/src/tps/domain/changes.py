@@ -381,8 +381,7 @@ def _advisory_impacts(draft: Draft) -> list[ImpactWarning]:
             code="incomplete_distro_version",
             severity="warning",
             message=(
-                "K3s/RKE2 version lacks its +k3sN / +rke2rN revision "
-                "(advisory; saving is allowed)."
+                "K3s/RKE2 version lacks its +k3sN / +rke2rN revision (advisory; saving is allowed)."
             ),
             affected_ids=incomplete,
         )

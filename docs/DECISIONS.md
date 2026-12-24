@@ -85,6 +85,13 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Needs attention: one entry per item; each installation yields at most one finding, most severe first: Support ended (Red) → EOL → Support ends within 6 months (Amber) → Extended. Update availability and Gray/Unknown are not findings. A shared-profile finding is listed once with its instances; the Software tab lists one finding per version with its installation count.
   - Only the latest snapshot is stored. Reads rebuild it when missing or assessed before today (UTC). Team filter and pagination run server-side.
 
+- **D-24 Duplicate (M4):** `POST /api/v1/changes/duplicate` builds an unsaved draft in `domain/duplicate.py`; nothing is written until the normal preview → save.
+  - Copies get fresh unique IDs (generated from the source name), names end in " (copy)", and every assessment `notes` is cleared; other assessment values are kept.
+  - Platform/service: the user chooses a shared or separate Jira component (separate starts empty and is flagged for review).
+  - Service copy: profile, instance and chart-installation IDs are renamed and references remapped.
+  - Instance copy: added to the same service draft (saved at the service's revision), sharing the source profile; no Jira choice, since instance attribution comes from the service + host platform components.
+  - The response lists `review_paths` (names and IDs) for the editor to highlight.
+
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.
 - **O-3 Hosting:** likely Kubernetes (not final). Keep the app stateless and configure it by env vars.

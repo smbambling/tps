@@ -50,6 +50,12 @@ def instance_id(name: str, existing: Collection[str] = ()) -> str:
     return unique_id(_with_suffix(slugify(name), INSTANCE_SUFFIX), existing)
 
 
+def jira_component(name: str) -> str:
+    """Suggested Jira component (SPEC §5): the simple slug of the name, with no category
+    suffix and no numbering, since records may share a component."""
+    return slugify(name)
+
+
 def plain_id(name: str, existing: Collection[str] = ()) -> str:
     """Services, software products, teams, profiles."""
     return unique_id(slugify(name), existing)

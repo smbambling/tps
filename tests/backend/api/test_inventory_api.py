@@ -84,3 +84,6 @@ def test_suggest_id(client, seeded):
         client.get("/api/v1/ids/suggest", params={"kind": "platform", "name": "x"}).status_code
         == 422
     )
+    # Jira components: simple names, never numbered (components may be shared).
+    jira = client.get("/api/v1/ids/suggest", params={"kind": "jira_component", "name": "SEA VM"})
+    assert jira.json() == {"id": "sea-vm"}

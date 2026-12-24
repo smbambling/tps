@@ -266,7 +266,7 @@ def build_context(
     )
 
 
-IdKind = TargetType | str  # plus "instance", "profile"
+IdKind = TargetType | str  # plus "instance", "profile", "jira_component"
 
 
 def suggest_id(
@@ -284,6 +284,8 @@ def suggest_id(
             return ids.instance_id(name, existing)
         case "profile":
             return ids.plain_id(name, set(session.scalars(select(ComponentProfileRow.profile_id))))
+        case "jira_component":
+            return ids.jira_component(name)
         case "service" | "software_product" | "team":
             row_type = ROW_TYPES[kind]
             return ids.plain_id(name, set(session.scalars(select(_pk(row_type)))))
