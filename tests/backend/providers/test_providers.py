@@ -1,0 +1,129 @@
+from datetime import date
+
+import pytest
+
+from evidence_recorded import NOW
+from tps.domain.sources import SourceRef
+from tps.providers import endoflife, github, gitlab, helm, k3s_rke2, registry, rgs
+from tps.providers.base import ProviderError
+from tps.schemas.common import EvidenceProvider as P
+from tps.schemas.inventory import SoftwareProductDraft
+
+
+def test_endoflife_lifecycle_dates(fetch):
+    evs = fetch(lambda h: endoflife.lifecycle(h, "rhel", "rhel", NOW))
+    r8 = next(e for e in evs if e.version_line == "8")
+    assert (r8.maintenance_from, r8.support_end_date, r8.extended_end_date) == (
+        date(2024, 5, 31),
+        date(2029, 5, 31),
+        date(2033, 5, 31),
+    )
+    assert r8.provider_name == "endoflife.date" and not r8.is_fallback
+    assert r8.source_url == "https://endoflife.date/rhel"
+
+
+def test_endoflife_latest_per_release(fetch):
+    rels = fetch(lambda h: endoflife.releases(h, "rhel", "rhel", NOW))
+    assert {r.version for r in rels} == {"10.3", "9.9", "8.10", "7.9"}
+
+
+def test_kubernetes_fallback_is_labelled(fetch):
+    evs = fetch(
+        lambda h: registry.fetch_lifecycle(h, "k3s", SourceRef(P.KUBERNETES_FALLBACK, None), NOW)
+    )
+    assert evs and all(e.is_fallback for e in evs)
+    assert evs[0].provider_name == "Kubernetes upstream (fallback)"
+
+
+def test_rgs_tables_by_heading(fetch):
+    evs = fetch(lambda h: rgs.lifecycle(h, "rke2", "rke2-k3s", NOW))
+    l135 = next(e for e in evs if e.version_line == "1.35")
+    assert (l135.released_on, l135.maintenance_from, l135.support_end_date) == (
+        date(2025, 12, 30),
+        date(2026, 12, 28),
+        date(2027, 7, 17),
+    )
+    rancher = fetch(lambda h: rgs.lifecycle(h, "rancher", "rancher", NOW))
+    assert next(e for e in rancher if e.version_line == "2.8").maintenance_from == date(2024, 9, 22)
+    harvester = fetch(lambda h: rgs.lifecycle(h, "harvester", "harvester", NOW))
+    stable = next(e for e in harvester if e.version_line == "1.3.2")
+    assert stable.maintenance_from is None and stable.support_end_date == date(2025, 6, 13)
+
+
+def test_rgs_unknown_table_lists_known_ones(fetch):
+    with pytest.raises(ProviderError, match="harvester, rancher, rke2-k3s"):
+        fetch(lambda h: rgs.lifecycle(h, "x", "nope", NOW))
+
+
+@pytest.mark.parametrize(
+    ("text", "out"),
+    [
+        ("15 Sept 2026", date(2026, 9, 15)),
+        ("28 July 2023", date(2023, 7, 28)),
+        ("", None),
+        ("TBD", None),
+    ],
+)
+def test_rgs_dates(text, out):
+    assert rgs.parse_rgs_date(text) == out
+
+
+def test_k3s_channels_plus_repository_dates(fetch):
+    rels = fetch(lambda h: k3s_rke2.releases(h, "k3s", P.K3S_CHANNELS, NOW))
+    channel = {r.version for r in rels if r.provider_name == "K3s release channels"}
+    assert channel == {"v1.28.15+k3s1", "v1.30.14+k3s2", "v1.31.14+k3s1", "v1.37.4+k3s1"}
+    repo = [r for r in rels if r.provider_name == "GitHub releases"]
+    assert {r.version for r in repo} >= {"v1.31.0+k3s1"} and "v9.9.9-draft" not in {
+        r.version for r in repo
+    }
+    assert next(r for r in repo if r.version == "v1.31.0-rc1+k3s1").prerelease
+
+
+def test_k3s_channels_alone_is_enough(fetch):
+    routes = {"https://update.k3s.io/v1-release/channels": "k3s_channels.json"}
+    assert fetch(lambda h: k3s_rke2.releases(h, "k3s", P.K3S_CHANNELS, NOW), routes)
+    with pytest.raises(ProviderError):
+        fetch(lambda h: k3s_rke2.releases(h, "k3s", P.K3S_CHANNELS, NOW), {})
+
+
+def test_gitlab_marks_upcoming_as_prerelease(fetch):
+    rels = fetch(lambda h: gitlab.releases(h, "x", "group/project", NOW))
+    assert [(r.version, r.prerelease) for r in rels] == [
+        ("v2.3.1", False),
+        ("v2.4.0", True),
+        ("v2.3.0", False),
+    ]
+    assert rels[0].released_on == date(2026, 10, 1)
+
+
+def test_helm_index(fetch):
+    rels = fetch(
+        lambda h: helm.releases(h, "ing", "https://charts.example.test/", "ingress-nginx", NOW)
+    )
+    assert [r.version for r in rels] == ["4.11.2", "4.10.0", "4.12.0-beta.0"]
+    assert rels[0].released_on == date(2024, 8, 15)
+    with pytest.raises(ProviderError, match="not in"):
+        fetch(lambda h: helm.releases(h, "x", "https://charts.example.test", "missing", NOW))
+    with pytest.raises(ProviderError, match="HTTP"):
+        fetch(lambda h: helm.releases(h, "x", "oci://ghcr.io/x", "x", NOW))
+
+
+def test_http_errors_become_provider_errors_and_responses_are_cached(fetch):
+    calls: list[str] = []
+
+    async def twice(h):
+        await endoflife.lifecycle(h, "rhel", "rhel", NOW)
+        return await endoflife.releases(h, "rhel", "rhel", NOW)
+
+    fetch(twice, calls=calls)
+    assert calls == ["https://endoflife.date/api/v1/products/rhel"]
+    with pytest.raises(ProviderError, match="HTTP 404"):
+        fetch(lambda h: github.releases(h, "x", "no/repo", NOW))
+
+
+def test_registry_helm_needs_chart_fields(fetch):
+    product = SoftwareProductDraft(
+        product_id="c", display_name="C", purpose="", package_type="helm-chart"
+    )
+    with pytest.raises(ProviderError):
+        fetch(lambda h: registry.fetch_releases(h, product, SourceRef(P.HELM, None), NOW))

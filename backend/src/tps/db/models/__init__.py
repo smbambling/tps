@@ -1,3 +1,4 @@
+from .evidence import EvidenceRecordRow, EvidenceRefreshRunRow
 from .inventory import (
     ChartInstallationRow,
     ComponentProfileRow,
@@ -13,6 +14,8 @@ from .report import ReportSnapshotRow
 __all__ = [
     "ChartInstallationRow",
     "ComponentProfileRow",
+    "EvidenceRecordRow",
+    "EvidenceRefreshRunRow",
     "PlatformRow",
     "ReportSnapshotRow",
     "ServiceInstanceRow",

@@ -1,0 +1,9 @@
+[
+ {"tag_name": "v1.31.1+k3s1", "published_at": "2024-09-20T18:00:00Z", "prerelease": false, "draft": false, "html_url": "https://github.com/k3s-io/k3s/releases/tag/v1.31.1%2Bk3s1"},
+ {"tag_name": "v1.31.0+k3s1", "published_at": "2024-08-13T18:00:00Z", "prerelease": false, "draft": false, "html_url": "https://github.com/k3s-io/k3s/releases/tag/v1.31.0%2Bk3s1"},
+ {"tag_name": "v1.31.0-rc1+k3s1", "published_at": "2024-08-01T18:00:00Z", "prerelease": true, "draft": false, "html_url": "https://github.com/k3s-io/k3s/releases/tag/v1.31.0-rc1%2Bk3s1"},
+ {"tag_name": "v1.30.14+k3s2", "published_at": "2025-06-20T18:00:00Z", "prerelease": false, "draft": false, "html_url": "https://github.com/k3s-io/k3s/releases/tag/v1.30.14%2Bk3s2"},
+ {"tag_name": "v1.29.0+k3s1", "published_at": "2023-12-20T18:00:00Z", "prerelease": false, "draft": false, "html_url": "https://github.com/k3s-io/k3s/releases/tag/v1.29.0%2Bk3s1"},
+ {"tag_name": "v1.28.0+k3s1", "published_at": "2023-08-30T18:00:00Z", "prerelease": false, "draft": false, "html_url": "https://github.com/k3s-io/k3s/releases/tag/v1.28.0%2Bk3s1"},
+ {"tag_name": "v9.9.9-draft", "published_at": null, "prerelease": false, "draft": true, "html_url": "https://github.com/k3s-io/k3s/releases"}
+]

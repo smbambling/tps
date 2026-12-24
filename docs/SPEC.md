@@ -121,7 +121,8 @@ Sort platforms by these keys in order:
   - GitHub/GitLab releases
   - GitHub releases plus community support policies for Longhorn and Harvester
   - the repository index for Helm charts
-- Refreshing evidence updates the stored evidence; the timing is open (O-2).
+- Refreshing evidence updates the stored evidence, only when the user clicks **Refresh evidence** (O-2). A source that fails keeps its previous evidence (D-25).
+- Extended support counts only for products marked "Extended support purchased" (D-25).
 
 ## 7. Out of scope (stated)
 - Automatically linking chart components to independent installations.

@@ -347,7 +347,7 @@ function SoftwareTab() {
                         <LifecycleBadge status={m.lifecycle_status} />
                       </TableCell>
                       <TableCell>
-                        <RunwayCell band={m.support_ends_band} date={m.support_end_date} rule={m.support_end_rule} />
+                        <RunwayCell band={m.support_ends_band} date={m.support_end_date} rule={m.support_end_rule} provider={m.lifecycle_provider} />
                       </TableCell>
                     </TableRow>
                     {isOpen &&
@@ -369,6 +369,7 @@ function SoftwareTab() {
                               band={u.installation.support_ends_band}
                               date={u.installation.support_end_date}
                               rule={u.installation.support_end_rule}
+                              provider={u.installation.lifecycle_provider}
                             />
                           </TableCell>
                         </TableRow>

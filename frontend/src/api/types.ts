@@ -72,6 +72,15 @@ export interface Team extends TeamDraft {
   meta: AuditMeta
 }
 
+export interface ManualLifecycleEntry {
+  version_line: string
+  phase: LifecycleStatus | null
+  maintenance_from: string | null
+  support_end_date: string | null
+  source_url: string | null
+  note: string | null
+}
+
 export interface SoftwareProductDraft {
   product_id: string
   display_name: string
@@ -80,6 +89,8 @@ export interface SoftwareProductDraft {
   comparison_scope: 'same-line' | 'latest-stable'
   lifecycle_source: string | null
   release_source: string | null
+  extended_support_purchased: boolean
+  manual_lifecycle: ManualLifecycleEntry[]
   chart_repo_url: string | null
   chart_name: string | null
   candidate_product_ids: string[]
@@ -218,6 +229,7 @@ export interface EvaluatedInstallation {
   support_end_date: string | null
   support_end_rule: SupportEndRule | null
   currency_band: CurrencyBand
+  release_provider: string | null
   update_to: string | null
   sort_key: unknown[]
 }
@@ -287,6 +299,7 @@ export interface SnapshotMeta {
   snapshot_id: string
   assessment_date: string
   generated_at: string
+  evidence_refreshed_at: string | null
   build_warnings: BuildWarning[]
   teams: SnapshotTeam[]
 }
@@ -421,4 +434,34 @@ export interface CompletedWorkView {
   work_type: WorkFilter
   sort: CompletedWorkSort
   rows: CompletedWorkRow[]
+}
+
+// --- Evidence (schemas/evidence.py) ---
+
+export type SourceKind = 'lifecycle' | 'release'
+
+export interface SourceResult {
+  source: string
+  kind: SourceKind
+  product_ids: string[]
+  ok: boolean
+  item_count: number
+  message: string | null
+}
+
+export interface RefreshRun {
+  run_id: string
+  started_at: string
+  finished_at: string
+  created_by: string
+  results: SourceResult[]
+  failed_count: number
+}
+
+export interface ProviderOption {
+  provider: string
+  label: string
+  kinds: SourceKind[]
+  takes_key: boolean
+  key_hint: string
 }

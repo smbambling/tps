@@ -40,6 +40,7 @@ class EvaluatedInstallation(StrictModel):
     support_end_date: date | None
     support_end_rule: SupportEndRule | None
     currency_band: CurrencyBand
+    release_provider: str | None = None
     update_to: str | None = None  # set only when an update is confirmed (`15.2 → 15.20`)
     sort_key: SortKey
 
@@ -117,6 +118,7 @@ class ReportSnapshot(StrictModel):
     snapshot_id: str
     assessment_date: date
     generated_at: datetime
+    evidence_refreshed_at: datetime | None = None
     build_warnings: list[BuildWarning] = Field(default_factory=list)
     teams: list[SnapshotTeam] = Field(default_factory=list)
     products: list[SnapshotProduct] = Field(default_factory=list)

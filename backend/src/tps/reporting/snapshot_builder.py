@@ -15,7 +15,7 @@ from tps.auth import CurrentUser
 from tps.db.models import ReportSnapshotRow
 from tps.domain import evaluate
 from tps.schemas.snapshot import BuildWarning, ReportSnapshot
-from tps.services import inventory
+from tps.services import evidence, inventory
 from tps.services.errors import ServiceError
 
 log = logging.getLogger(__name__)
@@ -65,8 +65,9 @@ def build(
         products=inventory.list_records(session, "software_product"),
         platforms=inventory.list_records(session, "platform"),
         services=inventory.list_records(session, "service"),
-        evidence=evaluate.EvidenceIndex(),  # providers arrive in M5
+        evidence=evidence.load_index(session),
         tickets=(),  # Jira import arrives in M6
+        evidence_refreshed_at=run.finished_at if (run := evidence.last_run(session)) else None,
     )
     session.execute(delete(ReportSnapshotRow))
     session.add(

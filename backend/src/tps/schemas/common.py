@@ -138,6 +138,20 @@ class WorkFilter(StrEnum):
     MAINTENANCE_UNPLANNED = "maintenance_unplanned"
 
 
+class EvidenceProvider(StrEnum):
+    """Evidence sources (SPEC §6). A catalog source reference is `provider[:key]`."""
+
+    ENDOFLIFE = "endoflife"
+    RGS = "rgs"
+    MANUAL = "manual"
+    K3S_CHANNELS = "k3s-channels"
+    RKE2_CHANNELS = "rke2-channels"
+    GITHUB = "github"
+    GITLAB = "gitlab"
+    HELM = "helm"
+    KUBERNETES_FALLBACK = "kubernetes-fallback"
+
+
 class FindingCode(StrEnum):
     """Needs-attention findings, most severe first."""
 
@@ -197,6 +211,17 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "maintenance": "Maintenance",
         "unplanned": "Unplanned",
         "maintenance_unplanned": "Maintenance + unplanned",
+    },
+    EvidenceProvider: {
+        "endoflife": "endoflife.date",
+        "rgs": "Rancher Government",
+        "manual": "Manual",
+        "k3s-channels": "K3s release channels",
+        "rke2-channels": "RKE2 release channels",
+        "github": "GitHub releases",
+        "gitlab": "GitLab releases",
+        "helm": "Helm repository index",
+        "kubernetes-fallback": "Kubernetes upstream (fallback)",
     },
     FindingCode: {
         "support_ended": "Support ended",

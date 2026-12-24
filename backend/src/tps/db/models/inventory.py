@@ -46,6 +46,10 @@ class SoftwareProductRow(AuditMixin, Base):
     comparison_scope: Mapped[str] = mapped_column(String(40))
     lifecycle_source: Mapped[str | None] = mapped_column(String(200))
     release_source: Mapped[str | None] = mapped_column(String(200))
+    extended_support_purchased: Mapped[bool] = mapped_column(default=False, server_default="false")
+    manual_lifecycle: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
     chart_repo_url: Mapped[str | None] = mapped_column(Text)
     chart_name: Mapped[str | None] = mapped_column(String(200))
     candidate_product_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)

@@ -8,8 +8,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from tps.domain import jira, policy
+from tps.domain import currency, jira, lifecycle, policy
 from tps.schemas.common import (
+    ComparisonScope,
     CurrencyBand,
     EvidenceValidity,
     JiraWorkType,
@@ -18,7 +19,7 @@ from tps.schemas.common import (
     SupportEndsBand,
     WorkFilter,
 )
-from tps.schemas.evidence import JiraTicket, LifecycleEvidence, ReleaseCurrencyEvidence
+from tps.schemas.evidence import JiraTicket, LifecycleEvidence, ReleaseEvidence
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     Platform,
@@ -43,34 +44,45 @@ UNASSIGNED_TEAM_NAME = "Unassigned"
 
 @dataclass(frozen=True)
 class EvidenceIndex:
-    """Normalized evidence (filled by providers in M5)."""
+    """Normalized stored evidence per product (refreshed by `services/evidence.py`).
+
+    `minor_release_dates` overrides the dates derived from `releases` (tests only).
+    """
 
     lifecycle: Mapping[str, Sequence[LifecycleEvidence]] = field(default_factory=dict)
-    releases: Mapping[tuple[str, str], ReleaseCurrencyEvidence] = field(default_factory=dict)
+    releases: Mapping[str, Sequence[ReleaseEvidence]] = field(default_factory=dict)
     minor_release_dates: Mapping[str, Mapping[tuple[int, int], date]] = field(default_factory=dict)
 
+    def minor_dates(self, product_id: str) -> Mapping[tuple[int, int], date]:
+        if product_id in self.minor_release_dates:
+            return self.minor_release_dates[product_id]
+        return currency.minor_release_dates(self.releases.get(product_id, ()))
 
-def _bare(version: str) -> str:
-    v = version.strip()
-    return v[1:] if v[:1] in {"v", "V"} else v
+
+@dataclass(frozen=True)
+class ProductConfig:
+    """Catalog settings evaluation needs: comparison scope, extended opt-in, manual lines."""
+
+    comparison_scope: ComparisonScope = ComparisonScope.SAME_LINE
+    extended_support_purchased: bool = False
+    manual: Sequence[LifecycleEvidence] = ()
+
+
+def product_config(p: SoftwareProduct) -> ProductConfig:
+    return ProductConfig(
+        comparison_scope=p.comparison_scope,
+        extended_support_purchased=p.extended_support_purchased,
+        manual=tuple(
+            lifecycle.manual_evidence(p.product_id, p.manual_lifecycle, p.meta.updated_at)
+        ),
+    )
 
 
 def match_lifecycle(
     evidences: Iterable[LifecycleEvidence], version: str | None
 ) -> LifecycleEvidence | None:
     """Longest `version_line` that equals the version or is a dotted prefix of it."""
-    if not version:
-        return None
-    v = _bare(version)
-    best: LifecycleEvidence | None = None
-    for ev in evidences:
-        line = _bare(ev.version_line)
-        if not line:
-            continue
-        if v == line or v.startswith((f"{line}.", f"{line}+", f"{line}-")):
-            if best is None or len(line) > len(_bare(best.version_line)):
-                best = ev
-    return best
+    return lifecycle.match(list(evidences), version)
 
 
 def evaluate_installation(
@@ -85,13 +97,24 @@ def evaluate_installation(
     recorded_phase: LifecycleStatus | None,
     evidence: EvidenceIndex,
     assessment_date: date,
+    config: ProductConfig | None = None,
     kind: InstallationKind = "software",
     parent_installation_id: str | None = None,
     owner_chart_installation_id: str | None = None,
 ) -> EvaluatedInstallation:
+    config = config or ProductConfig()
     stale = validity == EvidenceValidity.STALE_CHART_CONTEXT
-    lc = match_lifecycle(evidence.lifecycle.get(product_id, ()), version)
-    vendor_date = lc.support_end_date if lc else None
+    lc = lifecycle.match(evidence.lifecycle.get(product_id, ()), version, config.manual)
+    eff = (
+        lifecycle.effective(
+            lc,
+            assessment_date=assessment_date,
+            extended_purchased=config.extended_support_purchased,
+        )
+        if lc
+        else None
+    )
+    vendor_date = eff.support_end_date if eff else None
 
     end_date: date | None
     rule: SupportEndRule | None
@@ -99,7 +122,7 @@ def evaluate_installation(
         end_date, rule = policy.k3s_rke2_support_end(
             vendor_date=vendor_date,
             version=version,
-            minor_release_dates=evidence.minor_release_dates.get(product_id, {}),
+            minor_release_dates=evidence.minor_dates(product_id),
         )
     else:
         end_date, rule = vendor_date, (SupportEndRule.VENDOR if vendor_date else None)
@@ -109,8 +132,8 @@ def evaluate_installation(
     status = policy.lifecycle_status(
         assessment_date=assessment_date,
         support_end_date=end_date,
-        phase=lc.phase if lc else None,
-        is_supported=lc.is_supported if lc else None,
+        phase=eff.phase if eff else None,
+        is_supported=eff.is_supported if eff else None,
         recorded_phase=recorded_phase,
         evidence_validity=validity,
     )
@@ -118,9 +141,14 @@ def evaluate_installation(
         assessment_date=assessment_date, support_end_date=end_date, evidence_validity=validity
     )
     complete = policy.is_complete_version(product_id, version)
-    rel = evidence.releases.get((product_id, version)) if version else None
-    currency = policy.currency_band(
-        update_available=rel.update_available if rel else None,
+    cmp = currency.compare(
+        version,
+        evidence.releases.get(product_id, ()),
+        config.comparison_scope,
+        lc.version_line if lc else None,
+    )
+    currency_band = policy.currency_band(
+        update_available=cmp.update_available,
         evidence_validity=validity,
         version_complete=complete,
     )
@@ -137,17 +165,22 @@ def evaluate_installation(
         owner_chart_installation_id=owner_chart_installation_id,
         is_os_layer=is_os_layer,
         lifecycle_status=status,
-        lifecycle_provider=lc.provider_name if lc else None,
+        lifecycle_provider=lc.provider_name if lc and not stale else None,
         support_ends_band=band,
         support_end_date=end_date,
         support_end_rule=rule,
-        currency_band=currency,
-        update_to=rel.latest_version if rel and currency == CurrencyBand.AMBER else None,
+        currency_band=currency_band,
+        release_provider=(
+            cmp.latest.provider_name if cmp.latest and currency_band != CurrencyBand.GRAY else None
+        ),
+        update_to=(
+            cmp.latest.version if cmp.latest and currency_band == CurrencyBand.AMBER else None
+        ),
         sort_key=policy.installation_sort_key(
             lifecycle_status=status,
             is_os_layer=is_os_layer,
             support_end_date=end_date,
-            currency_band=currency,
+            currency_band=currency_band,
             name=f"{product_name} {version or ''}",
         ),
     )
@@ -175,11 +208,15 @@ class _Ctx:
         self, products: Sequence[SoftwareProduct], evidence: EvidenceIndex, assessment_date: date
     ) -> None:
         self.names = {p.product_id: p.display_name for p in products}
+        self.configs = {p.product_id: product_config(p) for p in products}
         self.evidence = evidence
         self.assessment_date = assessment_date
 
     def name(self, product_id: str) -> str:
         return self.names.get(product_id, product_id)
+
+    def config(self, product_id: str) -> ProductConfig | None:
+        return self.configs.get(product_id)
 
     def installation(self, inst: SoftwareInstallation) -> list[EvaluatedInstallation]:
         """The installation followed by its runtime dependencies (same evidence validity)."""
@@ -195,6 +232,7 @@ class _Ctx:
                 recorded_phase=inst.recorded_lifecycle_phase,
                 evidence=self.evidence,
                 assessment_date=self.assessment_date,
+                config=self.config(inst.product_id),
                 owner_chart_installation_id=inst.owner_chart_installation_id,
             )
         ]
@@ -211,6 +249,7 @@ class _Ctx:
                     recorded_phase=dep.recorded_lifecycle_phase,
                     evidence=self.evidence,
                     assessment_date=self.assessment_date,
+                    config=self.config(dep.product_id),
                     kind="runtime_dependency",
                     parent_installation_id=inst.installation_id,
                 )
@@ -269,6 +308,7 @@ def evaluate_service(
                     recorded_phase=None,
                     evidence=ctx.evidence,
                     assessment_date=ctx.assessment_date,
+                    config=ctx.config(chart.product_id),
                     kind="chart",
                 )
             )
@@ -349,6 +389,7 @@ def build_snapshot(
     services: Sequence[Service],
     evidence: EvidenceIndex | None = None,
     tickets: Sequence[JiraTicket] = (),
+    evidence_refreshed_at: datetime | None = None,
 ) -> ReportSnapshot:
     ctx = _Ctx(products, evidence or EvidenceIndex(), assessment_date)
     team_names = {t.team_id: t.display_name for t in teams}
@@ -364,6 +405,7 @@ def build_snapshot(
         snapshot_id=snapshot_id,
         assessment_date=assessment_date,
         generated_at=generated_at,
+        evidence_refreshed_at=evidence_refreshed_at,
         teams=[
             *(SnapshotTeam(team_id=t.team_id, display_name=t.display_name) for t in teams),
             SnapshotTeam(team_id=UNASSIGNED_TEAM_ID, display_name=UNASSIGNED_TEAM_NAME),

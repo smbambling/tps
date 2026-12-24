@@ -31,6 +31,17 @@ class Team(TeamDraft):
     meta: AuditMeta
 
 
+class ManualLifecycleEntry(StrictModel):
+    """Manually recorded lifecycle evidence for one version line; wins over providers."""
+
+    version_line: str = Field(min_length=1)
+    phase: LifecycleStatus | None = None
+    maintenance_from: date | None = None
+    support_end_date: date | None = None
+    source_url: str | None = None
+    note: str | None = None
+
+
 class SoftwareProductDraft(StrictModel):
     """Catalog definition: identity and tracking defaults, never an installed version."""
 
@@ -39,8 +50,10 @@ class SoftwareProductDraft(StrictModel):
     purpose: str
     package_type: PackageType = PackageType.SOFTWARE
     comparison_scope: ComparisonScope = ComparisonScope.SAME_LINE
-    lifecycle_source: str | None = None
+    lifecycle_source: str | None = None  # `provider[:key]`, see domain/sources.py
     release_source: str | None = None
+    extended_support_purchased: bool = False
+    manual_lifecycle: list[ManualLifecycleEntry] = Field(default_factory=list)
     chart_repo_url: str | None = None
     chart_name: str | None = None
     candidate_product_ids: list[str] = Field(default_factory=list)

@@ -18,6 +18,8 @@ import type {
   Labels,
   Platform,
   PlatformsView,
+  ProviderOption,
+  RefreshRun,
   SaveResult,
   Service,
   ServiceMatrix,
@@ -33,6 +35,7 @@ export const keys = {
   report: ['report'] as const,
   inventory: ['inventory'] as const,
   labels: ['labels'] as const,
+  evidence: ['evidence'] as const,
 }
 
 export interface PageParams {
@@ -153,6 +156,31 @@ export function useRebuild() {
   return useMutation({
     mutationFn: () => api<SnapshotMeta>('/report/rebuild', { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.report }),
+  })
+}
+
+export const useEvidenceStatus = () =>
+  useQuery({
+    queryKey: [...keys.evidence, 'status'],
+    queryFn: () => api<RefreshRun | null>('/evidence/status'),
+  })
+
+export const useEvidenceProviders = () =>
+  useQuery({
+    queryKey: [...keys.evidence, 'providers'],
+    queryFn: () => api<ProviderOption[]>('/evidence/providers'),
+    staleTime: Infinity,
+  })
+
+/** Manual only (O-2). Like rebuild, it only refetches: routes and view state stay. */
+export function useRefreshEvidence() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<RefreshRun>('/evidence/refresh', { method: 'POST' }),
+    onSuccess: (run) => {
+      qc.setQueryData([...keys.evidence, 'status'], run)
+      return qc.invalidateQueries({ queryKey: keys.report })
+    },
   })
 }
 

@@ -64,8 +64,9 @@ Rules for working through this plan:
 - [x] Editors: platform, service + instance picker, duplicate, teams, catalog, review/save, removal, 409 reload
 
 ## M5: Evidence providers
-- [ ] endoflife.date, Rancher Government, K3s/RKE2 channels, GitHub/GitLab releases, Helm repo index
-- [ ] "Refresh evidence" button (manual only)
+- [x] endoflife.date, Rancher Government, K3s/RKE2 channels, GitHub/GitLab releases, Helm repo index
+- [x] Manual lifecycle evidence, Kubernetes-upstream fallback, extended-support opt-in (D-25)
+- [x] "Refresh evidence" button (manual only)
 
 ## M6: Jira & Helm
 - [ ] Jira CSV upload (per `docs/JIRA.md`), upsert by key, report of unattributable rows, editable Drivers list that warns on unknown values

@@ -70,21 +70,24 @@ export function RunwayCell({
   band,
   date,
   rule,
+  provider,
   showDate = true,
 }: {
   band: SupportEndsBand
   date: string | null
   rule?: SupportEndRule | null
+  provider?: string | null
   showDate?: boolean
 }) {
   const { label } = useLabels()
   const bandText = label('SupportEndsBand', band)
   const ruleText = rule ? label('SupportEndRule', rule) : null
+  const source = [ruleText && `Set by: ${ruleText}`, provider && `Source: ${provider}`].filter(Boolean).join(' · ')
   return (
     <span
       className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs"
-      aria-label={`Support ends: ${date ?? 'no date'} (${bandText}${ruleText ? `, ${ruleText}` : ''})`}
-      title={ruleText ? `Set by: ${ruleText}` : undefined}
+      aria-label={`Support ends: ${date ?? 'no date'} (${bandText}${ruleText ? `, ${ruleText}` : ''}${provider ? `, ${provider}` : ''})`}
+      title={source || undefined}
     >
       <Dot band={band} />
       {showDate && <span className={cn('tabular-nums', !date && 'text-muted-foreground')}>{date ?? '—'}</span>}
@@ -93,9 +96,17 @@ export function RunwayCell({
   )
 }
 
-export function VersionCell({ inst }: { inst: Pick<EvaluatedInstallation, 'recorded_version' | 'update_to' | 'version_complete'> }) {
+export function VersionCell({
+  inst,
+}: {
+  inst: Pick<EvaluatedInstallation, 'recorded_version' | 'update_to' | 'version_complete'> &
+    Partial<Pick<EvaluatedInstallation, 'release_provider'>>
+}) {
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs tabular-nums">
+    <span
+      className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs tabular-nums"
+      title={inst.release_provider ? `Releases: ${inst.release_provider}` : undefined}
+    >
       {inst.recorded_version ?? <span className="text-muted-foreground">—</span>}
       {inst.update_to && (
         <span className="text-amber-700" aria-label={`update available to ${inst.update_to}`}>

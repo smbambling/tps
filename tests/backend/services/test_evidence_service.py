@@ -1,0 +1,134 @@
+import httpx
+import pytest
+from sqlalchemy import func, select, text
+
+from evidence_recorded import ROUTES, recorded
+from tps.auth import get_current_user
+from tps.db.models import EvidenceRecordRow
+from tps.reporting import snapshot_builder
+from tps.services import evidence
+from tps.services.evidence import RefreshInProgress
+
+
+@pytest.fixture
+def upstream(monkeypatch):
+    """Point the refresh at recorded responses; returns the mutable route table."""
+    routes = dict(ROUTES)
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded(routes))
+    )
+    return routes
+
+
+@pytest.fixture
+def catalog(save):
+    save("team", "ops", {"team_id": "ops", "display_name": "Ops"})
+    save(
+        "software_product",
+        "rhel",
+        {
+            "product_id": "rhel",
+            "display_name": "RHEL",
+            "purpose": "os",
+            "lifecycle_source": "endoflife:rhel",
+            "release_source": "endoflife:rhel",
+        },
+    )
+    save(
+        "software_product",
+        "k3s",
+        {
+            "product_id": "k3s",
+            "display_name": "K3s",
+            "purpose": "k8s",
+            "lifecycle_source": "rgs:rke2-k3s",
+            "release_source": "k3s-channels",
+        },
+    )
+    save(
+        "platform",
+        "edge-vm",
+        {
+            "platform_id": "edge-vm",
+            "display_name": "Edge",
+            "category": "vm",
+            "platform_model": "layered",
+            "team_id": "ops",
+            "installations": [
+                {
+                    "installation_id": "os",
+                    "product_id": "rhel",
+                    "recorded_version": "8.4",
+                    "is_os_layer": True,
+                },
+                {"installation_id": "k3s", "product_id": "k3s", "recorded_version": "v1.30.4+k3s1"},
+            ],
+        },
+    )
+    return save
+
+
+def _count(db, **where) -> int:
+    stmt = select(func.count()).select_from(EvidenceRecordRow)
+    for k, v in where.items():
+        stmt = stmt.where(getattr(EvidenceRecordRow, k) == v)
+    return db.scalar(stmt)
+
+
+def test_refresh_stores_evidence_and_rebuilds_snapshot(db, catalog, upstream):
+    run = evidence.refresh(db, get_current_user())
+    assert run.failed_count == 0
+    assert {(r.kind, r.source) for r in run.results} == {
+        ("lifecycle", "endoflife:rhel"),
+        ("release", "endoflife:rhel"),
+        ("lifecycle", "rgs:rke2-k3s"),
+        ("lifecycle", "kubernetes-fallback"),
+        ("release", "k3s-channels"),
+    }
+    snap = snapshot_builder.load(db)
+    assert snap.evidence_refreshed_at == run.finished_at
+    by_id = {i.installation_id: i for i in snap.platforms[0].installations}
+    assert by_id["os"].lifecycle_provider == "endoflife.date"
+    assert (by_id["os"].update_to, by_id["os"].release_provider) == ("8.10", "endoflife.date")
+    assert by_id["k3s"].lifecycle_provider == "Rancher Government"
+    assert by_id["k3s"].update_to == "v1.30.14+k3s2"
+
+
+def test_failed_source_keeps_previous_evidence(db, catalog, upstream):
+    evidence.refresh(db, get_current_user())
+    before = _count(db, source="rgs:rke2-k3s")
+    assert before > 0
+    del upstream["https://ranchergovernment.com/product-lifecycle-dates"]
+    run = evidence.refresh(db, get_current_user())
+    failed = [r for r in run.results if not r.ok]
+    assert [(r.source, r.product_ids) for r in failed] == [("rgs:rke2-k3s", ["k3s"])]
+    assert "HTTP 404" in failed[0].message
+    assert _count(db, source="rgs:rke2-k3s") == before
+    assert evidence.last_run(db).failed_count == 1
+
+
+def test_changed_source_drops_old_evidence(db, catalog, upstream):
+    evidence.refresh(db, get_current_user())
+    rhel = {
+        "product_id": "rhel",
+        "display_name": "RHEL",
+        "purpose": "os",
+        "lifecycle_source": "manual",
+        "manual_lifecycle": [{"version_line": "8", "support_end_date": "2020-01-01"}],
+    }
+    catalog("software_product", "rhel", rhel, base=1)
+    evidence.refresh(db, get_current_user())
+    assert _count(db, product_id="rhel") == 0
+    os = snapshot_builder.load(db).platforms[0].installations
+    os = next(i for i in os if i.installation_id == "os")
+    assert (os.lifecycle_provider, os.lifecycle_status) == ("Manual", "eol")
+
+
+def test_concurrent_refresh_is_409(db, db_engine, catalog, upstream):
+    with db_engine.connect() as other:
+        other.execute(text("SELECT pg_advisory_lock(:k)"), {"k": evidence._LOCK_KEY})
+        try:
+            with pytest.raises(RefreshInProgress):
+                evidence.refresh(db, get_current_user())
+        finally:
+            other.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": evidence._LOCK_KEY})

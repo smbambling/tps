@@ -28,6 +28,7 @@ class SnapshotMeta(StrictModel):
     snapshot_id: str
     assessment_date: date
     generated_at: datetime
+    evidence_refreshed_at: datetime | None
     build_warnings: list[BuildWarning]
     teams: list[SnapshotTeam]
 

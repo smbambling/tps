@@ -1,7 +1,17 @@
 from datetime import date
 
 import pytest
-from report_fixtures import TODAY, inst, lifecycle, platform, release, service, snap, ticket
+from report_fixtures import (
+    TODAY,
+    inst,
+    lifecycle,
+    platform,
+    product,
+    release,
+    service,
+    snap,
+    ticket,
+)
 
 from tps.domain.evaluate import EvidenceIndex, match_lifecycle
 from tps.schemas.common import WorkFilter
@@ -47,18 +57,20 @@ def test_longest_version_line_wins_and_prefix_is_dotted():
 
 def test_update_to_only_when_confirmed():
     ev = EvidenceIndex(
+        lifecycle={"postgresql": [lifecycle("postgresql", "15")]},  # same line = 15.x
         releases={
-            ("postgresql", "15.2"): release("postgresql", "15.2", "15.20", True),
-            ("nginx", "1.27"): release("nginx", "1.27", "1.27", False),
-        }
+            "postgresql": [release("postgresql", "15.20"), release("postgresql", "16.4")],
+            "nginx": [release("nginx", "1.27.0"), release("nginx", "1.28.0-rc1")],
+        },
     )
     s = snap(
-        [platform("a-vm", [inst("db", "postgresql", "15.2"), inst("w", "nginx", "1.27")])],
+        [platform("a-vm", [inst("db", "postgresql", "15.2"), inst("w", "nginx", "1.27.0")])],
         evidence=ev,
     )
     by_id = {i.installation_id: i for i in s.platforms[0].installations}
     assert (by_id["db"].currency_band, by_id["db"].update_to) == ("amber", "15.20")
     assert (by_id["w"].currency_band, by_id["w"].update_to) == ("green", None)
+    assert by_id["db"].release_provider == "GitHub releases"
     assert s.platforms[0].has_confirmed_update
 
 
@@ -66,7 +78,7 @@ def test_k3s_uses_earlier_n_minus_2_date_and_incomplete_version_is_gray_currency
     ev = EvidenceIndex(
         lifecycle={"k3s": [lifecycle("k3s", "1.28", date(2026, 10, 1))]},
         minor_release_dates={"k3s": {(1, 31): date(2026, 3, 1)}},
-        releases={("k3s", "v1.28.5"): release("k3s", "v1.28.5", "v1.28.15+k3s1", True)},
+        releases={"k3s": [release("k3s", "v1.28.15+k3s1")]},
     )
     s = snap([platform("c", [inst("k", "k3s", "v1.28.5")])], evidence=ev)
     i = s.platforms[0].installations[0]
@@ -197,3 +209,80 @@ def test_snapshot_round_trips_through_json():
 
     assert ReportSnapshot.model_validate(s.model_dump(mode="json")) == s
     assert s.assessment_date == TODAY
+
+
+def test_rhel_maintenance_is_green_and_extended_needs_opt_in():
+    ev = EvidenceIndex(
+        lifecycle={
+            "rhel": [
+                lifecycle(
+                    "rhel",
+                    "8",
+                    date(2029, 5, 31),
+                    maintenance_from=date(2024, 5, 31),
+                    extended_end_date=date(2032, 5, 31),
+                ),
+                lifecycle("rhel", "7", date(2024, 6, 30), extended_end_date=date(2028, 6, 30)),
+            ]
+        }
+    )
+    plats = [platform("a", [inst("r8", "rhel", "8.10"), inst("r7", "rhel", "7.9")])]
+
+    def by_id(products):
+        s = snap(plats, evidence=ev, products=products)
+        return {i.installation_id: i for i in s.platforms[0].installations}
+
+    base = by_id(None)
+    assert (base["r8"].lifecycle_status, base["r8"].support_ends_band) == ("maintenance", "green")
+    assert (base["r7"].lifecycle_status, base["r7"].support_ends_band) == ("eol", "red")
+    bought = by_id([product("rhel", "RHEL", extended_support_purchased=True)])
+    assert (bought["r7"].lifecycle_status, bought["r7"].support_end_date) == (
+        "extended",
+        date(2028, 6, 30),
+    )
+    assert bought["r8"].support_end_date == date(2032, 5, 31)
+
+
+def test_manual_entry_overrides_provider_and_fallback_is_labelled():
+    ev = EvidenceIndex(
+        lifecycle={
+            "k3s": [
+                lifecycle("k3s", "1.30", date(2027, 1, 1), provider_name="Rancher Government"),
+                lifecycle(
+                    "k3s",
+                    "1.29",
+                    date(2026, 3, 1),
+                    is_fallback=True,
+                    provider_name="Kubernetes upstream (fallback)",
+                ),
+            ]
+        }
+    )
+    manual = product(
+        "k3s",
+        "K3s",
+        manual_lifecycle=[{"version_line": "1.30", "support_end_date": "2026-07-01"}],
+    )
+    s = snap(
+        [platform("c", [inst("a", "k3s", "v1.30.2+k3s1"), inst("b", "k3s", "v1.29.9+k3s1")])],
+        evidence=ev,
+        products=[manual],
+    )
+    by_id = {i.installation_id: i for i in s.platforms[0].installations}
+    assert (by_id["a"].lifecycle_provider, by_id["a"].support_end_date) == (
+        "Manual",
+        date(2026, 7, 1),
+    )
+    assert by_id["b"].lifecycle_provider == "Kubernetes upstream (fallback)"
+
+
+def test_n_minus_2_date_is_derived_from_dated_releases():
+    ev = EvidenceIndex(
+        lifecycle={"k3s": [lifecycle("k3s", "1.28", date(2026, 10, 1))]},
+        releases={"k3s": [release("k3s", "v1.31.0+k3s1", date(2026, 3, 1))]},
+    )
+    i = snap([platform("c", [inst("k", "k3s", "v1.28.5+k3s1")])], evidence=ev).platforms[0]
+    assert (i.installations[0].support_end_date, i.installations[0].support_end_rule) == (
+        date(2026, 3, 1),
+        "n-minus-2",
+    )

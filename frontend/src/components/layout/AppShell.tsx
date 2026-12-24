@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
 import { cn } from '@/lib/utils'
 
+import { EvidenceControl } from './EvidenceControl'
+
 const NAV = [
   { to: '/overview', label: 'Overview', key: 'overview' },
   { to: '/matrix', label: 'Service matrix', key: 'matrix' },
@@ -57,6 +59,7 @@ export function AppShell() {
           ))}
         </nav>
         <div className="mt-auto space-y-2 border-t p-3">
+          <EvidenceControl />
           <Button
             size="sm"
             variant="outline"

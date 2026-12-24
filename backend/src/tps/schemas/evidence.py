@@ -3,29 +3,57 @@ from typing import Literal
 
 from pydantic import Field
 
-from .common import ComparisonScope, JiraWorkType, LifecycleStatus, StrictModel
+from .common import JiraWorkType, LifecycleStatus, StrictModel
 
 
 class LifecycleEvidence(StrictModel):
+    """One version line's lifecycle dates. The phase is derived on the assessment date
+    (`domain/lifecycle.py`); `phase` is set only when a source states it without dates."""
+
     product_id: str
     version_line: str
+    released_on: date | None = None
+    maintenance_from: date | None = None  # endoflife eoas / RGS EOM
+    support_end_date: date | None = None  # endoflife eol / RGS EOL
+    extended_end_date: date | None = None  # endoflife eoes (counts only if purchased)
     phase: LifecycleStatus | None = None
     is_supported: bool | None = None
-    support_end_date: date | None = None
-    provider_name: str
+    provider_name: str  # display label, e.g. "endoflife.date"
+    is_fallback: bool = False  # Kubernetes-upstream fallback (K3s/RKE2 only)
     source_url: str | None = None
     retrieved_at: datetime
 
 
-class ReleaseCurrencyEvidence(StrictModel):
+class ReleaseEvidence(StrictModel):
+    """One upstream release. Currency is compared in `domain/currency.py`."""
+
     product_id: str
-    recorded_version: str
-    comparison_scope: ComparisonScope
-    latest_version: str | None = None
-    update_available: bool | None = None
+    version: str
+    released_on: date | None = None
+    prerelease: bool = False
     provider_name: str
     source_url: str | None = None
     retrieved_at: datetime
+
+
+class SourceResult(StrictModel):
+    """Outcome of one catalog source during a refresh. A failure keeps prior evidence."""
+
+    source: str  # the source reference, e.g. "endoflife:rhel"
+    kind: Literal["lifecycle", "release"]
+    product_ids: list[str]
+    ok: bool
+    item_count: int = Field(ge=0, default=0)
+    message: str | None = None
+
+
+class RefreshRun(StrictModel):
+    run_id: str
+    started_at: datetime
+    finished_at: datetime
+    created_by: str
+    results: list[SourceResult] = Field(default_factory=list)
+    failed_count: int = Field(ge=0, default=0)
 
 
 class JiraTicket(StrictModel):
@@ -59,3 +87,13 @@ class JiraWorkSummary(StrictModel):
     @property
     def participant_count(self) -> int:
         return len(self.participants)
+
+
+class ProviderOption(StrictModel):
+    """A selectable evidence provider for the catalog editor (from `domain/sources.SPECS`)."""
+
+    provider: str
+    label: str
+    kinds: list[Literal["lifecycle", "release"]]
+    takes_key: bool
+    key_hint: str

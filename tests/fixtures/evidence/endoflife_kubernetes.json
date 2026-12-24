@@ -1,0 +1,138 @@
+{
+ "schema_version": "1.2.1",
+ "generated_at": "2026-12-24T00:08:06+00:00",
+ "last_modified": "2026-12-21T00:07:45+00:00",
+ "result": {
+  "name": "kubernetes",
+  "label": "Kubernetes",
+  "category": "server-app",
+  "versionCommand": "kubectl version",
+  "labels": {
+   "eoas": "Active Support",
+   "discontinued": null,
+   "eol": "Maintenance Support",
+   "eoes": null
+  },
+  "links": {
+   "icon": "https://cdn.jsdelivr.net/npm/simple-icons/icons/kubernetes.svg",
+   "html": "https://endoflife.date/kubernetes",
+   "releasePolicy": "https://kubernetes.io/releases/patch-releases/"
+  },
+  "releases": [
+   {
+    "name": "1.38",
+    "codename": null,
+    "label": "1.38",
+    "releaseDate": "2026-12-16",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": false,
+    "eoasFrom": "2027-12-28",
+    "isEol": false,
+    "eolFrom": "2028-02-28",
+    "isMaintained": true,
+    "latest": {
+     "name": "1.38.0",
+     "date": "2026-12-16",
+     "link": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.38.md"
+    },
+    "custom": null
+   },
+   {
+    "name": "1.37",
+    "codename": null,
+    "label": "1.37",
+    "releaseDate": "2026-08-26",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": false,
+    "eoasFrom": "2027-08-28",
+    "isEol": false,
+    "eolFrom": "2027-10-28",
+    "isMaintained": true,
+    "latest": {
+     "name": "1.37.4",
+     "date": "2026-12-08",
+     "link": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.37.md"
+    },
+    "custom": null
+   },
+   {
+    "name": "1.36",
+    "codename": null,
+    "label": "1.36",
+    "releaseDate": "2026-04-22",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": false,
+    "eoasFrom": "2027-04-28",
+    "isEol": false,
+    "eolFrom": "2027-06-28",
+    "isMaintained": true,
+    "latest": {
+     "name": "1.36.8",
+     "date": "2026-12-08",
+     "link": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.36.md"
+    },
+    "custom": null
+   },
+   {
+    "name": "1.35",
+    "codename": null,
+    "label": "1.35",
+    "releaseDate": "2025-12-17",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": false,
+    "eoasFrom": "2026-12-28",
+    "isEol": false,
+    "eolFrom": "2027-02-28",
+    "isMaintained": true,
+    "latest": {
+     "name": "1.35.12",
+     "date": "2026-12-08",
+     "link": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.35.md"
+    },
+    "custom": null
+   },
+   {
+    "name": "1.34",
+    "codename": null,
+    "label": "1.34",
+    "releaseDate": "2025-08-27",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": true,
+    "eoasFrom": "2026-08-27",
+    "isEol": true,
+    "eolFrom": "2026-10-27",
+    "isMaintained": false,
+    "latest": {
+     "name": "1.34.13",
+     "date": "2026-10-27",
+     "link": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.34.md"
+    },
+    "custom": null
+   },
+   {
+    "name": "1.33",
+    "codename": null,
+    "label": "1.33",
+    "releaseDate": "2025-04-23",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": true,
+    "eoasFrom": "2026-04-28",
+    "isEol": true,
+    "eolFrom": "2026-06-28",
+    "isMaintained": false,
+    "latest": {
+     "name": "1.33.13",
+     "date": "2026-06-11",
+     "link": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md"
+    },
+    "custom": null
+   }
+  ]
+ }
+}

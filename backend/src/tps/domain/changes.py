@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from tps.domain import policy
+from tps.domain import policy, sources
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
     ChangePreview,
@@ -388,6 +388,21 @@ def _advisory_impacts(draft: Draft) -> list[ImpactWarning]:
     ]
 
 
+def _source_impacts(product: SoftwareProductDraft) -> list[ImpactWarning]:
+    blocking, advisory = sources.problems(product)
+    out = [_blocking("invalid_evidence_source", m, [product.product_id]) for m in blocking]
+    out += [
+        ImpactWarning(
+            code="evidence_source_advisory",
+            severity="warning",
+            message=m,
+            affected_ids=[product.product_id],
+        )
+        for m in advisory
+    ]
+    return out
+
+
 def _catalog_impacts(
     current: SoftwareProductDraft, proposed: SoftwareProductDraft, ctx: ChangeContext
 ) -> list[ImpactWarning]:
@@ -505,6 +520,8 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
 
     impacts.extend(_reference_impacts(effective, ctx))
     impacts.extend(_advisory_impacts(effective))
+    if isinstance(effective, SoftwareProductDraft):
+        impacts.extend(_source_impacts(effective))
     if isinstance(current, SoftwareProductDraft) and isinstance(effective, SoftwareProductDraft):
         impacts.extend(_catalog_impacts(current, effective, ctx))
 

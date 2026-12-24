@@ -4,9 +4,11 @@ import { useState } from 'react'
 import { useProducts } from '@/api/queries'
 import type { SoftwareProduct, SoftwareProductDraft } from '@/api/types'
 import { useSuggestedId } from '@/components/inventory/draft'
+import { ManualLifecycleTable, SourceField } from '@/components/inventory/EvidenceFields'
 import { SelectField, TextField } from '@/components/inventory/fields'
 import { RecordPanel } from '@/components/inventory/RecordPanel'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 
 const BLANK: SoftwareProductDraft = {
@@ -17,6 +19,8 @@ const BLANK: SoftwareProductDraft = {
   comparison_scope: 'same-line',
   lifecycle_source: null,
   release_source: null,
+  extended_support_purchased: false,
+  manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
   candidate_product_ids: [],
@@ -133,14 +137,25 @@ function ProductForm({
           onChange={(v) => set({ comparison_scope: v as SoftwareProductDraft['comparison_scope'] })}
         />
         <TextField label="Purpose" value={draft.purpose} onChange={(v) => set({ purpose: v })} className="col-span-2 lg:col-span-4" />
-        <TextField label="Lifecycle source" value={draft.lifecycle_source} onChange={(v) => set({ lifecycle_source: v || null })} className="col-span-2" />
-        <TextField label="Release source" value={draft.release_source} onChange={(v) => set({ release_source: v || null })} className="col-span-2" />
+        <SourceField label="Lifecycle source" kind="lifecycle" value={draft.lifecycle_source} onChange={(v) => set({ lifecycle_source: v })} className="col-span-2" />
+        <SourceField label="Release source" kind="release" value={draft.release_source} onChange={(v) => set({ release_source: v })} className="col-span-2" />
+        <label className="col-span-2 flex items-center gap-2 text-sm lg:col-span-4">
+          <Checkbox
+            checked={draft.extended_support_purchased}
+            onCheckedChange={(c) => set({ extended_support_purchased: c === true })}
+          />
+          Extended support purchased
+          <span className="text-xs text-muted-foreground">(uses endoflife.date extended dates)</span>
+        </label>
         {isChart && (
           <>
             <TextField label="Chart repository URL" value={draft.chart_repo_url} onChange={(v) => set({ chart_repo_url: v || null })} className="col-span-2" />
             <TextField label="Chart name" value={draft.chart_name} onChange={(v) => set({ chart_name: v || null })} className="col-span-2" />
           </>
         )}
+        <div className="col-span-2 lg:col-span-4">
+          <ManualLifecycleTable value={draft.manual_lifecycle} onChange={(manual_lifecycle) => set({ manual_lifecycle })} />
+        </div>
       </div>
     </RecordPanel>
   )

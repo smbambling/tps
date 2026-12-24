@@ -49,6 +49,7 @@ def meta(snap: ReportSnapshot) -> SnapshotMeta:
         snapshot_id=snap.snapshot_id,
         assessment_date=snap.assessment_date,
         generated_at=snap.generated_at,
+        evidence_refreshed_at=snap.evidence_refreshed_at,
         build_warnings=snap.build_warnings,
         teams=snap.teams,
     )

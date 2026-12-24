@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 
 from tps.domain.evaluate import EvidenceIndex, build_snapshot
 from tps.schemas.common import AuditMeta
-from tps.schemas.evidence import JiraTicket, LifecycleEvidence, ReleaseCurrencyEvidence
+from tps.schemas.evidence import JiraTicket, LifecycleEvidence, ReleaseEvidence
 from tps.schemas.inventory import Platform, Service, SoftwareProduct, Team
 
 TODAY = date(2026, 6, 1)
@@ -16,9 +16,9 @@ def team(tid: str, name: str) -> Team:
     return Team(team_id=tid, display_name=name, meta=META)
 
 
-def product(pid: str, name: str, package_type: str = "software") -> SoftwareProduct:
+def product(pid: str, name: str, package_type: str = "software", **kw) -> SoftwareProduct:
     return SoftwareProduct(
-        product_id=pid, display_name=name, purpose="x", package_type=package_type, meta=META
+        product_id=pid, display_name=name, purpose="x", package_type=package_type, meta=META, **kw
     )
 
 
@@ -64,25 +64,14 @@ def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", 
 
 
 def lifecycle(pid: str, line: str, end: date | None = None, **kw) -> LifecycleEvidence:
-    return LifecycleEvidence(
-        product_id=pid,
-        version_line=line,
-        support_end_date=end,
-        provider_name="endoflife.date",
-        retrieved_at=NOW,
-        **kw,
-    )
+    fields = {"support_end_date": end, "provider_name": "endoflife.date", **kw}
+    return LifecycleEvidence(product_id=pid, version_line=line, retrieved_at=NOW, **fields)
 
 
-def release(pid: str, version: str, latest: str, update: bool) -> ReleaseCurrencyEvidence:
-    return ReleaseCurrencyEvidence(
-        product_id=pid,
-        recorded_version=version,
-        comparison_scope="same-line",
-        latest_version=latest,
-        update_available=update,
-        provider_name="github",
-        retrieved_at=NOW,
+def release(pid: str, version: str, released_on: date | None = None, **kw) -> ReleaseEvidence:
+    fields = {"provider_name": "GitHub releases", **kw}
+    return ReleaseEvidence(
+        product_id=pid, version=version, released_on=released_on, retrieved_at=NOW, **fields
     )
 
 
@@ -106,13 +95,13 @@ PRODUCTS = [
 ]
 
 
-def snap(platforms=(), services=(), evidence=None, tickets=(), teams=None):
+def snap(platforms=(), services=(), evidence=None, tickets=(), teams=None, products=None):
     return build_snapshot(
         snapshot_id="s1",
         assessment_date=TODAY,
         generated_at=NOW,
         teams=teams if teams is not None else [team("ops", "Ops"), team("net", "Network")],
-        products=PRODUCTS,
+        products=products if products is not None else PRODUCTS,
         platforms=list(platforms),
         services=list(services),
         evidence=evidence or EvidenceIndex(),

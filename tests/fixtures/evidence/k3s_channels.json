@@ -1,0 +1,63 @@
+{
+ "type": "collection",
+ "links": {
+  "self": "https://update.k3s.io/v1-release/channels"
+ },
+ "actions": {},
+ "resourceType": "channels",
+ "data": [
+  {
+   "id": "stable",
+   "type": "channel",
+   "name": "stable",
+   "latest": "v1.37.4+k3s1"
+  },
+  {
+   "id": "latest",
+   "type": "channel",
+   "name": "latest",
+   "latest": "v1.37.4+k3s1",
+   "latestRegexp": ".*",
+   "excludeRegexp": "(^[^+]+-|v1\\.25\\.5\\+k3s1|v1\\.26\\.0\\+k3s1)"
+  },
+  {
+   "id": "testing",
+   "type": "channel",
+   "name": "testing",
+   "latest": "v1.18.2-rc3+k3s1",
+   "latestRegexp": "-(alpha|beta|rc)"
+  },
+  {
+   "id": "v1.28",
+   "type": "channel",
+   "name": "v1.28",
+   "latest": "v1.28.15+k3s1",
+   "latestRegexp": "v1\\.28\\..*",
+   "excludeRegexp": "^[^+]+-"
+  },
+  {
+   "id": "v1.30",
+   "type": "channel",
+   "name": "v1.30",
+   "latest": "v1.30.14+k3s2",
+   "latestRegexp": "v1\\.30\\..*",
+   "excludeRegexp": "^[^+]+-"
+  },
+  {
+   "id": "v1.31",
+   "type": "channel",
+   "name": "v1.31",
+   "latest": "v1.31.14+k3s1",
+   "latestRegexp": "v1\\.31\\..*",
+   "excludeRegexp": "^[^+]+-"
+  },
+  {
+   "id": "v1.37",
+   "type": "channel",
+   "name": "v1.37",
+   "latest": "v1.37.4+k3s1",
+   "latestRegexp": "v1\\.37\\..*",
+   "excludeRegexp": "^[^+]+-"
+  }
+ ]
+}

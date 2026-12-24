@@ -92,6 +92,18 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Instance copy: added to the same service draft (saved at the service's revision), sharing the source profile; no Jira choice, since instance attribution comes from the service + host platform components.
   - The response lists `review_paths` (names and IDs) for the editor to highlight.
 
+- **D-25 Evidence (M5):**
+  - Catalog sources are `provider[:key]` references, validated in `domain/sources.py`. An invalid one blocks the save.
+    - Lifecycle: `endoflife:<product>`, `rgs:<table>` (a Rancher Government heading slug, e.g. `rke2-k3s`), `manual`.
+    - Release: `endoflife:<product>`, `k3s-channels`, `rke2-channels`, `github:<owner>/<repo>`, `gitlab:<project path>`, `helm` (the product's chart repository and name; HTTP(S) only, no OCI).
+    - `*-channels` also read the fixed GitHub repository (`k3s-io/k3s`, `rancher/rke2`) for dated releases; the source fails only if both halves fail.
+  - Evidence stores dates, not phases. The phase is derived on the assessment date: Maintenance from the maintenance date (endoflife eoas / RGS EOM), EOL after the support end (eol / RGS EOL).
+  - Extended support is opt-in per product ("Extended support purchased"). When it's ticked and endoflife.date has an extended date, support ends then, and the version shows Extended once normal support has ended. Otherwise extended dates are ignored.
+  - Precedence per version line: manual entries → the configured provider → the Kubernetes-upstream fallback (`endoflife:kubernetes`, labelled "Kubernetes upstream (fallback)"). The fallback is fetched automatically for K3s/RKE2 only. The D-16 earliest-date rule applies on top of whichever source wins.
+  - Currency: `same-line` is the matched lifecycle version line, else major.minor. `latest-stable` is the highest stable release. Pre-releases never count. The N−2 rule uses the earliest stable release date of each minor.
+  - Refresh: manual only (O-2), one at a time (`409` while one runs). Each source that succeeds replaces its own evidence; a failed source keeps its previous evidence and is listed in the run. Evidence of sources a product no longer uses is removed. The snapshot rebuilds afterwards.
+  - Optional env: `GITHUB_TOKEN`, `GITLAB_URL` (default gitlab.com), `GITLAB_TOKEN`.
+
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.
 - **O-3 Hosting:** likely Kubernetes (not final). Keep the app stateless and configure it by env vars.

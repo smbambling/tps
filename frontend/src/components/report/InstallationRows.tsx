@@ -33,7 +33,12 @@ export function InstallationRows({
             <LifecycleBadge status={inst.lifecycle_status} />
           </TableCell>
           <TableCell>
-            <RunwayCell band={inst.support_ends_band} date={inst.support_end_date} rule={inst.support_end_rule} />
+            <RunwayCell
+              band={inst.support_ends_band}
+              date={inst.support_end_date}
+              rule={inst.support_end_rule}
+              provider={inst.lifecycle_provider}
+            />
           </TableCell>
         </TableRow>
       ))}

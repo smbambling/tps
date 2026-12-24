@@ -18,6 +18,8 @@ Definitions are drawn from the user's own statements and the legacy app's behavi
 | **Stale chart context** | Evidence derived from a chart becomes stale when the chart version or repository changes, and stays stale until rediscovered or confirmed. Manual overrides persist. |
 | **Lifecycle status** | Upstream support state and phase (e.g. Supported, Maintenance Support, Extended, EOL). This is separate from version currency. |
 | **Support ends / Runway** | The time left until the applicable recorded support-end date, banded Red/Amber/Green/Gray on calendar months. |
+| **Evidence source** | A catalog product's `provider[:key]` reference for lifecycle or release evidence (e.g. `endoflife:rhel`, `github:longhorn/longhorn`). Evidence is refreshed only on request (D-25). |
+| **Extended support** | A paid support window after normal support ends. It counts only when the product is marked "Extended support purchased". |
 | **Version currency** | Whether a newer comparable release exists within the comparison scope. A confirmed update is amber, current is green, and unavailable or incomplete is gray. It is never red on age alone. |
 | **Comparison scope** | The release range used for update comparisons: `same-line` (default, e.g. PostgreSQL 15.2 → 15.20) or `latest-stable` (optional). |
 | **Complete K3s/RKE2 version** | A version including its distribution revision (`+k3sN` / `+rke2rN`). An incomplete version gets an advisory warning in the editor, but saving is not blocked. |

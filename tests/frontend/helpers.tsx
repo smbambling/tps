@@ -26,10 +26,18 @@ export const LABELS = {
   SinglePointOfFailure: { not_assessed: 'Not assessed' },
 }
 
+export const PROVIDERS = [
+  { provider: 'endoflife', label: 'endoflife.date', kinds: ['lifecycle', 'release'], takes_key: true, key_hint: 'product, e.g. rhel' },
+  { provider: 'manual', label: 'Manual', kinds: ['lifecycle'], takes_key: false, key_hint: '' },
+  { provider: 'github', label: 'GitHub releases', kinds: ['release'], takes_key: true, key_hint: 'owner/repo' },
+  { provider: 'k3s-channels', label: 'K3s release channels', kinds: ['release'], takes_key: false, key_hint: '' },
+]
+
 export const META = {
   snapshot_id: 's1',
   assessment_date: '2026-12-24',
   generated_at: '2026-12-24T10:00:00Z',
+  evidence_refreshed_at: null,
   build_warnings: [],
   teams: [
     { team_id: 'unassigned', display_name: 'Unassigned' },
@@ -56,6 +64,8 @@ export function mockApi(routes: Record<string, Handler>) {
     'GET /products': () => [],
     'GET /platforms': () => [],
     'GET /services': () => [],
+    'GET /evidence/status': () => null,
+    'GET /evidence/providers': () => PROVIDERS,
     ...routes,
   }
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -120,6 +130,7 @@ export function inst(over: Record<string, unknown> = {}) {
     support_end_date: '2027-11-11',
     support_end_rule: 'vendor',
     currency_band: 'green',
+    release_provider: null,
     update_to: null,
     sort_key: [],
     ...over,

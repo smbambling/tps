@@ -99,6 +99,8 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         comparison_scope=row.comparison_scope,
         lifecycle_source=row.lifecycle_source,
         release_source=row.release_source,
+        extended_support_purchased=row.extended_support_purchased,
+        manual_lifecycle=row.manual_lifecycle,
         chart_repo_url=row.chart_repo_url,
         chart_name=row.chart_name,
         candidate_product_ids=row.candidate_product_ids,
