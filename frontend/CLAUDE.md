@@ -1,6 +1,11 @@
-# Frontend Guidelines (`frontend/`)
+# Frontend (`frontend/`)
 
-## Presentation & State Rules
-- **Zero Policy Duplication:** Do not implement date-window calculations, `RunwayBand` classification, or risk ranking in TypeScript. Render `runway_band` and order rows using the backend-computed `sort_key`.
-- **View State Persistence:** Preserve active tab/section, search filters, sort column, expanded rows, and scroll position in URL query params / `sessionStorage` (`usePreservedViewState`) across draft saves and report refreshes.
-- **Help & Tooltips:** Whenever domain rules, provenance labels, or `RunwayBand` definitions change, update the corresponding inline help tooltips in the same PR.
+- **No policy logic:**
+  - Never calculate bands, dates, ranking, or suggestions in TypeScript.
+  - Render the backend's `runway_band`, `lifecycle_status`, and `currency_band`, and order rows by its `sort_key`.
+  - Plain column sorting (e.g. by name or ticket count) is fine.
+- **View state:**
+  - Keep the active tab/section, filters, sort, expanded rows, and scroll position in URL params and `sessionStorage` (`usePreservedViewState`).
+  - This state must survive saves and rebuilds.
+- **Conflicts:** on a `409`, show "This record changed — reload" and never overwrite silently.
+- **Tooltips:** when a domain rule or label changes, update its tooltip in the same change.

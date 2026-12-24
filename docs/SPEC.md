@@ -6,7 +6,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 - Assess risk across platforms, services, and software.
 - Surface operational strain and the items that required a lot of support.
 - Show who has participated in supporting each service or platform, and how many people. Participation is never presented as proficiency, labor, or capacity.
-- *(legacy)* Report views for Director of Operations, CTO, and Technical Manager. **(D-1)**
+- Users: the operations manager and director edit; the CTO reviews (D-1).
 
 ## 2. Inventory editing
 1. Add or edit a platform or service: select its software products, record each installation's version and assessments, **review changes**, then save.
@@ -69,7 +69,8 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
   - Don't repeat the same finding.
 - **Update indicators** live in the Version column (e.g. `15.2 → 15.20`), not in a separate column.
 - **Assessment labels** use the editor's dropdown values. For documentation these are: Not assessed, None, Basic, Operational, Complete and current.
-- *(legacy)* Standalone HTML and Markdown reports can be generated from saved evidence. **(D-6)**
+- **Where to focus:** a small section of rule-based suggestions, each citing its facts (D-18).
+- No offline, Markdown, or print export in v1 (D-6).
 
 ## 5. Business rules
 ### Support runway (calendar months)
@@ -120,7 +121,7 @@ Sort platforms by these keys in order:
   - GitHub/GitLab releases
   - GitHub releases plus community support policies for Longhorn and Harvester
   - the repository index for Helm charts
-- A full build refreshes all evidence. The offline report uses saved evidence.
+- Refreshing evidence updates the stored evidence; the timing is open (O-2).
 
 ## 7. Out of scope (stated)
 - Automatically linking chart components to independent installations.

@@ -1,9 +1,3 @@
-# Local SQLite runtime files (dev_seed.db in data/ is committed)
-local.db
-local.db-wal
-local.db-shm
-*.sqlite3
-
 # Generated artifacts
 dist/
 

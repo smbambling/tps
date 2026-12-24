@@ -1,27 +1,47 @@
 # Technology Portfolio & Strategy (TPS)
 
 ## Purpose
-Assesses technology risk, operational strain, and improvement priorities across platforms, services, and software by combining lifecycle/release evidence, explicit operational assessments, and deduplicated Jira work data. Highlights support runway, knowledge concentration, coverage gaps, and maintenance-versus-delivery tradeoffs—strictly distinguishing recorded participation from assessed proficiency and never treating ticket volume as labor, capacity, or required staffing.
+- Assesses technology risk and operational strain across platforms, services, and software.
+- Combines lifecycle and release evidence, explicit team-level assessments, and deduplicated Jira tickets.
+- Adds a small rule-based "Where to focus" section.
+- Shows facts only: ticket counts, work-type mix, participant counts. It never turns tickets into staffing, capacity, or effort numbers.
 
+## Docs (read the relevant one before starting a task)
+- `docs/SPEC.md`: required behavior.
+- `docs/GLOSSARY.md`: domain terms.
+- `docs/DECISIONS.md`: settled choices and open questions. Don't build anything that depends on an open item.
+- `docs/JIRA.md`: Jira fields, JQL, and CSV format.
+- `docs/PLAN.md`: milestones and progress. Update the checkboxes when you finish work.
 
-## Tech Stack & Deployment
-- **Backend:** Python 3.14 (`requires-python = ">=3.13"`), FastAPI, SQLAlchemy 2.0, Pydantic v2, Alembic (`backend/`).
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, shadcn/ui (`frontend/`).
-- **Database:** SQLite (`sqlite:///./local.db`) for local development; PostgreSQL 17 container (`DATABASE_URL`) in production.
-- **Containers:** Decoupled app container (`Dockerfile`) + separate Postgres container (`docker-compose.yml`).
+## Stack
+- **Backend:** Python 3.14, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic, managed with `uv` (`backend/`).
+- **Frontend:** React, TypeScript, Vite, Tailwind, shadcn/ui (`frontend/`).
+- **Database:** PostgreSQL 17 only.
+- **Development:** everything runs in `docker compose`. Don't assume Python or Node exist on the host.
 
-## Essential Commands
-- Backend dev server: `cd backend && uvicorn tps.main:app --reload`
-- Frontend dev server: `cd frontend && npm run dev`
-- Backend test suite: `cd backend && pytest`
-- Frontend test suite: `cd frontend && npm test`
-- Rebuild local SQLite seed: `cd backend && python scripts/seed_dev_db.py`
-- Run DB migrations: `cd backend && alembic upgrade head`
+## Commands (all through compose)
+- Start: `docker compose up`
+- Backend tests (targeted): `docker compose exec backend pytest -q -x --tb=short <path>`
+- Frontend tests: `docker compose exec frontend npm test -- <path>`
+- Migrations: `docker compose exec backend alembic upgrade head`
+- Dev data: `scripts/db_restore.sh` loads `data/dev_seed.sql`; `scripts/db_dump.sh` regenerates it.
 
-## Non-Negotiable Architecture Rules
-1. **Four-Tier Boundary:** Keep Authored Inventory (`schemas/inventory.py`), Imported Evidence (`schemas/evidence.py`), Draft Changesets (`schemas/changesets.py`), and Derived Snapshots (`schemas/snapshot.py`) strictly separated in schemas, DB tables, and write paths.
-2. **No Legacy Compatibility Bloat:** Do not reintroduce numeric `risk_score`, dual `chart_versions` maps, or single-instance root service fields. Legacy YAML migration belongs exclusively in `backend/scripts/import_legacy_yaml.py`.
-3. **Centralized Policy:** All `Red`/`Amber`/`Green`/`Gray` deadline rules, ranking, and rollups live exclusively in `backend/src/tps/domain/policy.py`. Never duplicate date or risk math in TypeScript.
-4. **Reviewed Mutations Only:** All inventory edits must pass through `DraftChangeset -> Validate -> FieldDiff & ImpactWarning Preview -> Revision Check -> Atomic Apply -> Snapshot Rebuild`.
-5. **Auth Readiness:** Resolve user identity exclusively via `backend/src/tps/auth.py:get_current_user` and populate `created_by`/`updated_by` on every write.
-6. **Files to Avoid Editing Manually:** `backend/alembic/versions/*`, `data/dev_seed.db`, and generated output in `dist/`.
+## Working rules
+- Run only the tests relevant to the change, in quiet mode. The user runs the full suite at milestones.
+- Work one milestone per session. Plan first, then implement.
+- Keep replies brief: report outcomes in a few lines, don't echo file contents or long summaries.
+
+## Architecture rules
+1. **Policy lives in one place:**
+   - All band rules, ranking, rollups, and "Where to focus" rules belong in `backend/src/tps/domain/`.
+   - The frontend renders values the backend computed and never repeats that math.
+2. **Edits:**
+   - Every edit flows: preview (field diffs + impact warnings) → save, with a revision check.
+   - A stale revision returns `409`.
+   - Saving rebuilds the report snapshot.
+3. **Identity:**
+   - Identity comes only from `backend/src/tps/auth.py:get_current_user` (a fixed local user in v1; real logins come later).
+   - Set `created_by` / `updated_by` on every write.
+   - Read-only roles come later, so keep mutating endpoints identifiable.
+4. **Avoid legacy bloat:** no numeric `risk_score`, no 120/180-day thresholds, no release-lag escalation.
+5. **Don't hand-edit:** `backend/alembic/versions/*` (generate these with autogenerate), and `data/dev_seed.sql` (regenerate it with the dump script).
