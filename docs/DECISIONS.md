@@ -74,6 +74,11 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 - **D-19 Tests:**
   - Claude runs only targeted tests, quietly (`pytest -q -x --tb=short`).
   - The user runs the full suite at milestones and reports only failures.
+- **D-22 Edit-flow details (M2):**
+  - Removing a catalog product that is still installed is blocked; removing a platform or service never removes products.
+  - "Only this instance" (D-12) forks the shared profile into `{profile}-{instance}` and repoints only that instance.
+  - Installation IDs are unique per owner (platform or profile); profile, instance and chart-installation IDs are global.
+  - Blocking impacts make save return `422` with the preview; nothing is written.
 
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.

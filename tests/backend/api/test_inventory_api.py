@@ -1,0 +1,86 @@
+TEAM = {"team_id": "ops", "display_name": "Ops"}
+
+
+def change(target_type, target_id, payload=None, *, base=0, op="upsert", choices=()):
+    return {
+        "target_type": target_type,
+        "target_id": target_id,
+        "operation": op,
+        "base_revision": base,
+        "payload": payload or {},
+        "shared_profile_choices": list(choices),
+    }
+
+
+def test_preview_then_save_then_stale_409(client):
+    preview = client.post("/api/v1/changes/preview", json=change("team", "ops", TEAM))
+    assert preview.status_code == 200
+    assert {d["path"] for d in preview.json()["diffs"]} == {"team_id", "display_name"}
+    assert client.get("/api/v1/teams").json() == []
+
+    saved = client.post("/api/v1/changes/save", json=change("team", "ops", TEAM))
+    assert saved.status_code == 200 and saved.json()["revision"] == 1
+
+    renamed = TEAM | {"display_name": "Operations"}
+    ok = client.post("/api/v1/changes/save", json=change("team", "ops", renamed, base=1))
+    assert ok.status_code == 200
+    stale = client.post("/api/v1/changes/save", json=change("team", "ops", renamed, base=1))
+    assert stale.status_code == 409
+    assert stale.json()["detail"] == {
+        "message": "This record changed — reload",
+        "current_revision": 2,
+    }
+    stale_preview = client.post(
+        "/api/v1/changes/preview", json=change("team", "ops", renamed, base=1)
+    )
+    assert stale_preview.status_code == 409
+
+    team = client.get("/api/v1/teams/ops").json()
+    assert team["display_name"] == "Operations"
+    assert team["meta"]["updated_by"] == "local-user"
+
+
+def test_blocked_save_returns_422_with_preview(client, seeded):
+    resp = client.post(
+        "/api/v1/changes/save", json=change("platform", "sea-vm", op="remove", base=1)
+    )
+    assert resp.status_code == 422
+    impacts = resp.json()["detail"]["preview"]["impacts"]
+    assert impacts[0]["code"] == "platform_in_use"
+    assert sorted(impacts[0]["affected_ids"]) == ["irrd-sea-instance"]
+
+
+def test_invalid_payload_is_422(client):
+    resp = client.post("/api/v1/changes/preview", json=change("team", "ops", {"team_id": "ops"}))
+    assert resp.status_code == 422
+    assert resp.json()["detail"]["errors"]
+
+
+def test_missing_record_is_404(client):
+    assert client.get("/api/v1/platforms/nope").status_code == 404
+    resp = client.post("/api/v1/changes/preview", json=change("team", "nope", op="remove", base=1))
+    assert resp.status_code == 404
+
+
+def test_reads_return_nested_service(client, seeded):
+    services = client.get("/api/v1/services").json()
+    assert [s["service_id"] for s in services] == ["irrd"]
+    assert [i["instance_id"] for i in services[0]["instances"]] == [
+        "irrd-sea-instance",
+        "irrd-iad-instance",
+    ]
+    assert {p["product_id"] for p in client.get("/api/v1/products").json()} == {
+        "nginx",
+        "postgresql",
+    }
+
+
+def test_suggest_id(client, seeded):
+    resp = client.get(
+        "/api/v1/ids/suggest", params={"kind": "platform", "name": "IRRD SEA", "category": "vm"}
+    )
+    assert resp.json() == {"id": "irrd-sea-vm"}
+    assert (
+        client.get("/api/v1/ids/suggest", params={"kind": "platform", "name": "x"}).status_code
+        == 422
+    )

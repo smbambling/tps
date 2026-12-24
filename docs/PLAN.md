@@ -27,9 +27,9 @@ Rules for working through this plan:
 - [x] `domain/jira.py`: deduplicate per ticket, attribution to shared vs instance
 
 ## M2: Database & inventory API
-- [ ] SQLAlchemy models + first Alembic migration
-- [ ] CRUD services with a revision check (409), audit fields, and safe removal rules
-- [ ] Preview endpoint (field diffs + impact warnings) and save endpoint; shared-profile choice
+- [x] SQLAlchemy models + first Alembic migration
+- [x] CRUD services with a revision check (409), audit fields, and safe removal rules
+- [x] Preview endpoint (field diffs + impact warnings) and save endpoint; shared-profile choice
 
 ## M3: Snapshot & report API
 - [ ] `snapshot_builder`, with a failed rebuild keeping the previous snapshot plus a warning

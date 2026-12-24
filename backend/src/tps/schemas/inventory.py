@@ -22,13 +22,16 @@ from .common import (
 UNASSIGNED_TEAM_ID = "unassigned"
 
 
-class Team(StrictModel):
+class TeamDraft(StrictModel):
     team_id: str
     display_name: str
+
+
+class Team(TeamDraft):
     meta: AuditMeta
 
 
-class SoftwareProduct(StrictModel):
+class SoftwareProductDraft(StrictModel):
     """Catalog definition: identity and tracking defaults, never an installed version."""
 
     product_id: str
@@ -41,6 +44,9 @@ class SoftwareProduct(StrictModel):
     chart_repo_url: str | None = None
     chart_name: str | None = None
     candidate_product_ids: list[str] = Field(default_factory=list)
+
+
+class SoftwareProduct(SoftwareProductDraft):
     meta: AuditMeta
 
 
@@ -87,7 +93,7 @@ class ChartInstallation(StrictModel):
     repo_url_override: str | None = None
 
 
-class Platform(StrictModel):
+class PlatformDraft(StrictModel):
     platform_id: str
     display_name: str
     category: PlatformCategory
@@ -96,6 +102,9 @@ class Platform(StrictModel):
     jira_component: str | None = None
     installations: list[SoftwareInstallation] = Field(default_factory=list)
     assessment: OperationalAssessment = Field(default_factory=OperationalAssessment)
+
+
+class Platform(PlatformDraft):
     meta: AuditMeta
 
 
@@ -116,7 +125,7 @@ class ServiceInstance(StrictModel):
     chart_installations: list[ChartInstallation] = Field(default_factory=list)
 
 
-class Service(StrictModel):
+class ServiceDraft(StrictModel):
     service_id: str
     display_name: str
     team_id: str = UNASSIGNED_TEAM_ID
@@ -124,4 +133,7 @@ class Service(StrictModel):
     component_profiles: list[ComponentProfile] = Field(default_factory=list)
     instances: list[ServiceInstance] = Field(default_factory=list)
     assessment: OperationalAssessment = Field(default_factory=OperationalAssessment)
+
+
+class Service(ServiceDraft):
     meta: AuditMeta

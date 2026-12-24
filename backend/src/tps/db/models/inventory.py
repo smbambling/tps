@@ -1,0 +1,195 @@
+"""Inventory tables. Roots carry `revision` + audit columns; value objects live in JSONB."""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from tps.db.base import Base
+
+ID = String(200)
+
+
+class AuditMixin:
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_by: Mapped[str] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TeamRow(AuditMixin, Base):
+    __tablename__ = "teams"
+
+    team_id: Mapped[str] = mapped_column(ID, primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+
+
+class SoftwareProductRow(AuditMixin, Base):
+    __tablename__ = "software_products"
+
+    product_id: Mapped[str] = mapped_column(ID, primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+    purpose: Mapped[str] = mapped_column(Text)
+    package_type: Mapped[str] = mapped_column(String(40))
+    comparison_scope: Mapped[str] = mapped_column(String(40))
+    lifecycle_source: Mapped[str | None] = mapped_column(String(200))
+    release_source: Mapped[str | None] = mapped_column(String(200))
+    chart_repo_url: Mapped[str | None] = mapped_column(Text)
+    chart_name: Mapped[str | None] = mapped_column(String(200))
+    candidate_product_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+
+
+class PlatformRow(AuditMixin, Base):
+    __tablename__ = "platforms"
+
+    platform_id: Mapped[str] = mapped_column(ID, primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(40))
+    platform_model: Mapped[str] = mapped_column(String(40))
+    team_id: Mapped[str | None] = mapped_column(
+        ForeignKey("teams.team_id", ondelete="SET NULL"), index=True
+    )
+    jira_component: Mapped[str | None] = mapped_column(String(200))
+    assessment: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+    installations: Mapped[list[SoftwareInstallationRow]] = relationship(
+        back_populates="platform",
+        cascade="all, delete-orphan",
+        order_by="SoftwareInstallationRow.position",
+    )
+
+
+class ServiceRow(AuditMixin, Base):
+    __tablename__ = "services"
+
+    service_id: Mapped[str] = mapped_column(ID, primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+    team_id: Mapped[str | None] = mapped_column(
+        ForeignKey("teams.team_id", ondelete="SET NULL"), index=True
+    )
+    jira_component: Mapped[str | None] = mapped_column(String(200))
+    assessment: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+    component_profiles: Mapped[list[ComponentProfileRow]] = relationship(
+        back_populates="service",
+        cascade="all, delete-orphan",
+        order_by="ComponentProfileRow.position",
+    )
+    instances: Mapped[list[ServiceInstanceRow]] = relationship(
+        back_populates="service",
+        cascade="all, delete-orphan",
+        order_by="ServiceInstanceRow.position",
+    )
+
+
+class ComponentProfileRow(Base):
+    __tablename__ = "component_profiles"
+
+    profile_id: Mapped[str] = mapped_column(ID, primary_key=True)
+    service_id: Mapped[str] = mapped_column(
+        ForeignKey("services.service_id", ondelete="CASCADE"), index=True
+    )
+    display_name: Mapped[str] = mapped_column(String(200))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    service: Mapped[ServiceRow] = relationship(back_populates="component_profiles")
+    installations: Mapped[list[SoftwareInstallationRow]] = relationship(
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        order_by="SoftwareInstallationRow.position",
+    )
+
+
+class ServiceInstanceRow(Base):
+    __tablename__ = "service_instances"
+
+    instance_id: Mapped[str] = mapped_column(ID, primary_key=True)
+    service_id: Mapped[str] = mapped_column(
+        ForeignKey("services.service_id", ondelete="CASCADE"), index=True
+    )
+    display_name: Mapped[str] = mapped_column(String(200))
+    hosting_platform_id: Mapped[str] = mapped_column(
+        ForeignKey("platforms.platform_id", ondelete="RESTRICT"), index=True
+    )
+    component_profile_id: Mapped[str] = mapped_column(
+        # NO ACTION (checked at statement end) so a service delete can cascade both tables.
+        ForeignKey("component_profiles.profile_id"),
+        index=True,
+    )
+    environments: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    service: Mapped[ServiceRow] = relationship(back_populates="instances")
+    chart_installations: Mapped[list[ChartInstallationRow]] = relationship(
+        back_populates="instance",
+        cascade="all, delete-orphan",
+        order_by="ChartInstallationRow.position",
+    )
+
+
+class ChartInstallationRow(Base):
+    __tablename__ = "chart_installations"
+
+    chart_installation_id: Mapped[str] = mapped_column(ID, primary_key=True)
+    instance_id: Mapped[str] = mapped_column(
+        ForeignKey("service_instances.instance_id", ondelete="CASCADE"), index=True
+    )
+    product_id: Mapped[str] = mapped_column(
+        ForeignKey("software_products.product_id", ondelete="RESTRICT"), index=True
+    )
+    chart_version: Mapped[str] = mapped_column(String(100))
+    release_name: Mapped[str] = mapped_column(String(200))
+    namespace: Mapped[str] = mapped_column(String(200))
+    repo_url_override: Mapped[str | None] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    instance: Mapped[ServiceInstanceRow] = relationship(back_populates="chart_installations")
+
+
+class SoftwareInstallationRow(Base):
+    """Owned by exactly one platform or one component profile; ID unique per owner."""
+
+    __tablename__ = "software_installations"
+    __table_args__ = (
+        CheckConstraint(
+            "(platform_id IS NULL) <> (profile_id IS NULL)", name="installation_one_owner"
+        ),
+        UniqueConstraint("platform_id", "installation_id", name="uq_installation_platform"),
+        UniqueConstraint("profile_id", "installation_id", name="uq_installation_profile"),
+    )
+
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    installation_id: Mapped[str] = mapped_column(ID)
+    platform_id: Mapped[str | None] = mapped_column(
+        ForeignKey("platforms.platform_id", ondelete="CASCADE"), index=True
+    )
+    profile_id: Mapped[str | None] = mapped_column(
+        ForeignKey("component_profiles.profile_id", ondelete="CASCADE"), index=True
+    )
+    product_id: Mapped[str] = mapped_column(
+        ForeignKey("software_products.product_id", ondelete="RESTRICT"), index=True
+    )
+    recorded_version: Mapped[str | None] = mapped_column(String(200))
+    provenance: Mapped[str] = mapped_column(String(40))
+    evidence_validity: Mapped[str] = mapped_column(String(40))
+    owner_chart_installation_id: Mapped[str | None] = mapped_column(ID)
+    is_os_layer: Mapped[bool] = mapped_column(default=False)
+    recorded_lifecycle_phase: Mapped[str | None] = mapped_column(String(40))
+    runtime_dependencies: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    assessment: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+    platform: Mapped[PlatformRow | None] = relationship(back_populates="installations")
+    profile: Mapped[ComponentProfileRow | None] = relationship(back_populates="installations")

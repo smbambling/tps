@@ -1,0 +1,422 @@
+"""ORM ↔ schema mapping and read queries for the inventory aggregates."""
+
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from tps.auth import CurrentUser
+from tps.db.models import (
+    ChartInstallationRow,
+    ComponentProfileRow,
+    PlatformRow,
+    ServiceInstanceRow,
+    ServiceRow,
+    SoftwareInstallationRow,
+    SoftwareProductRow,
+    TeamRow,
+)
+from tps.domain import ids
+from tps.domain.changes import ChangeContext
+from tps.schemas.changesets import TargetType
+from tps.schemas.common import AuditMeta, PlatformCategory
+from tps.schemas.inventory import (
+    UNASSIGNED_TEAM_ID,
+    ChartInstallation,
+    ComponentProfile,
+    OperationalAssessment,
+    Platform,
+    PlatformDraft,
+    Service,
+    ServiceDraft,
+    ServiceInstance,
+    SoftwareInstallation,
+    SoftwareProduct,
+    SoftwareProductDraft,
+    Team,
+    TeamDraft,
+)
+from tps.services.errors import NotFound
+
+Root = TeamRow | SoftwareProductRow | PlatformRow | ServiceRow
+
+ROW_TYPES: dict[TargetType, type[Root]] = {
+    "team": TeamRow,
+    "software_product": SoftwareProductRow,
+    "platform": PlatformRow,
+    "service": ServiceRow,
+}
+
+_LOAD = {
+    "platform": [selectinload(PlatformRow.installations)],
+    "service": [
+        selectinload(ServiceRow.component_profiles).selectinload(ComponentProfileRow.installations),
+        selectinload(ServiceRow.instances).selectinload(ServiceInstanceRow.chart_installations),
+    ],
+}
+
+
+# --- Row → schema ---
+
+
+def _meta(row: Root) -> AuditMeta:
+    return AuditMeta(
+        revision=row.revision,
+        created_by=row.created_by,
+        created_at=row.created_at,
+        updated_by=row.updated_by,
+        updated_at=row.updated_at,
+    )
+
+
+def _installation(row: SoftwareInstallationRow) -> SoftwareInstallation:
+    return SoftwareInstallation(
+        installation_id=row.installation_id,
+        product_id=row.product_id,
+        recorded_version=row.recorded_version,
+        provenance=row.provenance,
+        evidence_validity=row.evidence_validity,
+        owner_chart_installation_id=row.owner_chart_installation_id,
+        is_os_layer=row.is_os_layer,
+        recorded_lifecycle_phase=row.recorded_lifecycle_phase,
+        runtime_dependencies=row.runtime_dependencies,
+        assessment=OperationalAssessment.model_validate(row.assessment),
+    )
+
+
+def team_schema(row: TeamRow) -> Team:
+    return Team(team_id=row.team_id, display_name=row.display_name, meta=_meta(row))
+
+
+def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
+    return SoftwareProduct(
+        product_id=row.product_id,
+        display_name=row.display_name,
+        purpose=row.purpose,
+        package_type=row.package_type,
+        comparison_scope=row.comparison_scope,
+        lifecycle_source=row.lifecycle_source,
+        release_source=row.release_source,
+        chart_repo_url=row.chart_repo_url,
+        chart_name=row.chart_name,
+        candidate_product_ids=row.candidate_product_ids,
+        meta=_meta(row),
+    )
+
+
+def platform_schema(row: PlatformRow) -> Platform:
+    return Platform(
+        platform_id=row.platform_id,
+        display_name=row.display_name,
+        category=row.category,
+        platform_model=row.platform_model,
+        team_id=row.team_id or UNASSIGNED_TEAM_ID,
+        jira_component=row.jira_component,
+        installations=[_installation(i) for i in row.installations],
+        assessment=OperationalAssessment.model_validate(row.assessment),
+        meta=_meta(row),
+    )
+
+
+def service_schema(row: ServiceRow) -> Service:
+    return Service(
+        service_id=row.service_id,
+        display_name=row.display_name,
+        team_id=row.team_id or UNASSIGNED_TEAM_ID,
+        jira_component=row.jira_component,
+        component_profiles=[
+            ComponentProfile(
+                profile_id=p.profile_id,
+                display_name=p.display_name,
+                installations=[_installation(i) for i in p.installations],
+            )
+            for p in row.component_profiles
+        ],
+        instances=[
+            ServiceInstance(
+                instance_id=i.instance_id,
+                display_name=i.display_name,
+                hosting_platform_id=i.hosting_platform_id,
+                component_profile_id=i.component_profile_id,
+                environments=i.environments,
+                chart_installations=[
+                    ChartInstallation(
+                        chart_installation_id=c.chart_installation_id,
+                        product_id=c.product_id,
+                        chart_version=c.chart_version,
+                        release_name=c.release_name,
+                        namespace=c.namespace,
+                        repo_url_override=c.repo_url_override,
+                    )
+                    for c in i.chart_installations
+                ],
+            )
+            for i in row.instances
+        ],
+        assessment=OperationalAssessment.model_validate(row.assessment),
+        meta=_meta(row),
+    )
+
+
+SCHEMA: dict[TargetType, Callable[[Any], Team | SoftwareProduct | Platform | Service]] = {
+    "team": team_schema,
+    "software_product": product_schema,
+    "platform": platform_schema,
+    "service": service_schema,
+}
+
+
+# --- Reads ---
+
+
+def load_row(
+    session: Session, target_type: TargetType, target_id: str, *, for_update: bool = False
+) -> Root | None:
+    row_type = ROW_TYPES[target_type]
+    stmt = select(row_type).where(_pk(row_type) == target_id).options(*_LOAD.get(target_type, []))
+    if for_update:
+        stmt = stmt.with_for_update(of=row_type)
+    return session.scalars(stmt).one_or_none()
+
+
+def _pk(row_type: type[Root]) -> Any:
+    return row_type.__mapper__.primary_key[0]
+
+
+def list_records(session: Session, target_type: TargetType) -> list[Any]:
+    row_type = ROW_TYPES[target_type]
+    stmt = select(row_type).options(*_LOAD.get(target_type, [])).order_by(_pk(row_type))
+    return [SCHEMA[target_type](r) for r in session.scalars(stmt)]
+
+
+def get_record(session: Session, target_type: TargetType, target_id: str) -> Any:
+    row = load_row(session, target_type, target_id)
+    if row is None:
+        raise NotFound(f"{target_type} {target_id} not found")
+    return SCHEMA[target_type](row)
+
+
+def build_context(
+    session: Session, target_type: TargetType, target_id: str, *, target_exists: bool
+) -> ChangeContext:
+    """Everything the domain rules need to know about records other than the target."""
+    other_service = target_id if target_type == "service" else None
+
+    def foreign(stmt: Any) -> frozenset[str]:
+        return frozenset(r[0] for r in session.execute(stmt) if r[1] != other_service)
+
+    hosted: dict[str, list[str]] = {}
+    for inst_id, platform_id in session.execute(
+        select(ServiceInstanceRow.instance_id, ServiceInstanceRow.hosting_platform_id)
+    ):
+        hosted.setdefault(platform_id, []).append(inst_id)
+
+    usage: dict[str, set[str]] = {}
+    for row in session.execute(
+        select(
+            SoftwareInstallationRow.product_id,
+            SoftwareInstallationRow.runtime_dependencies,
+            SoftwareInstallationRow.platform_id,
+            ComponentProfileRow.service_id,
+        ).outerjoin(
+            ComponentProfileRow,
+            SoftwareInstallationRow.profile_id == ComponentProfileRow.profile_id,
+        )
+    ):
+        owner = row.platform_id or row.service_id
+        for product_id in [row.product_id, *(d["product_id"] for d in row.runtime_dependencies)]:
+            usage.setdefault(product_id, set()).add(owner)
+    for product_id, service_id in session.execute(
+        select(ChartInstallationRow.product_id, ServiceInstanceRow.service_id).join(
+            ServiceInstanceRow
+        )
+    ):
+        usage.setdefault(product_id, set()).add(service_id)
+
+    team_usage: dict[str, list[str]] = {}
+    for model, pk in ((PlatformRow, PlatformRow.platform_id), (ServiceRow, ServiceRow.service_id)):
+        for team_id, record_id in session.execute(
+            select(model.team_id, pk).where(model.team_id.is_not(None)).order_by(pk)
+        ):
+            team_usage.setdefault(team_id, []).append(record_id)
+
+    return ChangeContext(
+        team_ids=frozenset(session.scalars(select(TeamRow.team_id))),
+        product_ids=frozenset(session.scalars(select(SoftwareProductRow.product_id))),
+        platform_ids=frozenset(session.scalars(select(PlatformRow.platform_id))),
+        foreign_child_ids={
+            "profile": foreign(
+                select(ComponentProfileRow.profile_id, ComponentProfileRow.service_id)
+            ),
+            "instance": foreign(
+                select(ServiceInstanceRow.instance_id, ServiceInstanceRow.service_id)
+            ),
+            "chart_installation": foreign(
+                select(
+                    ChartInstallationRow.chart_installation_id, ServiceInstanceRow.service_id
+                ).join(ServiceInstanceRow)
+            ),
+        },
+        hosted_instances=hosted,
+        product_usage={k: sorted(v) for k, v in usage.items()},
+        team_usage=team_usage,
+        target_exists=target_exists,
+    )
+
+
+IdKind = TargetType | str  # plus "instance", "profile"
+
+
+def suggest_id(
+    session: Session, kind: IdKind, name: str, category: PlatformCategory | None = None
+) -> str:
+    """SPEC §2.5: generated from the name, unique among existing IDs of that kind."""
+    match kind:
+        case "platform":
+            if category is None:
+                raise ValueError("category is required for platform IDs")
+            existing = set(session.scalars(select(PlatformRow.platform_id)))
+            return ids.platform_id(name, category, existing)
+        case "instance":
+            existing = set(session.scalars(select(ServiceInstanceRow.instance_id)))
+            return ids.instance_id(name, existing)
+        case "profile":
+            return ids.plain_id(name, set(session.scalars(select(ComponentProfileRow.profile_id))))
+        case "service" | "software_product" | "team":
+            row_type = ROW_TYPES[kind]
+            return ids.plain_id(name, set(session.scalars(select(_pk(row_type)))))
+    raise ValueError(f"unknown ID kind {kind!r}")
+
+
+# --- Writes (schema → row) ---
+
+
+def _sync[R](
+    rows: list[R], items: Sequence[Any], key: str, make: Callable[[], R], fill: Callable[..., None]
+) -> list[R]:
+    """Update children in place by ID, add new ones, drop the rest (delete-orphan)."""
+    existing = {getattr(r, key): r for r in rows}
+    out: list[R] = []
+    for pos, item in enumerate(items):
+        row = existing.pop(getattr(item, key), None) or make()
+        fill(row, item, pos)
+        out.append(row)
+    return out
+
+
+def _fill_installation(row: SoftwareInstallationRow, item: SoftwareInstallation, pos: int) -> None:
+    data = item.model_dump(mode="json")
+    for field in (
+        "installation_id",
+        "product_id",
+        "recorded_version",
+        "provenance",
+        "evidence_validity",
+        "owner_chart_installation_id",
+        "is_os_layer",
+        "recorded_lifecycle_phase",
+        "runtime_dependencies",
+        "assessment",
+    ):
+        setattr(row, field, data[field])
+    row.position = pos
+
+
+def _sync_installations(
+    rows: list[SoftwareInstallationRow], items: Sequence[SoftwareInstallation]
+) -> list[SoftwareInstallationRow]:
+    return _sync(rows, items, "installation_id", SoftwareInstallationRow, _fill_installation)
+
+
+def _fill_chart(row: ChartInstallationRow, item: ChartInstallation, pos: int) -> None:
+    for field, value in item.model_dump(mode="json").items():
+        setattr(row, field, value)
+    row.position = pos
+
+
+def _fill_profile(row: ComponentProfileRow, item: ComponentProfile, pos: int) -> None:
+    row.profile_id = item.profile_id
+    row.display_name = item.display_name
+    row.position = pos
+    row.installations = _sync_installations(list(row.installations), item.installations)
+
+
+def _fill_instance(row: ServiceInstanceRow, item: ServiceInstance, pos: int) -> None:
+    row.instance_id = item.instance_id
+    row.display_name = item.display_name
+    row.hosting_platform_id = item.hosting_platform_id
+    row.component_profile_id = item.component_profile_id
+    row.environments = list(item.environments)
+    row.position = pos
+    row.chart_installations = _sync(
+        list(row.chart_installations),
+        item.chart_installations,
+        "chart_installation_id",
+        ChartInstallationRow,
+        _fill_chart,
+    )
+
+
+def _team(team_id: str) -> str | None:
+    return None if team_id == UNASSIGNED_TEAM_ID else team_id
+
+
+def write_draft(row: Root, draft: Any) -> None:
+    match draft:
+        case TeamDraft():
+            row.team_id = draft.team_id
+            row.display_name = draft.display_name
+        case SoftwareProductDraft():
+            for field, value in draft.model_dump(mode="json").items():
+                setattr(row, field, value)
+        case PlatformDraft():
+            row.platform_id = draft.platform_id
+            row.display_name = draft.display_name
+            row.category = draft.category.value
+            row.platform_model = draft.platform_model.value
+            row.team_id = _team(draft.team_id)
+            row.jira_component = draft.jira_component
+            row.assessment = draft.assessment.model_dump(mode="json")
+            row.installations = _sync_installations(list(row.installations), draft.installations)
+        case ServiceDraft():
+            row.service_id = draft.service_id
+            row.display_name = draft.display_name
+            row.team_id = _team(draft.team_id)
+            row.jira_component = draft.jira_component
+            row.assessment = draft.assessment.model_dump(mode="json")
+            row.component_profiles = _sync(
+                list(row.component_profiles),
+                draft.component_profiles,
+                "profile_id",
+                ComponentProfileRow,
+                _fill_profile,
+            )
+            row.instances = _sync(
+                list(row.instances),
+                draft.instances,
+                "instance_id",
+                ServiceInstanceRow,
+                _fill_instance,
+            )
+
+
+def stamp(row: Root, user: CurrentUser, *, created: bool) -> None:
+    now = datetime.now(UTC)
+    if created:
+        row.revision = 1
+        row.created_by = user.id
+        row.created_at = now
+    else:
+        row.revision += 1
+    row.updated_by = user.id
+    row.updated_at = now
+
+
+def unassign_team(session: Session, team_id: str, user: CurrentUser) -> None:
+    """Removing a team leaves its platforms/services `unassigned` (and bumps their revision)."""
+    for model in (PlatformRow, ServiceRow):
+        for row in session.scalars(select(model).where(model.team_id == team_id).with_for_update()):
+            row.team_id = None
+            stamp(row, user, created=False)

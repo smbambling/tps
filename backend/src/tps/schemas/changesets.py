@@ -7,6 +7,7 @@ from pydantic import Field
 from .common import StrictModel
 
 TargetType = Literal["platform", "service", "software_product", "team"]
+Operation = Literal["upsert", "remove"]
 
 
 class FieldDiff(StrictModel):
@@ -34,14 +35,28 @@ class SharedProfileChoice(StrictModel):
 class ChangeRequest(StrictModel):
     target_type: TargetType
     target_id: str
+    operation: Operation = "upsert"
     base_revision: int = Field(ge=0)  # 0 = new record
-    payload: dict[str, Any]
+    payload: dict[str, Any] = Field(default_factory=dict)  # ignored for "remove"
     shared_profile_choices: list[SharedProfileChoice] = Field(default_factory=list)
 
 
 class ChangePreview(StrictModel):
     target_type: TargetType
     target_id: str
+    operation: Operation = "upsert"
     base_revision: int
     diffs: list[FieldDiff] = Field(default_factory=list)
     impacts: list[ImpactWarning] = Field(default_factory=list)
+
+    @property
+    def is_blocked(self) -> bool:
+        return any(i.severity == "blocking" for i in self.impacts)
+
+
+class SaveResult(StrictModel):
+    target_type: TargetType
+    target_id: str
+    operation: Operation
+    revision: int | None  # None after a removal
+    preview: ChangePreview

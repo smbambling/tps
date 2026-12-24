@@ -1,0 +1,300 @@
+from dataclasses import replace
+
+import pytest
+from pydantic import ValidationError
+
+from tps.domain.changes import ChangeContext, apply_profile_choices, diff, evaluate
+from tps.schemas.changesets import ChangeRequest, SharedProfileChoice
+from tps.schemas.inventory import (
+    ComponentProfile,
+    PlatformDraft,
+    ServiceDraft,
+    ServiceInstance,
+    SoftwareInstallation,
+    SoftwareProductDraft,
+)
+
+CTX = ChangeContext(
+    team_ids=frozenset({"ops"}),
+    product_ids=frozenset({"postgresql", "k3s", "rhel"}),
+    platform_ids=frozenset({"sea-vm", "iad-vm"}),
+)
+
+
+def pg(version: str, iid: str = "db") -> SoftwareInstallation:
+    return SoftwareInstallation(
+        installation_id=iid, product_id="postgresql", recorded_version=version
+    )
+
+
+def service(sea_profile: str = "shared", pg_version: str = "15.2") -> ServiceDraft:
+    return ServiceDraft(
+        service_id="irrd",
+        display_name="IRRD",
+        component_profiles=[
+            ComponentProfile(
+                profile_id="shared", display_name="Shared", installations=[pg(pg_version)]
+            )
+        ],
+        instances=[
+            ServiceInstance(
+                instance_id="irrd-sea-instance",
+                display_name="IRRD SEA",
+                hosting_platform_id="sea-vm",
+                component_profile_id=sea_profile,
+            ),
+            ServiceInstance(
+                instance_id="irrd-iad-instance",
+                display_name="IRRD IAD",
+                hosting_platform_id="iad-vm",
+                component_profile_id="shared",
+            ),
+        ],
+    )
+
+
+def platform(**kw) -> PlatformDraft:
+    data = {
+        "platform_id": "sea-vm",
+        "display_name": "SEA",
+        "category": "vm",
+        "platform_model": "layered",
+    } | kw
+    return PlatformDraft.model_validate(data)
+
+
+def req(target_type, target_id, payload=None, *, base=1, op="upsert", choices=()) -> ChangeRequest:
+    return ChangeRequest(
+        target_type=target_type,
+        target_id=target_id,
+        operation=op,
+        base_revision=base,
+        payload=payload.model_dump(mode="json") if payload is not None else {},
+        shared_profile_choices=list(choices),
+    )
+
+
+def codes(preview) -> dict[str, str]:
+    return {i.code: i.severity for i in preview.impacts}
+
+
+# --- diff ---
+
+
+def test_diff_keys_list_items_by_id():
+    old = service().model_dump(mode="json")
+    new = service(pg_version="15.20").model_dump(mode="json")
+    new["instances"][0]["display_name"] = "IRRD Seattle"
+    paths = {d.path: (d.old_value, d.new_value) for d in diff(old, new)}
+    assert paths == {
+        "component_profiles[shared].installations[db].recorded_version": ("15.2", "15.20"),
+        "instances[irrd-sea-instance].display_name": ("IRRD SEA", "IRRD Seattle"),
+    }
+
+
+def test_diff_added_and_removed_items():
+    old = {"installations": [{"installation_id": "a", "v": 1}]}
+    new = {"installations": [{"installation_id": "b", "v": 2}]}
+    got = [(d.path, d.change_type) for d in diff(old, new)]
+    assert got == [("installations[a]", "removed"), ("installations[b]", "added")]
+
+
+def test_create_diff_skips_empty_values():
+    preview = evaluate(req("platform", "sea-vm", platform(), base=0), None, CTX).preview
+    paths = {d.path for d in preview.diffs}
+    assert "platform_id" in paths and "installations" not in paths and "jira_component" not in paths
+    assert all(d.change_type == "added" for d in preview.diffs)
+
+
+# --- identity ---
+
+
+def test_id_locked_after_first_save():
+    p = evaluate(
+        req("platform", "sea-vm", platform(platform_id="renamed")), platform(), CTX
+    ).preview
+    assert codes(p)["id_mismatch"] == "blocking"
+    assert p.is_blocked
+
+
+def test_create_with_taken_id_is_blocked():
+    ctx = replace(CTX, target_exists=True)
+    p = evaluate(req("platform", "sea-vm", platform(), base=0), None, ctx).preview
+    assert codes(p)["id_taken"] == "blocking"
+
+
+def test_invalid_payload_raises():
+    with pytest.raises(ValidationError):
+        evaluate(
+            ChangeRequest(target_type="team", target_id="t", base_revision=0, payload={"x": 1}),
+            None,
+            CTX,
+        )
+
+
+# --- references ---
+
+
+def test_unknown_references_block():
+    draft = platform(
+        team_id="nobody", installations=[{"installation_id": "x", "product_id": "zzz"}]
+    )
+    p = evaluate(req("platform", "sea-vm", draft, base=0), None, CTX).preview
+    assert codes(p) == {"unknown_team": "blocking", "unknown_product": "blocking"}
+
+
+def test_unassigned_team_is_allowed():
+    p = evaluate(req("platform", "sea-vm", platform(), base=0), None, CTX).preview
+    assert not p.is_blocked
+
+
+def test_service_unknown_platform_and_profile():
+    draft = service(sea_profile="missing")
+    draft.instances[1].hosting_platform_id = "nowhere"
+    p = evaluate(req("service", "irrd", draft, base=0), None, CTX).preview
+    blocked = {i.code: i.affected_ids for i in p.impacts}
+    assert blocked["unknown_platform"] == ["nowhere"]
+    assert blocked["unknown_profile"] == ["missing"]
+
+
+def test_duplicate_and_foreign_child_ids():
+    draft = platform(installations=[pg("1", "db"), pg("2", "db")])
+    p = evaluate(req("platform", "sea-vm", draft, base=0), None, CTX).preview
+    assert codes(p)["duplicate_id"] == "blocking"
+
+    ctx = replace(CTX, foreign_child_ids={"instance": frozenset({"irrd-sea-instance"})})
+    p = evaluate(req("service", "irrd", service(), base=0), None, ctx).preview
+    assert {i.code: i.affected_ids for i in p.impacts}["id_taken"] == ["irrd-sea-instance"]
+
+
+# --- advisory ---
+
+
+def test_incomplete_k3s_version_warns_but_does_not_block():
+    draft = platform(
+        installations=[{"installation_id": "k", "product_id": "k3s", "recorded_version": "v1.30.4"}]
+    )
+    p = evaluate(req("platform", "sea-vm", draft, base=0), None, CTX).preview
+    assert codes(p) == {"incomplete_distro_version": "warning"}
+    assert not p.is_blocked
+
+
+# --- catalog ---
+
+
+def test_catalog_rename_lists_every_user():
+    old = SoftwareProductDraft(product_id="nginx", display_name="nginx", purpose="proxy")
+    new = old.model_copy(update={"display_name": "Nginx"})
+    ctx = replace(CTX, product_usage={"nginx": ["irrd", "sea-vm"]})
+    p = evaluate(req("software_product", "nginx", new), old, ctx).preview
+    (impact,) = p.impacts
+    assert impact.code == "catalog_shared_edit" and impact.severity == "info"
+    assert impact.affected_ids == ["irrd", "sea-vm"]
+    assert "nginx → Nginx" in impact.message
+
+
+# --- removal ---
+
+
+def test_remove_platform_hosting_instances_is_blocked():
+    ctx = replace(CTX, hosted_instances={"sea-vm": ["irrd-sea-instance"]})
+    p = evaluate(req("platform", "sea-vm", op="remove"), platform(), ctx).preview
+    assert codes(p) == {"platform_in_use": "blocking"}
+    assert all(d.change_type == "removed" for d in p.diffs)
+
+
+def test_remove_unused_platform_keeps_history():
+    p = evaluate(req("platform", "sea-vm", op="remove"), platform(), CTX).preview
+    assert codes(p) == {"removal_keeps_history": "info"}
+
+
+def test_remove_installed_product_is_blocked():
+    ctx = replace(CTX, product_usage={"postgresql": ["irrd"]})
+    old = SoftwareProductDraft(product_id="postgresql", display_name="PostgreSQL", purpose="db")
+    p = evaluate(req("software_product", "postgresql", op="remove"), old, ctx).preview
+    assert codes(p) == {"product_in_use": "blocking"}
+
+
+def test_remove_team_lists_records_that_become_unassigned():
+    from tps.schemas.inventory import TeamDraft
+
+    ctx = replace(CTX, team_usage={"ops": ["irrd", "sea-vm"]})
+    p = evaluate(req("team", "ops", op="remove"), TeamDraft(team_id="ops", display_name="Ops"), ctx)
+    (impact,) = p.preview.impacts
+    assert impact.code == "team_assignments_unassigned"
+    assert impact.affected_ids == ["irrd", "sea-vm"]
+
+
+# --- shared profiles (D-12) ---
+
+
+def test_shared_profile_edit_requires_choice():
+    p = evaluate(req("service", "irrd", service(pg_version="15.20")), service(), CTX).preview
+    impact = next(i for i in p.impacts if i.code == "shared_profile_choice_required")
+    assert impact.severity == "blocking"
+    assert impact.affected_ids == ["irrd-sea-instance", "irrd-iad-instance"]
+
+
+def test_unchanged_shared_profile_needs_no_choice():
+    new = service()
+    new.display_name = "IRRD v2"
+    p = evaluate(req("service", "irrd", new), service(), CTX).preview
+    assert not p.is_blocked
+
+
+def test_all_instances_choice_updates_shared_profile():
+    choice = SharedProfileChoice(profile_id="shared", scope="all_instances")
+    ev = evaluate(
+        req("service", "irrd", service(pg_version="15.20"), choices=[choice]), service(), CTX
+    )
+    impact = next(i for i in ev.preview.impacts if i.code == "shared_profile_all_instances")
+    assert impact.affected_ids == ["irrd-sea-instance", "irrd-iad-instance"]
+    assert ev.effective.component_profiles[0].installations[0].recorded_version == "15.20"
+    assert not ev.preview.is_blocked
+
+
+def test_this_instance_choice_forks_profile():
+    choice = SharedProfileChoice(
+        profile_id="shared", scope="this_instance", instance_id="irrd-sea-instance"
+    )
+    ev = evaluate(
+        req("service", "irrd", service(pg_version="15.20"), choices=[choice]), service(), CTX
+    )
+    assert not ev.preview.is_blocked
+    profiles = {p.profile_id: p for p in ev.effective.component_profiles}
+    assert profiles["shared"].installations[0].recorded_version == "15.2"
+    fork = profiles["shared-irrd-sea-instance"]
+    assert fork.installations[0].recorded_version == "15.20"
+    assert fork.display_name == "Shared (IRRD SEA)"
+    by_inst = {i.instance_id: i.component_profile_id for i in ev.effective.instances}
+    assert by_inst == {"irrd-sea-instance": fork.profile_id, "irrd-iad-instance": "shared"}
+    paths = {d.path for d in ev.preview.diffs}
+    assert "component_profiles[shared-irrd-sea-instance]" in paths
+    assert "instances[irrd-sea-instance].component_profile_id" in paths
+
+
+def test_fork_id_avoids_taken_profile_ids():
+    choice = SharedProfileChoice(
+        profile_id="shared", scope="this_instance", instance_id="irrd-sea-instance"
+    )
+    out = apply_profile_choices(
+        service(pg_version="15.20"), service(), [choice], {"shared-irrd-sea-instance"}
+    )
+    assert "shared-irrd-sea-instance-2" in {p.profile_id for p in out.component_profiles}
+
+
+def test_this_instance_choice_for_wrong_instance_blocks():
+    choice = SharedProfileChoice(profile_id="shared", scope="this_instance", instance_id="other")
+    p = evaluate(
+        req("service", "irrd", service(pg_version="15.20"), choices=[choice]), service(), CTX
+    )
+    assert codes(p.preview)["invalid_profile_choice"] == "blocking"
+
+
+def test_new_team_is_not_an_unknown_team_reference():
+    from tps.schemas.inventory import TeamDraft
+
+    p = evaluate(
+        req("team", "new", TeamDraft(team_id="new", display_name="New"), base=0), None, CTX
+    )
+    assert not p.preview.impacts

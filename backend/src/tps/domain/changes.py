@@ -1,0 +1,513 @@
+"""Preview rules for inventory edits (D-4, D-12, SPEC §2): field diffs and impact warnings.
+
+Pure: the service layer loads the current record and a `ChangeContext`, this module
+decides what the change does and whether it may be saved.
+"""
+
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from tps.domain import policy
+from tps.domain.ids import unique_id
+from tps.schemas.changesets import (
+    ChangePreview,
+    ChangeRequest,
+    FieldDiff,
+    ImpactWarning,
+    SharedProfileChoice,
+    TargetType,
+)
+from tps.schemas.inventory import (
+    UNASSIGNED_TEAM_ID,
+    ComponentProfile,
+    PlatformDraft,
+    ServiceDraft,
+    SoftwareInstallation,
+    SoftwareProductDraft,
+    TeamDraft,
+)
+
+Draft = TeamDraft | SoftwareProductDraft | PlatformDraft | ServiceDraft
+
+DRAFT_TYPES: dict[TargetType, type[Draft]] = {
+    "team": TeamDraft,
+    "software_product": SoftwareProductDraft,
+    "platform": PlatformDraft,
+    "service": ServiceDraft,
+}
+ID_FIELD: dict[TargetType, str] = {
+    "team": "team_id",
+    "software_product": "product_id",
+    "platform": "platform_id",
+    "service": "service_id",
+}
+# Fields that identify list items, so diff paths read `instances[irrd-sea-instance].x`.
+ITEM_ID_KEYS = (
+    "installation_id",
+    "instance_id",
+    "profile_id",
+    "chart_installation_id",
+    "dependency_id",
+)
+# Globally unique child IDs; the service supplies those owned by other records.
+CHILD_KINDS = ("profile", "instance", "chart_installation")
+
+
+@dataclass(frozen=True)
+class ChangeContext:
+    team_ids: frozenset[str] = frozenset()
+    product_ids: frozenset[str] = frozenset()
+    platform_ids: frozenset[str] = frozenset()
+    # kind (CHILD_KINDS) -> IDs owned by records other than the target
+    foreign_child_ids: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    # platform_id -> instance IDs hosted on it (all services)
+    hosted_instances: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    # product_id -> platform/service IDs that install it
+    product_usage: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    # team_id -> platform/service IDs assigned to it
+    team_usage: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    # a record with the target ID already exists (only meaningful for a create)
+    target_exists: bool = False
+
+
+@dataclass(frozen=True)
+class Evaluation:
+    preview: ChangePreview
+    effective: Draft | None  # what save writes; None for a removal
+
+
+# --- Diffs ---
+
+
+def _is_empty(value: Any) -> bool:
+    return value is None or value == [] or value == {}
+
+
+def _item_key(items: list[Any]) -> str | None:
+    if not items or not all(isinstance(i, dict) for i in items):
+        return None
+    for key in ITEM_ID_KEYS:
+        if all(key in i for i in items):
+            return key
+    return None
+
+
+def diff(old: Any, new: Any, path: str = "") -> list[FieldDiff]:
+    """Recursive field diff of plain JSON values (dicts from `model_dump(mode="json")`)."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        out: list[FieldDiff] = []
+        for key in list(old) + [k for k in new if k not in old]:
+            sub = f"{path}.{key}" if path else key
+            if key not in new:
+                if not _is_empty(old[key]):
+                    out.append(FieldDiff(path=sub, change_type="removed", old_value=old[key]))
+            elif key not in old:
+                if not _is_empty(new[key]):
+                    out.append(FieldDiff(path=sub, change_type="added", new_value=new[key]))
+            else:
+                out.extend(diff(old[key], new[key], sub))
+        return out
+    if isinstance(old, list) and isinstance(new, list):
+        key = _item_key(old + new)
+        if key is not None:
+            old_by = {i[key]: i for i in old}
+            new_by = {i[key]: i for i in new}
+            out = []
+            for item_id in list(old_by) + [k for k in new_by if k not in old_by]:
+                sub = f"{path}[{item_id}]"
+                if item_id not in new_by:
+                    out.append(
+                        FieldDiff(path=sub, change_type="removed", old_value=old_by[item_id])
+                    )
+                elif item_id not in old_by:
+                    out.append(FieldDiff(path=sub, change_type="added", new_value=new_by[item_id]))
+                else:
+                    out.extend(diff(old_by[item_id], new_by[item_id], sub))
+            return out
+    if old == new:
+        return []
+    return [FieldDiff(path=path, change_type="modified", old_value=old, new_value=new)]
+
+
+def _dump(draft: Draft | None) -> dict[str, Any]:
+    return {} if draft is None else draft.model_dump(mode="json", exclude={"meta"})
+
+
+# --- Shared component profiles (D-12) ---
+
+
+def _profile_users(service: ServiceDraft) -> dict[str, list[str]]:
+    users: dict[str, list[str]] = {}
+    for inst in service.instances:
+        users.setdefault(inst.component_profile_id, []).append(inst.instance_id)
+    return users
+
+
+def changed_shared_profiles(current: ServiceDraft, proposed: ServiceDraft) -> dict[str, list[str]]:
+    """Profiles used by 2+ instances (as saved) whose installations the proposal changes."""
+    users = _profile_users(current)
+    new_profiles = {p.profile_id: p for p in proposed.component_profiles}
+    out: dict[str, list[str]] = {}
+    for prof in current.component_profiles:
+        instances = users.get(prof.profile_id, [])
+        new = new_profiles.get(prof.profile_id)
+        if len(instances) < 2 or new is None:
+            continue
+        if _dump_installations(prof.installations) != _dump_installations(new.installations):
+            out[prof.profile_id] = instances
+    return out
+
+
+def _dump_installations(items: Iterable[SoftwareInstallation]) -> list[dict[str, Any]]:
+    return [i.model_dump(mode="json") for i in items]
+
+
+def _shared_profile_impacts(
+    shared: Mapping[str, list[str]], choices: Sequence[SharedProfileChoice]
+) -> list[ImpactWarning]:
+    by_profile = {c.profile_id: c for c in choices}
+    out: list[ImpactWarning] = []
+    for profile_id, instances in shared.items():
+        choice = by_profile.get(profile_id)
+        if choice is None:
+            out.append(
+                ImpactWarning(
+                    code="shared_profile_choice_required",
+                    severity="blocking",
+                    message=(
+                        f"Profile {profile_id} is shared by {len(instances)} instances: choose "
+                        "“update all instances” or “only this instance”."
+                    ),
+                    affected_ids=list(instances),
+                )
+            )
+        elif choice.scope == "this_instance" and choice.instance_id not in instances:
+            out.append(
+                ImpactWarning(
+                    code="invalid_profile_choice",
+                    severity="blocking",
+                    message=f"Instance {choice.instance_id} does not use profile {profile_id}.",
+                    affected_ids=list(instances),
+                )
+            )
+        elif choice.scope == "all_instances":
+            out.append(
+                ImpactWarning(
+                    code="shared_profile_all_instances",
+                    severity="info",
+                    message=f"Updates profile {profile_id} for {len(instances)} instances.",
+                    affected_ids=list(instances),
+                )
+            )
+        else:
+            out.append(
+                ImpactWarning(
+                    code="shared_profile_this_instance",
+                    severity="info",
+                    message=(
+                        f"Only {choice.instance_id} changes: it gets its own copy of profile "
+                        f"{profile_id}; the other instances keep the current versions."
+                    ),
+                    affected_ids=[choice.instance_id or ""],
+                )
+            )
+    return out
+
+
+def apply_profile_choices(
+    proposed: ServiceDraft,
+    current: ServiceDraft,
+    choices: Sequence[SharedProfileChoice],
+    taken_profile_ids: Iterable[str] = (),
+) -> ServiceDraft:
+    """`this_instance`: keep the shared profile as saved, fork the edits into a new
+    profile and repoint only that instance. `all_instances`: keep the edit as is."""
+    shared = changed_shared_profiles(current, proposed)
+    saved = {p.profile_id: p for p in current.component_profiles}
+    profiles = list(proposed.component_profiles)
+    instances = list(proposed.instances)
+    taken = set(taken_profile_ids) | {p.profile_id for p in profiles}
+    for choice in choices:
+        if choice.scope != "this_instance" or choice.profile_id not in shared:
+            continue
+        if choice.instance_id not in shared[choice.profile_id]:
+            continue
+        idx = next(i for i, p in enumerate(profiles) if p.profile_id == choice.profile_id)
+        edited = profiles[idx]
+        inst_idx = next(i for i, x in enumerate(instances) if x.instance_id == choice.instance_id)
+        inst = instances[inst_idx]
+        fork_id = unique_id(f"{choice.profile_id}-{choice.instance_id}", taken)
+        taken.add(fork_id)
+        profiles[idx] = saved[choice.profile_id]
+        profiles.append(
+            ComponentProfile(
+                profile_id=fork_id,
+                display_name=f"{edited.display_name} ({inst.display_name})",
+                installations=edited.installations,
+            )
+        )
+        instances[inst_idx] = inst.model_copy(update={"component_profile_id": fork_id})
+    return proposed.model_copy(update={"component_profiles": profiles, "instances": instances})
+
+
+# --- Impact rules ---
+
+
+def _blocking(code: str, message: str, affected: Iterable[str] = ()) -> ImpactWarning:
+    return ImpactWarning(
+        code=code, severity="blocking", message=message, affected_ids=list(affected)
+    )
+
+
+def _all_installations(draft: Draft) -> list[SoftwareInstallation]:
+    if isinstance(draft, PlatformDraft):
+        return list(draft.installations)
+    if isinstance(draft, ServiceDraft):
+        return [i for p in draft.component_profiles for i in p.installations]
+    return []
+
+
+def _product_refs(draft: Draft) -> list[str]:
+    refs: list[str] = []
+    for inst in _all_installations(draft):
+        refs.append(inst.product_id)
+        refs.extend(d.product_id for d in inst.runtime_dependencies)
+    if isinstance(draft, ServiceDraft):
+        refs.extend(c.product_id for i in draft.instances for c in i.chart_installations)
+    if isinstance(draft, SoftwareProductDraft):
+        refs.extend(draft.candidate_product_ids)
+    return refs
+
+
+def _duplicates(ids: Iterable[str]) -> list[str]:
+    return sorted(k for k, n in Counter(ids).items() if n > 1)
+
+
+def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
+    out: list[ImpactWarning] = []
+    team_id = (
+        draft.team_id if isinstance(draft, PlatformDraft | ServiceDraft) else UNASSIGNED_TEAM_ID
+    )
+    if team_id != UNASSIGNED_TEAM_ID and team_id not in ctx.team_ids:
+        out.append(_blocking("unknown_team", f"Team {team_id} does not exist.", [team_id]))
+
+    own_product = draft.product_id if isinstance(draft, SoftwareProductDraft) else None
+    unknown = sorted(
+        {p for p in _product_refs(draft) if p not in ctx.product_ids and p != own_product}
+    )
+    if unknown:
+        out.append(_blocking("unknown_product", "Unknown catalog products.", unknown))
+
+    chart_ids: set[str] = set()
+    if isinstance(draft, ServiceDraft):
+        profile_ids = {p.profile_id for p in draft.component_profiles}
+        chart_ids = {
+            c.chart_installation_id for i in draft.instances for c in i.chart_installations
+        }
+        missing_hosts = sorted({i.hosting_platform_id for i in draft.instances} - ctx.platform_ids)
+        if missing_hosts:
+            out.append(_blocking("unknown_platform", "Unknown hosting platforms.", missing_hosts))
+        missing_profiles = sorted({i.component_profile_id for i in draft.instances} - profile_ids)
+        if missing_profiles:
+            out.append(
+                _blocking("unknown_profile", "Unknown component profiles.", missing_profiles)
+            )
+        children = {
+            "profile": [p.profile_id for p in draft.component_profiles],
+            "instance": [i.instance_id for i in draft.instances],
+            "chart_installation": [
+                c.chart_installation_id for i in draft.instances for c in i.chart_installations
+            ],
+        }
+        for kind, ids in children.items():
+            taken = sorted(set(ids) & ctx.foreign_child_ids.get(kind, frozenset()))
+            if taken:
+                out.append(_blocking("id_taken", f"These {kind} IDs are already in use.", taken))
+            dupes = _duplicates(ids)
+            if dupes:
+                out.append(_blocking("duplicate_id", f"Duplicate {kind} IDs.", dupes))
+
+    owners: list[list[SoftwareInstallation]] = (
+        [list(draft.installations)]
+        if isinstance(draft, PlatformDraft)
+        else [list(p.installations) for p in draft.component_profiles]
+        if isinstance(draft, ServiceDraft)
+        else []
+    )
+    for installs in owners:
+        dupes = _duplicates(i.installation_id for i in installs)
+        if dupes:
+            out.append(_blocking("duplicate_id", "Duplicate installation IDs.", dupes))
+        for inst in installs:
+            dep_dupes = _duplicates(d.dependency_id for d in inst.runtime_dependencies)
+            if dep_dupes:
+                out.append(
+                    _blocking("duplicate_id", "Duplicate runtime dependency IDs.", dep_dupes)
+                )
+
+    bad_owner = sorted(
+        i.installation_id
+        for i in _all_installations(draft)
+        if i.owner_chart_installation_id is not None
+        and i.owner_chart_installation_id not in chart_ids
+    )
+    if bad_owner:
+        out.append(
+            _blocking(
+                "unknown_chart_installation", "Owning chart installation not found.", bad_owner
+            )
+        )
+    return out
+
+
+def _advisory_impacts(draft: Draft) -> list[ImpactWarning]:
+    incomplete: list[str] = []
+    for inst in _all_installations(draft):
+        if inst.recorded_version and not policy.is_complete_version(
+            inst.product_id, inst.recorded_version
+        ):
+            incomplete.append(inst.installation_id)
+        for dep in inst.runtime_dependencies:
+            if dep.recorded_version and not policy.is_complete_version(
+                dep.product_id, dep.recorded_version
+            ):
+                incomplete.append(dep.dependency_id)
+    if not incomplete:
+        return []
+    return [
+        ImpactWarning(
+            code="incomplete_distro_version",
+            severity="warning",
+            message=(
+                "K3s/RKE2 version lacks its +k3sN / +rke2rN revision "
+                "(advisory; saving is allowed)."
+            ),
+            affected_ids=incomplete,
+        )
+    ]
+
+
+def _catalog_impacts(
+    current: SoftwareProductDraft, proposed: SoftwareProductDraft, ctx: ChangeContext
+) -> list[ImpactWarning]:
+    users = list(ctx.product_usage.get(current.product_id, []))
+    if not users or _dump(current) == _dump(proposed):
+        return []
+    what = (
+        f"Renaming {current.display_name} → {proposed.display_name}"
+        if current.display_name != proposed.display_name
+        else f"Changing {current.display_name}"
+    )
+    return [
+        ImpactWarning(
+            code="catalog_shared_edit",
+            severity="info",
+            message=f"{what} shows everywhere it is used ({len(users)} records).",
+            affected_ids=users,
+        )
+    ]
+
+
+_KEPT = "Jira history and catalog products are kept."
+
+
+def _removal_impacts(
+    target_type: TargetType, target_id: str, ctx: ChangeContext
+) -> list[ImpactWarning]:
+    match target_type:
+        case "platform":
+            hosted = list(ctx.hosted_instances.get(target_id, []))
+            if hosted:
+                return [
+                    _blocking(
+                        "platform_in_use",
+                        "This platform hosts service instances; move or remove them first.",
+                        hosted,
+                    )
+                ]
+            return [
+                ImpactWarning(
+                    code="removal_keeps_history",
+                    severity="info",
+                    message=f"Its installations are removed; {_KEPT}",
+                )
+            ]
+        case "software_product":
+            users = list(ctx.product_usage.get(target_id, []))
+            if users:
+                return [_blocking("product_in_use", "This product is still installed.", users)]
+            return []
+        case "team":
+            users = list(ctx.team_usage.get(target_id, []))
+            if not users:
+                return []
+            return [
+                ImpactWarning(
+                    code="team_assignments_unassigned",
+                    severity="info",
+                    message=f"{len(users)} records become unassigned.",
+                    affected_ids=users,
+                )
+            ]
+        case "service":
+            return [
+                ImpactWarning(
+                    code="removal_keeps_history",
+                    severity="info",
+                    message=f"Its instances are removed; {_KEPT}",
+                )
+            ]
+
+
+def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> Evaluation:
+    """Build the preview for a change. Raises `pydantic.ValidationError` on a bad payload."""
+    base = {
+        "target_type": req.target_type,
+        "target_id": req.target_id,
+        "operation": req.operation,
+        "base_revision": req.base_revision,
+    }
+    if req.operation == "remove":
+        preview = ChangePreview(
+            **base,
+            diffs=diff(_dump(current), {}),
+            impacts=_removal_impacts(req.target_type, req.target_id, ctx),
+        )
+        return Evaluation(preview=preview, effective=None)
+
+    proposed = DRAFT_TYPES[req.target_type].model_validate(req.payload)
+    impacts: list[ImpactWarning] = []
+    payload_id = getattr(proposed, ID_FIELD[req.target_type])
+    if payload_id != req.target_id:
+        message = (
+            "IDs are locked after the first save."
+            if current is not None
+            else "The payload ID must match the target ID."
+        )
+        impacts.append(_blocking("id_mismatch", message, [req.target_id, payload_id]))
+    if current is None and ctx.target_exists:
+        impacts.append(_blocking("id_taken", "This ID is already in use.", [req.target_id]))
+
+    effective: Draft = proposed
+    if isinstance(proposed, ServiceDraft) and isinstance(current, ServiceDraft):
+        impacts.extend(
+            _shared_profile_impacts(
+                changed_shared_profiles(current, proposed), req.shared_profile_choices
+            )
+        )
+        effective = apply_profile_choices(
+            proposed,
+            current,
+            req.shared_profile_choices,
+            ctx.foreign_child_ids.get("profile", frozenset()),
+        )
+
+    impacts.extend(_reference_impacts(effective, ctx))
+    impacts.extend(_advisory_impacts(effective))
+    if isinstance(current, SoftwareProductDraft) and isinstance(effective, SoftwareProductDraft):
+        impacts.extend(_catalog_impacts(current, effective, ctx))
+
+    preview = ChangePreview(**base, diffs=diff(_dump(current), _dump(effective)), impacts=impacts)
+    return Evaluation(preview=preview, effective=effective)
