@@ -18,10 +18,10 @@ from tps.db.models import (
     SoftwareProductRow,
     TeamRow,
 )
-from tps.domain import ids
+from tps.domain import helm, ids
 from tps.domain.changes import ChangeContext
 from tps.schemas.changesets import TargetType
-from tps.schemas.common import AuditMeta, PlatformCategory
+from tps.schemas.common import AuditMeta, PackageType, PlatformCategory
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     ChartInstallation,
@@ -79,6 +79,7 @@ def _installation(row: SoftwareInstallationRow) -> SoftwareInstallation:
         provenance=row.provenance,
         evidence_validity=row.evidence_validity,
         owner_chart_installation_id=row.owner_chart_installation_id,
+        chart_context=row.chart_context,
         is_os_layer=row.is_os_layer,
         recorded_lifecycle_phase=row.recorded_lifecycle_phase,
         runtime_dependencies=row.runtime_dependencies,
@@ -265,6 +266,16 @@ def build_context(
         product_usage={k: sorted(v) for k, v in usage.items()},
         team_usage=team_usage,
         target_exists=target_exists,
+        chart_sources={
+            pid: helm.ChartSource(url, name)
+            for pid, url, name in session.execute(
+                select(
+                    SoftwareProductRow.product_id,
+                    SoftwareProductRow.chart_repo_url,
+                    SoftwareProductRow.chart_name,
+                ).where(SoftwareProductRow.package_type == PackageType.HELM_CHART)
+            )
+        },
     )
 
 
@@ -288,6 +299,9 @@ def suggest_id(
             return ids.plain_id(name, set(session.scalars(select(ComponentProfileRow.profile_id))))
         case "jira_component":
             return ids.jira_component(name)
+        case "chart_installation":
+            existing = set(session.scalars(select(ChartInstallationRow.chart_installation_id)))
+            return ids.plain_id(name, existing)
         case "service" | "software_product" | "team":
             row_type = ROW_TYPES[kind]
             return ids.plain_id(name, set(session.scalars(select(_pk(row_type)))))
@@ -319,6 +333,7 @@ def _fill_installation(row: SoftwareInstallationRow, item: SoftwareInstallation,
         "provenance",
         "evidence_validity",
         "owner_chart_installation_id",
+        "chart_context",
         "is_os_layer",
         "recorded_lifecycle_phase",
         "runtime_dependencies",

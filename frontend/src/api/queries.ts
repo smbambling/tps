@@ -15,6 +15,14 @@ import type {
   CompletedWorkView,
   DuplicateDraft,
   DuplicateRequest,
+  HelmAdoptRequest,
+  HelmAdoptResult,
+  HelmDiscovery,
+  JiraDrivers,
+  JiraImport,
+  JiraImportReport,
+  JiraStatus,
+  JiraUpload,
   Labels,
   Platform,
   PlatformsView,
@@ -36,6 +44,7 @@ export const keys = {
   inventory: ['inventory'] as const,
   labels: ['labels'] as const,
   evidence: ['evidence'] as const,
+  jira: ['jira'] as const,
 }
 
 export interface PageParams {
@@ -192,3 +201,45 @@ export const duplicateDraft = (req: DuplicateRequest) =>
   api<DuplicateDraft>('/changes/duplicate', { method: 'POST', body: req })
 export const suggestId = (kind: string, name: string, category?: string) =>
   api<{ id: string }>('/ids/suggest', { query: { kind, name, category } })
+
+// --- Jira (D-26) ---
+
+export const useJiraStatus = () =>
+  useQuery({ queryKey: [...keys.jira, 'status'], queryFn: () => api<JiraStatus>('/jira/status') })
+export const useJiraImports = () =>
+  useQuery({ queryKey: [...keys.jira, 'imports'], queryFn: () => api<JiraImport[]>('/jira/imports') })
+export const useJiraDrivers = () =>
+  useQuery({ queryKey: [...keys.jira, 'drivers'], queryFn: () => api<JiraDrivers>('/jira/drivers') })
+
+export const previewJiraImport = (upload: JiraUpload) =>
+  api<JiraImportReport>('/jira/imports/preview', { method: 'POST', body: upload })
+
+/** Upsert by key, then the report rebuilds: Jira and report queries are refetched. */
+export function useJiraImport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (upload: JiraUpload) => api<JiraImport>('/jira/imports', { method: 'POST', body: upload }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.jira }),
+        qc.invalidateQueries({ queryKey: keys.report }),
+      ]),
+  })
+}
+
+export const previewDrivers = (body: { base_revision: number; values: string[] }) =>
+  api<ChangePreview>('/jira/drivers/preview', { method: 'POST', body })
+export const saveDrivers = (body: { base_revision: number; values: string[] }) =>
+  api<SaveResult>('/jira/drivers/save', { method: 'POST', body })
+
+// --- Helm (D-27): read-only discovery and adoption drafts ---
+
+export const discoverChart = (body: {
+  draft: object
+  instance_id: string
+  chart_installation_id: string
+  values_yaml?: string | null
+  manifest_yaml?: string | null
+}) => api<HelmDiscovery>('/helm/discover', { method: 'POST', body })
+export const adoptChart = (body: HelmAdoptRequest) =>
+  api<HelmAdoptResult>('/helm/adopt', { method: 'POST', body })

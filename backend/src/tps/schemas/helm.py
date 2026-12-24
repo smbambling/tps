@@ -1,0 +1,94 @@
+"""Helm exact-chart discovery and explicit adoption (SPEC §3, D-27)."""
+
+from typing import Any, Literal
+
+from pydantic import Field
+
+from .common import StrictModel, VersionProvenance
+
+MAX_DOC_CHARS = 5_000_000
+
+
+class ChartImage(StrictModel):
+    """A container image named by chart values or an imported manifest."""
+
+    path: str  # values path (e.g. `controller.image`) or `Kind/name/container`
+    repository: str
+    tag: str | None = None
+    digest: str | None = None
+    provenance: VersionProvenance
+
+
+class DiscoveredChart(StrictModel):
+    """One chart in the archive: the root chart or a packaged subchart."""
+
+    name: str
+    alias: str | None = None
+    path: str  # "" for the root chart, e.g. `charts/postgresql`
+    version: str | None = None
+    app_version: str | None = None
+    condition: str | None = None
+    enabled: bool = True
+    images: list[ChartImage] = Field(default_factory=list)
+    subcharts: list[DiscoveredChart] = Field(default_factory=list)
+
+
+CandidateSource = Literal["chart", "subchart", "image", "manifest"]
+CandidateStatus = Literal["matched", "ambiguous", "unmatched", "manual-override"]
+
+
+class HelmCandidate(StrictModel):
+    candidate_id: str
+    source: CandidateSource
+    path: str
+    name: str
+    discovered_version: str | None  # what the chart says, even when ambiguous
+    version: str | None  # what adopting records; None (Unknown) when ambiguous
+    provenance: VersionProvenance
+    product_ids: list[str] = Field(default_factory=list)  # catalog matches
+    status: CandidateStatus
+    note: str | None = None
+    existing_installation_id: str | None = None  # already owned by this chart
+    existing_version: str | None = None
+
+
+class HelmDiscoverRequest(StrictModel):
+    draft: dict[str, Any]  # the editor's ServiceDraft (may be unsaved)
+    instance_id: str
+    chart_installation_id: str
+    values_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
+    manifest_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
+
+
+class HelmDiscovery(StrictModel):
+    chart_installation_id: str
+    chart_name: str
+    chart_version: str
+    app_version: str | None
+    archive_url: str
+    chart_context: str
+    candidates: list[HelmCandidate]
+    warnings: list[str] = Field(default_factory=list)
+
+
+class AdoptSelection(StrictModel):
+    candidate: HelmCandidate
+    product_id: str
+    version_override: str | None = None  # a typed version makes it a manual override
+
+
+class HelmAdoptRequest(StrictModel):
+    draft: dict[str, Any]
+    instance_id: str
+    chart_installation_id: str
+    chart_context: str | None = None  # from the discovery; required with selections
+    selections: list[AdoptSelection] = Field(default_factory=list)
+    link_installation_ids: list[str] = Field(default_factory=list)
+
+
+class HelmAdoptResult(StrictModel):
+    """An unsaved draft; saving goes through preview → save."""
+
+    draft: dict[str, Any]
+    review_paths: list[str] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list)  # e.g. manual overrides kept

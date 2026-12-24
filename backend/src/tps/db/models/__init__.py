@@ -9,6 +9,7 @@ from .inventory import (
     SoftwareProductRow,
     TeamRow,
 )
+from .jira import JiraImportRow, JiraTicketRow, SettingRow
 from .report import ReportSnapshotRow
 
 __all__ = [
@@ -16,10 +17,13 @@ __all__ = [
     "ComponentProfileRow",
     "EvidenceRecordRow",
     "EvidenceRefreshRunRow",
+    "JiraImportRow",
+    "JiraTicketRow",
     "PlatformRow",
     "ReportSnapshotRow",
     "ServiceInstanceRow",
     "ServiceRow",
+    "SettingRow",
     "SoftwareInstallationRow",
     "SoftwareProductRow",
     "TeamRow",

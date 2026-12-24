@@ -100,17 +100,33 @@ export function VersionCell({
   inst,
 }: {
   inst: Pick<EvaluatedInstallation, 'recorded_version' | 'update_to' | 'version_complete'> &
-    Partial<Pick<EvaluatedInstallation, 'release_provider'>>
+    Partial<Pick<EvaluatedInstallation, 'release_provider' | 'provenance' | 'evidence_validity'>>
 }) {
+  const { label } = useLabels()
+  const stale = inst.evidence_validity === 'stale-chart-context'
+  const title = [
+    inst.provenance && inst.provenance !== 'manual' ? `Version from: ${label('VersionProvenance', inst.provenance)}` : null,
+    inst.release_provider ? `Releases: ${inst.release_provider}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <span
       className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs tabular-nums"
-      title={inst.release_provider ? `Releases: ${inst.release_provider}` : undefined}
+      title={title || undefined}
     >
       {inst.recorded_version ?? <span className="text-muted-foreground">—</span>}
       {inst.update_to && (
         <span className="text-amber-700" aria-label={`update available to ${inst.update_to}`}>
           → {inst.update_to}
+        </span>
+      )}
+      {stale && (
+        <span
+          className="rounded border border-amber-400 px-0.5 font-sans text-[10px] text-amber-800"
+          aria-label="Stale chart context: the chart changed since this version was discovered"
+        >
+          stale
         </span>
       )}
       {!inst.version_complete && (

@@ -90,6 +90,8 @@ class SoftwareInstallation(StrictModel):
     provenance: VersionProvenance = VersionProvenance.MANUAL
     evidence_validity: EvidenceValidity = EvidenceValidity.UNVERIFIED
     owner_chart_installation_id: str | None = None
+    # Chart context (`repo|chart|version`) a derived version came from (domain/helm.py).
+    chart_context: str | None = None
     is_os_layer: bool = False
     # Manually recorded phase; used only when upstream evidence has none.
     recorded_lifecycle_phase: LifecycleStatus | None = None

@@ -56,7 +56,14 @@ def get_service(service_id: str, session: SessionDep) -> Service:
 def suggest_id(
     session: SessionDep,
     kind: Literal[
-        "platform", "instance", "profile", "service", "software_product", "team", "jira_component"
+        "platform",
+        "instance",
+        "profile",
+        "service",
+        "software_product",
+        "team",
+        "jira_component",
+        "chart_installation",
     ],
     name: Annotated[str, Query(min_length=1)],
     category: PlatformCategory | None = None,

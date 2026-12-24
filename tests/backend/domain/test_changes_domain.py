@@ -298,3 +298,72 @@ def test_new_team_is_not_an_unknown_team_reference():
         req("team", "new", TeamDraft(team_id="new", display_name="New"), base=0), None, CTX
     )
     assert not p.preview.impacts
+
+
+# --- Helm chart context (D-27) ---
+
+
+def _chart_service(chart_version: str) -> dict:
+    s = service().model_dump(mode="json")
+    s["instances"][0]["chart_installations"] = [
+        {
+            "chart_installation_id": "pg-release",
+            "product_id": "pg-chart",
+            "chart_version": chart_version,
+            "release_name": "pg",
+            "namespace": "db",
+        }
+    ]
+    s["component_profiles"][0]["installations"][0].update(
+        owner_chart_installation_id="pg-release",
+        provenance="chart-default",
+        evidence_validity="valid",
+        chart_context="https://charts.test|postgresql|15.5.0",
+    )
+    return s
+
+
+def test_chart_version_change_marks_derived_components_stale():
+    from tps.domain.helm import ChartSource
+
+    ctx = replace(
+        CTX,
+        product_ids=CTX.product_ids | {"pg-chart"},
+        chart_sources={"pg-chart": ChartSource("https://charts.test", "postgresql")},
+    )
+    current = ServiceDraft.model_validate(_chart_service("15.5.0"))
+    req = ChangeRequest(
+        target_type="service",
+        target_id="irrd",
+        base_revision=1,
+        payload=_chart_service("15.6.0"),
+        shared_profile_choices=[SharedProfileChoice(profile_id="shared", scope="all_instances")],
+    )
+    ev = evaluate(req, current, ctx)
+    stale = [i for i in ev.preview.impacts if i.code == "chart_context_stale"]
+    assert stale and stale[0].affected_ids == ["db"]
+    assert not ev.preview.is_blocked
+    inst = ev.effective.component_profiles[0].installations[0]
+    assert inst.evidence_validity == "stale-chart-context"
+
+
+def test_owner_chart_on_another_instance_is_blocked():
+    payload = _chart_service("15.5.0")
+    payload["component_profiles"].append(
+        {
+            "profile_id": "iad",
+            "display_name": "IAD",
+            "installations": [
+                {
+                    "installation_id": "x",
+                    "product_id": "postgresql",
+                    "owner_chart_installation_id": "pg-release",
+                }
+            ],
+        }
+    )
+    payload["instances"][1]["component_profile_id"] = "iad"
+    req = ChangeRequest(target_type="service", target_id="irrd", base_revision=0, payload=payload)
+    ev = evaluate(req, None, replace(CTX, product_ids=CTX.product_ids | {"pg-chart"}))
+    codes = {i.code: i for i in ev.preview.impacts}
+    assert codes["unknown_chart_installation"].affected_ids == ["x"]

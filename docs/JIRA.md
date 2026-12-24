@@ -42,4 +42,4 @@ project in (OPS) AND statusCategory = Done AND resolved >= -90d AND assignee is 
 2. Set the columns to: **Key, Issue Type, Status, Resolved, Component/s, Assignee, Implementors, Operations Portfolio Work Type, Operations Portfolio Drivers**.
 3. Choose **Export → CSV (Current fields)**. TPS doesn't need summaries or descriptions.
 4. Data Center limits each export to 1,000 rows by default. If you hit the limit, split the export into smaller date ranges.
-5. Upload the CSV in TPS. Multi-value fields (Component/s, Implementors) arrive as repeated columns, and TPS handles that.
+5. Upload the CSV on the TPS **Jira** page, check the preview (unattributable rows, unknown drivers), then Import. Multi-value fields (Component/s, Implementors) arrive as repeated columns, and TPS handles that.

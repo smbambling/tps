@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from tps.domain import policy, sources
+from tps.domain import helm, policy, sources
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
     ChangePreview,
@@ -70,6 +70,8 @@ class ChangeContext:
     team_usage: Mapping[str, Sequence[str]] = field(default_factory=dict)
     # a record with the target ID already exists (only meaningful for a create)
     target_exists: bool = False
+    # helm-chart product_id -> catalog repository and chart name (chart context, D-27)
+    chart_sources: Mapping[str, helm.ChartSource] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -300,12 +302,8 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
     if unknown:
         out.append(_blocking("unknown_product", "Unknown catalog products.", unknown))
 
-    chart_ids: set[str] = set()
     if isinstance(draft, ServiceDraft):
         profile_ids = {p.profile_id for p in draft.component_profiles}
-        chart_ids = {
-            c.chart_installation_id for i in draft.instances for c in i.chart_installations
-        }
         missing_hosts = sorted({i.hosting_platform_id for i in draft.instances} - ctx.platform_ids)
         if missing_hosts:
             out.append(_blocking("unknown_platform", "Unknown hosting platforms.", missing_hosts))
@@ -347,16 +345,40 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
                     _blocking("duplicate_id", "Duplicate runtime dependency IDs.", dep_dupes)
                 )
 
-    bad_owner = sorted(
-        i.installation_id
-        for i in _all_installations(draft)
-        if i.owner_chart_installation_id is not None
-        and i.owner_chart_installation_id not in chart_ids
-    )
+    if isinstance(draft, ServiceDraft):
+        bad_owner = helm.owner_problems(draft)
+    else:
+        bad_owner = sorted(
+            i.installation_id
+            for i in _all_installations(draft)
+            if i.owner_chart_installation_id is not None
+        )
     if bad_owner:
         out.append(
             _blocking(
-                "unknown_chart_installation", "Owning chart installation not found.", bad_owner
+                "unknown_chart_installation",
+                "The owning chart installation is not on an instance that uses this profile.",
+                bad_owner,
+            )
+        )
+    return out
+
+
+def _stale_impacts(newly: Mapping[str, list[str]], draft: ServiceDraft) -> list[ImpactWarning]:
+    charts = helm.service_charts(draft)
+    out = []
+    for chart_id, installation_ids in sorted(newly.items()):
+        chart = charts.get(chart_id)
+        what = f"{chart.release_name} {chart.chart_version}" if chart else chart_id
+        out.append(
+            ImpactWarning(
+                code="chart_context_stale",
+                severity="warning",
+                message=(
+                    f"Chart {what} changed: {len(installation_ids)} derived components are "
+                    "stale until rediscovered. Manual overrides are kept."
+                ),
+                affected_ids=list(installation_ids),
             )
         )
     return out
@@ -503,6 +525,10 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         impacts.append(_blocking("id_mismatch", message, [req.target_id, payload_id]))
     if current is None and ctx.target_exists:
         impacts.append(_blocking("id_taken", "This ID is already in use.", [req.target_id]))
+
+    if isinstance(proposed, ServiceDraft):
+        proposed, newly_stale = helm.apply_staleness(proposed, ctx.chart_sources)
+        impacts.extend(_stale_impacts(newly_stale, proposed))
 
     effective: Draft = proposed
     if isinstance(proposed, ServiceDraft) and isinstance(current, ServiceDraft):

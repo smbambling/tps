@@ -49,6 +49,7 @@ export interface SoftwareInstallation {
   provenance: string
   evidence_validity: string
   owner_chart_installation_id: string | null
+  chart_context?: string | null
   is_os_layer: boolean
   recorded_lifecycle_phase: LifecycleStatus | null
   runtime_dependencies: RuntimeDependency[]
@@ -144,6 +145,8 @@ export interface Service extends ServiceDraft {
 // --- Changes (schemas/changesets.py) ---
 
 export type TargetType = 'platform' | 'service' | 'software_product' | 'team'
+/** Previews also cover settings edited outside the inventory pipeline (D-26). */
+export type PreviewTarget = TargetType | 'jira_drivers'
 export type Operation = 'upsert' | 'remove'
 
 export interface FieldDiff {
@@ -176,7 +179,7 @@ export interface ChangeRequest {
 }
 
 export interface ChangePreview {
-  target_type: TargetType
+  target_type: PreviewTarget
   target_id: string
   operation: Operation
   base_revision: number
@@ -185,7 +188,7 @@ export interface ChangePreview {
 }
 
 export interface SaveResult {
-  target_type: TargetType
+  target_type: PreviewTarget
   target_id: string
   operation: Operation
   revision: number | null
@@ -464,4 +467,114 @@ export interface ProviderOption {
   kinds: SourceKind[]
   takes_key: boolean
   key_hint: string
+}
+
+// --- Jira (schemas/jira.py) ---
+
+export interface JiraUpload {
+  filename: string
+  content: string
+}
+
+export interface JiraRowIssue {
+  row: number
+  key: string | null
+  severity: 'error' | 'warning'
+  message: string
+}
+
+export interface UnattributedTicket {
+  key: string
+  components: string[]
+  reason: 'no_components' | 'no_matching_component'
+}
+
+export interface UnknownDriver {
+  value: string
+  ticket_count: number
+}
+
+export interface JiraImportReport {
+  filename: string
+  row_count: number
+  ticket_count: number
+  new_count: number
+  updated_count: number
+  unchanged_count: number
+  file_errors: string[]
+  issues: JiraRowIssue[]
+  unattributed: UnattributedTicket[]
+  unknown_drivers: UnknownDriver[]
+}
+
+export interface JiraImport {
+  import_id: string
+  imported_at: string
+  created_by: string
+  report: JiraImportReport
+}
+
+export interface JiraStatus {
+  ticket_count: number
+  last_import: JiraImport | null
+  unattributed: UnattributedTicket[]
+  unknown_drivers: UnknownDriver[]
+}
+
+export interface JiraDrivers {
+  values: string[]
+  revision: number
+  updated_by: string | null
+  updated_at: string | null
+}
+
+// --- Helm (schemas/helm.py) ---
+
+export type CandidateStatus = 'matched' | 'ambiguous' | 'unmatched' | 'manual-override'
+
+export interface HelmCandidate {
+  candidate_id: string
+  source: 'chart' | 'subchart' | 'image' | 'manifest'
+  path: string
+  name: string
+  discovered_version: string | null
+  version: string | null
+  provenance: string
+  product_ids: string[]
+  status: CandidateStatus
+  note: string | null
+  existing_installation_id: string | null
+  existing_version: string | null
+}
+
+export interface HelmDiscovery {
+  chart_installation_id: string
+  chart_name: string
+  chart_version: string
+  app_version: string | null
+  archive_url: string
+  chart_context: string
+  candidates: HelmCandidate[]
+  warnings: string[]
+}
+
+export interface AdoptSelection {
+  candidate: HelmCandidate
+  product_id: string
+  version_override?: string | null
+}
+
+export interface HelmAdoptRequest {
+  draft: ServiceDraft
+  instance_id: string
+  chart_installation_id: string
+  chart_context?: string | null
+  selections: AdoptSelection[]
+  link_installation_ids: string[]
+}
+
+export interface HelmAdoptResult {
+  draft: ServiceDraft
+  review_paths: string[]
+  skipped: string[]
 }

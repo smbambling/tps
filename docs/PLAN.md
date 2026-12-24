@@ -69,8 +69,8 @@ Rules for working through this plan:
 - [x] "Refresh evidence" button (manual only)
 
 ## M6: Jira & Helm
-- [ ] Jira CSV upload (per `docs/JIRA.md`), upsert by key, report of unattributable rows, editable Drivers list that warns on unknown values
-- [ ] Helm exact-chart discovery, imports, provenance, staleness, explicit adoption UI
+- [x] Jira CSV upload (per `docs/JIRA.md`), upsert by key, report of unattributable rows, editable Drivers list that warns on unknown values
+- [x] Helm exact-chart discovery, imports, provenance, staleness, explicit adoption UI
 
 ## M7: "Where to focus"
 - [ ] Deterministic suggestion rules in `domain/`, each citing the facts that triggered it, plus the UI section

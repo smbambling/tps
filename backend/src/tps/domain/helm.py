@@ -1,0 +1,390 @@
+"""Helm rules (SPEC §3, D-27): chart context and staleness, discovery candidates, adoption.
+
+Pure. Nothing here links or creates installations on its own: candidates are shown
+for explicit selection, and `adopt` applies only what the user selected.
+"""
+
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+
+from tps.domain.ids import unique_id
+from tps.schemas.common import EvidenceValidity, PackageType, VersionProvenance
+from tps.schemas.helm import (
+    AdoptSelection,
+    ChartImage,
+    DiscoveredChart,
+    HelmCandidate,
+)
+from tps.schemas.inventory import (
+    ChartInstallation,
+    ServiceDraft,
+    SoftwareInstallation,
+    SoftwareProductDraft,
+)
+
+DERIVED = frozenset(
+    {
+        VersionProvenance.CHART_DEFAULT,
+        VersionProvenance.HELM_VALUES,
+        VersionProvenance.HELM_MANIFEST,
+    }
+)
+
+
+# --- Chart context and staleness ---
+
+
+@dataclass(frozen=True)
+class ChartSource:
+    repo_url: str | None
+    chart_name: str | None
+
+
+def chart_sources(products: Iterable[SoftwareProductDraft]) -> dict[str, ChartSource]:
+    return {
+        p.product_id: ChartSource(p.chart_repo_url, p.chart_name)
+        for p in products
+        if p.package_type == PackageType.HELM_CHART
+    }
+
+
+def repo_url(chart: ChartInstallation, sources: Mapping[str, ChartSource]) -> str | None:
+    src = sources.get(chart.product_id)
+    return chart.repo_url_override or (src.repo_url if src else None)
+
+
+def chart_name(chart: ChartInstallation, sources: Mapping[str, ChartSource]) -> str:
+    src = sources.get(chart.product_id)
+    return (src.chart_name if src else None) or chart.product_id
+
+
+def chart_context(chart: ChartInstallation, sources: Mapping[str, ChartSource]) -> str:
+    """`repo|chart|version`: changing any of them makes derived versions stale."""
+    repo = (repo_url(chart, sources) or "").rstrip("/")
+    return f"{repo}|{chart_name(chart, sources)}|{chart.chart_version}"
+
+
+def effective_validity(
+    inst: SoftwareInstallation,
+    charts: Mapping[str, ChartInstallation],
+    sources: Mapping[str, ChartSource],
+) -> EvidenceValidity:
+    """Derived versions of a chart's components are valid only for the chart context they
+    were discovered from; manual overrides and independent installations are unchanged."""
+    chart = charts.get(inst.owner_chart_installation_id or "")
+    if chart is None or inst.provenance not in DERIVED:
+        return inst.evidence_validity
+    if inst.chart_context == chart_context(chart, sources):
+        return EvidenceValidity.VALID
+    return EvidenceValidity.STALE_CHART_CONTEXT
+
+
+def service_charts(draft: ServiceDraft) -> dict[str, ChartInstallation]:
+    return {c.chart_installation_id: c for i in draft.instances for c in i.chart_installations}
+
+
+def apply_staleness(
+    draft: ServiceDraft, sources: Mapping[str, ChartSource]
+) -> tuple[ServiceDraft, dict[str, list[str]]]:
+    """Set each chart-owned installation's validity; returns chart ID → installations that
+    became stale in this draft."""
+    charts = service_charts(draft)
+    newly: dict[str, list[str]] = defaultdict(list)
+    profiles = []
+    for p in draft.component_profiles:
+        items = []
+        for inst in p.installations:
+            v = effective_validity(inst, charts, sources)
+            if v == EvidenceValidity.STALE_CHART_CONTEXT != inst.evidence_validity:
+                newly[inst.owner_chart_installation_id or ""].append(inst.installation_id)
+            items.append(
+                inst
+                if v == inst.evidence_validity
+                else inst.model_copy(update={"evidence_validity": v})
+            )
+        profiles.append(p.model_copy(update={"installations": items}))
+    return draft.model_copy(update={"component_profiles": profiles}), dict(newly)
+
+
+def owner_problems(draft: ServiceDraft) -> list[str]:
+    """Installations owned by a chart that no instance using their profile has."""
+    allowed: dict[str, set[str]] = defaultdict(set)
+    for i in draft.instances:
+        allowed[i.component_profile_id] |= {c.chart_installation_id for c in i.chart_installations}
+    return sorted(
+        inst.installation_id
+        for p in draft.component_profiles
+        for inst in p.installations
+        if inst.owner_chart_installation_id is not None
+        and inst.owner_chart_installation_id not in allowed[p.profile_id]
+    )
+
+
+# --- Candidates ---
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.casefold())
+
+
+def _image_name(repository: str) -> str:
+    return repository.rsplit("/", 1)[-1]
+
+
+def match_products(
+    name: str, products: Sequence[SoftwareProductDraft], preferred: Sequence[str] = ()
+) -> list[str]:
+    """Catalog software (not chart) products whose ID or name equals `name`, ignoring case
+    and punctuation. The chart product's `candidate_product_ids` are tried first."""
+    key = _norm(name)
+    if not key:
+        return []
+    software = [p for p in products if p.package_type != PackageType.HELM_CHART]
+    hits = [p for p in software if key in {_norm(p.product_id), _norm(p.display_name)}]
+    if preferred:
+        first = [p.product_id for p in hits if p.product_id in preferred]
+        if first:
+            return sorted(first)
+    return sorted(p.product_id for p in hits)
+
+
+@dataclass(frozen=True)
+class _Raw:
+    candidate_id: str
+    source: str
+    path: str
+    name: str
+    version: str | None
+    provenance: VersionProvenance
+    note: str | None
+
+
+def _image_raw(img: ChartImage, source: str, chart_path: str, app: str | None, off: str | None):
+    note = off
+    if img.tag is None:
+        note = "No image tag" + (f"; charts usually default it to appVersion {app}" if app else "")
+        if img.digest:
+            note += f"; pinned by digest {img.digest[:19]}…"
+        note = "; ".join(x for x in (note, off) if x)
+    where = f"{chart_path}:{img.path}" if chart_path else img.path
+    return _Raw(
+        candidate_id=f"{source}:{where}",
+        source=source,
+        path=where,
+        name=_image_name(img.repository),
+        version=img.tag,
+        provenance=img.provenance,
+        note=note,
+    )
+
+
+def _walk(chart: DiscoveredChart, out: list[_Raw], disabled: str | None = None) -> None:
+    is_root = chart.path == ""
+    off = disabled
+    if not chart.enabled:
+        off = f"Disabled by values ({chart.condition})"
+    if not is_root:
+        out.append(
+            _Raw(
+                candidate_id=f"subchart:{chart.path}",
+                source="subchart",
+                path=chart.path,
+                name=chart.name,
+                version=chart.app_version,
+                provenance=VersionProvenance.CHART_DEFAULT,
+                note=off
+                if chart.app_version
+                else "; ".join(x for x in ("No appVersion in Chart.yaml", off) if x),
+            )
+        )
+    elif chart.app_version:
+        out.append(
+            _Raw(
+                candidate_id="chart:",
+                source="chart",
+                path="Chart.yaml",
+                name=chart.name,
+                version=chart.app_version,
+                provenance=VersionProvenance.CHART_DEFAULT,
+                note=None,
+            )
+        )
+    for img in chart.images:
+        out.append(_image_raw(img, "image", chart.path, chart.app_version, off))
+    for sub in chart.subcharts:
+        _walk(sub, out, off)
+
+
+def candidates(
+    *,
+    chart: DiscoveredChart,
+    chart_product: SoftwareProductDraft | None,
+    products: Sequence[SoftwareProductDraft],
+    owned: Sequence[SoftwareInstallation],
+    manifest: Sequence[ChartImage] = (),
+) -> list[HelmCandidate]:
+    """Everything the chart (and imported documents) names, matched to the catalog.
+
+    Ambiguous discoveries stay Unknown (`version` None): a name matching several
+    products, or one product reported with different versions.
+    """
+    raws: list[_Raw] = []
+    _walk(chart, raws)
+    raws += [_image_raw(img, "manifest", "", None, None) for img in manifest]
+
+    preferred = list(chart_product.candidate_product_ids) if chart_product else []
+    matches = {r.candidate_id: match_products(r.name, products, preferred) for r in raws}
+    versions: dict[str, set[str]] = defaultdict(set)
+    for r in raws:
+        m = matches[r.candidate_id]
+        if len(m) == 1 and r.version:
+            versions[m[0]].add(r.version)
+    owned_by_product = {i.product_id: i for i in owned}
+
+    out = []
+    for r in raws:
+        m = matches[r.candidate_id]
+        status = "matched"
+        note = r.note
+        version = r.version
+        existing = owned_by_product.get(m[0]) if len(m) == 1 else None
+        if not m:
+            status = "unmatched"
+        elif len(m) > 1:
+            status, version = "ambiguous", None
+            note = "; ".join(x for x in (f"Matches {len(m)} catalog products", note) if x)
+        elif len(versions[m[0]]) > 1:
+            status, version = "ambiguous", None
+            others = ", ".join(sorted(versions[m[0]]))
+            note = "; ".join(x for x in (f"Different versions discovered ({others})", note) if x)
+        if existing is not None and existing.provenance == VersionProvenance.MANUAL:
+            status = "manual-override"
+            note = "; ".join(x for x in ("Manual override is kept", note) if x)
+        out.append(
+            HelmCandidate(
+                candidate_id=r.candidate_id,
+                source=r.source,  # type: ignore[arg-type]
+                path=r.path,
+                name=r.name,
+                discovered_version=r.version,
+                version=version,
+                provenance=r.provenance,
+                product_ids=m,
+                status=status,  # type: ignore[arg-type]
+                note=note,
+                existing_installation_id=existing.installation_id if existing else None,
+                existing_version=existing.recorded_version if existing else None,
+            )
+        )
+    return out
+
+
+# --- Adoption ---
+
+
+class AdoptError(ValueError):
+    pass
+
+
+def adopt(
+    draft: ServiceDraft,
+    *,
+    instance_id: str,
+    chart_installation_id: str,
+    chart_context: str | None,
+    selections: Sequence[AdoptSelection],
+    link_installation_ids: Sequence[str] = (),
+    product_ids: Iterable[str] = (),
+) -> tuple[ServiceDraft, list[str], list[str]]:
+    """Apply the selected candidates and links to the instance's profile.
+
+    Returns (draft, review paths, skipped messages). Selected candidates create or
+    update an installation owned by the chart; a manual override is never replaced.
+    Links set only the owner of one existing independent installation.
+    """
+    instance = next((i for i in draft.instances if i.instance_id == instance_id), None)
+    if instance is None:
+        raise AdoptError(f"Instance {instance_id} is not in the draft.")
+    if chart_installation_id not in {c.chart_installation_id for c in instance.chart_installations}:
+        raise AdoptError(f"Chart installation {chart_installation_id} is not on {instance_id}.")
+    if selections and not chart_context:
+        raise AdoptError("The chart context of the discovery is required.")
+    known = set(product_ids)
+    pidx = next(
+        (
+            n
+            for n, p in enumerate(draft.component_profiles)
+            if p.profile_id == instance.component_profile_id
+        ),
+        None,
+    )
+    if pidx is None:
+        raise AdoptError(f"Instance {instance_id} has no component profile.")
+    profile = draft.component_profiles[pidx]
+    items = list(profile.installations)
+    prefix = f"component_profiles[{profile.profile_id}].installations"
+    review: list[str] = []
+    skipped: list[str] = []
+
+    for iid in link_installation_ids:
+        n = next((k for k, x in enumerate(items) if x.installation_id == iid), None)
+        if n is None:
+            raise AdoptError(f"Installation {iid} is not in profile {profile.profile_id}.")
+        if items[n].owner_chart_installation_id not in (None, chart_installation_id):
+            raise AdoptError(f"Installation {iid} already belongs to another chart.")
+        items[n] = items[n].model_copy(
+            update={"owner_chart_installation_id": chart_installation_id}
+        )
+        review.append(f"{prefix}[{iid}].owner_chart_installation_id")
+
+    taken = {x.installation_id for x in items}
+    for sel in selections:
+        if known and sel.product_id not in known:
+            raise AdoptError(f"Unknown catalog product {sel.product_id}.")
+        typed = sel.version_override.strip() if sel.version_override else None
+        manual = typed is not None and typed != sel.candidate.version
+        version = typed if manual else sel.candidate.version
+        provenance = VersionProvenance.MANUAL if manual else sel.candidate.provenance
+        n = next(
+            (
+                k
+                for k, x in enumerate(items)
+                if x.owner_chart_installation_id == chart_installation_id
+                and x.product_id == sel.product_id
+            ),
+            None,
+        )
+        fields = {
+            "recorded_version": version,
+            "provenance": provenance,
+            "chart_context": None if manual else chart_context,
+            "evidence_validity": (
+                EvidenceValidity.UNVERIFIED if manual else EvidenceValidity.VALID
+            ),
+        }
+        if n is not None:
+            if items[n].provenance == VersionProvenance.MANUAL and not manual:
+                skipped.append(
+                    f"{items[n].installation_id}: manual override {items[n].recorded_version} kept"
+                )
+                continue
+            items[n] = items[n].model_copy(update=fields)
+            review.append(f"{prefix}[{items[n].installation_id}].recorded_version")
+            continue
+        new_id = unique_id(sel.product_id, taken)
+        taken.add(new_id)
+        items.append(
+            SoftwareInstallation(
+                installation_id=new_id,
+                product_id=sel.product_id,
+                owner_chart_installation_id=chart_installation_id,
+                **fields,
+            )
+        )
+        review += [f"{prefix}[{new_id}].installation_id", f"{prefix}[{new_id}].recorded_version"]
+
+    profiles = list(draft.component_profiles)
+    profiles[pidx] = profile.model_copy(update={"installations": items})
+    return draft.model_copy(update={"component_profiles": profiles}), review, skipped

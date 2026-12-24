@@ -16,6 +16,7 @@ Definitions are drawn from the user's own statements and the legacy app's behavi
 | **Chart installation** | A Helm release on a service instance. Its chart version is tracked separately, and it owns only the components the user explicitly selected. |
 | **Version provenance** | Where a recorded version came from: `manual`, `chart-default`, `helm-values` (imported values), or `helm-manifest` (imported manifest). Imported configuration does not prove what is actually running. |
 | **Stale chart context** | Evidence derived from a chart becomes stale when the chart version or repository changes, and stays stale until rediscovered or confirmed. Manual overrides persist. |
+| **Chart context** | The chart repository, chart name and chart version a chart-derived version was discovered from (D-27). |
 | **Lifecycle status** | Upstream support state and phase (e.g. Supported, Maintenance Support, Extended, EOL). This is separate from version currency. |
 | **Support ends / Runway** | The time left until the applicable recorded support-end date, banded Red/Amber/Green/Gray on calendar months. |
 | **Evidence source** | A catalog product's `provider[:key]` reference for lifecycle or release evidence (e.g. `endoflife:rhel`, `github:longhorn/longhorn`). Evidence is refreshed only on request (D-25). |
@@ -24,9 +25,9 @@ Definitions are drawn from the user's own statements and the legacy app's behavi
 | **Comparison scope** | The release range used for update comparisons: `same-line` (default, e.g. PostgreSQL 15.2 → 15.20) or `latest-stable` (optional). |
 | **Complete K3s/RKE2 version** | A version including its distribution revision (`+k3sN` / `+rke2rN`). An incomplete version gets an advisory warning in the editor, but saving is not blocked. |
 | **Jira work type** | Feature, Maintenance, or Unplanned (a fixed field, "Operations Portfolio Work Type"). Filters also offer "Maintenance + unplanned". |
-| **Jira drivers** | The fixed field "Operations Portfolio Drivers" (allowed values: open). |
+| **Jira drivers** | The multi-select field "Operations Portfolio Drivers". Its values are an editable list in TPS (O-5, D-26); unknown values are imported and flagged. |
 | **Participation** | Recorded Assignee/Implementors involvement, deduplicated per ticket. It is **not** proficiency, labor, capacity, or staffing need. |
 | **Proficiency** | An assessed skill level, recorded explicitly. It is never inferred from participation. |
-| **Jira attribution** | Linking a ticket to a service or platform via its Jira component, and to an instance where possible **(open)**. A ticket shared across records is never double-counted. |
+| **Jira attribution** | Linking a ticket to a service or platform via its Jira component, and to an instance when it also carries the host platform's component (O-1). A ticket shared across records is never double-counted. |
 | **Needs attention** | A per-tab section (Platforms / Services / Software) listing items that need action, without repeating the same finding. |
 | **Team** | The shared, accountable team, chosen from a list (not free text). Removing a team leaves its assignments as `unassigned`. |

@@ -7,7 +7,7 @@ export const TOOLTIPS = {
   supportEnds:
     'Runway to the support-end date. Red: already ended. Amber: ends within 6 calendar months of the assessment date. Green: later. Gray: no usable date or stale chart context. K3s/RKE2 use the earlier of the vendor date and the N−2 rule date. Hover a date for its source; "Kubernetes upstream (fallback)" marks a K3s/RKE2 line the vendor table does not list. Extended support dates count only when the catalog marks extended support as purchased.',
   version:
-    'Recorded version. "15.2 → 15.20" means a newer comparable release is confirmed in scope (same release line by default). An update never implies EOL or a vulnerability. ⚠ marks a K3s/RKE2 version missing its +k3sN / +rke2rN revision (advisory). Evidence is refreshed only with Refresh evidence.',
+    'Recorded version. "15.2 → 15.20" means a newer comparable release is confirmed in scope (same release line by default). An update never implies EOL or a vulnerability. ⚠ marks a K3s/RKE2 version missing its +k3sN / +rke2rN revision (advisory). "stale" marks a version discovered from a Helm chart whose version or repository has since changed; it counts as Gray until rediscovered. Hover a version for its provenance (chart default, imported values or manifest, or manual). Evidence is refreshed only with Refresh evidence.',
   team: 'Accountable team.',
   installations: 'Installations rolled up by support-ends band: red / amber / green / gray.',
   updates: 'Installations with a confirmed newer comparable release.',

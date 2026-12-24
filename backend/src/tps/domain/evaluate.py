@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from tps.domain import currency, jira, lifecycle, policy
+from tps.domain import currency, helm, jira, lifecycle, policy
 from tps.schemas.common import (
     ComparisonScope,
     CurrencyBand,
@@ -22,6 +22,7 @@ from tps.schemas.common import (
 from tps.schemas.evidence import JiraTicket, LifecycleEvidence, ReleaseEvidence
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
+    ChartInstallation,
     Platform,
     Service,
     SoftwareInstallation,
@@ -208,6 +209,7 @@ class _Ctx:
         self, products: Sequence[SoftwareProduct], evidence: EvidenceIndex, assessment_date: date
     ) -> None:
         self.names = {p.product_id: p.display_name for p in products}
+        self.chart_sources = helm.chart_sources(products)
         self.configs = {p.product_id: product_config(p) for p in products}
         self.evidence = evidence
         self.assessment_date = assessment_date
@@ -218,8 +220,18 @@ class _Ctx:
     def config(self, product_id: str) -> ProductConfig | None:
         return self.configs.get(product_id)
 
-    def installation(self, inst: SoftwareInstallation) -> list[EvaluatedInstallation]:
-        """The installation followed by its runtime dependencies (same evidence validity)."""
+    def installation(
+        self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation] | None = None
+    ) -> list[EvaluatedInstallation]:
+        """The installation followed by its runtime dependencies (same evidence validity).
+
+        A chart-owned derived version is stale when its chart context changed (D-27)."""
+        if charts:
+            inst = inst.model_copy(
+                update={
+                    "evidence_validity": helm.effective_validity(inst, charts, self.chart_sources)
+                }
+            )
         out = [
             evaluate_installation(
                 installation_id=inst.installation_id,
@@ -256,8 +268,12 @@ class _Ctx:
             )
         return out
 
-    def installations(self, items: Iterable[SoftwareInstallation]) -> list[EvaluatedInstallation]:
-        return [e for inst in items for e in self.installation(inst)]
+    def installations(
+        self,
+        items: Iterable[SoftwareInstallation],
+        charts: Mapping[str, ChartInstallation] | None = None,
+    ) -> list[EvaluatedInstallation]:
+        return [e for inst in items for e in self.installation(inst, charts)]
 
 
 def _team_name(team_id: str, teams: Mapping[str, str]) -> str:
@@ -294,7 +310,9 @@ def evaluate_service(
     instances = []
     for i in s.instances:
         profile = profiles.get(i.component_profile_id)
-        installations = ctx.installations(profile.installations if profile else ())
+        installations = ctx.installations(
+            profile.installations if profile else (), helm.service_charts(s)
+        )
         for chart in i.chart_installations:
             installations.append(
                 evaluate_installation(

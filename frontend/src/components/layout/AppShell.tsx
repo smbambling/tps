@@ -15,6 +15,7 @@ const NAV = [
   { to: '/inventory', label: 'Inventory', key: null },
   { to: '/teams', label: 'Teams', key: null },
   { to: '/catalog', label: 'Catalog', key: null },
+  { to: '/jira', label: 'Jira', key: null },
 ]
 
 function overviewHref(): string {

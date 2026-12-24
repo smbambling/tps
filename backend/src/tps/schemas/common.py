@@ -223,6 +223,17 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "helm": "Helm repository index",
         "kubernetes-fallback": "Kubernetes upstream (fallback)",
     },
+    VersionProvenance: {
+        "manual": "Manual",
+        "chart-default": "Chart default",
+        "helm-values": "Imported values",
+        "helm-manifest": "Imported manifest",
+    },
+    EvidenceValidity: {
+        "valid": "Current chart context",
+        "stale-chart-context": "Stale chart context",
+        "unverified": "Unverified",
+    },
     FindingCode: {
         "support_ended": "Support ended",
         "eol": "EOL",

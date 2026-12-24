@@ -1,6 +1,8 @@
-"""Helm repository `index.yaml` → chart version releases (HTTP(S) repositories only)."""
+"""Helm repository `index.yaml` → chart version releases, and the exact chart archive
+(HTTP(S) repositories only; no OCI)."""
 
 from datetime import datetime
+from urllib.parse import urljoin
 
 import yaml
 
@@ -42,3 +44,39 @@ async def releases(
             )
         )
     return out
+
+
+MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
+
+
+async def fetch_chart_archive(
+    http: Http, repo_url: str, chart: str, version: str
+) -> tuple[str, bytes]:
+    """The exact chart archive for `chart` `version`: (archive URL, .tgz bytes)."""
+    if not repo_url.startswith(("https://", "http://")):
+        raise ProviderError(f"Only HTTP(S) chart repositories are supported ({repo_url})")
+    base = f"{repo_url.rstrip('/')}/"
+    index_url = urljoin(base, "index.yaml")
+    try:
+        index = yaml.safe_load(await http.text(index_url))
+    except yaml.YAMLError as exc:
+        raise ProviderError(f"{index_url}: not a Helm index") from exc
+    entries = index.get("entries") if isinstance(index, dict) else None
+    versions = entries.get(chart) if isinstance(entries, dict) else None
+    if not isinstance(versions, list):
+        raise ProviderError(f"Chart {chart!r} is not in {index_url}")
+    entry = next(
+        (v for v in versions if isinstance(v, dict) and str(v.get("version")) == version), None
+    )
+    if entry is None:
+        raise ProviderError(f"Chart {chart} {version} is not in {index_url}")
+    urls = entry.get("urls")
+    if not isinstance(urls, list) or not urls or not isinstance(urls[0], str):
+        raise ProviderError(f"Chart {chart} {version} has no archive URL in {index_url}")
+    archive_url = urljoin(base, urls[0])
+    if not archive_url.startswith(("https://", "http://")):
+        raise ProviderError(f"Only HTTP(S) chart archives are supported ({archive_url})")
+    resp = await http.get(archive_url)
+    if len(resp.content) > MAX_ARCHIVE_BYTES:
+        raise ProviderError(f"{archive_url}: archive is larger than 20 MB")
+    return archive_url, resp.content

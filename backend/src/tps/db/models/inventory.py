@@ -189,6 +189,7 @@ class SoftwareInstallationRow(Base):
     provenance: Mapped[str] = mapped_column(String(40))
     evidence_validity: Mapped[str] = mapped_column(String(40))
     owner_chart_installation_id: Mapped[str | None] = mapped_column(ID)
+    chart_context: Mapped[str | None] = mapped_column(Text)
     is_os_layer: Mapped[bool] = mapped_column(default=False)
     recorded_lifecycle_phase: Mapped[str | None] = mapped_column(String(40))
     runtime_dependencies: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)

@@ -1,5 +1,6 @@
 import { CopyIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { suggestId, usePlatforms, useService, useTeams } from '@/api/queries'
@@ -11,6 +12,7 @@ import { useEditFlow } from '@/components/inventory/useEditFlow'
 import { stripMeta, useEditorNav } from '@/components/inventory/editorState'
 import { AssessmentFields, SelectField, TextField } from '@/components/inventory/fields'
 import { EMPTY_ASSESSMENT } from '@/components/inventory/marks'
+import { ChartInstallations } from '@/components/inventory/ChartInstallations'
 import { InstallationsEditor } from '@/components/inventory/InstallationsEditor'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -89,6 +91,10 @@ function ServiceForm({
 
   const savedInstanceIds = useMemo(() => new Set(saved?.instances.map((i) => i.instance_id)), [saved])
   const savedProfileIds = useMemo(() => new Set(saved?.component_profiles.map((p) => p.profile_id)), [saved])
+  const savedChartIds = useMemo(
+    () => new Set(saved?.instances.flatMap((i) => i.chart_installations.map((c) => c.chart_installation_id))),
+    [saved],
+  )
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial.draft)
 
   const suggestJira = useSuggestedId({
@@ -355,13 +361,31 @@ function ServiceForm({
 
               {profile ? (
                 <InstallationsEditor
-                  value={profile.installations}
-                  onChange={(installations) => setProfile({ installations })}
+                  value={profile.installations.filter((i) => i.owner_chart_installation_id === null)}
+                  onChange={(independent) =>
+                    setProfile({
+                      installations: [...independent, ...profile.installations.filter((i) => i.owner_chart_installation_id !== null)],
+                    })
+                  }
                   pathPrefix={`component_profiles[${profile.profile_id}].installations`}
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">Choose or create a component profile.</p>
               )}
+
+              <ChartInstallations
+                draft={draft}
+                instance={instance}
+                profile={profile}
+                savedChartIds={savedChartIds}
+                marks={marks}
+                onChange={setDraft}
+                onAdopted={(r) => {
+                  setDraft(r.draft)
+                  marks.reset(r.review_paths)
+                  for (const s of r.skipped) toast.info(s)
+                }}
+              />
             </div>
           </div>
         )}

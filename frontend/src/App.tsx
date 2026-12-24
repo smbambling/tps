@@ -9,6 +9,7 @@ import { makeQueryClient } from '@/lib/queryClient'
 import { CatalogPage } from '@/pages/CatalogPage'
 import { CompletedWorkPage } from '@/pages/CompletedWorkPage'
 import { InventoryPage } from '@/pages/InventoryPage'
+import { JiraPage } from '@/pages/JiraPage'
 import { OverviewPage } from '@/pages/OverviewPage'
 import { ServiceMatrixPage } from '@/pages/ServiceMatrixPage'
 import { TeamsPage } from '@/pages/TeamsPage'
@@ -27,6 +28,7 @@ export function AppRoutes() {
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="teams" element={<TeamsPage />} />
         <Route path="catalog" element={<CatalogPage />} />
+        <Route path="jira" element={<JiraPage />} />
         <Route path="edit/platform/:id" element={<PlatformEditorPage />} />
         <Route path="edit/service/:id" element={<ServiceEditorPage />} />
         <Route path="*" element={<Navigate to="/overview/platforms" replace />} />

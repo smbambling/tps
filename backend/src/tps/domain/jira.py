@@ -10,8 +10,11 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from tps.domain.changes import diff
+from tps.schemas.changesets import ChangePreview, ImpactWarning
 from tps.schemas.common import JiraWorkType
 from tps.schemas.evidence import JiraTicket, JiraWorkSummary
+from tps.schemas.jira import JiraCsvParse, JiraImportReport, UnattributedTicket, UnknownDriver
 
 Boundary = tuple[str, str]  # (boundary_type, boundary_id)
 
@@ -134,3 +137,147 @@ def summarize(tickets: Iterable[JiraTicket], cmap: ComponentMap) -> dict[Boundar
         for pid in a.platform_ids:
             grouped.setdefault(("platform", pid), []).append(t)
     return {b: _summary(b, ts, shared_keys.get(b, set())) for b, ts in grouped.items()}
+
+
+# --- Import report and the Drivers list (D-26, O-5) ---
+
+DEFAULT_DRIVERS: tuple[str, ...] = (
+    "Lifecycle/EOL",
+    "Security",
+    "Incident",
+    "Upgrade",
+    "Automation",
+    "Documentation",
+    "Request",
+    "Compliance/Audit",
+    "Observability",
+    "Tech debt",
+    "Performance/Scaling",
+)
+
+
+def normalize_drivers(values: Iterable[str]) -> list[str]:
+    """Trimmed, non-empty values in their given order (duplicates are kept for the preview)."""
+    return [" ".join(v.split()) for v in values if v.strip()]
+
+
+def unattributed(tickets: Iterable[JiraTicket], cmap: ComponentMap) -> list[UnattributedTicket]:
+    """Tickets no service or platform component matches; they stay stored (an inventory
+    change can attribute them later) but count nowhere."""
+    out = []
+    for t in dedupe_tickets(tickets):
+        if attribute(t, cmap).is_attributed:
+            continue
+        out.append(
+            UnattributedTicket(
+                key=t.key,
+                components=list(t.components),
+                reason="no_matching_component" if t.components else "no_components",
+            )
+        )
+    return sorted(out, key=lambda u: u.key)
+
+
+def unknown_drivers(tickets: Iterable[JiraTicket], drivers: Iterable[str]) -> list[UnknownDriver]:
+    """Driver values not in the list (case-insensitive), with their ticket counts."""
+    known = {d.casefold() for d in drivers}
+    counts: Counter[str] = Counter()
+    spelling: dict[str, str] = {}
+    for t in dedupe_tickets(tickets):
+        for d in {d.strip().casefold(): d.strip() for d in t.drivers if d.strip()}.values():
+            if d.casefold() not in known:
+                spelling.setdefault(d.casefold(), d)
+                counts[d.casefold()] += 1
+    return [
+        UnknownDriver(value=spelling[k], ticket_count=n)
+        for k, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+
+
+def import_report(
+    *,
+    filename: str,
+    parsed: JiraCsvParse,
+    existing: Mapping[str, JiraTicket],
+    cmap: ComponentMap,
+    drivers: Sequence[str],
+) -> JiraImportReport:
+    """What importing would do: upsert by key against `existing` (keyed by upper-case key)."""
+    new = updated = unchanged = 0
+    for t in parsed.tickets:
+        old = existing.get(t.key.upper())
+        if old is None:
+            new += 1
+        elif old.model_dump() == t.model_dump():
+            unchanged += 1
+        else:
+            updated += 1
+    return JiraImportReport(
+        filename=filename,
+        row_count=parsed.row_count,
+        ticket_count=len(parsed.tickets),
+        new_count=new,
+        updated_count=updated,
+        unchanged_count=unchanged,
+        file_errors=parsed.file_errors,
+        issues=parsed.issues,
+        unattributed=unattributed(parsed.tickets, cmap),
+        unknown_drivers=unknown_drivers(parsed.tickets, drivers),
+    )
+
+
+def drivers_preview(
+    *,
+    current: Sequence[str],
+    proposed: Sequence[str],
+    base_revision: int,
+    tickets: Sequence[JiraTicket],
+) -> ChangePreview:
+    """Diff + impacts for a Drivers list edit. Values are data, not code (O-5): unknown
+    ticket values are warned about, never rejected."""
+    values = normalize_drivers(proposed)
+    impacts: list[ImpactWarning] = []
+    folded = Counter(v.casefold() for v in values)
+    dupes = sorted({v for v in values if folded[v.casefold()] > 1}, key=str.casefold)
+    if dupes:
+        impacts.append(
+            ImpactWarning(
+                code="duplicate_driver",
+                severity="blocking",
+                message="Each driver value may appear once (case-insensitive).",
+                affected_ids=dupes,
+            )
+        )
+    in_use = {u.value.casefold(): u for u in unknown_drivers(tickets, ())}
+    keep = {v.casefold() for v in values}
+    for removed in [v for v in current if v.casefold() not in keep]:
+        used = in_use.get(removed.casefold())
+        if used:
+            impacts.append(
+                ImpactWarning(
+                    code="driver_in_use",
+                    severity="warning",
+                    message=(
+                        f"{used.ticket_count} stored tickets use “{removed}”; "
+                        "they will show it as unrecognized."
+                    ),
+                    affected_ids=[removed],
+                )
+            )
+    missing = unknown_drivers(tickets, values)
+    if missing:
+        impacts.append(
+            ImpactWarning(
+                code="unknown_driver_values",
+                severity="warning",
+                message="Stored tickets use values that are not in the list.",
+                affected_ids=[f"{m.value} ({m.ticket_count})" for m in missing],
+            )
+        )
+    return ChangePreview(
+        target_type="jira_drivers",
+        target_id="jira_drivers",
+        base_revision=base_revision,
+        diffs=diff({"values": list(current)}, {"values": values}),
+        impacts=impacts,
+    )

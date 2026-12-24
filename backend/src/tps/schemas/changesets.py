@@ -7,6 +7,8 @@ from pydantic import Field
 from .common import StrictModel
 
 TargetType = Literal["platform", "service", "software_product", "team"]
+# Previews also cover settings edited outside the inventory pipeline (D-26).
+PreviewTarget = TargetType | Literal["jira_drivers"]
 Operation = Literal["upsert", "remove"]
 
 
@@ -42,7 +44,7 @@ class ChangeRequest(StrictModel):
 
 
 class ChangePreview(StrictModel):
-    target_type: TargetType
+    target_type: PreviewTarget
     target_id: str
     operation: Operation = "upsert"
     base_revision: int
@@ -55,7 +57,7 @@ class ChangePreview(StrictModel):
 
 
 class SaveResult(StrictModel):
-    target_type: TargetType
+    target_type: PreviewTarget
     target_id: str
     operation: Operation
     revision: int | None  # None after a removal

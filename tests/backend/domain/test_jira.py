@@ -3,6 +3,7 @@ import pytest
 from tps.domain import jira
 from tps.schemas.common import JiraWorkType as W
 from tps.schemas.evidence import JiraTicket
+from tps.schemas.jira import JiraCsvParse
 
 CMAP = jira.ComponentMap(
     services={"irrd": "irrd", "dns": "dns"},
@@ -96,3 +97,49 @@ def test_summarize_no_double_counting():
     plat = s[("platform", "irrd-sea-vm")]
     assert plat.ticket_count == 2 and plat.unspecified_count == 1
     assert plat.participants == ["Ana", "Bo"]
+
+
+# --- Import report and Drivers list (D-26) ---
+
+
+def test_import_report_counts_new_updated_unchanged_and_unattributed():
+    old_same = t("OPS-1", ["irrd"])
+    old_changed = t("OPS-2", ["irrd"])
+    parsed = JiraCsvParse(
+        row_count=4,
+        tickets=[
+            old_same,
+            t("OPS-2", ["irrd", "irrd-sea-vm"]),
+            t("OPS-3", ["nothing"], drivers=["security", "Snacks"]),
+            t("OPS-4", []),
+        ],
+    )
+    report = jira.import_report(
+        filename="q1.csv",
+        parsed=parsed,
+        existing={"OPS-1": old_same, "OPS-2": old_changed},
+        cmap=CMAP,
+        drivers=jira.DEFAULT_DRIVERS,
+    )
+    assert (report.new_count, report.updated_count, report.unchanged_count) == (2, 1, 1)
+    assert [(u.key, u.reason) for u in report.unattributed] == [
+        ("OPS-3", "no_matching_component"),
+        ("OPS-4", "no_components"),
+    ]
+    assert [(d.value, d.ticket_count) for d in report.unknown_drivers] == [("Snacks", 1)]
+    assert report.can_import
+
+
+def test_drivers_preview_warns_and_blocks_duplicates():
+    tickets = [t("OPS-1", ["irrd"], drivers=["Security"]), t("OPS-2", ["irrd"], drivers=["Odd"])]
+    p = jira.drivers_preview(
+        current=["Security", "Incident"],
+        proposed=["Incident", " New  value ", "", "incident"],
+        base_revision=0,
+        tickets=tickets,
+    )
+    codes = {i.code: i for i in p.impacts}
+    assert codes["duplicate_driver"].severity == "blocking"
+    assert codes["driver_in_use"].affected_ids == ["Security"]
+    assert "Odd (1)" in codes["unknown_driver_values"].affected_ids
+    assert p.diffs[0].new_value == ["Incident", "New value", "incident"]
