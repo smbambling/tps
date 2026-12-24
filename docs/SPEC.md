@@ -98,7 +98,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 
 ### Ranking platforms
 Sort platforms by these keys in order:
-1. Lifecycle urgency.
+1. Lifecycle urgency: EOL → Extended → Maintenance → Unknown → Supported (D-20).
 2. OS layer first, when tied.
 3. Earliest support-end date.
 4. Has an available update.

@@ -14,17 +14,17 @@ Rules for working through this plan:
 - [x] `scripts/db_dump.sh` / `db_restore.sh` (plain SQL, data only)
 
 ## M1: Schemas & policy (pure Python, test-first)
-- [ ] Rewrite the schemas to match D-5, D-7, D-8, D-10, D-11 (fixes the missing `Field` imports)
-- [ ] Propose per-dimension assessment scales (O-4) and get user approval
-- [ ] `domain/policy.py`, with tests from table-driven cases in SPEC §5:
+- [x] Rewrite the schemas to match D-5, D-7, D-8, D-10, D-11 (fixes the missing `Field` imports)
+- [x] Propose per-dimension assessment scales (O-4) and get user approval
+- [x] `domain/policy.py`, with tests from table-driven cases in SPEC §5:
   - lifecycle status
   - support-ends band
   - currency band
   - K3s/RKE2 earliest-date rule
   - sort keys for installations and platforms
   - rollups
-- [ ] `domain/ids.py`: generate IDs from names, with category suffixes
-- [ ] `domain/jira.py`: deduplicate per ticket, attribution to shared vs instance
+- [x] `domain/ids.py`: generate IDs from names, with category suffixes
+- [x] `domain/jira.py`: deduplicate per ticket, attribution to shared vs instance
 
 ## M2: Database & inventory API
 - [ ] SQLAlchemy models + first Alembic migration

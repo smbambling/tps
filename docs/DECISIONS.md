@@ -55,6 +55,7 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Never derive headcount, capacity, or effort.
 - **D-16 K3s/RKE2:**
   - Use the earlier of two end-of-support dates: the official/vendor date, or the date from the N/N−1/N−2 rule.
+  - The N−2 date is the release date of the third newer minor. Until that minor has shipped there is no rule date and only the vendor date applies; the date is never projected. Ties go to the vendor date.
   - The tooltip names which rule set the date.
 - **D-17 Legacy:**
   - No YAML importer; data will be re-entered.
@@ -62,6 +63,14 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 - **D-18 Suggestions:**
   - A small "Where to focus" section next to the data.
   - Suggestions come from deterministic, tested rules in the backend. Each one cites the facts that triggered it. No AI-generated text.
+- **D-20 Lifecycle urgency (ranking key 1):** EOL → Extended → Maintenance → Unknown → Supported; the support-ends date breaks ties.
+- **D-21 Assessment scales (resolves O-4):** each dimension starts at "Not assessed".
+  - Business criticality: Low, Moderate, High, Critical.
+  - Observability coverage: None, Basic (up/down), Operational (metrics + alerts), Comprehensive.
+  - Documentation coverage: None, Basic, Operational, Complete and current.
+  - Staff proficiency (team-level): None, Learning, Proficient, Expert.
+  - Single point of failure: No, Yes.
+  - Change difficulty is dropped (unrequested, subjective, overlaps Jira facts).
 - **D-19 Tests:**
   - Claude runs only targeted tests, quietly (`pytest -q -x --tb=short`).
   - The user runs the full suite at milestones and reports only failures.
@@ -74,4 +83,4 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 
 ## Open
 
-- **O-4 Assessment scales:** Claude proposes per-dimension labels in M1.
+- None.

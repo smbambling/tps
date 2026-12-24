@@ -1,0 +1,55 @@
+"""ID generation from names (SPEC §2.5). IDs never rename Jira components."""
+
+import re
+import unicodedata
+from collections.abc import Collection
+
+from tps.schemas.common import PlatformCategory
+
+INSTANCE_SUFFIX = "instance"
+
+CATEGORY_SUFFIX: dict[PlatformCategory, str | None] = {
+    PlatformCategory.PHYSICAL: "physical",
+    PlatformCategory.VM: "vm",
+    PlatformCategory.CLUSTER: "cluster",
+    PlatformCategory.MANAGED: "managed",
+    PlatformCategory.APPLIANCE: "appliance",
+    PlatformCategory.OTHER: None,
+}
+
+
+def slugify(name: str) -> str:
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name.lower()).strip("-")
+    if not slug:
+        raise ValueError(f"cannot generate an ID from name {name!r}")
+    return slug
+
+
+def _with_suffix(slug: str, suffix: str | None) -> str:
+    if suffix is None or slug == suffix or slug.endswith(f"-{suffix}"):
+        return slug
+    return f"{slug}-{suffix}"
+
+
+def unique_id(base: str, existing: Collection[str]) -> str:
+    """Append -2, -3, … until the ID is free."""
+    if base not in existing:
+        return base
+    n = 2
+    while f"{base}-{n}" in existing:
+        n += 1
+    return f"{base}-{n}"
+
+
+def platform_id(name: str, category: PlatformCategory, existing: Collection[str] = ()) -> str:
+    return unique_id(_with_suffix(slugify(name), CATEGORY_SUFFIX[category]), existing)
+
+
+def instance_id(name: str, existing: Collection[str] = ()) -> str:
+    return unique_id(_with_suffix(slugify(name), INSTANCE_SUFFIX), existing)
+
+
+def plain_id(name: str, existing: Collection[str] = ()) -> str:
+    """Services, software products, teams, profiles."""
+    return unique_id(slugify(name), existing)

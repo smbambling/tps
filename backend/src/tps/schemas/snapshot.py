@@ -1,45 +1,62 @@
 from datetime import date, datetime
-from typing import Optional
-from .common import RunwayBand, StrictModel
+
+from pydantic import Field
+
+from .common import (
+    CurrencyBand,
+    LifecycleStatus,
+    StrictModel,
+    SupportEndRule,
+    SupportEndsBand,
+)
 from .evidence import JiraWorkSummary
 from .inventory import OperationalAssessment
+
+# (lifecycle urgency, OS layer first, earliest support end, has update first, name)
+SortKey = tuple[int, int, date, int, str]
 
 
 class EvaluatedInstallation(StrictModel):
     installation_id: str
     product_id: str
     product_display_name: str
-    recorded_version: Optional[str]
+    recorded_version: str | None
     provenance: str
     evidence_validity: str
-    owner_chart_installation_id: Optional[str]
-    runway_band: RunwayBand
-    eol_date: Optional[date]
-    update_available: Optional[bool]
-    latest_version: Optional[str]
-    sort_key: tuple[int, int, str, int]
+    owner_chart_installation_id: str | None
+    is_os_layer: bool
+    lifecycle_status: LifecycleStatus
+    support_ends_band: SupportEndsBand
+    support_end_date: date | None
+    support_end_rule: SupportEndRule | None
+    currency_band: CurrencyBand
+    latest_version: str | None
+    sort_key: SortKey
 
 
 class EvaluatedPlatform(StrictModel):
     platform_id: str
     display_name: str
+    category: str
     platform_model: str
     team_name: str
-    worst_runway_band: RunwayBand
-    earliest_eol_date: Optional[date]
+    lifecycle_status: LifecycleStatus
+    support_ends_band: SupportEndsBand
+    earliest_support_end_date: date | None
     has_confirmed_update: bool
     unknown_evidence_count: int
     installations: list[EvaluatedInstallation]
     assessment: OperationalAssessment
-    jira_summary: Optional[JiraWorkSummary]
-    sort_key: tuple[int, int, str, int]
+    jira_summary: JiraWorkSummary | None
+    sort_key: SortKey
 
 
 class ReportRollup(StrictModel):
-    red_count: int
-    amber_count: int
-    green_count: int
-    gray_unknown_count: int
+    red_count: int = 0
+    amber_count: int = 0
+    green_count: int = 0
+    gray_count: int = 0
+    confirmed_update_count: int = 0
 
 
 class ReportSnapshot(StrictModel):

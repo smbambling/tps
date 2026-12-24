@@ -1,0 +1,98 @@
+import pytest
+
+from tps.domain import jira
+from tps.schemas.common import JiraWorkType as W
+from tps.schemas.evidence import JiraTicket
+
+CMAP = jira.ComponentMap(
+    services={"irrd": "irrd", "dns": "dns"},
+    platforms={
+        "irrd-sea-vm": "irrd-sea-vm",
+        "irrd-iad-vm": "irrd-iad-vm",
+        "shared-k8s": "shared-k8s",
+    },
+    instances=[
+        jira.InstanceRef("irrd-sea-instance", "irrd", "irrd-sea-vm"),
+        jira.InstanceRef("irrd-iad-instance", "irrd", "irrd-iad-vm"),
+        jira.InstanceRef("dns-a-instance", "dns", "shared-k8s"),
+        jira.InstanceRef("dns-b-instance", "dns", "shared-k8s"),
+    ],
+)
+
+
+def t(key, comps, work=W.MAINTENANCE, assignee=None, impl=(), drivers=()):
+    return JiraTicket(
+        key=key,
+        components=list(comps),
+        work_type=work,
+        assignee=assignee,
+        implementors=list(impl),
+        drivers=list(drivers),
+    )
+
+
+@pytest.mark.parametrize(
+    ("comps", "services", "platforms", "instances", "shared"),
+    [
+        (["irrd", "irrd-sea-vm"], {"irrd"}, {"irrd-sea-vm"}, {"irrd-sea-instance"}, set()),
+        (["irrd"], {"irrd"}, set(), set(), {"irrd"}),
+        (["IRRD ", "Irrd-Iad-VM"], {"irrd"}, {"irrd-iad-vm"}, {"irrd-iad-instance"}, set()),
+        (["irrd-sea-vm"], set(), {"irrd-sea-vm"}, set(), set()),
+        # Two dns instances on the same platform: ambiguous, stays shared.
+        (["dns", "shared-k8s"], {"dns"}, {"shared-k8s"}, set(), {"dns"}),
+        (["unknown"], set(), set(), set(), set()),
+    ],
+)
+def test_attribute(comps, services, platforms, instances, shared):
+    a = jira.attribute(t("OPS-1", comps), CMAP)
+    assert (a.service_ids, a.platform_ids, a.instance_ids, a.shared_service_ids) == (
+        services,
+        platforms,
+        instances,
+        shared,
+    )
+
+
+def test_participants_deduped_per_ticket():
+    ticket = t("OPS-1", [], assignee="Ana", impl=["Ana", " Bo ", ""])
+    assert jira.participants(ticket) == {"Ana", "Bo"}
+
+
+def test_dedupe_last_import_wins():
+    tickets = [t("OPS-1", ["irrd"], W.FEATURE), t("ops-1", ["irrd"], W.UNPLANNED)]
+    (only,) = jira.dedupe_tickets(tickets)
+    assert only.work_type == W.UNPLANNED
+
+
+def test_unattributable_keys():
+    assert jira.unattributable_keys([t("OPS-1", ["nope"]), t("OPS-2", ["irrd"])], CMAP) == ["OPS-1"]
+
+
+def test_summarize_no_double_counting():
+    tickets = [
+        t("OPS-1", ["irrd", "irrd-sea-vm"], W.MAINTENANCE, "Ana", ["Bo"], ["Upgrade"]),
+        t("OPS-2", ["irrd"], W.UNPLANNED, "Ana", drivers=["Incident", "Incident"]),
+        t("OPS-3", ["irrd", "irrd-iad-vm"], W.FEATURE, "Cy"),
+        t("OPS-1", ["irrd", "irrd-sea-vm"], W.MAINTENANCE, "Ana", ["Bo"], ["Upgrade"]),  # re-import
+        t("OPS-4", ["irrd-sea-vm"], None, impl=["Bo"]),
+    ]
+    s = jira.summarize(tickets, CMAP)
+
+    svc = s[("service", "irrd")]
+    assert svc.ticket_count == 3
+    assert (svc.feature_count, svc.maintenance_count, svc.unplanned_count) == (1, 1, 1)
+    assert svc.shared_ticket_count == 1
+    assert svc.participants == ["Ana", "Bo", "Cy"]
+    assert svc.participant_count == 3
+    assert svc.driver_counts == {"Incident": 1, "Upgrade": 1}
+
+    sea = s[("instance", "irrd-sea-instance")]
+    assert sea.ticket_count == 1 and sea.participants == ["Ana", "Bo"]
+    iad = s[("instance", "irrd-iad-instance")]
+    assert iad.ticket_count == 1
+    # Shared ticket OPS-2 is not handed to every instance.
+    assert sea.ticket_count + iad.ticket_count + svc.shared_ticket_count == svc.ticket_count
+
+    plat = s[("platform", "irrd-sea-vm")]
+    assert plat.ticket_count == 2 and plat.unspecified_count == 1
+    assert plat.participants == ["Ana", "Bo"]

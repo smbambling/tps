@@ -1,74 +1,206 @@
+"""Canonical band, lifecycle, ranking, and rollup rules (SPEC §5). Pure functions."""
+
 import calendar
+import re
+from collections.abc import Iterable, Mapping
 from datetime import date
-from typing import Optional
-from tps.schemas.common import EvidenceValidity, RunwayBand
+
+from tps.schemas.common import (
+    CurrencyBand,
+    EvidenceValidity,
+    LifecycleStatus,
+    SupportEndRule,
+    SupportEndsBand,
+)
+from tps.schemas.snapshot import ReportRollup, SortKey
+
+RUNWAY_MONTHS = 6
 
 
-def add_calendar_months(start_date: date, months: int) -> date:
-    """Add exact calendar months, clamping day to the target month's last valid day."""
-    total_months = (start_date.month - 1) + months
-    year = start_date.year + (total_months // 12)
-    month = (total_months % 12) + 1
-    max_day = calendar.monthrange(year, month)[1]
-    return date(year, month, min(start_date.day, max_day))
+def add_calendar_months(start: date, months: int) -> date:
+    """Add calendar months, clamping the day to the target month's last day."""
+    total = (start.month - 1) + months
+    year, month = start.year + total // 12, total % 12 + 1
+    return date(year, month, min(start.day, calendar.monthrange(year, month)[1]))
 
 
-def classify_runway(
+# --- Support-ends band (dates only) ---
+
+
+def support_ends_band(
     *,
     assessment_date: date,
-    eol_date: Optional[date],
-    is_supported: Optional[bool],
+    support_end_date: date | None,
     evidence_validity: EvidenceValidity,
-) -> RunwayBand:
-    """
-    Canonical deadline policy:
-      - GRAY:  Evidence is stale (e.g., chart context changed) or insufficient.
-      - RED:   Support ended strictly before assessment_date, or explicitly unsupported with no future date.
-      - AMBER: Support ends on assessment_date or within 6 calendar months.
-      - GREEN: Support deadline is strictly beyond 6 calendar months.
-    """
+) -> SupportEndsBand:
+    if evidence_validity == EvidenceValidity.STALE_CHART_CONTEXT or support_end_date is None:
+        return SupportEndsBand.GRAY
+    if support_end_date < assessment_date:
+        return SupportEndsBand.RED
+    if support_end_date <= add_calendar_months(assessment_date, RUNWAY_MONTHS):
+        return SupportEndsBand.AMBER
+    return SupportEndsBand.GREEN
+
+
+# --- Lifecycle status ---
+
+
+def lifecycle_status(
+    *,
+    assessment_date: date,
+    support_end_date: date | None,
+    phase: LifecycleStatus | None,
+    is_supported: bool | None,
+    recorded_phase: LifecycleStatus | None,
+    evidence_validity: EvidenceValidity,
+) -> LifecycleStatus:
+    """Upstream evidence first; the manually recorded phase is only a fallback."""
     if evidence_validity == EvidenceValidity.STALE_CHART_CONTEXT:
-        return RunwayBand.GRAY
-
-    if eol_date is not None:
-        if eol_date < assessment_date:
-            return RunwayBand.RED
-        six_month_horizon = add_calendar_months(assessment_date, 6)
-        if eol_date <= six_month_horizon:
-            return RunwayBand.AMBER
-        return RunwayBand.GREEN
-
+        return LifecycleStatus.UNKNOWN
+    if support_end_date is not None and support_end_date < assessment_date:
+        return LifecycleStatus.EOL
+    if phase is not None and phase != LifecycleStatus.UNKNOWN:
+        return phase
     if is_supported is False:
-        return RunwayBand.RED
+        return LifecycleStatus.EOL
+    if is_supported is True:
+        return LifecycleStatus.SUPPORTED
+    if recorded_phase is not None:
+        return recorded_phase
+    return LifecycleStatus.UNKNOWN
 
-    return RunwayBand.GRAY
+
+# --- Version currency ---
 
 
-_BAND_URGENCY_RANK: dict[RunwayBand, int] = {
-    RunwayBand.RED: 0,
-    RunwayBand.AMBER: 1,
-    RunwayBand.GREEN: 2,
-    RunwayBand.GRAY: 3,
+def currency_band(
+    *,
+    update_available: bool | None,
+    evidence_validity: EvidenceValidity,
+    version_complete: bool = True,
+) -> CurrencyBand:
+    if (
+        evidence_validity == EvidenceValidity.STALE_CHART_CONTEXT
+        or not version_complete
+        or update_available is None
+    ):
+        return CurrencyBand.GRAY
+    return CurrencyBand.AMBER if update_available else CurrencyBand.GREEN
+
+
+# --- K3s / RKE2 ---
+
+_DISTRO_REVISION = {"k3s": re.compile(r"\+k3s\d+$"), "rke2": re.compile(r"\+rke2r\d+$")}
+_MINOR_LINE = re.compile(r"^v?(\d+)\.(\d+)")
+
+
+def is_k3s_rke2(product_id: str) -> bool:
+    return product_id in _DISTRO_REVISION
+
+
+def is_complete_version(product_id: str, version: str | None) -> bool:
+    """K3s/RKE2 versions need their distribution revision. Advisory only (SPEC §2.9)."""
+    if not is_k3s_rke2(product_id):
+        return True
+    return version is not None and bool(_DISTRO_REVISION[product_id].search(version.strip()))
+
+
+def minor_line(version: str) -> tuple[int, int] | None:
+    m = _MINOR_LINE.match(version.strip())
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def k3s_rke2_support_end(
+    *,
+    vendor_date: date | None,
+    version: str,
+    minor_release_dates: Mapping[tuple[int, int], date],
+) -> tuple[date | None, SupportEndRule | None]:
+    """Earlier of the vendor date and the N/N−1/N−2 date (D-16).
+
+    A minor line leaves N−2 when the third newer minor is released. That date only
+    exists once the release has shipped: it is never projected. Ties go to vendor.
+    """
+    rule_date = None
+    line = minor_line(version)
+    if line is not None:
+        rule_date = minor_release_dates.get((line[0], line[1] + 3))
+    if rule_date is not None and (vendor_date is None or rule_date < vendor_date):
+        return rule_date, SupportEndRule.N_MINUS_2
+    if vendor_date is not None:
+        return vendor_date, SupportEndRule.VENDOR
+    return None, None
+
+
+# --- Ranking ---
+
+LIFECYCLE_URGENCY: dict[LifecycleStatus, int] = {
+    LifecycleStatus.EOL: 0,
+    LifecycleStatus.EXTENDED: 1,
+    LifecycleStatus.MAINTENANCE: 2,
+    LifecycleStatus.UNKNOWN: 3,
+    LifecycleStatus.SUPPORTED: 4,
 }
 
 
 def installation_sort_key(
     *,
-    runway_band: RunwayBand,
+    lifecycle_status: LifecycleStatus,
     is_os_layer: bool,
-    eol_date: Optional[date],
-    update_available: Optional[bool],
-) -> tuple[int, int, str, int]:
-    """
-    Deterministic ordering for platforms and installations:
-      1. Lifecycle runway urgency (Red -> Amber -> Green -> Gray)
-      2. OS layer priority when tied (0 for OS layer, 1 for non-OS)
-      3. Earliest recorded support-end date (ISO string, or '9999-12-31' if None)
-      4. Confirmed available update (0 if True, 1 otherwise)
-    """
+    support_end_date: date | None,
+    currency_band: CurrencyBand,
+    name: str,
+) -> SortKey:
+    """Lifecycle urgency → OS layer first → earliest support end → has update → name."""
     return (
-        _BAND_URGENCY_RANK[runway_band],
+        LIFECYCLE_URGENCY[lifecycle_status],
         0 if is_os_layer else 1,
-        eol_date.isoformat() if eol_date is not None else "9999-12-31",
-        0 if update_available is True else 1,
+        support_end_date or date.max,
+        0 if currency_band == CurrencyBand.AMBER else 1,
+        name.casefold(),
+    )
+
+
+def platform_sort_key(installation_keys: Iterable[SortKey], *, name: str) -> SortKey:
+    """A platform ranks by its most urgent installation (its own layers only)."""
+    head = min(
+        (k[:4] for k in installation_keys),
+        default=(LIFECYCLE_URGENCY[LifecycleStatus.UNKNOWN], 1, date.max, 1),
+    )
+    return (*head, name.casefold())
+
+
+# --- Rollups ---
+
+_BAND_SEVERITY: dict[SupportEndsBand, int] = {
+    SupportEndsBand.RED: 0,
+    SupportEndsBand.AMBER: 1,
+    SupportEndsBand.GRAY: 2,
+    SupportEndsBand.GREEN: 3,
+}
+
+
+def most_urgent_lifecycle(statuses: Iterable[LifecycleStatus]) -> LifecycleStatus:
+    return min(statuses, key=LIFECYCLE_URGENCY.__getitem__, default=LifecycleStatus.UNKNOWN)
+
+
+def worst_support_ends_band(bands: Iterable[SupportEndsBand]) -> SupportEndsBand:
+    """Red → Amber → Gray (unknown) → Green; no items is Gray."""
+    return min(bands, key=_BAND_SEVERITY.__getitem__, default=SupportEndsBand.GRAY)
+
+
+def rollup(
+    *,
+    support_bands: Iterable[SupportEndsBand],
+    currency_bands: Iterable[CurrencyBand] = (),
+) -> ReportRollup:
+    counts = dict.fromkeys(SupportEndsBand, 0)
+    for band in support_bands:
+        counts[band] += 1
+    return ReportRollup(
+        red_count=counts[SupportEndsBand.RED],
+        amber_count=counts[SupportEndsBand.AMBER],
+        green_count=counts[SupportEndsBand.GREEN],
+        gray_count=counts[SupportEndsBand.GRAY],
+        confirmed_update_count=sum(1 for c in currency_bands if c == CurrencyBand.AMBER),
     )

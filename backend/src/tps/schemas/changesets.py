@@ -1,6 +1,12 @@
-from datetime import datetime
-from typing import Any, Literal, Optional
+"""Preview → save (D-4). No server-side drafts: the preview is computed per request."""
+
+from typing import Any, Literal
+
+from pydantic import Field
+
 from .common import StrictModel
+
+TargetType = Literal["platform", "service", "software_product", "team"]
 
 
 class FieldDiff(StrictModel):
@@ -17,16 +23,25 @@ class ImpactWarning(StrictModel):
     affected_ids: list[str] = Field(default_factory=list)
 
 
-class DraftChangeset(StrictModel):
-    changeset_id: str
-    target_type: Literal["platform", "service", "software_product", "team"]
+class SharedProfileChoice(StrictModel):
+    """D-12: editing a shared component profile requires an explicit scope."""
+
+    profile_id: str
+    scope: Literal["all_instances", "this_instance"]
+    instance_id: str | None = None
+
+
+class ChangeRequest(StrictModel):
+    target_type: TargetType
+    target_id: str
+    base_revision: int = Field(ge=0)  # 0 = new record
+    payload: dict[str, Any]
+    shared_profile_choices: list[SharedProfileChoice] = Field(default_factory=list)
+
+
+class ChangePreview(StrictModel):
+    target_type: TargetType
     target_id: str
     base_revision: int
-    base_fingerprint: str
-    proposed_payload: dict[str, Any]
-    isolate_shared_profile_for_deployment_id: Optional[str] = None
-    rationale: str
     diffs: list[FieldDiff] = Field(default_factory=list)
     impacts: list[ImpactWarning] = Field(default_factory=list)
-    author: str
-    created_at: datetime

@@ -5,8 +5,8 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
 const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8000'
-const testsDir = path.resolve(__dirname, '../tests/frontend')
-const srcEntry = path.resolve(__dirname, './src/main.tsx')
+const testsDir = path.resolve(import.meta.dirname, '../tests/frontend')
+const srcEntry = path.resolve(import.meta.dirname, './src/main.tsx')
 
 // Tests live in ../tests/frontend, outside this package, so Node-style lookup
 // from there never reaches frontend/node_modules. Resolve their bare imports
@@ -25,10 +25,10 @@ function resolveTestDepsFromFrontend(): Plugin {
 }
 
 export default defineConfig({
-  cacheDir: path.resolve(__dirname, './node_modules/.vite'),
+  cacheDir: path.resolve(import.meta.dirname, './node_modules/.vite'),
   plugins: [react(), tailwindcss(), resolveTestDepsFromFrontend()],
   resolve: {
-    alias: { '@': path.resolve(__dirname, './src') },
+    alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
   server: {
     host: '0.0.0.0',
@@ -44,6 +44,6 @@ export default defineConfig({
     globals: true,
     dir: testsDir,
     include: ['**/*.test.{ts,tsx}'],
-    setupFiles: [path.resolve(__dirname, './src/test/setup.ts')],
+    setupFiles: [path.resolve(import.meta.dirname, './src/test/setup.ts')],
   },
 })

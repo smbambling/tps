@@ -1,9 +1,25 @@
 from datetime import date
-from typing import Optional
+
+from pydantic import Field
+
 from .common import (
-    AssessmentLevel, AuditMeta, ComparisonScope, EvidenceValidity,
-    PackageType, PlatformModel, StrictModel, VersionProvenance,
+    AuditMeta,
+    BusinessCriticality,
+    ComparisonScope,
+    DocumentationCoverage,
+    EvidenceValidity,
+    LifecycleStatus,
+    ObservabilityCoverage,
+    PackageType,
+    PlatformCategory,
+    PlatformModel,
+    SinglePointOfFailure,
+    StaffProficiency,
+    StrictModel,
+    VersionProvenance,
 )
+
+UNASSIGNED_TEAM_ID = "unassigned"
 
 
 class Team(StrictModel):
@@ -13,39 +29,52 @@ class Team(StrictModel):
 
 
 class SoftwareProduct(StrictModel):
+    """Catalog definition: identity and tracking defaults, never an installed version."""
+
     product_id: str
     display_name: str
     purpose: str
     package_type: PackageType = PackageType.SOFTWARE
     comparison_scope: ComparisonScope = ComparisonScope.SAME_LINE
-    lifecycle_source: Optional[str] = None
-    release_source: Optional[str] = None
-    chart_repo_url: Optional[str] = None
-    chart_name: Optional[str] = None
+    lifecycle_source: str | None = None
+    release_source: str | None = None
+    chart_repo_url: str | None = None
+    chart_name: str | None = None
     candidate_product_ids: list[str] = Field(default_factory=list)
     meta: AuditMeta
 
 
 class OperationalAssessment(StrictModel):
-    business_criticality: AssessmentLevel = AssessmentLevel.UNKNOWN
-    observability_coverage: AssessmentLevel = AssessmentLevel.UNKNOWN
-    documentation_coverage: AssessmentLevel = AssessmentLevel.UNKNOWN
-    staff_proficiency: AssessmentLevel = AssessmentLevel.UNKNOWN
-    change_difficulty: AssessmentLevel = AssessmentLevel.UNKNOWN
-    single_point_of_failure: Optional[bool] = None
-    rationale: Optional[str] = None
-    assessed_at: Optional[date] = None
+    business_criticality: BusinessCriticality = BusinessCriticality.NOT_ASSESSED
+    observability_coverage: ObservabilityCoverage = ObservabilityCoverage.NOT_ASSESSED
+    documentation_coverage: DocumentationCoverage = DocumentationCoverage.NOT_ASSESSED
+    staff_proficiency: StaffProficiency = StaffProficiency.NOT_ASSESSED
+    single_point_of_failure: SinglePointOfFailure = SinglePointOfFailure.NOT_ASSESSED
+    notes: str | None = None
+    assessed_at: date | None = None
+
+
+class RuntimeDependency(StrictModel):
+    """A runtime a component needs (e.g. a JRE under an application)."""
+
+    dependency_id: str
+    product_id: str
+    recorded_version: str | None = None
+    provenance: VersionProvenance = VersionProvenance.MANUAL
+    recorded_lifecycle_phase: LifecycleStatus | None = None
 
 
 class SoftwareInstallation(StrictModel):
     installation_id: str
     product_id: str
-    recorded_version: Optional[str] = None
+    recorded_version: str | None = None
     provenance: VersionProvenance = VersionProvenance.MANUAL
     evidence_validity: EvidenceValidity = EvidenceValidity.UNVERIFIED
-    owner_chart_installation_id: Optional[str] = None
+    owner_chart_installation_id: str | None = None
     is_os_layer: bool = False
-    local_notes: Optional[str] = None
+    # Manually recorded phase; used only when upstream evidence has none.
+    recorded_lifecycle_phase: LifecycleStatus | None = None
+    runtime_dependencies: list[RuntimeDependency] = Field(default_factory=list)
     assessment: OperationalAssessment = Field(default_factory=OperationalAssessment)
 
 
@@ -55,15 +84,16 @@ class ChartInstallation(StrictModel):
     chart_version: str
     release_name: str
     namespace: str
-    repo_url_override: Optional[str] = None
+    repo_url_override: str | None = None
 
 
 class Platform(StrictModel):
     platform_id: str
     display_name: str
+    category: PlatformCategory
     platform_model: PlatformModel
-    team_id: str = "unassigned"
-    jira_component: Optional[str] = None
+    team_id: str = UNASSIGNED_TEAM_ID
+    jira_component: str | None = None
     installations: list[SoftwareInstallation] = Field(default_factory=list)
     assessment: OperationalAssessment = Field(default_factory=OperationalAssessment)
     meta: AuditMeta
@@ -75,8 +105,11 @@ class ComponentProfile(StrictModel):
     installations: list[SoftwareInstallation] = Field(default_factory=list)
 
 
-class Deployment(StrictModel):
-    deployment_id: str
+class ServiceInstance(StrictModel):
+    """One installation of a service on a hosting platform (legacy: deployment)."""
+
+    instance_id: str
+    display_name: str
     hosting_platform_id: str
     component_profile_id: str
     environments: list[str] = Field(default_factory=list)
@@ -86,9 +119,9 @@ class Deployment(StrictModel):
 class Service(StrictModel):
     service_id: str
     display_name: str
-    team_id: str = "unassigned"
-    jira_component: Optional[str] = None
+    team_id: str = UNASSIGNED_TEAM_ID
+    jira_component: str | None = None
     component_profiles: list[ComponentProfile] = Field(default_factory=list)
-    deployments: list[Deployment] = Field(default_factory=list)
+    instances: list[ServiceInstance] = Field(default_factory=list)
     assessment: OperationalAssessment = Field(default_factory=OperationalAssessment)
     meta: AuditMeta

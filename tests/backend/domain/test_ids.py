@@ -1,0 +1,40 @@
+import pytest
+
+from tps.domain import ids
+from tps.schemas.common import PlatformCategory as PC
+
+
+@pytest.mark.parametrize(
+    ("name", "category", "expected"),
+    [
+        ("IRRD SEA", PC.VM, "irrd-sea-vm"),
+        ("IRRD IAD", PC.CLUSTER, "irrd-iad-cluster"),
+        ("Edge Router 1", PC.PHYSICAL, "edge-router-1-physical"),
+        ("Cloud SQL", PC.MANAGED, "cloud-sql-managed"),
+        ("F5 Pair", PC.APPLIANCE, "f5-pair-appliance"),
+        ("External DNS", PC.OTHER, "external-dns"),
+        ("routing-sea-vm", PC.VM, "routing-sea-vm"),  # suffix not doubled
+        ("  Café  Ünïcode!! ", PC.VM, "cafe-unicode-vm"),
+    ],
+)
+def test_platform_id(name, category, expected):
+    assert ids.platform_id(name, category) == expected
+
+
+def test_instance_id():
+    assert ids.instance_id("IRRD IAD") == "irrd-iad-instance"
+    assert ids.instance_id("irrd-iad-instance") == "irrd-iad-instance"
+
+
+def test_plain_id():
+    assert ids.plain_id("PostgreSQL") == "postgresql"
+
+
+def test_collisions_get_numbered():
+    existing = {"irrd-sea-vm", "irrd-sea-vm-2"}
+    assert ids.platform_id("IRRD SEA", PC.VM, existing) == "irrd-sea-vm-3"
+
+
+def test_empty_name_rejected():
+    with pytest.raises(ValueError):
+        ids.plain_id("!!!")

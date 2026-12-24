@@ -1,5 +1,6 @@
-from datetime import date, datetime
-from enum import Enum
+from datetime import datetime
+from enum import StrEnum
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -7,51 +8,167 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-class PlatformModel(str, Enum):
+class PlatformModel(StrEnum):
     LAYERED = "layered"
     INTEGRATED = "integrated"
 
 
-class PackageType(str, Enum):
+class PlatformCategory(StrEnum):
+    PHYSICAL = "physical"
+    VM = "vm"
+    CLUSTER = "cluster"
+    MANAGED = "managed"
+    APPLIANCE = "appliance"
+    OTHER = "other"
+
+
+class PackageType(StrEnum):
     SOFTWARE = "software"
     HELM_CHART = "helm-chart"
 
 
-class ComparisonScope(str, Enum):
+class ComparisonScope(StrEnum):
     SAME_LINE = "same-line"
     LATEST_STABLE = "latest-stable"
 
 
-class VersionProvenance(str, Enum):
+class VersionProvenance(StrEnum):
     MANUAL = "manual"
     CHART_DEFAULT = "chart-default"
     HELM_VALUES = "helm-values"
     HELM_MANIFEST = "helm-manifest"
 
 
-class EvidenceValidity(str, Enum):
+class EvidenceValidity(StrEnum):
     VALID = "valid"
     STALE_CHART_CONTEXT = "stale-chart-context"
     UNVERIFIED = "unverified"
 
 
-class AssessmentLevel(str, Enum):
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
+class LifecycleStatus(StrEnum):
+    """Upstream support state and phase (D-5). Separate from the support-ends band."""
+
+    SUPPORTED = "supported"
+    MAINTENANCE = "maintenance"
+    EXTENDED = "extended"
+    EOL = "eol"
     UNKNOWN = "unknown"
 
 
-class RunwayBand(str, Enum):
+class SupportEndsBand(StrEnum):
+    """Runway to the support-end date, dates only (D-5)."""
+
     RED = "red"
     AMBER = "amber"
     GREEN = "green"
     GRAY = "gray"
 
 
+class CurrencyBand(StrEnum):
+    """Version currency (D-7). Never red; never combined with the support-ends band."""
+
+    AMBER = "amber"
+    GREEN = "green"
+    GRAY = "gray"
+
+
+class SupportEndRule(StrEnum):
+    """Which rule set an installation's support-end date (D-16 tooltip)."""
+
+    VENDOR = "vendor"
+    N_MINUS_2 = "n-minus-2"
+
+
+# --- Assessment scales (O-4, D-8). Each starts at "not_assessed". ---
+
+
+class BusinessCriticality(StrEnum):
+    NOT_ASSESSED = "not_assessed"
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+class ObservabilityCoverage(StrEnum):
+    NOT_ASSESSED = "not_assessed"
+    NONE = "none"
+    BASIC = "basic"
+    OPERATIONAL = "operational"
+    COMPREHENSIVE = "comprehensive"
+
+
+class DocumentationCoverage(StrEnum):
+    NOT_ASSESSED = "not_assessed"
+    NONE = "none"
+    BASIC = "basic"
+    OPERATIONAL = "operational"
+    COMPLETE_AND_CURRENT = "complete_and_current"
+
+
+class StaffProficiency(StrEnum):
+    """Team-level rating per service or platform. Individuals are never rated."""
+
+    NOT_ASSESSED = "not_assessed"
+    NONE = "none"
+    LEARNING = "learning"
+    PROFICIENT = "proficient"
+    EXPERT = "expert"
+
+
+class SinglePointOfFailure(StrEnum):
+    NOT_ASSESSED = "not_assessed"
+    NO = "no"
+    YES = "yes"
+
+
+class JiraWorkType(StrEnum):
+    FEATURE = "feature"
+    MAINTENANCE = "maintenance"
+    UNPLANNED = "unplanned"
+
+
+# Display labels: the backend owns them so the frontend never hard-codes wording.
+LABELS: dict[StrEnum, str] = {
+    LifecycleStatus.SUPPORTED: "Supported",
+    LifecycleStatus.MAINTENANCE: "Maintenance",
+    LifecycleStatus.EXTENDED: "Extended",
+    LifecycleStatus.EOL: "EOL",
+    LifecycleStatus.UNKNOWN: "Unknown",
+    BusinessCriticality.NOT_ASSESSED: "Not assessed",
+    BusinessCriticality.LOW: "Low",
+    BusinessCriticality.MODERATE: "Moderate",
+    BusinessCriticality.HIGH: "High",
+    BusinessCriticality.CRITICAL: "Critical",
+    ObservabilityCoverage.NOT_ASSESSED: "Not assessed",
+    ObservabilityCoverage.NONE: "None",
+    ObservabilityCoverage.BASIC: "Basic (up/down)",
+    ObservabilityCoverage.OPERATIONAL: "Operational (metrics + alerts)",
+    ObservabilityCoverage.COMPREHENSIVE: "Comprehensive",
+    DocumentationCoverage.NOT_ASSESSED: "Not assessed",
+    DocumentationCoverage.NONE: "None",
+    DocumentationCoverage.BASIC: "Basic",
+    DocumentationCoverage.OPERATIONAL: "Operational",
+    DocumentationCoverage.COMPLETE_AND_CURRENT: "Complete and current",
+    StaffProficiency.NOT_ASSESSED: "Not assessed",
+    StaffProficiency.NONE: "None",
+    StaffProficiency.LEARNING: "Learning",
+    StaffProficiency.PROFICIENT: "Proficient",
+    StaffProficiency.EXPERT: "Expert",
+    SinglePointOfFailure.NOT_ASSESSED: "Not assessed",
+    SinglePointOfFailure.NO: "No",
+    SinglePointOfFailure.YES: "Yes",
+    JiraWorkType.FEATURE: "Feature",
+    JiraWorkType.MAINTENANCE: "Maintenance",
+    JiraWorkType.UNPLANNED: "Unplanned",
+}
+
+
 class AuditMeta(StrictModel):
+    """Integer revision for the 409 check (D-4) plus audit fields."""
+
     revision: int = Field(ge=1)
-    fingerprint: str
     created_by: str
+    created_at: datetime
     updated_by: str
     updated_at: datetime
