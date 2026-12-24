@@ -28,6 +28,10 @@ services:
       PGUSER: tps
       PGPASSWORD: tps
       PGDATABASE: tps
+      # Optional evidence-provider credentials (D-25), passed through from the host.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITLAB_URL: ${GITLAB_URL:-https://gitlab.com}
+      GITLAB_TOKEN: ${GITLAB_TOKEN:-}
     volumes:
       - .:/app
       - backend_venv:/opt/venv

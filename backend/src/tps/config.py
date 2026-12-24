@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     gitlab_token: str | None = None
     evidence_timeout_seconds: float = 20.0
     evidence_concurrency: int = 8
+    evidence_per_host_concurrency: int = 2  # endoflife.date drops bursts of connections
+    evidence_retries: int = 1  # for dropped connections only, never HTTP errors
 
 
 @lru_cache

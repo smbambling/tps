@@ -16,6 +16,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "evidence"
 NOW = datetime(2026, 6, 1, 12, tzinfo=UTC)
 
 ROUTES: dict[str, str] = {
+    "https://endoflife.date/api/v1/products": "endoflife_products.json",
     "https://endoflife.date/api/v1/products/rhel": "endoflife_rhel.json",
     "https://endoflife.date/api/v1/products/kubernetes": "endoflife_kubernetes.json",
     "https://ranchergovernment.com/product-lifecycle-dates": "rgs_lifecycle.html",

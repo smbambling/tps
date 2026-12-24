@@ -482,6 +482,7 @@ export interface SourceResult {
   ok: boolean
   item_count: number
   message: string | null
+  advisory: string | null
 }
 
 export interface RefreshRun {
@@ -491,6 +492,7 @@ export interface RefreshRun {
   created_by: string
   results: SourceResult[]
   failed_count: number
+  advisory_count: number
 }
 
 export interface ProviderOption {

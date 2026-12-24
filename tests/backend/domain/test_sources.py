@@ -70,3 +70,37 @@ def test_problems():
 def test_configured_ignores_invalid():
     assert s.configured(draft(release_source="bad"), "release") is None
     assert str(s.configured(draft(release_source="helm"), "release")) == "helm"
+
+
+NAMES = {"prometheus": "prometheus", "rhel": "rhel", "redhat": "rhel"}
+
+
+@pytest.mark.parametrize(
+    ("product_id", "display_name", "source", "expected"),
+    [
+        ("prom", "Prom", "github:prometheus/prometheus", "prometheus"),  # repository name
+        ("prometheus", "X", "gitlab:group/prom", "prometheus"),  # product ID
+        ("x", "RedHat", "github:a/b", "rhel"),  # display name via alias
+        ("alertmanager", "Alertmanager", "github:prometheus/alertmanager", None),
+        ("prometheus", "Prometheus", "endoflife:prometheus", None),  # already preferred
+    ],
+)
+def test_endoflife_alternative(product_id, display_name, source, expected):
+    product = SoftwareProductDraft(
+        product_id=product_id, display_name=display_name, purpose="", release_source=source
+    )
+    ref = s.parse(source, "release")
+    assert s.endoflife_alternative(product, ref, NAMES) == expected
+
+
+def test_endoflife_advisory_mentions_lifecycle_when_missing():
+    p = SoftwareProductDraft(
+        product_id="prometheus",
+        display_name="Prometheus",
+        purpose="",
+        release_source="github:prometheus/prometheus",
+    )
+    assert s.endoflife_advisory(p, "prometheus") == (
+        "endoflife.date lists 'prometheus': prefer endoflife:prometheus for lifecycle dates "
+        "and releases over github:prometheus/prometheus for Prometheus."
+    )

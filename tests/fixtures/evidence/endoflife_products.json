@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.2.0",
+  "total": 3,
+  "result": [
+    {"name": "prometheus", "aliases": [], "label": "Prometheus", "category": "server-app", "tags": [], "uri": "https://endoflife.date/api/v1/products/prometheus"},
+    {"name": "grafana", "aliases": [], "label": "Grafana", "category": "server-app", "tags": [], "uri": "https://endoflife.date/api/v1/products/grafana"},
+    {"name": "rhel", "aliases": ["redhat", "red-hat-enterprise-linux"], "label": "Red Hat Enterprise Linux", "category": "os", "tags": [], "uri": "https://endoflife.date/api/v1/products/rhel"}
+  ]
+}

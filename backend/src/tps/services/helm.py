@@ -9,11 +9,10 @@ import asyncio
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from tps.config import get_settings
 from tps.domain import helm
 from tps.importers import helm_chart
 from tps.providers import helm as helm_provider
-from tps.providers.base import Http, ProviderError
+from tps.providers.base import ProviderError
 from tps.schemas.common import PackageType
 from tps.schemas.helm import HelmAdoptRequest, HelmAdoptResult, HelmDiscoverRequest, HelmDiscovery
 from tps.schemas.inventory import ChartInstallation, ServiceDraft, ServiceInstance
@@ -52,7 +51,7 @@ def _locate(
 
 async def _fetch(repo: str, name: str, version: str) -> tuple[str, bytes]:
     async with evidence.make_client() as client:
-        http = Http(client, concurrency=get_settings().evidence_concurrency)
+        http = evidence.make_http(client)
         return await helm_provider.fetch_chart_archive(http, repo, name, version)
 
 

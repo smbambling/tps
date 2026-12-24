@@ -1,35 +1,76 @@
 """Shared HTTP access for evidence providers: one client, per-refresh response cache,
-a concurrency cap, and errors normalized to `ProviderError`."""
+a concurrency cap overall and per host, one retry when a connection drops, and errors
+normalized to `ProviderError`."""
 
 import asyncio
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
+
+# A dropped connection is retried; an HTTP error response (404, rate limit, …) never is.
+RETRYABLE = (httpx.ConnectError, httpx.RemoteProtocolError)
 
 
 class ProviderError(Exception):
     """A source could not be fetched or understood; its previous evidence is kept."""
 
 
+class HttpStatusError(ProviderError):
+    """An HTTP error response; providers may turn it into a clearer message."""
+
+    def __init__(self, url: str, response: httpx.Response) -> None:
+        super().__init__(f"{url}: HTTP {response.status_code}")
+        self.url = url
+        self.status_code = response.status_code
+        self.headers = response.headers
+
+
 _Key = tuple[str, tuple[tuple[str, str], ...]]
 
 
 class Http:
-    def __init__(self, client: httpx.AsyncClient, *, concurrency: int = 8) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        concurrency: int = 8,
+        per_host: int = 2,
+        retries: int = 1,
+        retry_delay: float = 1.0,
+    ) -> None:
         self.client = client
         self._sem = asyncio.Semaphore(concurrency)
+        self._per_host = per_host
+        self._host_sems: dict[str, asyncio.Semaphore] = {}
+        self._retries = retries
+        self._retry_delay = retry_delay
         self._cache: dict[_Key, asyncio.Future[httpx.Response]] = {}
 
+    def _host_sem(self, url: str) -> asyncio.Semaphore:
+        host = urlsplit(url).netloc.lower()
+        if host not in self._host_sems:
+            self._host_sems[host] = asyncio.Semaphore(self._per_host)
+        return self._host_sems[host]
+
     async def _fetch(self, url: str, headers: Mapping[str, str]) -> httpx.Response:
-        async with self._sem:
-            try:
-                resp = await self.client.get(url, headers=dict(headers), follow_redirects=True)
-            except httpx.HTTPError as exc:
-                raise ProviderError(f"{url}: {type(exc).__name__}") from exc
+        # Per-host slot first, so requests queued for a busy host don't hold global slots.
+        async with self._host_sem(url), self._sem:
+            for attempt in range(self._retries + 1):
+                try:
+                    resp = await self.client.get(url, headers=dict(headers), follow_redirects=True)
+                    break
+                except RETRYABLE as exc:
+                    if attempt < self._retries:
+                        await asyncio.sleep(self._retry_delay)
+                        continue
+                    raise ProviderError(f"{url}: {type(exc).__name__}") from exc
+                except httpx.HTTPError as exc:
+                    raise ProviderError(f"{url}: {type(exc).__name__}") from exc
         if resp.status_code >= 400:
-            raise ProviderError(f"{url}: HTTP {resp.status_code}")
+            raise HttpStatusError(url, resp)
         return resp
 
     async def get(self, url: str, headers: Mapping[str, str] | None = None) -> httpx.Response:

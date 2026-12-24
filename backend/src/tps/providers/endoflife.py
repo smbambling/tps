@@ -86,3 +86,21 @@ async def releases(http: Http, product_id: str, key: str, now: datetime) -> list
             )
         )
     return out
+
+
+async def product_names(http: Http) -> dict[str, str]:
+    """Every endoflife.date product name and alias (lower-case) → its product name."""
+    data = await http.json(BASE)
+    try:
+        products = data["result"]
+    except (KeyError, TypeError) as exc:
+        raise ProviderError("endoflife.date products: unexpected response") from exc
+    out: dict[str, str] = {}
+    for p in products:
+        name = p.get("name") if isinstance(p, dict) else None
+        if not isinstance(name, str) or not name:
+            continue
+        for alias in (name, *(p.get("aliases") or ())):
+            if isinstance(alias, str) and alias:
+                out.setdefault(alias.casefold(), name)
+    return out

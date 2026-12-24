@@ -1,9 +1,11 @@
 """Catalog evidence-source references: `provider[:key]` (D-25). Pure parsing and validation."""
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from tps.domain.ids import slugify
 from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.common import PackageType, label
 from tps.schemas.evidence import ProviderOption
@@ -130,3 +132,32 @@ def provider_options() -> list[ProviderOption]:
         )
         for spec in SPECS.values()
     ]
+
+
+REPOSITORY_PROVIDERS = frozenset({P.GITHUB, P.GITLAB})
+
+
+def endoflife_alternative(
+    product: SoftwareProductDraft, ref: SourceRef, endoflife_names: Mapping[str, str]
+) -> str | None:
+    """The endoflife.date product to prefer over a GitHub/GitLab source (user convention,
+    D-25), matched by product ID, repository name or display name. None if none matches."""
+    if ref.provider not in REPOSITORY_PROVIDERS:
+        return None
+    candidates = [product.product_id, (ref.key or "").rsplit("/", 1)[-1]]
+    try:
+        candidates.append(slugify(product.display_name))
+    except ValueError:
+        pass
+    for c in candidates:
+        if name := endoflife_names.get(c.strip().casefold()):
+            return name
+    return None
+
+
+def endoflife_advisory(product: SoftwareProductDraft, name: str) -> str:
+    uses = "" if product.lifecycle_source else " for lifecycle dates and releases"
+    return (
+        f"endoflife.date lists {name!r}: prefer endoflife:{name}{uses} "
+        f"over {product.release_source} for {product.display_name}."
+    )

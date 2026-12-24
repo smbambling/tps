@@ -34,10 +34,19 @@ export function EvidenceControl() {
       {run && run.failed_count > 0 && (
         <button
           type="button"
-          className="text-left text-xs text-amber-700 underline decoration-dotted underline-offset-4"
+          className="block text-left text-xs text-amber-700 underline decoration-dotted underline-offset-4"
           onClick={() => setOpen(true)}
         >
           {run.failed_count} {run.failed_count === 1 ? 'source' : 'sources'} failed
+        </button>
+      )}
+      {run && run.advisory_count > 0 && (
+        <button
+          type="button"
+          className="block text-left text-xs text-muted-foreground underline decoration-dotted underline-offset-4"
+          onClick={() => setOpen(true)}
+        >
+          {run.advisory_count} source {run.advisory_count === 1 ? 'suggestion' : 'suggestions'}
         </button>
       )}
       {refresh.isError && (
@@ -60,27 +69,55 @@ function SourcesDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const failed = run.results.filter((r) => !r.ok)
+  const advised = run.results.filter((r) => r.advisory)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Evidence sources that failed</DialogTitle>
-          <DialogDescription>
-            Previous evidence from these sources is kept. Refreshed {when(run.finished_at)}.
-          </DialogDescription>
+          <DialogTitle>Evidence sources</DialogTitle>
+          <DialogDescription>Refreshed {when(run.finished_at)}.</DialogDescription>
         </DialogHeader>
-        <ul className="space-y-2 text-sm">
-          {failed.map((r) => (
-            <li key={`${r.kind}:${r.source}`}>
-              <span className="font-mono text-xs">{r.source}</span>
-              <span className="ml-2 text-xs text-muted-foreground">
-                {r.kind} · {r.product_ids.join(', ')}
-              </span>
-              <p className="text-xs text-destructive">{r.message}</p>
-            </li>
-          ))}
-        </ul>
+        {failed.length > 0 && (
+          <section aria-label="Failed sources" className="space-y-2">
+            <h3 className="text-sm font-semibold">Failed</h3>
+            <p className="text-xs text-muted-foreground">Previous evidence from these sources is kept.</p>
+            <SourceList results={failed} text={(r) => r.message} className="text-destructive" />
+          </section>
+        )}
+        {advised.length > 0 && (
+          <section aria-label="Source suggestions" className="space-y-2">
+            <h3 className="text-sm font-semibold">Suggestions</h3>
+            <p className="text-xs text-muted-foreground">
+              endoflife.date is preferred; change the source in the Catalog editor.
+            </p>
+            <SourceList results={advised} text={(r) => r.advisory} className="text-foreground" />
+          </section>
+        )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function SourceList({
+  results,
+  text,
+  className,
+}: {
+  results: RefreshRun['results']
+  text: (r: RefreshRun['results'][number]) => string | null
+  className: string
+}) {
+  return (
+    <ul className="space-y-2 text-sm">
+      {results.map((r) => (
+        <li key={`${r.kind}:${r.source}`}>
+          <span className="font-mono text-xs">{r.source}</span>
+          <span className="ml-2 text-xs text-muted-foreground">
+            {r.kind} · {r.product_ids.join(', ')}
+          </span>
+          <p className={cn('text-xs', className)}>{text(r)}</p>
+        </li>
+      ))}
+    </ul>
   )
 }

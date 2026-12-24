@@ -45,6 +45,7 @@ class SourceResult(StrictModel):
     ok: bool
     item_count: int = Field(ge=0, default=0)
     message: str | None = None
+    advisory: str | None = None  # e.g. endoflife.date also lists this product
 
 
 class RefreshRun(StrictModel):
@@ -54,6 +55,7 @@ class RefreshRun(StrictModel):
     created_by: str
     results: list[SourceResult] = Field(default_factory=list)
     failed_count: int = Field(ge=0, default=0)
+    advisory_count: int = Field(ge=0, default=0)
 
 
 class JiraTicket(StrictModel):

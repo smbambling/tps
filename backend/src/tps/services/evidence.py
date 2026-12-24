@@ -22,7 +22,7 @@ from tps.db.models import EvidenceRecordRow, EvidenceRefreshRunRow
 from tps.domain import policy, sources
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
-from tps.providers import registry
+from tps.providers import endoflife, registry
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider
 from tps.schemas.evidence import LifecycleEvidence, RefreshRun, ReleaseEvidence, SourceResult
@@ -83,6 +83,16 @@ def make_client() -> httpx.AsyncClient:
     )
 
 
+def make_http(client: httpx.AsyncClient) -> Http:
+    settings = get_settings()
+    return Http(
+        client,
+        concurrency=settings.evidence_concurrency,
+        per_host=settings.evidence_per_host_concurrency,
+        retries=settings.evidence_retries,
+    )
+
+
 async def _run_job(http: Http, job: Job, now: datetime) -> Outcome:
     try:
         items: list[Evidence]
@@ -98,13 +108,37 @@ async def _run_job(http: Http, job: Job, now: datetime) -> Outcome:
     return Outcome(job, items)
 
 
-async def fetch_all(jobs: Sequence[Job], now: datetime) -> list[Outcome]:
+async def _endoflife_names(http: Http, jobs: Sequence[Job]) -> dict[str, str]:
+    """The endoflife.date product list, fetched only when a repository source is used.
+    Failing to fetch it only means no advisories."""
+    if not any(j.ref.provider in sources.REPOSITORY_PROVIDERS for j in jobs):
+        return {}
+    try:
+        return await endoflife.product_names(http)
+    except ProviderError as exc:
+        log.warning("endoflife.date product list unavailable: %s", exc)
+        return {}
+
+
+async def fetch_all(jobs: Sequence[Job], now: datetime) -> tuple[list[Outcome], dict[str, str]]:
     async with make_client() as client:
-        http = Http(client, concurrency=get_settings().evidence_concurrency)
-        return list(await asyncio.gather(*(_run_job(http, j, now) for j in jobs)))
+        http = make_http(client)
+        outcomes, names = await asyncio.gather(
+            asyncio.gather(*(_run_job(http, j, now) for j in jobs)), _endoflife_names(http, jobs)
+        )
+        return list(outcomes), names
 
 
-def _results(outcomes: Sequence[Outcome]) -> list[SourceResult]:
+def _advisory(items: Sequence[Outcome], names: dict[str, str]) -> str | None:
+    msgs = [
+        sources.endoflife_advisory(o.job.product, name)
+        for o in items
+        if (name := sources.endoflife_alternative(o.job.product, o.job.ref, names))
+    ]
+    return " ".join(msgs) or None
+
+
+def _results(outcomes: Sequence[Outcome], names: dict[str, str]) -> list[SourceResult]:
     groups: dict[tuple[SourceKind, str], list[Outcome]] = defaultdict(list)
     for o in outcomes:
         groups[(o.job.kind, str(o.job.ref))].append(o)
@@ -119,6 +153,7 @@ def _results(outcomes: Sequence[Outcome]) -> list[SourceResult]:
                 ok=not failed,
                 item_count=sum(len(o.items or ()) for o in items),
                 message=failed[0].message if failed else None,
+                advisory=_advisory(items, names),
             )
         )
     return out
@@ -162,9 +197,9 @@ def refresh(session: Session, user: CurrentUser) -> RefreshRun:
         raise RefreshInProgress()
     started = datetime.now(UTC)
     jobs = plan(inventory.list_records(session, "software_product"))
-    outcomes = asyncio.run(fetch_all(jobs, started))
+    outcomes, names = asyncio.run(fetch_all(jobs, started))
     _store(session, outcomes, jobs)
-    results = _results(outcomes)
+    results = _results(outcomes, names)
     run = RefreshRun(
         run_id=str(uuid.uuid4()),
         started_at=started,
@@ -172,6 +207,7 @@ def refresh(session: Session, user: CurrentUser) -> RefreshRun:
         created_by=user.id,
         results=results,
         failed_count=sum(1 for r in results if not r.ok),
+        advisory_count=sum(1 for r in results if r.advisory),
     )
     session.execute(delete(EvidenceRefreshRunRow))
     session.add(
@@ -205,6 +241,7 @@ def last_run(session: Session) -> RefreshRun | None:
         created_by=row.created_by,
         results=results,
         failed_count=sum(1 for r in results if not r.ok),
+        advisory_count=sum(1 for r in results if r.advisory),
     )
 
 

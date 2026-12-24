@@ -132,3 +132,30 @@ def test_concurrent_refresh_is_409(db, db_engine, catalog, upstream):
                 evidence.refresh(db, get_current_user())
         finally:
             other.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": evidence._LOCK_KEY})
+
+
+def test_repository_source_listed_on_endoflife_gets_an_advisory(db, catalog, upstream):
+    catalog(
+        "software_product",
+        "prometheus",
+        {
+            "product_id": "prometheus",
+            "display_name": "Prometheus",
+            "purpose": "metrics",
+            "release_source": "github:prometheus/prometheus",
+        },
+    )
+    upstream["https://api.github.com/repos/prometheus/prometheus/releases?per_page=100&page=1"] = (
+        "github_k3s_releases.json"
+    )
+    run = evidence.refresh(db, get_current_user())
+    advised = [(r.source, r.advisory) for r in run.results if r.advisory]
+    assert len(advised) == 1 and advised[0][0] == "github:prometheus/prometheus"
+    assert "prefer endoflife:prometheus" in advised[0][1]
+    assert run.advisory_count == 1 and evidence.last_run(db).advisory_count == 1
+
+
+def test_no_product_list_fetch_without_repository_sources(db, catalog, upstream):
+    del upstream["https://endoflife.date/api/v1/products"]  # would 404 if fetched
+    run = evidence.refresh(db, get_current_user())
+    assert run.advisory_count == 0 and run.failed_count == 0

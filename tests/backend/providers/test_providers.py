@@ -1,11 +1,14 @@
+import asyncio
 from datetime import date
 
+import httpx
 import pytest
 
-from evidence_recorded import NOW
+from evidence_recorded import NOW, run_with
+from tps.config import Settings
 from tps.domain.sources import SourceRef
 from tps.providers import endoflife, github, gitlab, helm, k3s_rke2, registry, rgs
-from tps.providers.base import ProviderError
+from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.inventory import SoftwareProductDraft
 
@@ -127,3 +130,97 @@ def test_registry_helm_needs_chart_fields(fetch):
     )
     with pytest.raises(ProviderError):
         fetch(lambda h: registry.fetch_releases(h, product, SourceRef(P.HELM, None), NOW))
+
+
+def _rate_limited(_request: httpx.Request) -> httpx.Response:
+    headers = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1798120800"}
+    return httpx.Response(403, headers=headers, json={"message": "API rate limit exceeded"})
+
+
+def test_github_rate_limit_names_the_reset_and_the_token(monkeypatch):
+    monkeypatch.setattr(github, "get_settings", lambda: Settings(github_token=None))
+    transport = httpx.MockTransport(_rate_limited)
+    with pytest.raises(ProviderError) as exc:
+        run_with(transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW))
+    assert str(exc.value) == (
+        "GitHub prometheus/prometheus: API rate limit reached until 2026-12-24 14:00 UTC; "
+        "set GITHUB_TOKEN to raise the limit from 60 to 5,000 requests an hour."
+    )
+
+    monkeypatch.setattr(github, "get_settings", lambda: Settings(github_token="t"))
+    with pytest.raises(ProviderError, match="configured GITHUB_TOKEN has no requests left"):
+        run_with(transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW))
+
+
+def test_github_other_403_keeps_the_http_status():
+    def forbidden(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, headers={"x-ratelimit-remaining": "42"})
+
+    with pytest.raises(ProviderError, match="HTTP 403"):
+        run_with(httpx.MockTransport(forbidden), lambda h: github.releases(h, "p", "a/b", NOW))
+
+
+def _get(transport: httpx.MockTransport, urls, **kw):
+    async def go():
+        async with httpx.AsyncClient(transport=transport) as client:
+            http = Http(client, retry_delay=0, **kw)
+            return await asyncio.gather(*(http.get(u) for u in urls), return_exceptions=True)
+
+    return asyncio.run(go())
+
+
+def test_dropped_connection_is_retried_once():
+    calls: list[str] = []
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if len(calls) == 1:
+            raise httpx.ConnectError("dropped")
+        return httpx.Response(200, json={})
+
+    [resp] = _get(httpx.MockTransport(flaky), ["https://a.test/x"])
+    assert resp.status_code == 200 and len(calls) == 2
+
+
+@pytest.mark.parametrize("exc", [httpx.ConnectError, httpx.RemoteProtocolError])
+def test_retry_gives_up_after_one_more_attempt(exc):
+    calls: list[str] = []
+
+    def down(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        raise exc("dropped")
+
+    [err] = _get(httpx.MockTransport(down), ["https://a.test/x"])
+    assert isinstance(err, ProviderError) and exc.__name__ in str(err)
+    assert len(calls) == 2
+
+
+def test_http_errors_and_timeouts_are_not_retried():
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path == "/timeout":
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(503)
+
+    errs = _get(httpx.MockTransport(handler), ["https://a.test/503", "https://a.test/timeout"])
+    assert all(isinstance(e, ProviderError) for e in errs)
+    assert sorted(calls) == ["/503", "/timeout"]
+
+
+def test_at_most_two_requests_per_host_at_once():
+    active: dict[str, int] = {}
+    peak: dict[str, int] = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        active[host] = active.get(host, 0) + 1
+        peak[host] = max(peak.get(host, 0), active[host])
+        await asyncio.sleep(0.01)
+        active[host] -= 1
+        return httpx.Response(200, json={})
+
+    urls = [f"https://{h}/{n}" for h in ("a.test", "b.test") for n in range(6)]
+    _get(httpx.MockTransport(handler), urls, per_host=2)
+    assert peak == {"a.test": 2, "b.test": 2}
