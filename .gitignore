@@ -1,0 +1,23 @@
+# Local SQLite runtime files (dev_seed.db in data/ is committed)
+local.db
+local.db-wal
+local.db-shm
+*.sqlite3
+
+# Generated artifacts
+dist/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Environment
+.env
+.env.local
