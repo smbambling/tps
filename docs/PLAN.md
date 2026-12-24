@@ -32,8 +32,8 @@ Rules for working through this plan:
 - [x] Preview endpoint (field diffs + impact warnings) and save endpoint; shared-profile choice
 
 ## M3: Snapshot & report API
-- [ ] `snapshot_builder`, with a failed rebuild keeping the previous snapshot plus a warning
-- [ ] Endpoints for Overview (Platforms / Services / Software + Needs attention), Service matrix, and Completed work
+- [x] `snapshot_builder`, with a failed rebuild keeping the previous snapshot plus a warning
+- [x] Endpoints for Overview (Platforms / Services / Software + Needs attention), Service matrix, and Completed work
 
 ## M4: Frontend
 - [ ] App shell, nav with the rebuild control at lower left, `usePreservedViewState`

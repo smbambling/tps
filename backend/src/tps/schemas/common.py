@@ -128,40 +128,87 @@ class JiraWorkType(StrEnum):
     UNPLANNED = "unplanned"
 
 
+class WorkFilter(StrEnum):
+    """Completed-work filter (SPEC §4), including the combined maintenance + unplanned."""
+
+    ALL = "all"
+    FEATURE = "feature"
+    MAINTENANCE = "maintenance"
+    UNPLANNED = "unplanned"
+    MAINTENANCE_UNPLANNED = "maintenance_unplanned"
+
+
+class FindingCode(StrEnum):
+    """Needs-attention findings, most severe first."""
+
+    SUPPORT_ENDED = "support_ended"
+    EOL = "eol"
+    SUPPORT_ENDS_SOON = "support_ends_soon"
+    EXTENDED = "extended"
+
+
 # Display labels: the backend owns them so the frontend never hard-codes wording.
-LABELS: dict[StrEnum, str] = {
-    LifecycleStatus.SUPPORTED: "Supported",
-    LifecycleStatus.MAINTENANCE: "Maintenance",
-    LifecycleStatus.EXTENDED: "Extended",
-    LifecycleStatus.EOL: "EOL",
-    LifecycleStatus.UNKNOWN: "Unknown",
-    BusinessCriticality.NOT_ASSESSED: "Not assessed",
-    BusinessCriticality.LOW: "Low",
-    BusinessCriticality.MODERATE: "Moderate",
-    BusinessCriticality.HIGH: "High",
-    BusinessCriticality.CRITICAL: "Critical",
-    ObservabilityCoverage.NOT_ASSESSED: "Not assessed",
-    ObservabilityCoverage.NONE: "None",
-    ObservabilityCoverage.BASIC: "Basic (up/down)",
-    ObservabilityCoverage.OPERATIONAL: "Operational (metrics + alerts)",
-    ObservabilityCoverage.COMPREHENSIVE: "Comprehensive",
-    DocumentationCoverage.NOT_ASSESSED: "Not assessed",
-    DocumentationCoverage.NONE: "None",
-    DocumentationCoverage.BASIC: "Basic",
-    DocumentationCoverage.OPERATIONAL: "Operational",
-    DocumentationCoverage.COMPLETE_AND_CURRENT: "Complete and current",
-    StaffProficiency.NOT_ASSESSED: "Not assessed",
-    StaffProficiency.NONE: "None",
-    StaffProficiency.LEARNING: "Learning",
-    StaffProficiency.PROFICIENT: "Proficient",
-    StaffProficiency.EXPERT: "Expert",
-    SinglePointOfFailure.NOT_ASSESSED: "Not assessed",
-    SinglePointOfFailure.NO: "No",
-    SinglePointOfFailure.YES: "Yes",
-    JiraWorkType.FEATURE: "Feature",
-    JiraWorkType.MAINTENANCE: "Maintenance",
-    JiraWorkType.UNPLANNED: "Unplanned",
+# Keyed by enum class: StrEnum members hash as their value, so a flat dict would
+# collide (e.g. ObservabilityCoverage.BASIC vs DocumentationCoverage.BASIC).
+LABELS: dict[type[StrEnum], dict[str, str]] = {
+    LifecycleStatus: {
+        "supported": "Supported",
+        "maintenance": "Maintenance",
+        "extended": "Extended",
+        "eol": "EOL",
+        "unknown": "Unknown",
+    },
+    SupportEndsBand: {"red": "Red", "amber": "Amber", "green": "Green", "gray": "Gray"},
+    CurrencyBand: {"amber": "Update available", "green": "Current", "gray": "Unknown"},
+    SupportEndRule: {"vendor": "Vendor date", "n-minus-2": "N−2 rule"},
+    BusinessCriticality: {
+        "not_assessed": "Not assessed",
+        "low": "Low",
+        "moderate": "Moderate",
+        "high": "High",
+        "critical": "Critical",
+    },
+    ObservabilityCoverage: {
+        "not_assessed": "Not assessed",
+        "none": "None",
+        "basic": "Basic (up/down)",
+        "operational": "Operational (metrics + alerts)",
+        "comprehensive": "Comprehensive",
+    },
+    DocumentationCoverage: {
+        "not_assessed": "Not assessed",
+        "none": "None",
+        "basic": "Basic",
+        "operational": "Operational",
+        "complete_and_current": "Complete and current",
+    },
+    StaffProficiency: {
+        "not_assessed": "Not assessed",
+        "none": "None",
+        "learning": "Learning",
+        "proficient": "Proficient",
+        "expert": "Expert",
+    },
+    SinglePointOfFailure: {"not_assessed": "Not assessed", "no": "No", "yes": "Yes"},
+    JiraWorkType: {"feature": "Feature", "maintenance": "Maintenance", "unplanned": "Unplanned"},
+    WorkFilter: {
+        "all": "All work",
+        "feature": "Feature",
+        "maintenance": "Maintenance",
+        "unplanned": "Unplanned",
+        "maintenance_unplanned": "Maintenance + unplanned",
+    },
+    FindingCode: {
+        "support_ended": "Support ended",
+        "eol": "EOL",
+        "support_ends_soon": "Support ends within 6 months",
+        "extended": "Extended support",
+    },
 }
+
+
+def label(member: StrEnum) -> str:
+    return LABELS[type(member)][member.value]
 
 
 class AuditMeta(StrictModel):

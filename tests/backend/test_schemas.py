@@ -21,8 +21,16 @@ def test_every_assessment_value_has_a_label():
     for field in OperationalAssessment.model_fields.values():
         enum = field.annotation
         if isinstance(enum, type) and issubclass(enum, str) and enum is not str:
-            assert all(m in LABELS for m in enum)
+            assert set(LABELS[enum]) == {m.value for m in enum}
 
 
 def test_strict_models_forbid_extra():
     assert StrictModel.model_config["extra"] == "forbid"
+
+
+def test_labels_cover_every_member_without_collisions():
+    for enum, labels in LABELS.items():
+        assert set(labels) == {m.value for m in enum}
+    from tps.schemas.common import ObservabilityCoverage, label
+
+    assert label(ObservabilityCoverage.BASIC) == "Basic (up/down)"

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from tps.api.v1 import changes, inventory
+from tps.api.v1 import changes, inventory, report
 from tps.services.errors import ServiceError
 
 app = FastAPI(title="TPS")
@@ -9,6 +9,7 @@ app = FastAPI(title="TPS")
 api_v1 = APIRouter(prefix="/api/v1")
 api_v1.include_router(inventory.router)
 api_v1.include_router(changes.router)
+api_v1.include_router(report.router)
 app.include_router(api_v1)
 
 

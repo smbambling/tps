@@ -80,6 +80,11 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Installation IDs are unique per owner (platform or profile); profile, instance and chart-installation IDs are global.
   - Blocking impacts make save return `422` with the preview; nothing is written.
 
+- **D-23 Report details (M3):**
+  - Service installations are counted per instance (a shared profile on two instances is two installations). Runtime dependencies and chart versions are evaluated as installations of their owner.
+  - Needs attention: one entry per item; each installation yields at most one finding, most severe first: Support ended (Red) → EOL → Support ends within 6 months (Amber) → Extended. Update availability and Gray/Unknown are not findings. A shared-profile finding is listed once with its instances; the Software tab lists one finding per version with its installation count.
+  - Only the latest snapshot is stored. Reads rebuild it when missing or assessed before today (UTC). Team filter and pagination run server-side.
+
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.
 - **O-3 Hosting:** likely Kubernetes (not final). Keep the app stateless and configure it by env vars.

@@ -73,7 +73,7 @@ def save(session: Session, req: ChangeRequest, user: CurrentUser) -> SaveResult:
         raise
 
     try:
-        snapshot_hook.rebuild_after_save(session)
+        snapshot_hook.rebuild_after_save(session, user)
     except Exception:  # never undo a valid save (backend/CLAUDE.md)
         log.exception("snapshot rebuild failed after saving %s %s", req.target_type, req.target_id)
 

@@ -8,11 +8,13 @@ from .inventory import (
     SoftwareProductRow,
     TeamRow,
 )
+from .report import ReportSnapshotRow
 
 __all__ = [
     "ChartInstallationRow",
     "ComponentProfileRow",
     "PlatformRow",
+    "ReportSnapshotRow",
     "ServiceInstanceRow",
     "ServiceRow",
     "SoftwareInstallationRow",
