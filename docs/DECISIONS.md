@@ -120,6 +120,15 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Chart context = `repository|chart name|chart version` (repository: the chart's override, else the catalog's). A chart-owned, non-manual version is `valid` while its context matches and `stale-chart-context` otherwise (Gray support-ends). This is applied on every service preview/save (with a warning listing the components that became stale) and in the report, so a catalog repository change also shows as stale. Reverting the chart makes them valid again.
   - An installation's owner chart must be on an instance that uses its profile (blocking). Removing a chart in the editor leaves its components as independent installations.
 
+- **D-28 Where to focus (M7, refines D-18):** rules in `domain/focus.py`, applied to each platform and service (own facts only; platform risk is never inherited). "High+" = business criticality High or Critical. Rules in priority order:
+  1. **Critical with lifecycle risk**: High+ and at least one Needs-attention finding. Cites the criticality and the findings. **The only rule shown by default.**
+  2. **Single point of failure or thin observability**: High+ and (SPOF Yes, or Observability None/Basic).
+  3. **Heavy Jira activity**: 5 or more tickets (All work) and (50% or more unplanned, exactly 1 participant, or Documentation None/Basic). A service uses its service-level count (each ticket once).
+  4. **Assessment incomplete**: criticality Not assessed on a record with findings or 5+ tickets, or High+ with other dimensions Not assessed.
+  - Each suggestion cites only the facts that triggered it. "Not assessed" never counts as None, Basic or Yes.
+  - Records are ordered by best rule, then Critical before High, then the platform/service sort key.
+  - UI: a section beside Needs attention on the Platforms and Services tabs (team-filtered, paged at 10). "Show other rules" reveals rules 2–4 and is kept in the tab's view state.
+
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.
 - **O-3 Hosting:** likely Kubernetes (not final). Keep the app stateless and configure it by env vars.

@@ -161,6 +161,29 @@ class FindingCode(StrEnum):
     EXTENDED = "extended"
 
 
+class FocusRule(StrEnum):
+    """ "Where to focus" rules (D-28), in priority order."""
+
+    CRITICAL_LIFECYCLE = "critical_lifecycle"
+    CRITICAL_RESILIENCE = "critical_resilience"
+    JIRA_STRAIN = "jira_strain"
+    ASSESSMENT_GAP = "assessment_gap"
+
+
+class FocusFactCode(StrEnum):
+    """The kinds of fact a "Where to focus" suggestion cites."""
+
+    BUSINESS_CRITICALITY = "business_criticality"
+    SINGLE_POINT_OF_FAILURE = "single_point_of_failure"
+    OBSERVABILITY_COVERAGE = "observability_coverage"
+    DOCUMENTATION_COVERAGE = "documentation_coverage"
+    TICKETS = "tickets"
+    UNPLANNED = "unplanned"
+    PARTICIPANTS = "participants"
+    NEEDS_ATTENTION = "needs_attention"
+    NOT_ASSESSED = "not_assessed"
+
+
 # Display labels: the backend owns them so the frontend never hard-codes wording.
 # Keyed by enum class: StrEnum members hash as their value, so a flat dict would
 # collide (e.g. ObservabilityCoverage.BASIC vs DocumentationCoverage.BASIC).
@@ -239,6 +262,23 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "eol": "EOL",
         "support_ends_soon": "Support ends within 6 months",
         "extended": "Extended support",
+    },
+    FocusRule: {
+        "critical_lifecycle": "Critical with lifecycle risk",
+        "critical_resilience": "Critical with a single point of failure or thin observability",
+        "jira_strain": "Heavy Jira activity",
+        "assessment_gap": "Assessment incomplete",
+    },
+    FocusFactCode: {
+        "business_criticality": "Business criticality",
+        "single_point_of_failure": "Single point of failure",
+        "observability_coverage": "Observability",
+        "documentation_coverage": "Documentation",
+        "tickets": "Tickets",
+        "unplanned": "Unplanned",
+        "participants": "Participants",
+        "needs_attention": "Needs-attention findings",
+        "not_assessed": "Not assessed",
     },
 }
 

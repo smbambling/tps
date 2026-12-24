@@ -7,6 +7,7 @@ import { ColumnHeader, LifecycleBadge, RollupBadges, RunwayCell, VersionCell } f
 import { ExpandButton, NeedsAttention, Pager, TeamFilter } from '@/components/report/controls'
 import { InstallationRows } from '@/components/report/InstallationRows'
 import { TOOLTIPS } from '@/components/report/tooltips'
+import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -23,7 +24,7 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['value']
 
-const DEFAULTS = { team_id: '', page: '1', open: '' }
+const DEFAULTS = { team_id: '', page: '1', open: '', focus_all: '' }
 
 function useTabState(tab: Tab) {
   const [state, update] = usePreservedViewState(`overview:${tab}`, DEFAULTS)
@@ -143,7 +144,14 @@ function PlatformsTab() {
         <Loading error={q.error} />
       ) : (
         <>
-          <NeedsAttention items={data.needs_attention} />
+          <div className="grid gap-3 lg:grid-cols-2">
+            <NeedsAttention items={data.needs_attention} />
+            <WhereToFocus
+              items={data.where_to_focus}
+              showAll={state.focus_all === '1'}
+              onShowAll={(v) => update({ focus_all: v ? '1' : '' })}
+            />
+          </div>
           <Table>
             <TableHeader>
               <SummaryHeads first="Platform" />
@@ -203,7 +211,14 @@ function ServicesTab() {
         <Loading error={q.error} />
       ) : (
         <>
-          <NeedsAttention items={data.needs_attention} />
+          <div className="grid gap-3 lg:grid-cols-2">
+            <NeedsAttention items={data.needs_attention} />
+            <WhereToFocus
+              items={data.where_to_focus}
+              showAll={state.focus_all === '1'}
+              onShowAll={(v) => update({ focus_all: v ? '1' : '' })}
+            />
+          </div>
           <Table>
             <TableHeader>
               <SummaryHeads first="Service / instance" />

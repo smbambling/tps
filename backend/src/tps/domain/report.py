@@ -4,7 +4,7 @@ Software rows, Service matrix, Completed work, pagination."""
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from tps.domain import policy
+from tps.domain import focus, policy
 from tps.schemas.common import (
     CurrencyBand,
     FindingCode,
@@ -208,11 +208,15 @@ def platforms_view(
 ) -> PlatformsView:
     platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
     pg, rows = paginate(platforms, page, page_size)
+    attention = platform_attention(platforms)
     return PlatformsView(
         meta=meta(snap),
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
-        needs_attention=platform_attention(platforms),
+        needs_attention=attention,
+        where_to_focus=focus.platform_focus(
+            platforms, attention, focus.all_work(snap.work_summaries)
+        ),
         page=pg,
         rows=rows,
     )
@@ -223,13 +227,17 @@ def services_view(
 ) -> ServicesView:
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     pg, rows = paginate(services, page, page_size)
+    attention = service_attention(services)
     return ServicesView(
         meta=meta(snap),
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
             i for s in services for inst in s.instances for i in inst.installations
         ),
-        needs_attention=service_attention(services),
+        needs_attention=attention,
+        where_to_focus=focus.service_focus(
+            services, attention, focus.all_work(snap.work_summaries)
+        ),
         page=pg,
         rows=rows,
     )

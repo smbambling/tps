@@ -69,7 +69,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
   - Don't repeat the same finding.
 - **Update indicators** live in the Version column (e.g. `15.2 → 15.20`), not in a separate column.
 - **Assessment labels** use the editor's dropdown values. For documentation these are: Not assessed, None, Basic, Operational, Complete and current.
-- **Where to focus:** a small section of rule-based suggestions, each citing its facts (D-18).
+- **Where to focus:** a small section of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28.
 - No offline, Markdown, or print export in v1 (D-6).
 
 ## 5. Business rules

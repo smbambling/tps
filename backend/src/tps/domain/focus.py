@@ -1,0 +1,205 @@
+"""'Where to focus' (D-18, D-28): deterministic rules that combine assessments,
+Needs-attention findings and Jira facts. Each suggestion cites the facts that
+triggered it. Facts only (D-14): never effort, staffing or capacity.
+"""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Literal
+
+from tps.schemas.common import (
+    BusinessCriticality,
+    DocumentationCoverage,
+    FocusFactCode,
+    FocusRule,
+    ObservabilityCoverage,
+    SinglePointOfFailure,
+    WorkFilter,
+    label,
+)
+from tps.schemas.evidence import JiraWorkSummary
+from tps.schemas.inventory import OperationalAssessment
+from tps.schemas.report import AttentionItem, Finding, FocusFact, FocusItem, FocusSuggestion
+from tps.schemas.snapshot import EvaluatedPlatform, EvaluatedService, SortKey
+
+MIN_TICKETS = 5
+UNPLANNED_SHARE_PERCENT = 50
+
+HIGH_PLUS = (BusinessCriticality.CRITICAL, BusinessCriticality.HIGH)  # rank order
+THIN_OBSERVABILITY = {ObservabilityCoverage.NONE, ObservabilityCoverage.BASIC}
+THIN_DOCUMENTATION = {DocumentationCoverage.NONE, DocumentationCoverage.BASIC}
+DEFAULT_VISIBLE = {FocusRule.CRITICAL_LIFECYCLE}
+RULE_ORDER = list(FocusRule)
+
+Summaries = Mapping[tuple[str, str], JiraWorkSummary]
+
+
+@dataclass(frozen=True)
+class FocusInput:
+    item_type: Literal["platform", "service"]
+    item_id: str
+    display_name: str
+    assessment: OperationalAssessment
+    sort_key: SortKey
+    findings: list[Finding] = field(default_factory=list)
+    work: JiraWorkSummary | None = None
+
+
+def _fact(code: FocusFactCode, value: str) -> FocusFact:
+    return FocusFact(code=code, value=value)
+
+
+def _suggestion(
+    rule: FocusRule, facts: list[FocusFact], findings: list[Finding] | None = None
+) -> FocusSuggestion:
+    return FocusSuggestion(
+        rule=rule, default_visible=rule in DEFAULT_VISIBLE, facts=facts, findings=findings or []
+    )
+
+
+def _not_assessed(a: OperationalAssessment) -> list[str]:
+    dims = [
+        (a.business_criticality, "Business criticality"),
+        (a.observability_coverage, "Observability"),
+        (a.documentation_coverage, "Documentation"),
+        (a.staff_proficiency, "Staff proficiency"),
+        (a.single_point_of_failure, "Single point of failure"),
+    ]
+    return [name for value, name in dims if value == "not_assessed"]
+
+
+def suggestions(x: FocusInput) -> list[FocusSuggestion]:
+    """Every rule that fires for one record, in rule order."""
+    a = x.assessment
+    high = a.business_criticality in HIGH_PLUS
+    crit = _fact(FocusFactCode.BUSINESS_CRITICALITY, label(a.business_criticality))
+    tickets = x.work.ticket_count if x.work else 0
+    out: list[FocusSuggestion] = []
+
+    # 1. High+ criticality with a lifecycle finding.
+    if high and x.findings:
+        out.append(_suggestion(FocusRule.CRITICAL_LIFECYCLE, [crit], x.findings))
+
+    # 2. High+ criticality with a single point of failure or thin observability.
+    if high:
+        facts = []
+        if a.single_point_of_failure == SinglePointOfFailure.YES:
+            facts.append(
+                _fact(FocusFactCode.SINGLE_POINT_OF_FAILURE, label(a.single_point_of_failure))
+            )
+        if a.observability_coverage in THIN_OBSERVABILITY:
+            facts.append(
+                _fact(FocusFactCode.OBSERVABILITY_COVERAGE, label(a.observability_coverage))
+            )
+        if facts:
+            out.append(_suggestion(FocusRule.CRITICAL_RESILIENCE, [crit, *facts]))
+
+    # 3. Enough tickets plus an unplanned-heavy mix, one participant, or thin documentation.
+    if x.work and tickets >= MIN_TICKETS:
+        w = x.work
+        facts = []
+        if 100 * w.unplanned_count >= UNPLANNED_SHARE_PERCENT * tickets:
+            pct = round(100 * w.unplanned_count / tickets)
+            facts.append(
+                _fact(FocusFactCode.UNPLANNED, f"{w.unplanned_count} of {tickets} ({pct}%)")
+            )
+        if w.participant_count == 1:
+            facts.append(_fact(FocusFactCode.PARTICIPANTS, "1"))
+        if a.documentation_coverage in THIN_DOCUMENTATION:
+            facts.append(
+                _fact(FocusFactCode.DOCUMENTATION_COVERAGE, label(a.documentation_coverage))
+            )
+        if facts:
+            out.append(
+                _suggestion(
+                    FocusRule.JIRA_STRAIN, [_fact(FocusFactCode.TICKETS, str(tickets)), *facts]
+                )
+            )
+
+    # 4. Assessment gaps that matter: unknown criticality on a record with findings
+    #    or tickets, or High+ criticality with other dimensions not assessed.
+    missing = _not_assessed(a)
+    trigger: list[FocusFact] = []
+    if a.business_criticality == BusinessCriticality.NOT_ASSESSED:
+        if x.findings:
+            trigger.append(_fact(FocusFactCode.NEEDS_ATTENTION, str(len(x.findings))))
+        if tickets >= MIN_TICKETS:
+            trigger.append(_fact(FocusFactCode.TICKETS, str(tickets)))
+    elif high and missing:
+        trigger.append(crit)
+    if trigger:
+        out.append(
+            _suggestion(
+                FocusRule.ASSESSMENT_GAP,
+                [*trigger, _fact(FocusFactCode.NOT_ASSESSED, ", ".join(missing))],
+            )
+        )
+    return out
+
+
+def _order(x: FocusInput, found: list[FocusSuggestion]) -> tuple:
+    c = x.assessment.business_criticality
+    return (
+        RULE_ORDER.index(found[0].rule),
+        HIGH_PLUS.index(c) if c in HIGH_PLUS else len(HIGH_PLUS),
+        x.sort_key,
+    )
+
+
+def focus(inputs: Iterable[FocusInput]) -> list[FocusItem]:
+    """One entry per record with at least one suggestion, most important first."""
+    scored = [(x, s) for x in inputs if (s := suggestions(x))]
+    scored.sort(key=lambda p: _order(*p))
+    return [
+        FocusItem(
+            item_type=x.item_type, item_id=x.item_id, display_name=x.display_name, suggestions=s
+        )
+        for x, s in scored
+    ]
+
+
+def _findings(attention: Iterable[AttentionItem]) -> dict[str, list[Finding]]:
+    return {a.item_id: a.findings for a in attention}
+
+
+def platform_focus(
+    platforms: Iterable[EvaluatedPlatform], attention: Iterable[AttentionItem], work: Summaries
+) -> list[FocusItem]:
+    """Uses only the platform's own installations and Jira (never its services')."""
+    findings = _findings(attention)
+    return focus(
+        FocusInput(
+            item_type="platform",
+            item_id=p.platform_id,
+            display_name=p.display_name,
+            assessment=p.assessment,
+            sort_key=p.sort_key,
+            findings=findings.get(p.platform_id, []),
+            work=work.get(("platform", p.platform_id)),
+        )
+        for p in platforms
+    )
+
+
+def service_focus(
+    services: Iterable[EvaluatedService], attention: Iterable[AttentionItem], work: Summaries
+) -> list[FocusItem]:
+    """Findings come from Needs attention (shared-profile findings once); Jira from the
+    service-level summary, which counts each ticket once."""
+    findings = _findings(attention)
+    return focus(
+        FocusInput(
+            item_type="service",
+            item_id=s.service_id,
+            display_name=s.display_name,
+            assessment=s.assessment,
+            sort_key=s.sort_key,
+            findings=findings.get(s.service_id, []),
+            work=work.get(("service", s.service_id)),
+        )
+        for s in services
+    )
+
+
+def all_work(summaries: Mapping[WorkFilter, list[JiraWorkSummary]]) -> Summaries:
+    return {(s.boundary_type, s.boundary_id): s for s in summaries.get(WorkFilter.ALL, [])}

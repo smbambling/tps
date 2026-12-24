@@ -13,6 +13,8 @@ export const TOOLTIPS = {
   updates: 'Installations with a confirmed newer comparable release.',
   needsAttention:
     'One entry per item; each installation contributes at most its most severe finding: Support ended → EOL → Support ends within 6 months → Extended. Updates and Unknown evidence are not findings.',
+  whereToFocus:
+    'Rule-based suggestions; each cites the facts that triggered it. Shown by default: Critical with lifecycle risk (High or Critical business criticality and a Needs-attention finding). Other rules: High/Critical with a single point of failure or Observability None/Basic; 5+ tickets with 50%+ unplanned, a single participant, or Documentation None/Basic; and assessment gaps (criticality Not assessed on a record with findings or 5+ tickets, or High/Critical with other dimensions Not assessed). Facts only, never effort or staffing.',
   host: 'Hosting platform of the instance. Platform risk is never inherited from services.',
   sharedProfile: 'This instance shares its component profile with the listed instances.',
   tickets: 'Completed Jira tickets, each counted once. Shared tickets have no instance attribution and are not multiplied across instances.',

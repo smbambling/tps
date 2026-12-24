@@ -6,6 +6,17 @@ export type SupportEndsBand = 'red' | 'amber' | 'green' | 'gray'
 export type CurrencyBand = 'amber' | 'green' | 'gray'
 export type SupportEndRule = 'vendor' | 'n-minus-2'
 export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'extended'
+export type FocusRule = 'critical_lifecycle' | 'critical_resilience' | 'jira_strain' | 'assessment_gap'
+export type FocusFactCode =
+  | 'business_criticality'
+  | 'single_point_of_failure'
+  | 'observability_coverage'
+  | 'documentation_coverage'
+  | 'tickets'
+  | 'unplanned'
+  | 'participants'
+  | 'needs_attention'
+  | 'not_assessed'
 export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
 export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'other'
@@ -328,6 +339,25 @@ export interface AttentionItem {
   findings: Finding[]
 }
 
+export interface FocusFact {
+  code: FocusFactCode
+  value: string
+}
+
+export interface FocusSuggestion {
+  rule: FocusRule
+  default_visible: boolean
+  facts: FocusFact[]
+  findings: Finding[]
+}
+
+export interface FocusItem {
+  item_type: 'platform' | 'service'
+  item_id: string
+  display_name: string
+  suggestions: FocusSuggestion[]
+}
+
 export interface Page {
   page: number
   page_size: number
@@ -339,6 +369,7 @@ export interface PlatformsView {
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
   needs_attention: AttentionItem[]
+  where_to_focus: FocusItem[]
   page: Page
   rows: EvaluatedPlatform[]
 }
@@ -348,6 +379,7 @@ export interface ServicesView {
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
   needs_attention: AttentionItem[]
+  where_to_focus: FocusItem[]
   page: Page
   rows: EvaluatedService[]
 }

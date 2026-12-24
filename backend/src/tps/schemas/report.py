@@ -7,6 +7,8 @@ from pydantic import Field
 
 from .common import (
     FindingCode,
+    FocusFactCode,
+    FocusRule,
     JiraWorkType,
     LifecycleStatus,
     StrictModel,
@@ -54,6 +56,27 @@ class AttentionItem(StrictModel):
     findings: list[Finding]
 
 
+class FocusFact(StrictModel):
+    code: FocusFactCode
+    value: str  # display text, formatted by domain/focus.py
+
+
+class FocusSuggestion(StrictModel):
+    rule: FocusRule
+    default_visible: bool  # shown without "Show other rules" (D-28)
+    facts: list[FocusFact]
+    findings: list[Finding] = Field(default_factory=list)
+
+
+class FocusItem(StrictModel):
+    """ "Where to focus" (D-18, D-28): one entry per record, suggestions in rule order."""
+
+    item_type: Literal["platform", "service"]
+    item_id: str
+    display_name: str
+    suggestions: list[FocusSuggestion]
+
+
 class Page(StrictModel):
     page: int
     page_size: int
@@ -65,6 +88,7 @@ class PlatformsView(StrictModel):
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
     needs_attention: list[AttentionItem]
+    where_to_focus: list[FocusItem]
     page: Page
     rows: list[EvaluatedPlatform]
 
@@ -74,6 +98,7 @@ class ServicesView(StrictModel):
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
     needs_attention: list[AttentionItem]
+    where_to_focus: list[FocusItem]
     page: Page
     rows: list[EvaluatedService]
 

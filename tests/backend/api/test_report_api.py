@@ -1,3 +1,9 @@
+def test_labels_include_focus_rules(client):
+    labels = client.get("/api/v1/labels").json()
+    assert labels["FocusRule"]["critical_lifecycle"] == "Critical with lifecycle risk"
+    assert labels["FocusFactCode"]["tickets"] == "Tickets"
+
+
 def test_overview_tabs_matrix_and_completed_work(client, seeded):
     status = client.get("/api/v1/report/status").json()
     assert status["build_warnings"] == []
@@ -6,10 +12,12 @@ def test_overview_tabs_matrix_and_completed_work(client, seeded):
     platforms = client.get("/api/v1/report/overview/platforms", params={"team_id": "ops"}).json()
     assert platforms["page"] == {"page": 1, "page_size": 50, "total": 2}
     assert platforms["needs_attention"] == []
+    assert platforms["where_to_focus"] == []
     assert platforms["platform_rollup"]["gray_count"] == 2
 
     services = client.get("/api/v1/report/overview/services").json()
     (svc,) = services["rows"]
+    assert isinstance(services["where_to_focus"], list)
     assert svc["service_id"] == "irrd" and len(svc["instances"]) == 2
 
     software = client.get("/api/v1/report/overview/software", params={"page_size": 1}).json()

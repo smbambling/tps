@@ -24,6 +24,13 @@ export const LABELS = {
   DocumentationCoverage: { not_assessed: 'Not assessed' },
   StaffProficiency: { not_assessed: 'Not assessed' },
   SinglePointOfFailure: { not_assessed: 'Not assessed' },
+  FocusRule: {
+    critical_lifecycle: 'Critical with lifecycle risk',
+    critical_resilience: 'Critical with a single point of failure or thin observability',
+    jira_strain: 'Heavy Jira activity',
+    assessment_gap: 'Assessment incomplete',
+  },
+  FocusFactCode: { business_criticality: 'Business criticality', tickets: 'Tickets', unplanned: 'Unplanned' },
 }
 
 export const PROVIDERS = [

@@ -32,6 +32,7 @@ const view = {
   platform_rollup: ROLLUP,
   installation_rollup: ROLLUP,
   needs_attention: [],
+  where_to_focus: [],
   page: { page: 1, page_size: 50, total: 2 },
   rows: [
     // Backend order: deliberately not alphabetical.

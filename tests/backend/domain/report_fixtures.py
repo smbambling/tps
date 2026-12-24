@@ -22,7 +22,9 @@ def product(pid: str, name: str, package_type: str = "software", **kw) -> Softwa
     )
 
 
-def platform(pid: str, installations=(), *, model="layered", team_id="ops", jira=None) -> Platform:
+def platform(
+    pid: str, installations=(), *, model="layered", team_id="ops", jira=None, **kw
+) -> Platform:
     return Platform(
         platform_id=pid,
         display_name=pid.upper(),
@@ -32,6 +34,7 @@ def platform(pid: str, installations=(), *, model="layered", team_id="ops", jira
         jira_component=jira,
         installations=list(installations),
         meta=META,
+        **kw,
     )
 
 
@@ -39,7 +42,7 @@ def inst(iid: str, pid: str, version: str | None, **kw) -> dict:
     return {"installation_id": iid, "product_id": pid, "recorded_version": version, **kw}
 
 
-def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", jira=None):
+def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", jira=None, **kw):
     """profiles: {profile_id: [installations]}; instances: (id, platform, profile[, charts])."""
     return Service(
         service_id=sid,
@@ -60,6 +63,7 @@ def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", 
             for i in instances
         ],
         meta=META,
+        **kw,
     )
 
 

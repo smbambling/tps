@@ -73,4 +73,4 @@ Rules for working through this plan:
 - [x] Helm exact-chart discovery, imports, provenance, staleness, explicit adoption UI
 
 ## M7: "Where to focus"
-- [ ] Deterministic suggestion rules in `domain/`, each citing the facts that triggered it, plus the UI section
+- [x] Deterministic suggestion rules in `domain/`, each citing the facts that triggered it, plus the UI section
