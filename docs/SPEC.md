@@ -1,0 +1,128 @@
+# TPS Functional Spec
+
+TPS replaces the legacy Operations Portfolio app. This spec is built from the user's stated requirements and from verified legacy behavior. Lines tagged *(legacy)* are carried over from the old app rather than newly requested, so confirm them before relying on them. Unresolved items live in `DECISIONS.md`; terms are defined in `GLOSSARY.md`.
+
+## 1. Purpose
+- Assess risk across platforms, services, and software.
+- Surface operational strain and the items that required a lot of support.
+- Show who has participated in supporting each service or platform, and how many people. Participation is never presented as proficiency, labor, or capacity.
+- *(legacy)* Report views for Director of Operations, CTO, and Technical Manager. **(D-1)**
+
+## 2. Inventory editing
+1. Add or edit a platform or service: select its software products, record each installation's version and assessments, **review changes**, then save.
+2. **Multi-instance services:** pick the instance before editing its software. Each instance's versions are edited independently (e.g. SEA on PostgreSQL 10.4, IAD on 15.2). A product definition never holds a version shared across instances.
+3. When "Edit service" is opened from the Service matrix, the instance being viewed is already selected.
+4. **Duplicate** a platform, service, or instance:
+   - Highlight names and IDs that need review.
+   - Let the user choose a shared or separate Jira component.
+   - Do not copy assessment notes.
+5. **IDs:**
+   - New IDs are generated from names, with a platform-category suffix (e.g. `irrd-sea-vm`, `irrd-iad-cluster`, `irrd-iad-instance`).
+   - The user can override an ID before the first save; after that it is locked.
+   - Changing an ID never renames the Jira component.
+6. **Removal:**
+   - Lives under *More actions*, next to *Review changes*.
+   - Shows a preview and asks for confirmation.
+   - On success: clear the preview, return to the inventory, and remove the record from Overview and the Service matrix.
+   - *(legacy)* A platform still referenced by a service cannot be removed.
+   - *(legacy)* Removal keeps historical Jira metrics and catalog products.
+7. **Teams:**
+   - Shared teams can be added or removed.
+   - The accountable team is picked from a dropdown, not typed as free text.
+   - Removing a team leaves its assignments as `unassigned`.
+8. **Shared catalog edits** (e.g. renaming nginx → Nginx) appear everywhere the product is used.
+9. **K3s/RKE2 versions:** the editor flags a version missing `+k3sN`/`+rke2rN` as advisory only; it does not block saving.
+
+## 3. Helm
+1. Components are configured **inside** each chart installation.
+2. Versions are discovered from the **exact installed chart**: the archive plus its packaged subcharts.
+3. Helm values or manifests can optionally be imported as evidence, and versions can be overridden manually.
+4. Nothing is linked automatically. Discovered candidates are shown for explicit selection. Linking an existing independent installation is a separate action that targets one specific installation.
+5. Provenance is tracked: chart-default, helm-values, helm-manifest, or manual. Imported configuration does not prove what is actually running.
+6. When the chart context changes, earlier derived evidence becomes stale. Ambiguous discoveries remain Unknown. Manual overrides persist.
+7. Out of scope: executing templates or hooks, deploying, and live cluster verification.
+
+## 4. Report views
+- **Overview** has three tabs: **Platforms**, **Services**, and **Software**.
+  - Each tab has its own *Needs attention* section and its own pagination.
+  - Each tab can be filtered by team.
+- **Services** keep their nesting.
+- **Software** lists every installation of a product, including all OpenShift installations, and shows only the most-at-risk version, with no "+2".
+- **Platform rows:**
+  - Rows for layered platforms expand into their layers.
+  - Integrated suites do not expand into duplicate rows.
+  - A platform's risk is **not** inherited from the services running on it.
+- **Service matrix:** a view of the services and their instances, from which a service can be edited.
+- **Completed work:**
+  - Search, including by staff name, to see which services and platforms a person worked on.
+  - Sort by Most tickets, Fewest tickets, or Name A–Z.
+  - Filter by work type, including "Maintenance + unplanned".
+  - Filter by team.
+- **Rebuild:**
+  - The control sits in the lower-left navigation area.
+  - A rebuild keeps the current section, filters, and expanded rows.
+- **Presentation:**
+  - Use compact dot/count badges together with meaningful lifecycle explanations (EOL, Maintenance, Extended).
+  - Explanations go in column tooltips; there is no separate legend.
+  - No repeated headers, no row subtext, no "Services hosted" column.
+  - Avoid horizontal scrolling and wrapping where possible.
+  - Don't repeat the same finding.
+- **Update indicators** live in the Version column (e.g. `15.2 → 15.20`), not in a separate column.
+- **Assessment labels** use the editor's dropdown values. For documentation these are: Not assessed, None, Basic, Operational, Complete and current.
+- *(legacy)* Standalone HTML and Markdown reports can be generated from saved evidence. **(D-6)**
+
+## 5. Business rules
+### Support runway (calendar months)
+| Condition | Band |
+|---|---|
+| Support end is before the assessment date | Red |
+| Support end falls between the assessment date and assessment date + 6 calendar months (inclusive) | Amber |
+| Support end is after that | Green |
+| No usable deadline evidence | Gray in *Support ends*. *(legacy)* *Lifecycle* can still fall back to the recorded support status. |
+
+- The 6-month window replaces the old 120/180-day windows **everywhere**: badges, dates, rollups, picking the most-at-risk version, and sorting.
+- Example: RHEL in Maintenance Support with support ending 31 May 2029 is **Green** (assessed in 2026).
+
+### Version currency (independent of lifecycle)
+| Condition | Band |
+|---|---|
+| Confirmed newer comparable release in scope | Amber |
+| Current comparable version | Green |
+| Comparison unavailable or incomplete | Gray |
+
+- Release age or release count never makes a version Red and never implies a vulnerability.
+- An active old release channel does not prove the version is supported.
+- The default scope is the same release line; latest-stable is optional.
+- Comparable distribution revisions (`+k3sN`, `+rke2rN`) are included in comparisons.
+
+### Ranking platforms
+Sort platforms by these keys in order:
+1. Lifecycle urgency.
+2. OS layer first, when tied.
+3. Earliest support-end date.
+4. Has an available update.
+
+### Jira
+- Work-type and drivers fields use fixed selectable values. The Implementors field already exists.
+- Components use simple names (e.g. `irrd`, `sea-okd-primary`), for both services and platforms.
+- Participation (Assignee + Implementors) is **deduplicated per ticket**.
+- A ticket shared between records through the same component is never double-counted. Work without instance attribution stays shared; the full count is not given to every instance.
+
+## 6. Evidence sources
+- **Lifecycle** data comes from:
+  - endoflife.date
+  - Rancher Government tables
+  - explicit upstream support policies
+  - manual evidence
+  - a clearly labelled Kubernetes-upstream fallback
+- **Update/release** data comes from:
+  - K3s/RKE2 release channels, falling back to the repository
+  - GitHub/GitLab releases
+  - GitHub releases plus community support policies for Longhorn and Harvester
+  - the repository index for Helm charts
+- A full build refreshes all evidence. The offline report uses saved evidence.
+
+## 7. Out of scope (stated)
+- Automatically linking chart components to independent installations.
+- Inheriting platform risk from the services hosted on it.
+- Numeric risk scores and release-lag escalation (legacy inconsistencies; do not carry them over).

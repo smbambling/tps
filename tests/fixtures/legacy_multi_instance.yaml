@@ -1,0 +1,28 @@
+# Legacy Operations Portfolio format (multi-instance service), scrubbed example.
+# Records the LEGACY format for importer tests; it is not the TPS format.
+service_id: routing
+name: Routing
+team_id: operations
+jira_component: routing
+component_profiles:
+  - profile_id: sea-software
+    components:
+      - component_id: db-sea
+        product_id: postgresql
+        current_version: "10.4"
+  - profile_id: iad-software
+    components:
+      - component_id: db-iad
+        product_id: postgresql
+        current_version: "15.2"
+deployments:
+  - deployment_id: routing-sea-instance
+    name: Routing SEA
+    hosting_platform_id: routing-sea-vm
+    environments: [production]
+    component_profile_id: sea-software
+  - deployment_id: routing-iad-instance
+    name: Routing IAD
+    hosting_platform_id: routing-iad-vm
+    environments: [production]
+    component_profile_id: iad-software
