@@ -1,0 +1,57 @@
+name: tps
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: tps
+      POSTGRES_PASSWORD: tps
+      POSTGRES_DB: tps
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tps -d tps"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    working_dir: /app/backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://tps:tps@db:5432/tps
+      PGHOST: db
+      PGUSER: tps
+      PGPASSWORD: tps
+      PGDATABASE: tps
+    volumes:
+      - .:/app
+      - backend_venv:/opt/venv
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: node:22
+    working_dir: /app/frontend
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+    volumes:
+      - .:/app
+      - frontend_node_modules:/app/frontend/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  backend_venv:
+  frontend_node_modules:

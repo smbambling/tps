@@ -4,6 +4,7 @@ dist/
 # Python
 .venv/
 __pycache__/
+*.egg-info/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
@@ -15,3 +16,11 @@ frontend/dist/
 # Environment
 .env
 .env.local
+
+# Vite / TypeScript
+frontend/.vite/
+*.tsbuildinfo
+
+# Vite / TypeScript
+frontend/.vite/
+*.tsbuildinfo

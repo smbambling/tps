@@ -6,12 +6,12 @@ Rules for working through this plan:
 - At the end of each milestone, the user runs the full test suite.
 
 ## M0: Dev environment
-- [ ] `git init`, then commit the baseline
-- [ ] `docker-compose.yml` with three services: `db` (postgres:17), `backend` (python:3.14 + uv, source mounted, uvicorn --reload), `frontend` (node LTS, Vite dev server)
-- [ ] `backend/Dockerfile.dev`, `uv.lock`, `ruff` config, pytest `addopts = -q --tb=short`
-- [ ] Minimal `tps.main:app` with a `/health` endpoint; `auth.py:get_current_user` returning a fixed local user
-- [ ] Scaffold the Vite + React + TS + Tailwind + shadcn frontend
-- [ ] `scripts/db_dump.sh` / `db_restore.sh` (plain SQL, data only)
+- [x] `git init`, then commit the baseline
+- [x] `docker-compose.yml` with three services: `db` (postgres:17), `backend` (python:3.14 + uv, source mounted, uvicorn --reload), `frontend` (node LTS, Vite dev server)
+- [x] `backend/Dockerfile.dev`, `uv.lock`, `ruff` config, pytest `addopts = -q --tb=short`
+- [x] Minimal `tps.main:app` with a `/health` endpoint; `auth.py:get_current_user` returning a fixed local user
+- [x] Scaffold the Vite + React + TS + Tailwind + shadcn frontend
+- [x] `scripts/db_dump.sh` / `db_restore.sh` (plain SQL, data only)
 
 ## M1: Schemas & policy (pure Python, test-first)
 - [ ] Rewrite the schemas to match D-5, D-7, D-8, D-10, D-11 (fixes the missing `Field` imports)
