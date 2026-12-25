@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
 import type { FocusItem } from '@/api/types'
 import { Checkbox } from '@/components/ui/checkbox'
+import { itemHref } from '@/lib/routes'
 
-import { ColumnHeader, Dot } from './badges'
+import { ColumnHeader, BandIcon } from './badges'
 import { Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
@@ -19,10 +21,13 @@ export function WhereToFocus({
   items,
   showAll,
   onShowAll,
+  inlineFindings = true,
 }: {
   items: FocusItem[]
   showAll: boolean
   onShowAll: (v: boolean) => void
+  /** Off on Home, where Needs attention below lists the findings (never shown twice). */
+  inlineFindings?: boolean
 }) {
   const { label } = useLabels()
   const [pageNo, setPageNo] = useState(1)
@@ -39,7 +44,7 @@ export function WhereToFocus({
       <div className="mb-2 flex items-center gap-3">
         <h2 id="where-to-focus" className="text-sm font-semibold">
           <ColumnHeader tip={TOOLTIPS.whereToFocus}>Where to focus</ColumnHeader>
-          <span className="ml-2 text-xs font-normal text-muted-foreground">{visible.length}</span>
+          <span className="ml-2 text-xs font-normal text-text-muted">{visible.length}</span>
         </h2>
         <label className="ml-auto inline-flex items-center gap-1.5 text-xs">
           <Checkbox
@@ -54,30 +59,37 @@ export function WhereToFocus({
         </label>
       </div>
       {visible.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Nothing to focus on.</p>
+        <p className="text-xs text-text-muted">Nothing to focus on.</p>
       ) : (
         <ul className="space-y-2 text-sm">
           {shown.map((item) => (
             <li key={`${item.item_type}:${item.item_id}`}>
-              <span className="font-medium">{item.display_name}</span>
+              <Link className="font-medium hover:underline" to={itemHref(item.item_type, item.item_id)}>
+                {item.display_name}
+              </Link>
               <ul className="ml-3 space-y-0.5">
                 {item.suggestions.map((s) => (
                   <li key={s.rule} className="flex flex-wrap items-center gap-x-3 text-xs">
                     <span className="font-medium">{label('FocusRule', s.rule)}</span>
                     {s.facts.map((f) => (
-                      <span key={f.code} className="text-muted-foreground">
+                      <span key={f.code} className="text-text-muted">
                         {label('FocusFactCode', f.code)}: <span className="text-foreground">{f.value}</span>
                       </span>
                     ))}
-                    {s.findings.map((f) => (
+                    {!inlineFindings && s.findings.length > 0 && (
+                      <span className="text-text-muted">
+                        Findings: <span className="text-foreground">{s.findings.length}</span> (in Needs attention)
+                      </span>
+                    )}
+                    {(inlineFindings ? s.findings : []).map((f) => (
                       <span key={f.installation_id} className="inline-flex items-center gap-1">
-                        <Dot band={f.support_ends_band} />
+                        <BandIcon band={f.support_ends_band} />
                         {f.product_display_name} {f.recorded_version}: {label('FindingCode', f.code)}
                         {f.support_end_date && (
-                          <span className="tabular-nums text-muted-foreground">({f.support_end_date})</span>
+                          <span className="tabular-nums text-text-muted">({f.support_end_date})</span>
                         )}
                         {f.instance_ids.length > 0 && (
-                          <span className="text-muted-foreground">· {f.instance_ids.join(', ')}</span>
+                          <span className="text-text-muted">· {f.instance_ids.join(', ')}</span>
                         )}
                       </span>
                     ))}

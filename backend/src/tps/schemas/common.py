@@ -138,6 +138,15 @@ class WorkFilter(StrEnum):
     MAINTENANCE_UNPLANNED = "maintenance_unplanned"
 
 
+class SummaryStatus(StrEnum):
+    """Summary card and Overview status filter (D-30): support-ends band or update."""
+
+    RED = "red"
+    AMBER = "amber"
+    UPDATE = "update"
+    GRAY = "gray"
+
+
 class EvidenceProvider(StrEnum):
     """Evidence sources (SPEC §6). A catalog source reference is `provider[:key]`."""
 
@@ -195,7 +204,12 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "eol": "EOL",
         "unknown": "Unknown",
     },
-    SupportEndsBand: {"red": "Red", "amber": "Amber", "green": "Green", "gray": "Gray"},
+    SupportEndsBand: {
+        "red": "EOL",
+        "amber": "Ends soon",
+        "green": "Supported",
+        "gray": "Unknown",
+    },
     CurrencyBand: {"amber": "Update available", "green": "Current", "gray": "Unknown"},
     SupportEndRule: {"vendor": "Vendor date", "n-minus-2": "N−2 rule"},
     BusinessCriticality: {
@@ -228,6 +242,12 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
     },
     SinglePointOfFailure: {"not_assessed": "Not assessed", "no": "No", "yes": "Yes"},
     JiraWorkType: {"feature": "Feature", "maintenance": "Maintenance", "unplanned": "Unplanned"},
+    SummaryStatus: {
+        "red": "EOL",
+        "amber": "Ends soon",
+        "update": "Updates available",
+        "gray": "Unknown",
+    },
     WorkFilter: {
         "all": "All work",
         "feature": "Feature",
@@ -256,6 +276,20 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "valid": "Current chart context",
         "stale-chart-context": "Stale chart context",
         "unverified": "Unverified",
+    },
+    PlatformCategory: {
+        "physical": "Physical",
+        "vm": "VM",
+        "cluster": "Cluster",
+        "managed": "Managed service",
+        "appliance": "Appliance",
+        "other": "Other",
+    },
+    PlatformModel: {"layered": "Layered (OS + software)", "integrated": "Integrated suite"},
+    PackageType: {"software": "Software", "helm-chart": "Helm chart"},
+    ComparisonScope: {
+        "same-line": "Same release line (15.2 → 15.20)",
+        "latest-stable": "Newest stable (15.2 → 17.1)",
     },
     FindingCode: {
         "support_ended": "Support ended",

@@ -12,7 +12,14 @@ import type {
   SoftwareInstallation,
 } from '@/api/types'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -32,7 +39,7 @@ export function ProvenanceBadge({ provenance }: { provenance: string }) {
     <span
       className={cn(
         'inline-flex items-center rounded border px-1 text-[11px] whitespace-nowrap',
-        provenance === 'manual' ? 'border-border text-muted-foreground' : 'border-sky-300 text-sky-800',
+        provenance === 'manual' ? 'border-border text-text-muted' : 'border-primary text-primary',
       )}
       aria-label={`Provenance: ${text}`}
     >
@@ -51,7 +58,7 @@ interface Choice {
  * SPEC §3: discovery reads the exact chart (archive + packaged subcharts) and optional
  * imported values or manifest; nothing is linked automatically. Candidates are selected
  * one by one, and linking an existing independent installation is a separate action.
- * The result is an unsaved draft: saving still goes through Review changes.
+ * The result is an unsaved draft: the editor's Save stores it (D-4).
  */
 export function HelmDiscoveryDialog({
   open,
@@ -111,7 +118,11 @@ export function HelmDiscoveryDialog({
         Object.fromEntries(
           r.candidates.map((c) => [
             c.candidate_id,
-            { checked: false, product_id: c.product_ids.length === 1 ? c.product_ids[0] : '', version: c.version ?? '' },
+            {
+              checked: false,
+              product_id: c.product_ids.length === 1 ? c.product_ids[0] : '',
+              version: c.version ?? '',
+            },
           ]),
         ),
       )
@@ -145,7 +156,7 @@ export function HelmDiscoveryDialog({
       <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>
-            Discover components · {chart.release_name || chart.chart_installation_id} {chart.chart_version}
+            Discover components in {chart.release_name || chart.chart_installation_id} {chart.chart_version}
           </DialogTitle>
           <DialogDescription>
             Reads the exact chart archive and its packaged subcharts. Templates are never rendered and no cluster is
@@ -155,19 +166,31 @@ export function HelmDiscoveryDialog({
 
         <div className="flex flex-wrap items-end gap-3 text-sm">
           <label className="space-y-1">
-            <span className="block text-xs text-muted-foreground">Values file (optional)</span>
-            <Input type="file" accept=".yaml,.yml" aria-label="Values file" className="h-8 w-64" onChange={(e) => void read(e.target.files?.[0], setValues)} />
+            <span className="block text-xs text-text-muted">Values file (optional)</span>
+            <Input
+              type="file"
+              accept=".yaml,.yml"
+              aria-label="Values file"
+              className="h-8 w-64"
+              onChange={(e) => void read(e.target.files?.[0], setValues)}
+            />
           </label>
           <label className="space-y-1">
-            <span className="block text-xs text-muted-foreground">Manifest (optional)</span>
-            <Input type="file" accept=".yaml,.yml" aria-label="Manifest file" className="h-8 w-64" onChange={(e) => void read(e.target.files?.[0], setManifest)} />
+            <span className="block text-xs text-text-muted">Manifest (optional)</span>
+            <Input
+              type="file"
+              accept=".yaml,.yml"
+              aria-label="Manifest file"
+              className="h-8 w-64"
+              onChange={(e) => void read(e.target.files?.[0], setManifest)}
+            />
           </label>
           <Button size="sm" disabled={busy} onClick={discover}>
             {busy && !found ? 'Discovering…' : 'Discover'}
           </Button>
         </div>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm text-error">
             {error}
           </p>
         )}
@@ -175,7 +198,7 @@ export function HelmDiscoveryDialog({
         {found && (
           <div className="max-h-[50vh] space-y-3 overflow-y-auto">
             {found.warnings.map((w) => (
-              <p key={w} className="text-xs text-amber-800">
+              <p key={w} className="text-xs text-warning">
                 {w}
               </p>
             ))}
@@ -185,7 +208,7 @@ export function HelmDiscoveryDialog({
                 {found.app_version ? ` (app ${found.app_version})` : ''}
               </h4>
               {found.candidates.length === 0 ? (
-                <p className="text-xs text-muted-foreground">The chart names no components.</p>
+                <p className="text-xs text-text-muted">The chart names no components.</p>
               ) : (
                 <Table>
                   <TableHeader>
@@ -216,7 +239,7 @@ export function HelmDiscoveryDialog({
                           </TableCell>
                           <TableCell className="max-w-64 truncate text-xs" title={c.path}>
                             <span className="font-medium">{c.name}</span>{' '}
-                            <span className="font-mono text-muted-foreground">{c.path}</span>
+                            <span className="font-mono text-text-muted">{c.path}</span>
                           </TableCell>
                           <TableCell>
                             {c.product_ids.length === 1 ? (
@@ -252,8 +275,10 @@ export function HelmDiscoveryDialog({
                           </TableCell>
                           <TableCell className="text-xs" title={c.note ?? undefined}>
                             {STATUS_TEXT[c.status]}
-                            {c.existing_version && <span className="ml-1 font-mono text-muted-foreground">now {c.existing_version}</span>}
-                            {c.note && <span className="ml-1 text-muted-foreground">· {c.note}</span>}
+                            {c.existing_version && (
+                              <span className="ml-1 font-mono text-text-muted">now {c.existing_version}</span>
+                            )}
+                            {c.note && <span className="ml-1 text-text-muted">· {c.note}</span>}
                           </TableCell>
                         </TableRow>
                       )
@@ -261,7 +286,7 @@ export function HelmDiscoveryDialog({
                   </TableBody>
                 </Table>
               )}
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-xs text-text-muted">
                 A typed version that differs from the discovered one is recorded as a manual override.
               </p>
             </section>
@@ -271,7 +296,7 @@ export function HelmDiscoveryDialog({
         <section aria-label="Existing independent installations" className="space-y-1">
           <h4 className="text-xs font-medium">Existing independent installations</h4>
           {independent.length === 0 ? (
-            <p className="text-xs text-muted-foreground">None in this instance's profile.</p>
+            <p className="text-xs text-text-muted">None in this instance's software set.</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {independent.map((i) => (
@@ -281,18 +306,20 @@ export function HelmDiscoveryDialog({
                     aria-label={`Link ${i.installation_id} to this chart`}
                     checked={links.includes(i.installation_id)}
                     onChange={(e) =>
-                      setLinks((ls) => (e.target.checked ? [...ls, i.installation_id] : ls.filter((x) => x !== i.installation_id)))
+                      setLinks((ls) =>
+                        e.target.checked ? [...ls, i.installation_id] : ls.filter((x) => x !== i.installation_id),
+                      )
                     }
                   />
                   <span>{name(i.product_id)}</span>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {i.installation_id} · {i.recorded_version ?? '—'}
+                  <span className="font-mono text-xs text-text-muted">
+                    {i.installation_id}, version {i.recorded_version ?? "not recorded"}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-muted-foreground">Linking keeps the installation's version and provenance.</p>
+          <p className="text-xs text-text-muted">Linking keeps the installation's version and provenance.</p>
         </section>
 
         <DialogFooter>

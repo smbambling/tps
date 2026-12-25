@@ -9,6 +9,11 @@ import { useCallback } from 'react'
 
 import { api } from './client'
 import type {
+  CatalogEntry,
+  EndoflifeMatch,
+  SourceCheck,
+  SourceKind,
+  SoftwareProductDraft,
   ChangePreview,
   ChangeRequest,
   CompletedWorkSort,
@@ -30,11 +35,16 @@ import type {
   RefreshRun,
   SaveResult,
   Service,
+  HomeView,
+  PlatformDetail,
+  ProductDetail,
+  ServiceDetail,
   ServiceMatrix,
   ServicesView,
   SnapshotMeta,
   SoftwareProduct,
   SoftwareView,
+  SummaryStatus,
   Team,
   WorkFilter,
 } from './types'
@@ -50,6 +60,7 @@ export const keys = {
 export interface PageParams {
   team_id?: string
   page?: number
+  status?: SummaryStatus
 }
 
 const keep = { placeholderData: keepPreviousData }
@@ -87,6 +98,22 @@ export const useServiceMatrix = (team_id?: string) =>
     queryFn: () => api<ServiceMatrix>('/report/service-matrix', { query: { team_id } }),
     ...keep,
   })
+
+export const useHome = (team_id?: string) =>
+  useQuery({
+    queryKey: [...keys.report, 'home', team_id],
+    queryFn: () => api<HomeView>('/report/home', { query: { team_id } }),
+    ...keep,
+  })
+
+const detail = <T,>(kind: 'platforms' | 'services' | 'products', id: string) =>
+  api<T>(`/report/${kind}/${encodeURIComponent(id)}`)
+export const usePlatformDetail = (id: string) =>
+  useQuery({ queryKey: [...keys.report, 'platform', id], queryFn: () => detail<PlatformDetail>('platforms', id), ...keep })
+export const useServiceDetail = (id: string) =>
+  useQuery({ queryKey: [...keys.report, 'service', id], queryFn: () => detail<ServiceDetail>('services', id), ...keep })
+export const useProductDetail = (id: string) =>
+  useQuery({ queryKey: [...keys.report, 'product', id], queryFn: () => detail<ProductDetail>('products', id), ...keep })
 
 export interface WorkParams {
   q?: string
@@ -173,6 +200,21 @@ export const useEvidenceStatus = () =>
     queryKey: [...keys.evidence, 'status'],
     queryFn: () => api<RefreshRun | null>('/evidence/status'),
   })
+
+export const useCatalogSummary = () =>
+  useQuery({ queryKey: [...keys.report, 'catalog'], queryFn: () => api<CatalogEntry[]>('/catalog/summary'), ...keep })
+
+export const useEndoflifeSearch = (q: string) =>
+  useQuery({
+    queryKey: [...keys.evidence, 'endoflife-search', q],
+    queryFn: () => api<EndoflifeMatch[]>('/evidence/endoflife/search', { query: { q } }),
+    enabled: q.trim().length >= 2,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  })
+
+export const checkSource = (draft: SoftwareProductDraft, kind: SourceKind) =>
+  api<SourceCheck>('/evidence/check', { method: 'POST', body: { draft, kind } })
 
 export const useEvidenceProviders = () =>
   useQuery({

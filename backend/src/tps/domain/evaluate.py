@@ -430,7 +430,10 @@ def build_snapshot(
         ],
         products=[
             SnapshotProduct(
-                product_id=p.product_id, display_name=p.display_name, package_type=p.package_type
+                product_id=p.product_id,
+                display_name=p.display_name,
+                package_type=p.package_type,
+                has_source=bool(p.lifecycle_source or p.release_source),
             )
             for p in products
         ],

@@ -1,12 +1,19 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
 from tps.domain import sources
-from tps.schemas.evidence import ProviderOption, RefreshRun
+from tps.providers.base import ProviderError
+from tps.schemas.evidence import (
+    EndoflifeMatch,
+    ProviderOption,
+    RefreshRun,
+    SourceCheck,
+    SourceCheckRequest,
+)
 from tps.services import evidence
 
 router = APIRouter(prefix="/evidence", tags=["evidence"])
@@ -29,3 +36,18 @@ def status(session: SessionDep) -> RefreshRun | None:
 @router.get("/providers", response_model=list[ProviderOption])
 def providers() -> list[ProviderOption]:
     return sources.provider_options()
+
+
+@router.get("/endoflife/search", response_model=list[EndoflifeMatch])
+def endoflife_search(q: Annotated[str, Query(max_length=100)] = "") -> list[EndoflifeMatch]:
+    """endoflife.date products matching a name, for the catalog editor."""
+    try:
+        return evidence.search_endoflife(q)
+    except ProviderError as exc:
+        raise HTTPException(502, f"endoflife.date product list unavailable: {exc}") from exc
+
+
+@router.post("/check", response_model=SourceCheck)
+def check(body: SourceCheckRequest) -> SourceCheck:
+    """Fetch one source of an (unsaved) product now and summarise it; nothing is stored."""
+    return evidence.check_source(body.draft, body.kind)

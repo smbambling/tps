@@ -1,6 +1,6 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router'
 
 import { AppShell } from '@/components/layout/AppShell'
 import { Toaster } from '@/components/ui/sonner'
@@ -9,33 +9,41 @@ import { makeQueryClient } from '@/lib/queryClient'
 import { CatalogPage } from '@/pages/CatalogPage'
 import { CompletedWorkPage } from '@/pages/CompletedWorkPage'
 import { InventoryPage } from '@/pages/InventoryPage'
+import { HomePage } from '@/pages/HomePage'
 import { JiraPage } from '@/pages/JiraPage'
 import { OverviewPage } from '@/pages/OverviewPage'
 import { ServiceMatrixPage } from '@/pages/ServiceMatrixPage'
-import { TeamsPage } from '@/pages/TeamsPage'
+import { SettingsPage } from '@/pages/SettingsPage'
+import { PlatformDetailPage } from '@/pages/detail/PlatformDetailPage'
+import { ProductDetailPage } from '@/pages/detail/ProductDetailPage'
+import { ServiceDetailPage } from '@/pages/detail/ServiceDetailPage'
 import { PlatformEditorPage } from '@/pages/edit/PlatformEditorPage'
 import { ServiceEditorPage } from '@/pages/edit/ServiceEditorPage'
+import { CatalogEditorPage } from '@/pages/edit/CatalogEditorPage'
+import { NotFoundPage } from '@/pages/ResultPage'
 
-export function AppRoutes() {
-  return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/overview/platforms" replace />} />
-        <Route path="overview" element={<Navigate to="/overview/platforms" replace />} />
-        <Route path="overview/:tab" element={<OverviewPage />} />
-        <Route path="matrix" element={<ServiceMatrixPage />} />
-        <Route path="work" element={<CompletedWorkPage />} />
-        <Route path="inventory" element={<InventoryPage />} />
-        <Route path="teams" element={<TeamsPage />} />
-        <Route path="catalog" element={<CatalogPage />} />
-        <Route path="jira" element={<JiraPage />} />
-        <Route path="edit/platform/:id" element={<PlatformEditorPage />} />
-        <Route path="edit/service/:id" element={<ServiceEditorPage />} />
-        <Route path="*" element={<Navigate to="/overview/platforms" replace />} />
-      </Route>
-    </Routes>
-  )
-}
+/** Route table; a data router so editors can guard unsaved changes (useBlocker). */
+export const routes = createRoutesFromElements(
+  <Route element={<AppShell />}>
+    <Route index element={<HomePage />} />
+    <Route path="overview" element={<Navigate to="/overview/platforms" replace />} />
+    <Route path="overview/:tab" element={<OverviewPage />} />
+    <Route path="matrix" element={<ServiceMatrixPage />} />
+    <Route path="work" element={<CompletedWorkPage />} />
+    <Route path="inventory" element={<InventoryPage />} />
+    <Route path="settings" element={<SettingsPage />} />
+    <Route path="teams" element={<Navigate to="/settings" replace />} />
+    <Route path="catalog" element={<CatalogPage />} />
+    <Route path="catalog/:id" element={<CatalogEditorPage />} />
+    <Route path="jira" element={<JiraPage />} />
+    <Route path="platforms/:id" element={<PlatformDetailPage />} />
+    <Route path="services/:id" element={<ServiceDetailPage />} />
+    <Route path="products/:id" element={<ProductDetailPage />} />
+    <Route path="edit/platform/:id" element={<PlatformEditorPage />} />
+    <Route path="edit/service/:id" element={<ServiceEditorPage />} />
+    <Route path="*" element={<NotFoundPage />} />
+  </Route>,
+)
 
 export function Providers({ children, client }: { children: React.ReactNode; client?: QueryClient }) {
   const [qc] = useState(() => client ?? makeQueryClient())
@@ -49,12 +57,12 @@ export function Providers({ children, client }: { children: React.ReactNode; cli
   )
 }
 
+const router = createBrowserRouter(routes)
+
 export default function App() {
   return (
     <Providers>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </Providers>
   )
 }

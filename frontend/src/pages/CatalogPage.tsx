@@ -1,162 +1,227 @@
 import { PlusIcon } from 'lucide-react'
-import { useState } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 
-import { useProducts } from '@/api/queries'
-import type { SoftwareProduct, SoftwareProductDraft } from '@/api/types'
-import { useSuggestedId } from '@/components/inventory/draft'
-import { ManualLifecycleTable, SourceField } from '@/components/inventory/EvidenceFields'
-import { SelectField, TextField } from '@/components/inventory/fields'
-import { RecordPanel } from '@/components/inventory/RecordPanel'
-import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { cn } from '@/lib/utils'
+import { useCatalogSummary, useLabels } from '@/api/queries'
+import type { CatalogEntry } from '@/api/types'
+import { CATALOG_VIEW, filterCatalog, REFRESH_FILTERS, sortCatalog } from '@/components/catalog/catalogRows'
+import { LinkButton } from '@/components/page/LinkButton'
+import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
+import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
+import { StatusBadge } from '@/components/report/Status'
+import { REFRESH_TONE } from '@/components/report/statusTone'
+import {
+  ActiveFilters,
+  FilterChip,
+  RowMenu,
+  SortableHead,
+  TableSettings,
+  Truncate,
+  type ActiveFilter,
+  type ColumnDef,
+} from '@/components/table/toolkit'
+import { useTableSettings } from '@/components/table/tableState'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { usePreservedViewState } from '@/hooks/usePreservedViewState'
+import { catalogEditHref, productHref } from '@/lib/routes'
 
-const BLANK: SoftwareProductDraft = {
-  product_id: '',
-  display_name: '',
-  purpose: '',
-  package_type: 'software',
-  comparison_scope: 'same-line',
-  lifecycle_source: null,
-  release_source: null,
-  extended_support_purchased: false,
-  manual_lifecycle: [],
-  chart_repo_url: null,
-  chart_name: null,
-  candidate_product_ids: [],
-}
+// Presentation only: the backend decides the outcome (domain/catalog.py).
+const REFRESH_TEXT = {
+  ok: 'OK',
+  failed: 'Failed',
+  advisory: 'Suggestion',
+  not_refreshed: 'Not refreshed yet',
+  no_sources: 'No sources',
+} as const
+
+const COLUMNS: ColumnDef[] = [
+  { key: 'name', label: 'Name', hideable: false },
+  { key: 'type', label: 'Type' },
+  { key: 'lifecycle', label: 'Support dates from' },
+  { key: 'release', label: 'New versions from' },
+  { key: 'used', label: 'Used' },
+  { key: 'refresh', label: 'Last refresh' },
+]
 
 export function CatalogPage() {
-  const products = useProducts()
-  const [selected, setSelected] = useState<string | null>(null)
-  const [nonce, setNonce] = useState(0)
-  const product = products.data?.find((p) => p.product_id === selected) ?? null
-  const pick = (id: string | null) => (setSelected(id), setNonce((n) => n + 1))
+  const [params] = useSearchParams()
+  // Links from before D-30 opened the side panel with ?product=.
+  const legacy = params.get('product')
+  if (legacy) return <Navigate to={legacy === 'new' ? '/catalog/new' : catalogEditHref(legacy)} replace />
+  return <CatalogList />
+}
+
+function CatalogList() {
+  const summary = useCatalogSummary()
+  const { label } = useLabels()
+  const [view, setView] = usePreservedViewState('catalog', CATALOG_VIEW)
+  const settings = useTableSettings('catalog')
+  const all = summary.data ?? []
+  const rows = sortCatalog(filterCatalog(all, view), view.sort)
+  const clear = () => setView({ q: '', type: '', refresh: '' })
+
+  const typeCounts = filterCatalog(all, view, 'type')
+  const refreshCounts = filterCatalog(all, view, 'refresh')
+  const filters: ActiveFilter[] = []
+  if (view.q) filters.push({ key: 'q', label: `Search: ${view.q}`, onRemove: () => setView({ q: '' }) })
+  if (view.type)
+    filters.push({ key: 'type', label: `Type: ${label('PackageType', view.type)}`, onRemove: () => setView({ type: '' }) })
+  if (view.refresh)
+    filters.push({
+      key: 'refresh',
+      label: `Last refresh: ${REFRESH_FILTERS.find((f) => f.value === view.refresh)?.label ?? view.refresh}`,
+      onRemove: () => setView({ refresh: '' }),
+    })
 
   return (
-    <div className="grid max-w-6xl gap-4 md:grid-cols-[16rem_1fr]">
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Catalog</h2>
-          <Button size="sm" variant="outline" onClick={() => pick(null)}>
+    <div className="max-w-6xl space-y-4">
+      <PageHeader
+        title="Catalog"
+        actions={
+          <LinkButton size="sm" to="/catalog/new">
             <PlusIcon /> New product
-          </Button>
-        </div>
-        <ul className="space-y-0.5 text-sm">
-          {(products.data ?? []).map((p) => (
-            <li key={p.product_id}>
-              <button
-                type="button"
-                className={cn('w-full rounded px-2 py-1 text-left hover:bg-muted', p.product_id === selected && 'bg-muted font-medium')}
-                onClick={() => pick(p.product_id)}
-              >
-                {p.display_name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <p className="text-xs text-muted-foreground">Catalog edits show everywhere the product is used.</p>
-      </section>
-      <ProductForm
-        key={`${selected ?? 'new'}:${nonce}:${product?.meta.revision ?? 0}`}
-        product={product}
-        onSaved={pick}
-        onRemoved={() => pick(null)}
-        onReload={async () => (await products.refetch(), setNonce((n) => n + 1))}
+          </LinkButton>
+        }
       />
+      <Toolbar>
+        <SearchInput
+          label="Search catalog"
+          placeholder="Search by name, ID or source"
+          value={view.q}
+          onChange={(v) => setView({ q: v })}
+          className="w-72"
+        />
+        {(['software', 'helm-chart'] as const).map((t) => (
+          <FilterChip
+            key={t}
+            active={view.type === t}
+            count={typeCounts.filter((e) => e.package_type === t).length}
+            onClick={() => setView({ type: view.type === t ? '' : t })}
+          >
+            {label('PackageType', t)}
+          </FilterChip>
+        ))}
+        <span aria-hidden className="h-5 w-px bg-border-strong" />
+        {REFRESH_FILTERS.map((f) => (
+          <FilterChip
+            key={f.value}
+            active={view.refresh === f.value}
+            count={refreshCounts.filter((e) => f.match.includes(e.refresh)).length}
+            onClick={() => setView({ refresh: view.refresh === f.value ? '' : f.value })}
+          >
+            {f.label}
+          </FilterChip>
+        ))}
+        <span className="ml-auto flex items-center gap-2">
+          <span className="font-mono text-xs text-text-muted">
+            {rows.length} of {all.length}
+          </span>
+          <TableSettings columns={COLUMNS} settings={settings} />
+        </span>
+      </Toolbar>
+      <ActiveFilters filters={filters} onClearAll={clear} />
+
+      {!summary.data ? (
+        summary.error ? (
+          <LoadFailed what="the catalog" error={summary.error} onRetry={() => void summary.refetch()} />
+        ) : (
+          <SkeletonTable columns={6} />
+        )
+      ) : all.length === 0 ? (
+        <EmptyNothing
+          title="No products yet"
+          action={
+            <LinkButton size="sm" to="/catalog/new">
+              <PlusIcon /> New product
+            </LinkButton>
+          }
+        >
+          Add the operating systems, software and Helm charts your platforms and services run.
+        </EmptyNothing>
+      ) : rows.length === 0 ? (
+        <EmptyNoMatches onClear={clear} />
+      ) : (
+        <CatalogTable rows={rows} sort={view.sort} onSort={(sort) => setView({ sort })} settings={settings} />
+      )}
     </div>
   )
 }
 
-function ProductForm({
-  product,
-  onSaved,
-  onRemoved,
-  onReload,
+function CatalogTable({
+  rows,
+  sort,
+  onSort,
+  settings,
 }: {
-  product: SoftwareProduct | null
-  onSaved: (id: string) => void
-  onRemoved: () => void
-  onReload: () => void
+  rows: CatalogEntry[]
+  sort: string
+  onSort: (s: string) => void
+  settings: ReturnType<typeof useTableSettings>
 }) {
-  const [draft, setDraft] = useState<SoftwareProductDraft>(() => {
-    if (!product) return BLANK
-    const { meta: _m, ...rest } = product
-    void _m
-    return rest
-  })
-  const base = product?.meta.revision ?? 0
-  const set = (patch: Partial<SoftwareProductDraft>) => setDraft((d) => ({ ...d, ...patch }))
-  const suggest = useSuggestedId({
-    enabled: base === 0,
-    kind: 'software_product',
-    name: draft.display_name,
-    onSuggest: (product_id) => set({ product_id }),
-  })
-  const isChart = draft.package_type === 'helm-chart'
+  const { label } = useLabels()
+  const navigate = useNavigate()
+  const { show } = settings
   return (
-    <RecordPanel
-      title={product ? `Edit ${product.display_name}` : 'New product'}
-      targetType="software_product"
-      targetId={draft.product_id}
-      baseRevision={base}
-      draft={draft}
-      name={product?.display_name ?? ''}
-      onSaved={onSaved}
-      onRemoved={onRemoved}
-      onReload={onReload}
-    >
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <TextField label="Name" value={draft.display_name} onChange={(v) => set({ display_name: v })} />
-        <TextField
-          label="ID"
-          value={draft.product_id}
-          disabled={base > 0}
-          hint={base > 0 ? 'Locked after the first save.' : 'Generated from the name.'}
-          onChange={(v) => {
-            suggest.markTouched()
-            set({ product_id: v })
-          }}
-        />
-        <SelectField
-          label="Package type"
-          value={draft.package_type}
-          options={[
-            { value: 'software', label: 'Software' },
-            { value: 'helm-chart', label: 'Helm chart' },
-          ]}
-          onChange={(v) => set({ package_type: v as SoftwareProductDraft['package_type'] })}
-        />
-        <SelectField
-          label="Comparison scope"
-          value={draft.comparison_scope}
-          options={[
-            { value: 'same-line', label: 'Same release line' },
-            { value: 'latest-stable', label: 'Latest stable' },
-          ]}
-          onChange={(v) => set({ comparison_scope: v as SoftwareProductDraft['comparison_scope'] })}
-        />
-        <TextField label="Purpose" value={draft.purpose} onChange={(v) => set({ purpose: v })} className="col-span-2 lg:col-span-4" />
-        <SourceField label="Lifecycle source" kind="lifecycle" value={draft.lifecycle_source} onChange={(v) => set({ lifecycle_source: v })} className="col-span-2" />
-        <SourceField label="Release source" kind="release" value={draft.release_source} onChange={(v) => set({ release_source: v })} className="col-span-2" />
-        <label className="col-span-2 flex items-center gap-2 text-sm lg:col-span-4">
-          <Checkbox
-            checked={draft.extended_support_purchased}
-            onCheckedChange={(c) => set({ extended_support_purchased: c === true })}
-          />
-          Extended support purchased
-          <span className="text-xs text-muted-foreground">(uses endoflife.date extended dates)</span>
-        </label>
-        {isChart && (
-          <>
-            <TextField label="Chart repository URL" value={draft.chart_repo_url} onChange={(v) => set({ chart_repo_url: v || null })} className="col-span-2" />
-            <TextField label="Chart name" value={draft.chart_name} onChange={(v) => set({ chart_name: v || null })} className="col-span-2" />
-          </>
-        )}
-        <div className="col-span-2 lg:col-span-4">
-          <ManualLifecycleTable value={draft.manual_lifecycle} onChange={(manual_lifecycle) => set({ manual_lifecycle })} />
-        </div>
-      </div>
-    </RecordPanel>
+    <Table aria-label="Products" density={settings.density}>
+      <TableHeader>
+        <TableRow>
+          <SortableHead column="name" sort={sort} onSort={onSort}>
+            Name
+          </SortableHead>
+          {show('type') && <TableHead>Type</TableHead>}
+          {show('lifecycle') && <TableHead>Support dates from</TableHead>}
+          {show('release') && <TableHead>New versions from</TableHead>}
+          {show('used') && (
+            <SortableHead column="used" sort={sort} onSort={onSort} className="text-right">
+              Used
+            </SortableHead>
+          )}
+          {show('refresh') && <TableHead>Last refresh</TableHead>}
+          <TableHead className="w-10">
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((e) => (
+          <TableRow key={e.product_id}>
+            <TableCell className="font-medium">
+              <Link to={catalogEditHref(e.product_id)} className="hover:underline">
+                {e.display_name}
+              </Link>
+            </TableCell>
+            {show('type') && <TableCell className="text-text-muted">{label('PackageType', e.package_type)}</TableCell>}
+            {show('lifecycle') && (
+              <TableCell>{e.lifecycle_source ? <Truncate>{e.lifecycle_source}</Truncate> : <Muted>Not tracked</Muted>}</TableCell>
+            )}
+            {show('release') && (
+              <TableCell>{e.release_source ? <Truncate>{e.release_source}</Truncate> : <Muted>Not tracked</Muted>}</TableCell>
+            )}
+            {show('used') && <TableCell className="text-right font-mono text-xs">{e.usage_count}</TableCell>}
+            {show('refresh') && (
+              <TableCell>
+                <StatusBadge
+                  tone={REFRESH_TONE[e.refresh]}
+                  word={REFRESH_TEXT[e.refresh]}
+                  title={e.refresh_message ?? undefined}
+                  label={`Last refresh: ${REFRESH_TEXT[e.refresh]}${e.refresh_message ? ` (${e.refresh_message})` : ''}`}
+                />
+              </TableCell>
+            )}
+            <TableCell>
+              <RowMenu
+                label={e.display_name}
+                items={[
+                  { label: 'Edit', onSelect: () => navigate(catalogEditHref(e.product_id)) },
+                  { label: 'Sources', onSelect: () => navigate(catalogEditHref(e.product_id, 'sources')) },
+                  { label: 'View in report', onSelect: () => navigate(productHref(e.product_id)) },
+                ]}
+              />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
+
+const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-text-muted">{children}</span>

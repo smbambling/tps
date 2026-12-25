@@ -1,10 +1,29 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
-import { mockApi, renderApp } from './helpers'
+import { currentLocation, mockApi, renderApp } from './helpers'
 
-test('renders the app shell', async () => {
-  mockApi({ 'GET /report/overview/platforms': () => ({ status: 500, body: { detail: 'x' } }) })
+beforeEach(() => sessionStorage.clear())
+
+test('the sidebar shows one area at a time and switching returns to its last page', async () => {
+  mockApi({ 'GET /report/home': () => ({ status: 500, body: { detail: 'x' } }) })
   renderApp('/')
-  expect(screen.getByRole('heading', { name: 'TPS' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /rebuild report/i })).toBeInTheDocument()
+  const report = screen.getByRole('navigation', { name: 'Report' })
+  expect(report).toHaveTextContent(/Home.*Overview.*Service matrix.*Completed work/)
+  expect(within(report).queryByText('Catalog')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Evidence status' })).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Manage' }))
+  expect(currentLocation).toBe('/inventory')
+  expect(screen.getByRole('navigation', { name: 'Manage' })).toHaveTextContent(/Inventory.*Catalog.*Jira import/)
+  await userEvent.click(screen.getByRole('button', { name: 'Report' }))
+  expect(currentLocation).toBe('/')
+})
+
+test('unknown paths show Record not found with a way back', async () => {
+  mockApi({})
+  renderApp('/nope')
+  expect(await screen.findByRole('heading', { name: 'Record not found' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/')
 })

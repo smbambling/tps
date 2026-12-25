@@ -179,7 +179,8 @@ def _shared_profile_impacts(
                     code="shared_profile_choice_required",
                     severity="blocking",
                     message=(
-                        f"Profile {profile_id} is shared by {len(instances)} instances: choose "
+                        f"Software set {profile_id} is shared by {len(instances)} instances: "
+                        "choose "
                         "“update all instances” or “only this instance”."
                     ),
                     affected_ids=list(instances),
@@ -190,7 +191,9 @@ def _shared_profile_impacts(
                 ImpactWarning(
                     code="invalid_profile_choice",
                     severity="blocking",
-                    message=f"Instance {choice.instance_id} does not use profile {profile_id}.",
+                    message=(
+                        f"Instance {choice.instance_id} does not use software set {profile_id}."
+                    ),
                     affected_ids=list(instances),
                 )
             )
@@ -199,7 +202,7 @@ def _shared_profile_impacts(
                 ImpactWarning(
                     code="shared_profile_all_instances",
                     severity="info",
-                    message=f"Updates profile {profile_id} for {len(instances)} instances.",
+                    message=f"Updates software set {profile_id} for {len(instances)} instances.",
                     affected_ids=list(instances),
                 )
             )
@@ -209,7 +212,7 @@ def _shared_profile_impacts(
                     code="shared_profile_this_instance",
                     severity="info",
                     message=(
-                        f"Only {choice.instance_id} changes: it gets its own copy of profile "
+                        f"Only {choice.instance_id} changes: it gets its own copy of software set "
                         f"{profile_id}; the other instances keep the current versions."
                     ),
                     affected_ids=[choice.instance_id or ""],

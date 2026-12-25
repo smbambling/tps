@@ -4,6 +4,8 @@ import { Link } from 'react-router'
 
 import { useServiceMatrix } from '@/api/queries'
 import { ColumnHeader, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
+import { LoadFailed, SkeletonTable } from '@/components/page/States'
+import { PageHeader, Toolbar } from '@/components/page/Page'
 import { TeamFilter } from '@/components/report/controls'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -17,15 +19,17 @@ export function ServiceMatrixPage() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-4">
-        <h2 className="text-base font-semibold">Service matrix</h2>
+      <PageHeader
+        title="Service matrix"
+      />
+      <Toolbar>
         <TeamFilter teams={data?.meta.teams ?? []} value={state.team_id} onChange={(t) => update({ team_id: t })} />
-      </div>
+      </Toolbar>
       {!data ? (
         q.error ? (
-          <p role="alert" className="text-sm text-destructive">{q.error.message}</p>
+          <LoadFailed what="the service matrix" error={q.error} onRetry={() => void q.refetch()} />
         ) : (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <SkeletonTable />
         )
       ) : (
         <Table>
@@ -39,7 +43,7 @@ export function ServiceMatrixPage() {
                 <ColumnHeader tip={TOOLTIPS.lifecycle}>Lifecycle</ColumnHeader>
               </TableHead>
               <TableHead>
-                <ColumnHeader tip={TOOLTIPS.supportEnds}>Runway</ColumnHeader>
+                <ColumnHeader tip={TOOLTIPS.supportEnds}>Support ends</ColumnHeader>
               </TableHead>
               {data.columns.map((c) => (
                 <TableHead key={c.product_id}>
@@ -52,9 +56,10 @@ export function ServiceMatrixPage() {
           <TableBody>
             {data.services.map((s) => (
               <Fragment key={s.service_id}>
-                <TableRow className="bg-muted/30">
+                <TableRow className="bg-surface-muted">
                   <TableCell colSpan={5 + data.columns.length} className="font-medium">
-                    {s.display_name} <span className="ml-2 text-xs font-normal text-muted-foreground">{s.team_name}</span>
+                    {s.display_name}{' '}
+                    <span className="ml-2 text-xs font-normal text-text-muted">{s.team_name}</span>
                   </TableCell>
                 </TableRow>
                 {s.instances.map((i) => (
@@ -73,7 +78,12 @@ export function ServiceMatrixPage() {
                         <TableCell key={c.product_id}>
                           {cell ? (
                             <span className="inline-flex items-center gap-1.5">
-                              <RunwayCell band={cell.support_ends_band} date={null} rule={cell.support_end_rule} showDate={false} />
+                              <RunwayCell
+                                band={cell.support_ends_band}
+                                date={null}
+                                rule={cell.support_end_rule}
+                                showDate={false}
+                              />
                               <VersionCell inst={cell} />
                             </span>
                           ) : null}
@@ -84,7 +94,7 @@ export function ServiceMatrixPage() {
                       <Link
                         to={`/edit/service/${encodeURIComponent(s.service_id)}?instance=${encodeURIComponent(i.instance_id)}`}
                         aria-label={`Edit ${s.display_name} ${i.display_name}`}
-                        className="inline-flex size-6 items-center justify-center rounded hover:bg-muted"
+                        className="inline-flex size-6 items-center justify-center rounded hover:bg-surface-muted"
                       >
                         <PencilIcon className="size-3.5" />
                       </Link>

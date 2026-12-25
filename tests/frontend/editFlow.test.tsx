@@ -32,59 +32,85 @@ async function editName() {
   await userEvent.type(name, 'SEA 2')
 }
 
-test('review shows Path | Current | Proposed; save sends the previewed request', async () => {
+const saved = () => ({ target_type: 'platform', target_id: 'sea-vm', operation: 'upsert', revision: 4, preview: preview() })
+
+test('Save with no warnings previews and saves straight away', async () => {
   const api = mockApi({
     'GET /platforms/sea-vm': () => PLATFORM,
     'POST /changes/preview': () => preview(),
-    'POST /changes/save': () => ({ target_type: 'platform', target_id: 'sea-vm', operation: 'upsert', revision: 4, preview: preview() }),
+    'POST /changes/save': saved,
   })
   renderApp('/edit/platform/sea-vm')
   await editName()
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-  await userEvent.click(screen.getByRole('button', { name: 'Review changes' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
+  expect(api.find('POST', '/changes/preview')).toHaveLength(1)
+  const body = api.find('POST', '/changes/save')[0].body as { base_revision: number; payload: { display_name: string } }
+  expect(body.base_revision).toBe(3)
+  expect(body.payload.display_name).toBe('SEA 2')
+  expect(screen.queryByRole('region', { name: 'Check before saving' })).toBeNull()
+})
 
-  const panel = await screen.findByRole('region', { name: 'Review changes' })
+test('Show changes lists Path | Current | Proposed without saving', async () => {
+  const api = mockApi({ 'GET /platforms/sea-vm': () => PLATFORM, 'POST /changes/preview': () => preview() })
+  renderApp('/edit/platform/sea-vm')
+  await editName()
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Show changes' }))
+  const panel = await screen.findByRole('region', { name: 'Changes' })
   expect(within(panel).getByRole('columnheader', { name: 'Path' })).toBeInTheDocument()
   expect(within(panel).getByRole('columnheader', { name: 'Current' })).toBeInTheDocument()
   expect(within(panel).getByRole('columnheader', { name: 'Proposed' })).toBeInTheDocument()
   expect(within(panel).getByText('SEA 2')).toBeInTheDocument()
-
-  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-  await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
-  const body = api.find('POST', '/changes/save')[0].body as { base_revision: number; payload: { display_name: string } }
-  expect(body.base_revision).toBe(3)
-  expect(body.payload.display_name).toBe('SEA 2')
+  expect(api.find('POST', '/changes/save')).toHaveLength(0)
 })
 
-test('blocking impacts disable Save', async () => {
-  mockApi({
+test('warnings show a review first; Confirm save saves the previewed request', async () => {
+  const warning = { code: 'shared', severity: 'warning', message: 'Also changes IRRD AMS.', affected_ids: ['irrd-ams'] }
+  const api = mockApi({
+    'GET /platforms/sea-vm': () => PLATFORM,
+    'POST /changes/preview': () => preview([warning]),
+    'POST /changes/save': saved,
+  })
+  renderApp('/edit/platform/sea-vm')
+  await editName()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  const panel = await screen.findByRole('region', { name: 'Check before saving' })
+  expect(within(panel).getByText(/Also changes IRRD AMS/)).toBeInTheDocument()
+  expect(api.find('POST', '/changes/save')).toHaveLength(0)
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
+  expect(api.find('POST', '/changes/preview')).toHaveLength(1)
+})
+
+test('blocking impacts are shown and disable Save', async () => {
+  const api = mockApi({
     'GET /platforms/sea-vm': () => PLATFORM,
     'POST /changes/preview': () =>
       preview([{ code: 'unknown_team', severity: 'blocking', message: 'Team x does not exist.', affected_ids: ['x'] }]),
   })
   renderApp('/edit/platform/sea-vm')
   await editName()
-  await userEvent.click(screen.getByRole('button', { name: 'Review changes' }))
-  expect(await screen.findByText(/Team x does not exist/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('region', { name: "Can't save yet" })).toHaveTextContent(/Team x does not exist/)
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(api.find('POST', '/changes/save')).toHaveLength(0)
 })
 
-test('a 409 shows "This record changed — reload" and never retries', async () => {
+test('a 409 shows "This record changed. Reload it." and never retries', async () => {
   const api = mockApi({
     'GET /platforms/sea-vm': () => PLATFORM,
     'POST /changes/preview': () => preview(),
     'POST /changes/save': () => ({
       status: 409,
-      body: { detail: { message: 'This record changed — reload', current_revision: 4 } },
+      body: { detail: { message: 'This record changed. Reload it.', current_revision: 4 } },
     }),
   })
   renderApp('/edit/platform/sea-vm')
   await editName()
-  await userEvent.click(screen.getByRole('button', { name: 'Review changes' }))
-  await screen.findByRole('region', { name: 'Review changes' })
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   const alert = await screen.findByRole('alert')
-  expect(alert).toHaveTextContent('This record changed — reload')
+  expect(alert).toHaveTextContent('This record changed. Reload it.')
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   expect(api.find('POST', '/changes/save')).toHaveLength(1)
 })
@@ -120,7 +146,7 @@ test('an integrated platform explains where its suite version goes', async () =>
     'GET /platforms/okd': () => ({ ...PLATFORM, platform_id: 'okd', platform_model: 'integrated' }),
     'GET /products': () => [{ product_id: 'openshift', display_name: 'OpenShift' }],
   })
-  renderApp('/edit/platform/okd')
+  renderApp('/edit/platform/okd?tab=software')
   expect(await screen.findByRole('heading', { name: 'Suite software' })).toBeInTheDocument()
   await userEvent.click(await screen.findByRole('button', { name: /add suite product/i }))
   await userEvent.type(screen.getByLabelText('Version'), '4.14.8')
@@ -130,6 +156,33 @@ test('an integrated platform explains where its suite version goes', async () =>
 
 test('an empty catalog says where to add products', async () => {
   mockApi({ 'GET /platforms/sea-vm': () => PLATFORM })
-  renderApp('/edit/platform/sea-vm')
+  renderApp('/edit/platform/sea-vm?tab=software')
   expect(await screen.findByText(/The catalog is empty/)).toBeInTheDocument()
+})
+
+test('a layered platform records its OS in one picker and other layers below', async () => {
+  const api = mockApi({
+    'GET /platforms/sea-vm': () => PLATFORM,
+    'GET /products': () => [
+      { product_id: 'rhel', display_name: 'RHEL', package_type: 'software' },
+      { product_id: 'k3s', display_name: 'K3s', package_type: 'software' },
+    ],
+    'POST /changes/preview': () => preview(),
+    'POST /changes/save': saved,
+  })
+  renderApp('/edit/platform/sea-vm?tab=software')
+  await screen.findByRole('option', { name: 'RHEL' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Operating system' }), 'rhel')
+  await userEvent.type(screen.getByLabelText('OS version'), '9.4')
+  const layers = screen.getByRole('region', { name: 'Software on this platform' })
+  await userEvent.click(within(layers).getByRole('button', { name: /add layer/i }))
+  await userEvent.selectOptions(within(layers).getByLabelText('Product'), 'k3s')
+  expect(screen.getByRole('tab', { name: /Software/ })).toContainElement(screen.getByLabelText('has changes'))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/preview')).toHaveLength(1))
+  const payload = (api.find('POST', '/changes/preview')[0].body as { payload: { installations: unknown[] } }).payload
+  expect(payload.installations).toMatchObject([
+    { product_id: 'rhel', recorded_version: '9.4', is_os_layer: true },
+    { product_id: 'k3s', is_os_layer: false },
+  ])
 })

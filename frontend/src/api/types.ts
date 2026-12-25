@@ -3,6 +3,7 @@
 
 export type LifecycleStatus = 'supported' | 'maintenance' | 'extended' | 'eol' | 'unknown'
 export type SupportEndsBand = 'red' | 'amber' | 'green' | 'gray'
+export type SummaryStatus = 'red' | 'amber' | 'update' | 'gray'
 export type CurrencyBand = 'amber' | 'green' | 'gray'
 export type SupportEndRule = 'vendor' | 'n-minus-2'
 export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'extended'
@@ -358,6 +359,16 @@ export interface FocusItem {
   suggestions: FocusSuggestion[]
 }
 
+/** One summary card (D-30); every number is the backend's. */
+export interface SummaryCard {
+  status: SummaryStatus
+  count: number
+  total: number
+  names: string[]
+  more: number
+  parts: { kind: 'platform' | 'service' | 'software'; count: number }[]
+}
+
 export interface Page {
   page: number
   page_size: number
@@ -366,6 +377,8 @@ export interface Page {
 
 export interface PlatformsView {
   meta: SnapshotMeta
+  summary: SummaryCard[]
+  status: SummaryStatus | null
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
   needs_attention: AttentionItem[]
@@ -376,6 +389,8 @@ export interface PlatformsView {
 
 export interface ServicesView {
   meta: SnapshotMeta
+  summary: SummaryCard[]
+  status: SummaryStatus | null
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
   needs_attention: AttentionItem[]
@@ -398,6 +413,7 @@ export interface SoftwareRow {
   product_id: string
   display_name: string
   package_type: string
+  has_source: boolean
   installation_count: number
   most_at_risk: EvaluatedInstallation
   installations: SoftwareUsage[]
@@ -405,6 +421,8 @@ export interface SoftwareRow {
 
 export interface SoftwareView {
   meta: SnapshotMeta
+  summary: SummaryCard[]
+  status: SummaryStatus | null
   installation_rollup: ReportRollup
   needs_attention: AttentionItem[]
   page: Page
@@ -501,6 +519,44 @@ export interface ProviderOption {
   kinds: SourceKind[]
   takes_key: boolean
   key_hint: string
+  description: string
+  key_label: string
+}
+
+export interface EndoflifeMatch {
+  name: string
+  label: string
+}
+
+export interface CheckedLine {
+  version_line: string
+  support_end_date: string | null
+  extended_end_date: string | null
+  phase: LifecycleStatus | null
+}
+
+export interface SourceCheck {
+  ok: boolean
+  source: string
+  kind: SourceKind
+  message: string | null
+  line_count: number
+  lines: CheckedLine[]
+  release_count: number
+  newest_releases: string[]
+}
+
+export type CatalogRefresh = 'ok' | 'failed' | 'advisory' | 'not_refreshed' | 'no_sources'
+
+export interface CatalogEntry {
+  product_id: string
+  display_name: string
+  package_type: string
+  lifecycle_source: string | null
+  release_source: string | null
+  usage_count: number
+  refresh: CatalogRefresh
+  refresh_message: string | null
 }
 
 // --- Jira (schemas/jira.py) ---
@@ -611,4 +667,48 @@ export interface HelmAdoptResult {
   draft: ServiceDraft
   review_paths: string[]
   skipped: string[]
+}
+
+export interface HomeView {
+  meta: SnapshotMeta
+  summary: SummaryCard[]
+  platform_rollup: ReportRollup
+  service_rollup: ReportRollup
+  installation_rollup: ReportRollup
+  where_to_focus: FocusItem[]
+  needs_attention: AttentionItem[]
+}
+
+// --- Record detail pages (D-29) ---
+
+export interface HostedInstance {
+  service_id: string
+  service_display_name: string
+  instance_id: string
+  instance_display_name: string
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+}
+
+export interface PlatformDetail {
+  meta: SnapshotMeta
+  platform: EvaluatedPlatform
+  findings: Finding[]
+  focus: FocusSuggestion[]
+  work: CompletedWorkRow
+  hosted: HostedInstance[]
+}
+
+export interface ServiceDetail {
+  meta: SnapshotMeta
+  service: EvaluatedService
+  findings: Finding[]
+  focus: FocusSuggestion[]
+  work: CompletedWorkRow
+}
+
+export interface ProductDetail {
+  meta: SnapshotMeta
+  product: SoftwareRow
+  findings: Finding[]
 }

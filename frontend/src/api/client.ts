@@ -1,6 +1,6 @@
 import type { ChangePreview } from './types'
 
-export const STALE_MESSAGE = 'This record changed — reload'
+export const STALE_MESSAGE = 'This record changed. Reload it.'
 
 export class ApiError extends Error {
   readonly status: number

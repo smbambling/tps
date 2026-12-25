@@ -2,7 +2,7 @@
 Software rows, Service matrix, Completed work, pagination."""
 
 from collections.abc import Iterable, Sequence
-from typing import Any
+from typing import Any, Literal, NamedTuple
 
 from tps.domain import focus, policy
 from tps.schemas.common import (
@@ -10,6 +10,7 @@ from tps.schemas.common import (
     FindingCode,
     JiraWorkType,
     LifecycleStatus,
+    SummaryStatus,
     SupportEndsBand,
     WorkFilter,
 )
@@ -20,17 +21,24 @@ from tps.schemas.report import (
     CompletedWorkSort,
     CompletedWorkView,
     Finding,
+    HomeView,
+    HostedInstance,
     MatrixColumn,
     MatrixInstance,
     MatrixService,
     Page,
+    PlatformDetail,
     PlatformsView,
+    ProductDetail,
+    ServiceDetail,
     ServiceMatrix,
     ServicesView,
     SnapshotMeta,
     SoftwareRow,
     SoftwareUsage,
     SoftwareView,
+    SummaryCard,
+    SummaryPart,
     WorkMixEntry,
 )
 from tps.schemas.snapshot import (
@@ -82,6 +90,87 @@ def owner_rollup(owners: Iterable[EvaluatedPlatform | EvaluatedService]) -> Repo
             CurrencyBand.AMBER if o.has_confirmed_update else CurrencyBand.GREEN for o in items
         ),
     )
+
+
+# --- Summary cards and the status filter (D-30) ---
+
+SUMMARY_NAMES = 3
+_BAND_STATUS = {
+    SummaryStatus.RED: SupportEndsBand.RED,
+    SummaryStatus.AMBER: SupportEndsBand.AMBER,
+    SummaryStatus.GRAY: SupportEndsBand.GRAY,
+}
+
+
+class StatusRecord(NamedTuple):
+    """What a summary card needs from one report record."""
+
+    kind: Literal["platform", "service", "software"]
+    name: str
+    band: SupportEndsBand
+    has_update: bool
+
+
+def has_status(rec: StatusRecord, status: SummaryStatus) -> bool:
+    if status is SummaryStatus.UPDATE:
+        return rec.has_update
+    return rec.band == _BAND_STATUS[status]
+
+
+def platform_record(p: EvaluatedPlatform) -> StatusRecord:
+    return StatusRecord("platform", p.display_name, p.support_ends_band, p.has_confirmed_update)
+
+
+def service_record(s: EvaluatedService) -> StatusRecord:
+    return StatusRecord("service", s.display_name, s.support_ends_band, s.has_confirmed_update)
+
+
+def software_record(r: SoftwareRow) -> StatusRecord:
+    """A product counts by its most-at-risk installation; an update by any installation."""
+    return StatusRecord(
+        "software",
+        r.display_name,
+        r.most_at_risk.support_ends_band,
+        any(u.installation.currency_band == CurrencyBand.AMBER for u in r.installations),
+    )
+
+
+def summary_cards(records: Sequence[StatusRecord]) -> list[SummaryCard]:
+    """One card per status (EOL, Ends soon, Updates available, Unknown), in report order.
+
+    A record with an update also counts under its band, so cards can overlap; each
+    card's share is of all records.
+    """
+    cards = []
+    for status in (
+        SummaryStatus.RED,
+        SummaryStatus.AMBER,
+        SummaryStatus.UPDATE,
+        SummaryStatus.GRAY,
+    ):
+        hits = [r for r in records if has_status(r, status)]
+        kinds: dict[Literal["platform", "service", "software"], int] = {}
+        for r in hits:
+            kinds[r.kind] = kinds.get(r.kind, 0) + 1
+        cards.append(
+            SummaryCard(
+                status=status,
+                count=len(hits),
+                total=len(records),
+                names=[r.name for r in hits[:SUMMARY_NAMES]],
+                more=max(0, len(hits) - SUMMARY_NAMES),
+                parts=[SummaryPart(kind=k, count=n) for k, n in kinds.items()],
+            )
+        )
+    return cards
+
+
+def filter_status[T](
+    rows: Sequence[T], records: Sequence[StatusRecord], status: SummaryStatus | None
+) -> list[T]:
+    if status is None:
+        return list(rows)
+    return [row for row, rec in zip(rows, records, strict=True) if has_status(rec, status)]
 
 
 # --- Needs attention ---
@@ -204,13 +293,21 @@ def software_attention(rows: Iterable[SoftwareRow]) -> list[AttentionItem]:
 
 
 def platforms_view(
-    snap: ReportSnapshot, *, team_id: str | None, page: int, page_size: int
+    snap: ReportSnapshot,
+    *,
+    team_id: str | None,
+    page: int,
+    page_size: int,
+    status: SummaryStatus | None = None,
 ) -> PlatformsView:
     platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
-    pg, rows = paginate(platforms, page, page_size)
+    records = [platform_record(p) for p in platforms]
+    pg, rows = paginate(filter_status(platforms, records, status), page, page_size)
     attention = platform_attention(platforms)
     return PlatformsView(
         meta=meta(snap),
+        summary=summary_cards(records),
+        status=status,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
         needs_attention=attention,
@@ -223,13 +320,21 @@ def platforms_view(
 
 
 def services_view(
-    snap: ReportSnapshot, *, team_id: str | None, page: int, page_size: int
+    snap: ReportSnapshot,
+    *,
+    team_id: str | None,
+    page: int,
+    page_size: int,
+    status: SummaryStatus | None = None,
 ) -> ServicesView:
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
-    pg, rows = paginate(services, page, page_size)
+    records = [service_record(s) for s in services]
+    pg, rows = paginate(filter_status(services, records, status), page, page_size)
     attention = service_attention(services)
     return ServicesView(
         meta=meta(snap),
+        summary=summary_cards(records),
+        status=status,
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
             i for s in services for inst in s.instances for i in inst.installations
@@ -287,6 +392,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                 product_id=product_id,
                 display_name=name,
                 package_type=product.package_type if product else "software",
+                has_source=bool(product and product.has_source),
                 installation_count=len(items),
                 most_at_risk=items[0].installation,
                 installations=items,
@@ -297,12 +403,20 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
 
 
 def software_view(
-    snap: ReportSnapshot, *, team_id: str | None, page: int, page_size: int
+    snap: ReportSnapshot,
+    *,
+    team_id: str | None,
+    page: int,
+    page_size: int,
+    status: SummaryStatus | None = None,
 ) -> SoftwareView:
     rows = software_rows(snap, team_id=team_id)
-    pg, page_rows = paginate(rows, page, page_size)
+    records = [software_record(r) for r in rows]
+    pg, page_rows = paginate(filter_status(rows, records, status), page, page_size)
     return SoftwareView(
         meta=meta(snap),
+        summary=summary_cards(records),
+        status=status,
         installation_rollup=installation_rollup(
             u.installation for r in rows for u in r.installations
         ),
@@ -389,7 +503,7 @@ def _work_row(
     instances: list[CompletedWorkRow] | None = None,
 ) -> CompletedWorkRow:
     return CompletedWorkRow(
-        record_type=record_type,  # type: ignore[arg-type]
+        record_type=record_type,
         record_id=record_id,
         display_name=name,
         team_id=team_id,
@@ -468,3 +582,113 @@ def completed_work(
             )
     rows = sorted((r for r in rows if _matches(r, q)), key=_SORTS[sort])
     return CompletedWorkView(meta=meta(snap), work_type=work_type, sort=sort, rows=rows)
+
+
+# --- Home (D-29) ---
+
+
+def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
+    platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
+    services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
+    p_attention = platform_attention(platforms)
+    s_attention = service_attention(services)
+    work = focus.all_work(snap.work_summaries)
+    return HomeView(
+        meta=meta(snap),
+        summary=summary_cards(
+            [platform_record(p) for p in platforms] + [service_record(s) for s in services]
+        ),
+        platform_rollup=owner_rollup(platforms),
+        service_rollup=owner_rollup(services),
+        installation_rollup=installation_rollup(
+            [i for p in platforms for i in p.installations]
+            + [i for s in services for inst in s.instances for i in inst.installations]
+        ),
+        where_to_focus=focus.focus(
+            focus.platform_inputs(platforms, p_attention, work)
+            + focus.service_inputs(services, s_attention, work)
+        ),
+        needs_attention=p_attention + s_attention,
+    )
+
+
+# --- Record detail pages (D-29) ---
+
+
+def platform_detail(snap: ReportSnapshot, platform_id: str) -> PlatformDetail | None:
+    p = next((p for p in snap.platforms if p.platform_id == platform_id), None)
+    if p is None:
+        return None
+    work = focus.all_work(snap.work_summaries)
+    attention = platform_attention([p])
+    focus_items = focus.platform_focus([p], attention, work)
+    hosted = [
+        HostedInstance(
+            service_id=s.service_id,
+            service_display_name=s.display_name,
+            instance_id=i.instance_id,
+            instance_display_name=i.display_name,
+            lifecycle_status=i.lifecycle_status,
+            support_ends_band=i.support_ends_band,
+        )
+        for s in sorted(snap.services, key=lambda s: s.display_name.casefold())
+        for i in s.instances
+        if i.hosting_platform_id == platform_id
+    ]
+    return PlatformDetail(
+        meta=meta(snap),
+        platform=p,
+        findings=attention[0].findings if attention else [],
+        focus=focus_items[0].suggestions if focus_items else [],
+        work=_work_row(
+            "platform",
+            p.platform_id,
+            p.display_name,
+            p.team_id,
+            work.get(("platform", p.platform_id)),
+        ),
+        hosted=hosted,
+    )
+
+
+def service_detail(snap: ReportSnapshot, service_id: str) -> ServiceDetail | None:
+    s = next((s for s in snap.services if s.service_id == service_id), None)
+    if s is None:
+        return None
+    work = focus.all_work(snap.work_summaries)
+    attention = service_attention([s])
+    focus_items = focus.service_focus([s], attention, work)
+    instances = [
+        _work_row(
+            "instance",
+            i.instance_id,
+            i.display_name,
+            s.team_id,
+            work.get(("instance", i.instance_id)),
+        )
+        for i in s.instances
+    ]
+    return ServiceDetail(
+        meta=meta(snap),
+        service=s,
+        findings=attention[0].findings if attention else [],
+        focus=focus_items[0].suggestions if focus_items else [],
+        work=_work_row(
+            "service",
+            s.service_id,
+            s.display_name,
+            s.team_id,
+            work.get(("service", s.service_id)),
+            instances,
+        ),
+    )
+
+
+def product_detail(snap: ReportSnapshot, product_id: str) -> ProductDetail | None:
+    row = next((r for r in software_rows(snap, team_id=None) if r.product_id == product_id), None)
+    if row is None:
+        return None
+    attention = software_attention([row])
+    return ProductDetail(
+        meta=meta(snap), product=row, findings=attention[0].findings if attention else []
+    )

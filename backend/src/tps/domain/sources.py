@@ -1,14 +1,20 @@
 """Catalog evidence-source references: `provider[:key]` (D-25). Pure parsing and validation."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from tps.domain.ids import slugify
 from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.common import PackageType, label
-from tps.schemas.evidence import ProviderOption
+from tps.schemas.evidence import (
+    CheckedLine,
+    LifecycleEvidence,
+    ProviderOption,
+    ReleaseEvidence,
+    SourceCheck,
+)
 from tps.schemas.inventory import SoftwareProductDraft
 
 SourceKind = Literal["lifecycle", "release"]
@@ -24,17 +30,75 @@ class ProviderSpec:
     kinds: tuple[SourceKind, ...]
     key_pattern: re.Pattern[str] | None  # None: the reference takes no key
     key_hint: str
+    description: str = ""  # one plain sentence for the catalog editor
+    key_label: str = ""
 
 
 SPECS: dict[P, ProviderSpec] = {
-    P.ENDOFLIFE: ProviderSpec(P.ENDOFLIFE, ("lifecycle", "release"), _SLUG, "product, e.g. rhel"),
-    P.RGS: ProviderSpec(P.RGS, ("lifecycle",), _SLUG, "table, e.g. rke2-k3s"),
-    P.MANUAL: ProviderSpec(P.MANUAL, ("lifecycle",), None, ""),
-    P.K3S_CHANNELS: ProviderSpec(P.K3S_CHANNELS, ("release",), None, ""),
-    P.RKE2_CHANNELS: ProviderSpec(P.RKE2_CHANNELS, ("release",), None, ""),
-    P.GITHUB: ProviderSpec(P.GITHUB, ("release",), _GITHUB, "owner/repo"),
-    P.GITLAB: ProviderSpec(P.GITLAB, ("release",), _GITLAB, "group/project"),
-    P.HELM: ProviderSpec(P.HELM, ("release",), None, ""),
+    P.ENDOFLIFE: ProviderSpec(
+        P.ENDOFLIFE,
+        ("lifecycle", "release"),
+        _SLUG,
+        "product, e.g. rhel",
+        "Community-maintained support dates and releases for 400+ products. Use it when the "
+        "product is listed.",
+        "endoflife.date product",
+    ),
+    P.RGS: ProviderSpec(
+        P.RGS,
+        ("lifecycle",),
+        _SLUG,
+        "table, e.g. rke2-k3s",
+        "Rancher Government's published lifecycle tables (K3s, RKE2, Rancher).",
+        "Lifecycle table",
+    ),
+    P.MANUAL: ProviderSpec(
+        P.MANUAL,
+        ("lifecycle",),
+        None,
+        "",
+        "You enter the support dates per version line yourself, from the vendor's documents.",
+    ),
+    P.K3S_CHANNELS: ProviderSpec(
+        P.K3S_CHANNELS,
+        ("release",),
+        None,
+        "",
+        "K3s release channels and the k3s-io/k3s GitHub releases.",
+    ),
+    P.RKE2_CHANNELS: ProviderSpec(
+        P.RKE2_CHANNELS,
+        ("release",),
+        None,
+        "",
+        "RKE2 release channels and the rancher/rke2 GitHub releases.",
+    ),
+    P.GITHUB: ProviderSpec(
+        P.GITHUB,
+        ("release",),
+        _GITHUB,
+        "owner/repo",
+        "Releases published on a GitHub repository. Use only when endoflife.date doesn't list "
+        "the product.",
+        "GitHub repository (owner/repo)",
+    ),
+    P.GITLAB: ProviderSpec(
+        P.GITLAB,
+        ("release",),
+        _GITLAB,
+        "group/project",
+        "Releases published on a GitLab project. Use only when endoflife.date doesn't list "
+        "the product.",
+        "GitLab project (group/project)",
+    ),
+    P.HELM: ProviderSpec(
+        P.HELM,
+        ("release",),
+        None,
+        "",
+        "Chart versions from the chart repository's index (uses the chart repository URL and "
+        "name).",
+    ),
 }
 
 # Fixed upstream repositories behind the K3s/RKE2 channel sources (repository fallback).
@@ -129,6 +193,8 @@ def provider_options() -> list[ProviderOption]:
             kinds=list(spec.kinds),
             takes_key=spec.key_pattern is not None,
             key_hint=spec.key_hint,
+            description=spec.description,
+            key_label=spec.key_label,
         )
         for spec in SPECS.values()
     ]
@@ -160,4 +226,85 @@ def endoflife_advisory(product: SoftwareProductDraft, name: str) -> str:
     return (
         f"endoflife.date lists {name!r}: prefer endoflife:{name}{uses} "
         f"over {product.release_source} for {product.display_name}."
+    )
+
+
+def describe(text: str | None, kind: SourceKind) -> str | None:
+    """Display text for a configured source, e.g. "endoflife.date · rhel"."""
+    if not text or not text.strip():
+        return None
+    try:
+        ref = parse(text, kind)
+    except InvalidSource:
+        return f"{text.strip()} (invalid)"
+    return label(ref.provider) if ref.key is None else f"{label(ref.provider)} ({ref.key})"
+
+
+# --- endoflife.date product search (catalog editor) ---
+
+
+@dataclass(frozen=True)
+class EndoflifeProduct:
+    name: str
+    label: str
+    aliases: tuple[str, ...] = ()
+
+
+def search_endoflife(
+    products: Sequence[EndoflifeProduct], query: str, limit: int = 10
+) -> list[EndoflifeProduct]:
+    """Case-insensitive match on name, alias or label: exact, then prefix, then substring."""
+    q = query.strip().casefold()
+    if not q:
+        return []
+    q_slug = slugify(q)
+
+    def rank(p: EndoflifeProduct) -> int | None:
+        keys = [p.name.casefold(), *(a.casefold() for a in p.aliases)]
+        text = p.label.casefold()
+        if q in keys or q_slug in keys:
+            return 0
+        if any(k.startswith(q) or k.startswith(q_slug) for k in keys) or text.startswith(q):
+            return 1
+        if any(q in k for k in keys) or q in text:
+            return 2
+        return None
+
+    scored = [(r, p) for p in products if (r := rank(p)) is not None]
+    scored.sort(key=lambda x: (x[0], x[1].name))
+    return [p for _, p in scored[:limit]]
+
+
+# --- "Check source" summary (catalog editor; nothing is stored) ---
+
+CHECK_LINES = 6
+
+
+def check_summary(
+    kind: SourceKind,
+    source: str,
+    lifecycle_items: Sequence[LifecycleEvidence] = (),
+    release_items: Sequence[ReleaseEvidence] = (),
+) -> SourceCheck:
+    if kind == "lifecycle":
+        lines = [
+            CheckedLine(
+                version_line=e.version_line,
+                support_end_date=e.support_end_date,
+                extended_end_date=e.extended_end_date,
+                phase=e.phase,
+            )
+            for e in lifecycle_items[:CHECK_LINES]
+        ]
+        return SourceCheck(
+            ok=True, source=source, kind=kind, line_count=len(lifecycle_items), lines=lines
+        )
+    stable = [r for r in release_items if not r.prerelease]
+    stable.sort(key=lambda r: (r.released_on is not None, r.released_on), reverse=True)
+    return SourceCheck(
+        ok=True,
+        source=source,
+        kind=kind,
+        release_count=len(release_items),
+        newest_releases=[r.version for r in stable[:CHECK_LINES]],
     )

@@ -6,11 +6,115 @@ import { ApiError, BlockedError, ConflictError } from '@/api/client'
 import { invalidateAfterWrite, previewChange, saveChange } from '@/api/queries'
 import type { ChangePreview, ChangeRequest, SaveResult, SharedProfileChoice, TargetType } from '@/api/types'
 
+export interface SavedToast {
+  title: string
+  action?: { label: string; onClick: () => void }
+}
+
+/** A preview needs the user's confirmation when it has warnings or blocking issues (D-4). */
+export const needsReview = (p: ChangePreview) => p.impacts.some((i) => i.severity !== 'info')
+
 /**
- * Preview → save (D-4). Save is only possible for the exact request last previewed,
- * and never when the preview has blocking impacts. A 409 sets `conflict` and nothing
- * is retried or overwritten.
+ * Save flow (revised D-4). Save always previews first: with no warnings it saves
+ * straight away; with warnings it shows the review and the next Save confirms the
+ * exact request that was previewed; blocking issues can't be saved. "Show changes"
+ * previews on demand. A 409 sets `conflict`; nothing is retried or overwritten.
  */
+export function useSaveFlow<R>(opts: {
+  requestKey: string
+  preview: () => Promise<ChangePreview>
+  commit: () => Promise<R>
+  onSaved?: (result: R) => void | Promise<void>
+  /** The confirmation after saving, with the obvious next action (D-30). Default "Saved". */
+  savedToast?: SavedToast
+}) {
+  const { requestKey: key, preview: runPreview, commit, onSaved, savedToast } = opts
+  const [preview, setPreview] = useState<{ key: string; value: ChangePreview } | null>(null)
+  const [conflict, setConflict] = useState(false)
+  const [error, setError] = useState<ApiError | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const current = preview?.key === key ? preview.value : null
+  const blocked = current?.impacts.some((i) => i.severity === 'blocking') ?? false
+
+  const handle = useCallback(
+    (e: unknown) => {
+      if (e instanceof ConflictError) setConflict(true)
+      else if (e instanceof BlockedError) setPreview({ key, value: e.preview })
+      else if (e instanceof ApiError) setError(e)
+      else setError(new ApiError(0, String(e)))
+    },
+    [key],
+  )
+
+  const run = useCallback(
+    async (fn: () => Promise<void>) => {
+      setError(null)
+      setBusy(true)
+      try {
+        await fn()
+      } catch (e) {
+        handle(e)
+      } finally {
+        setBusy(false)
+      }
+    },
+    [handle],
+  )
+
+  /** "Show changes": preview without saving. */
+  const review = useCallback(
+    () => run(async () => setPreview({ key, value: await runPreview() })),
+    [key, run, runPreview],
+  )
+
+  const save = useCallback(
+    () =>
+      run(async () => {
+        // A review already on screen for this exact request is the confirmation.
+        const p = current ?? (await runPreview())
+        if (p.impacts.some((i) => i.severity === 'blocking') || (!current && needsReview(p))) {
+          setPreview({ key, value: p })
+          return
+        }
+        if (p.diffs.length === 0) {
+          setPreview(null)
+          toast('No changes to save')
+          return
+        }
+        const result = await commit()
+        setPreview(null)
+        const notes = p.impacts.filter((i) => i.severity === 'info').map((i) => i.message)
+        toast.success(savedToast?.title ?? 'Saved', {
+          description: notes.length ? notes.join(' ') : undefined,
+          action: savedToast?.action,
+        })
+        await onSaved?.(result)
+      }),
+    [commit, current, key, onSaved, run, runPreview, savedToast],
+  )
+
+  const reset = useCallback(() => {
+    setPreview(null)
+    setConflict(false)
+    setError(null)
+  }, [])
+
+  return {
+    preview: current,
+    /** The review on screen has warnings: Save now means "confirm". */
+    confirming: current != null && needsReview(current) && !blocked,
+    blocked,
+    conflict,
+    error,
+    busy,
+    review,
+    save,
+    reset,
+  }
+}
+
+/** Inventory records (platforms, services, teams, catalog products) via /changes. */
 export function useEditFlow(opts: {
   targetType: TargetType
   targetId: string
@@ -18,14 +122,10 @@ export function useEditFlow(opts: {
   payload: object | null
   choices?: SharedProfileChoice[]
   onSaved?: (result: SaveResult) => void | Promise<void>
+  savedToast?: SavedToast
 }) {
   const qc = useQueryClient()
-  const { targetType, targetId, baseRevision, payload, choices, onSaved } = opts
-  const [preview, setPreview] = useState<{ key: string; value: ChangePreview } | null>(null)
-  const [conflict, setConflict] = useState(false)
-  const [error, setError] = useState<ApiError | null>(null)
-  const [busy, setBusy] = useState(false)
-
+  const { targetType, targetId, baseRevision, payload, choices, onSaved, savedToast } = opts
   const request = useMemo<ChangeRequest>(
     () => ({
       target_type: targetType,
@@ -37,53 +137,13 @@ export function useEditFlow(opts: {
     }),
     [targetType, targetId, baseRevision, payload, choices],
   )
-  const key = JSON.stringify(request)
-  const current = preview?.key === key ? preview.value : null
-  const blocked = current?.impacts.some((i) => i.severity === 'blocking') ?? false
-
-  const handle = useCallback((e: unknown, k: string) => {
-    if (e instanceof ConflictError) setConflict(true)
-    else if (e instanceof BlockedError) setPreview({ key: k, value: e.preview })
-    else if (e instanceof ApiError) setError(e)
-    else setError(new ApiError(0, String(e)))
-  }, [])
-
-  const review = useCallback(async () => {
-    setError(null)
-    setBusy(true)
-    try {
-      setPreview({ key, value: await previewChange(request) })
-    } catch (e) {
-      handle(e, key)
-    } finally {
-      setBusy(false)
-    }
-  }, [handle, key, request])
-
-  const save = useCallback(async () => {
-    if (!current || blocked) return
-    setError(null)
-    setBusy(true)
-    try {
-      const result = await saveChange(request)
-      setPreview(null)
-      await invalidateAfterWrite(qc)
-      toast.success('Saved')
-      await onSaved?.(result)
-    } catch (e) {
-      handle(e, key)
-    } finally {
-      setBusy(false)
-    }
-  }, [blocked, current, handle, key, onSaved, qc, request])
-
-  const reset = useCallback(() => {
-    setPreview(null)
-    setConflict(false)
-    setError(null)
-  }, [])
-
-  return { preview: current, blocked, conflict, error, busy, review, save, reset }
+  const preview = useCallback(() => previewChange(request), [request])
+  const commit = useCallback(async () => {
+    const result = await saveChange(request)
+    await invalidateAfterWrite(qc)
+    return result
+  }, [qc, request])
+  return useSaveFlow({ requestKey: JSON.stringify(request), preview, commit, onSaved, savedToast })
 }
 
-export type EditFlow = ReturnType<typeof useEditFlow>
+export type EditFlow = ReturnType<typeof useSaveFlow>

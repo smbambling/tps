@@ -9,7 +9,8 @@ import { RecordPanel } from '@/components/inventory/RecordPanel'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export function TeamsPage() {
+/** Teams list + side form (Settings). */
+export function TeamsEditor() {
   const teams = useTeams()
   const [selected, setSelected] = useState<string | null>(null) // null = new
   const [nonce, setNonce] = useState(0)
@@ -29,7 +30,10 @@ export function TeamsPage() {
             <li key={t.team_id}>
               <button
                 type="button"
-                className={cn('w-full rounded px-2 py-1 text-left hover:bg-muted', t.team_id === selected && 'bg-muted font-medium')}
+                className={cn(
+                  'w-full rounded px-2 py-1 text-left hover:bg-surface-muted',
+                  t.team_id === selected && 'bg-neutral-subtle font-medium',
+                )}
                 onClick={() => (setSelected(t.team_id), setNonce((n) => n + 1))}
               >
                 {t.display_name}
@@ -37,7 +41,7 @@ export function TeamsPage() {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">Removing a team leaves its platforms and services unassigned.</p>
+        <p className="text-xs text-text-muted">Removing a team leaves its platforms and services unassigned.</p>
       </section>
       <TeamForm
         key={`${selected ?? 'new'}:${nonce}:${team?.meta.revision ?? 0}`}
@@ -84,7 +88,11 @@ function TeamForm({
       onReload={onReload}
     >
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Name" value={draft.display_name} onChange={(v) => setDraft((d) => ({ ...d, display_name: v }))} />
+        <TextField
+          label="Name"
+          value={draft.display_name}
+          onChange={(v) => setDraft((d) => ({ ...d, display_name: v }))}
+        />
         <TextField
           label="ID"
           value={draft.team_id}

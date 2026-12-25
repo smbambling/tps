@@ -162,12 +162,12 @@ def _findings(attention: Iterable[AttentionItem]) -> dict[str, list[Finding]]:
     return {a.item_id: a.findings for a in attention}
 
 
-def platform_focus(
+def platform_inputs(
     platforms: Iterable[EvaluatedPlatform], attention: Iterable[AttentionItem], work: Summaries
-) -> list[FocusItem]:
+) -> list[FocusInput]:
     """Uses only the platform's own installations and Jira (never its services')."""
     findings = _findings(attention)
-    return focus(
+    return [
         FocusInput(
             item_type="platform",
             item_id=p.platform_id,
@@ -178,16 +178,16 @@ def platform_focus(
             work=work.get(("platform", p.platform_id)),
         )
         for p in platforms
-    )
+    ]
 
 
-def service_focus(
+def service_inputs(
     services: Iterable[EvaluatedService], attention: Iterable[AttentionItem], work: Summaries
-) -> list[FocusItem]:
+) -> list[FocusInput]:
     """Findings come from Needs attention (shared-profile findings once); Jira from the
     service-level summary, which counts each ticket once."""
     findings = _findings(attention)
-    return focus(
+    return [
         FocusInput(
             item_type="service",
             item_id=s.service_id,
@@ -198,7 +198,19 @@ def service_focus(
             work=work.get(("service", s.service_id)),
         )
         for s in services
-    )
+    ]
+
+
+def platform_focus(
+    platforms: Iterable[EvaluatedPlatform], attention: Iterable[AttentionItem], work: Summaries
+) -> list[FocusItem]:
+    return focus(platform_inputs(platforms, attention, work))
+
+
+def service_focus(
+    services: Iterable[EvaluatedService], attention: Iterable[AttentionItem], work: Summaries
+) -> list[FocusItem]:
+    return focus(service_inputs(services, attention, work))
 
 
 def all_work(summaries: Mapping[WorkFilter, list[JiraWorkSummary]]) -> Summaries:

@@ -14,6 +14,13 @@ def test_overview_tabs_matrix_and_completed_work(client, seeded):
     assert platforms["needs_attention"] == []
     assert platforms["where_to_focus"] == []
     assert platforms["platform_rollup"]["gray_count"] == 2
+    assert [c["status"] for c in platforms["summary"]] == ["red", "amber", "update", "gray"]
+    gray = client.get(
+        "/api/v1/report/overview/platforms", params={"team_id": "ops", "status": "gray"}
+    ).json()
+    assert gray["status"] == "gray" and gray["page"]["total"] == 2
+    red = client.get("/api/v1/report/overview/platforms", params={"status": "red"}).json()
+    assert red["rows"] == [] and red["page"]["total"] == 0
 
     services = client.get("/api/v1/report/overview/services").json()
     (svc,) = services["rows"]
@@ -50,6 +57,7 @@ def test_bad_params_are_422(client):
         client.get("/api/v1/report/overview/software", params={"page_size": 500}).status_code == 422
     )
     assert client.get("/api/v1/report/completed-work", params={"sort": "x"}).status_code == 422
+    assert client.get("/api/v1/report/overview/services", params={"status": "x"}).status_code == 422
     assert client.get("/api/v1/report/completed-work", params={"work_type": "x"}).status_code == 422
 
 
@@ -57,3 +65,26 @@ def test_labels_grouped_by_enum(client):
     labels = client.get("/api/v1/labels").json()
     assert labels["ObservabilityCoverage"]["basic"] == "Basic (up/down)"
     assert labels["WorkFilter"]["maintenance_unplanned"] == "Maintenance + unplanned"
+
+
+def test_record_detail_pages(client, seeded):
+    p = client.get("/api/v1/report/platforms/sea-vm").json()
+    assert p["platform"]["platform_id"] == "sea-vm"
+    assert {h["service_id"] for h in p["hosted"]} == {"irrd"}
+    s = client.get("/api/v1/report/services/irrd").json()
+    assert s["service"]["service_id"] == "irrd" and len(s["work"]["instances"]) == 2
+    sw = client.get("/api/v1/report/products/postgresql").json()
+    assert sw["product"]["product_id"] == "postgresql"
+    for path in ("platforms", "services", "products"):
+        assert client.get(f"/api/v1/report/{path}/nope").status_code == 404
+
+
+def test_home(client, seeded):
+    h = client.get("/api/v1/report/home", params={"team_id": "ops"}).json()
+    assert set(h) >= {
+        "summary",
+        "platform_rollup",
+        "service_rollup",
+        "where_to_focus",
+        "needs_attention",
+    }

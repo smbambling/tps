@@ -12,6 +12,7 @@
 - `docs/DECISIONS.md`: settled choices and open questions. Don't build anything that depends on an open item.
 - `docs/JIRA.md`: Jira fields, JQL, and CSV format.
 - `docs/PLAN.md`: milestones and progress. Update the checkboxes when you finish work.
+- `docs/DESIGN.md`: the UI design direction (tokens, layout, create/edit flows, banned patterns, review checklist). Read it before any UI work.
 
 ## Stack
 - **Backend:** Python 3.14, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic, managed with `uv` (`backend/`).

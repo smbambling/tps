@@ -7,5 +7,5 @@
 - **View state:**
   - Keep the active tab/section, filters, sort, expanded rows, and scroll position in URL params and `sessionStorage` (`usePreservedViewState`).
   - This state must survive saves and rebuilds.
-- **Conflicts:** on a `409`, show "This record changed — reload" and never overwrite silently.
+- **Conflicts:** on a `409`, show "This record changed. Reload it." and never overwrite silently.
 - **Tooltips:** when a domain rule or label changes, update its tooltip in the same change.

@@ -1,0 +1,47 @@
+"""Catalog list summary (D-29): usage and the last refresh outcome per product. Pure."""
+
+from collections.abc import Sequence
+
+from tps.domain import report, sources
+from tps.schemas.evidence import CatalogEntry, RefreshRun
+from tps.schemas.inventory import SoftwareProduct
+from tps.schemas.snapshot import ReportSnapshot
+
+
+def _refresh(product: SoftwareProduct, run: RefreshRun | None) -> tuple[str, str | None]:
+    if not (sources.configured(product, "lifecycle") or sources.configured(product, "release")):
+        return "no_sources", None
+    if run is None:
+        return "not_refreshed", None
+    mine = [r for r in run.results if product.product_id in r.product_ids]
+    if not mine:
+        return "not_refreshed", None
+    failed = [r for r in mine if not r.ok]
+    if failed:
+        return "failed", "; ".join(r.message or r.source for r in failed)
+    advisory = [r.advisory for r in mine if r.advisory]
+    if advisory:
+        return "advisory", "; ".join(advisory)
+    return "ok", None
+
+
+def summary(
+    products: Sequence[SoftwareProduct], snap: ReportSnapshot, run: RefreshRun | None
+) -> list[CatalogEntry]:
+    usage = {r.product_id: r.installation_count for r in report.software_rows(snap, team_id=None)}
+    out = []
+    for p in sorted(products, key=lambda p: p.display_name.casefold()):
+        refresh, message = _refresh(p, run)
+        out.append(
+            CatalogEntry(
+                product_id=p.product_id,
+                display_name=p.display_name,
+                package_type=p.package_type,
+                lifecycle_source=sources.describe(p.lifecycle_source, "lifecycle"),
+                release_source=sources.describe(p.release_source, "release"),
+                usage_count=usage.get(p.product_id, 0),
+                refresh=refresh,  # type: ignore[arg-type]
+                refresh_message=message,
+            )
+        )
+    return out

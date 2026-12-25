@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Any
 
+from tps.domain.sources import EndoflifeProduct
 from tps.providers.base import Http, ProviderError, parse_date
 from tps.schemas.common import EvidenceProvider, LifecycleStatus, label
 from tps.schemas.evidence import LifecycleEvidence, ReleaseEvidence
@@ -88,19 +89,28 @@ async def releases(http: Http, product_id: str, key: str, now: datetime) -> list
     return out
 
 
-async def product_names(http: Http) -> dict[str, str]:
-    """Every endoflife.date product name and alias (lower-case) → its product name."""
+async def product_list(http: Http) -> list[EndoflifeProduct]:
+    """Every endoflife.date product with its label and aliases."""
     data = await http.json(BASE)
     try:
         products = data["result"]
     except (KeyError, TypeError) as exc:
         raise ProviderError("endoflife.date products: unexpected response") from exc
-    out: dict[str, str] = {}
+    out = []
     for p in products:
         name = p.get("name") if isinstance(p, dict) else None
         if not isinstance(name, str) or not name:
             continue
-        for alias in (name, *(p.get("aliases") or ())):
-            if isinstance(alias, str) and alias:
-                out.setdefault(alias.casefold(), name)
+        aliases = tuple(a for a in (p.get("aliases") or ()) if isinstance(a, str) and a)
+        lbl = p.get("label")
+        out.append(EndoflifeProduct(name, lbl if isinstance(lbl, str) and lbl else name, aliases))
+    return out
+
+
+async def product_names(http: Http) -> dict[str, str]:
+    """Every endoflife.date product name and alias (lower-case) → its product name."""
+    out: dict[str, str] = {}
+    for p in await product_list(http):
+        for alias in (p.name, *p.aliases):
+            out.setdefault(alias.casefold(), p.name)
     return out

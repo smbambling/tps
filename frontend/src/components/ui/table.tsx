@@ -1,15 +1,31 @@
 import * as React from "react"
 import { cn } from "cn"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+export type TableDensity = "compact" | "comfortable"
+
+/**
+ * Plain data table (DESIGN.md §4): sticky header, hover only, no zebra stripes.
+ * Rows are 40 px (Compact) or 48 px (Comfortable). `scroll` keeps a horizontal scroll
+ * container for the rare wide table; its header then sticks only within it.
+ */
+function Table({
+  className,
+  density = "compact",
+  scroll = false,
+  ...props
+}: React.ComponentProps<"table"> & { density?: TableDensity; scroll?: boolean }) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      data-density={density}
+      className={cn(
+        "group/table relative w-full rounded-lg border bg-surface",
+        scroll ? "overflow-x-auto" : "overflow-x-clip"
+      )}
     >
       <table
         data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
+        className={cn("w-full caption-bottom border-separate border-spacing-0 text-[13px]", className)}
         {...props}
       />
     </div>
@@ -17,20 +33,14 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
-  return (
-    <thead
-      data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
-      {...props}
-    />
-  )
+  return <thead data-slot="table-header" className={cn(className)} {...props} />
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
   return (
     <tbody
       data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
+      className={cn("[&>tr:last-child>td]:border-b-0", className)}
       {...props}
     />
   )
@@ -40,10 +50,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   return (
     <tfoot
       data-slot="table-footer"
-      className={cn(
-        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
-        className
-      )}
+      className={cn("bg-surface-muted font-medium", className)}
       {...props}
     />
   )
@@ -54,7 +61,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        "transition-colors hover:bg-surface-muted data-[state=selected]:bg-primary-subtle",
         className
       )}
       {...props}
@@ -67,7 +74,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        "sticky top-0 z-10 h-[34px] border-b bg-surface-muted px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-text-muted first:rounded-tl-lg last:rounded-tr-lg [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -80,7 +87,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "h-10 border-b px-3 py-1 align-middle whitespace-nowrap group-data-[density=comfortable]/table:h-12 [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -95,7 +102,7 @@ function TableCaption({
   return (
     <caption
       data-slot="table-caption"
-      className={cn("mt-4 text-sm text-muted-foreground", className)}
+      className={cn("mt-4 text-sm text-text-muted", className)}
       {...props}
     />
   )

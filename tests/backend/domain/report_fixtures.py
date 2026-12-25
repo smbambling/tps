@@ -93,7 +93,7 @@ PRODUCTS = [
     product("rhel", "RHEL"),
     product("k3s", "K3s"),
     product("postgresql", "PostgreSQL"),
-    product("nginx", "nginx"),
+    product("nginx", "nginx", lifecycle_source="endoflife:nginx"),
     product("openjdk", "OpenJDK"),
     product("ingress-nginx", "ingress-nginx", "helm-chart"),
 ]

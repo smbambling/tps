@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils'
 
 import { NO_MARKS, type ReviewMarks } from './marks'
 
-
 export function Field({
   label,
   path,
@@ -33,11 +32,11 @@ export function Field({
       <Label htmlFor={id} className="text-xs">
         {label}
         {flagged && (
-          <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-800">Review</span>
+          <span className="ml-1 rounded bg-warning-subtle px-1 text-[10px] font-medium text-warning">Review</span>
         )}
       </Label>
-      <div className={cn(flagged && 'rounded-lg ring-2 ring-amber-400')}>{children(id)}</div>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      <div className={cn(flagged && 'rounded-lg ring-2 ring-warning')}>{children(id)}</div>
+      {hint && <p className="text-xs text-text-muted">{hint}</p>}
     </div>
   )
 }
@@ -90,6 +89,7 @@ export function SelectField({
   path,
   marks = NO_MARKS,
   disabled,
+  hint,
   className,
 }: {
   label: string
@@ -99,10 +99,11 @@ export function SelectField({
   path?: string
   marks?: ReviewMarks
   disabled?: boolean
+  hint?: ReactNode
   className?: string
 }) {
   return (
-    <Field label={label} path={path} marks={marks} className={className}>
+    <Field label={label} path={path} marks={marks} hint={hint} className={className}>
       {(id) => (
         <NativeSelect
           id={id}

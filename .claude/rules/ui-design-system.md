@@ -4,22 +4,53 @@ paths:
 ---
 # UI Standards
 
-- **Tables:** dense and scannable, with `tabular-nums` for dates, versions, and counts. Avoid:
-  - horizontal scrolling and cell wrapping where possible
-  - repeated headers
-  - row subtext
-  - decorative gradients, hero banners, and card clutter
+Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyle. These are the rules that always apply.
+
+- **Look (D-30):**
+  - Use theme tokens only, no hex values in components. Body text is IBM Plex Sans; versions, IDs, dates and counts use IBM Plex Mono.
+  - Spacing comes from 4/8/12/16/24/32. Radius is 8 px for controls and cards, 6 px for chips and badges, never pills.
+  - 1 px borders. No shadow beyond `0 2px 8px rgba(0,0,0,.08)`.
+  - Motion is 150 ms, opacity or colour only, and off under reduced motion.
+- **Banned:**
+  - gradients, glass, glow;
+  - hero sections, eyebrow labels, filler copy;
+  - metric-card grids as a layout, decorative charts, badges without data;
+  - hover transforms or bounce, sliding-pill tabs (use an underline), floating labels;
+  - middle dots or em dashes as separators in new UI copy.
+- **Navigation:**
+  - A Report | Manage switch at the top of the sidebar; the sidebar shows only the current area's pages.
+  - The sidebar footer holds the evidence status, Refresh evidence and Settings.
+  - ⌘K searches records and offers create actions.
+- **Tables:**
+  - Dense and scannable: `tabular-nums`, one line per row, long names truncated with a tooltip.
+  - No horizontal scrolling where possible, no zebra stripes, no repeated headers, no row subtext.
+  - Filter chips with active filters removable and "Clear all".
+  - Bulk selection offers "Select all N matching".
+  - Row actions are icon buttons with tooltips or a ⋯ menu.
 - **Badges:**
-  - Compact dot/count badges with short lifecycle text (EOL, Maintenance, Extended).
-  - Explanations go in column tooltips, plus an aria-label. No separate legend.
-  - Never rely on color alone.
+  - One status component: colour + shape + word (EOL octagon, Ends soon triangle, Supported circle, Unknown dashed circle).
+  - Explanations go in column tooltips plus an aria-label, never a legend.
+  - Never colour alone.
+- **Summary cards:** at most one row of four, Home/Overview only. Each holds a real number, what's behind it and an optional share bar, and links to the filter.
 - **Version column:** shows the update indicator inline (`15.2 → 15.20`). There is no separate update column.
 - **Software rows:** show only the most-at-risk version, with no "+N" count.
 - **Needs attention:** each tab gets its own paginated section; never repeat the same finding.
-- **Edit preview:**
-  - Every save opens a review showing `Path | Current | Proposed` rows plus impact warnings.
-  - Removal lives under *More actions*, next to *Review changes*.
+- **States:**
+  - Skeleton loading that keeps dimensions.
+  - Three distinct empty states: nothing yet + next step; no matches + Clear filters; failed + Retry.
+  - Result pages for 404/502.
+- **Edit preview (D-4):**
+  - Save is always enabled once something changed. It previews first and saves directly when there are no warnings.
+  - Warnings or blocking issues open a compact review (`Path | Current | Proposed` plus the warnings). Warnings need "Confirm save"; blocking issues can't be saved. Informational notes go with the "Saved" confirmation.
+  - The full diff is available on demand ("Show changes").
+  - Removal lives under *More actions*, next to *Save*, always previews, and shows what it affects.
+- **Create and edit (D-30, replaces the side-panel rule):**
+  - Every create and edit opens in the main section.
+  - Create is short steps: a step bar plus Back / Create now / Next. The last step is the D-4 preview. After saving, the steps become the editor's tabs or sections.
+  - Edit is tabs or sections in `?tab=`, with a sticky `SaveBar` (unsaved flag, Discard, Save, More actions), `useUnsavedGuard`, Previous/Next record, and a back link that keeps the list's view state.
+  - IDs, overrides and other rarely used fields go under `Advanced`.
 - **Helm:**
   - Configure components inside the chart installation.
   - Show discovered candidates apart from existing independent installations.
   - Each candidate needs an explicit checkbox and a provenance badge.
+- **Before finishing UI work:** run the review checklist in `docs/DESIGN.md` §10 and report PASS or REVISE.

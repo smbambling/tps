@@ -1,0 +1,89 @@
+import { PencilIcon } from 'lucide-react'
+import { Link, useParams } from 'react-router'
+
+import { useLabels, useProductDetail } from '@/api/queries'
+import { MetaLine, PageHeader, Section } from '@/components/page/Page'
+import { preservedSearch } from '@/hooks/usePreservedViewState'
+import { LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
+import { FindingList } from '@/components/report/detail'
+import { LinkButton } from '@/components/page/LinkButton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { catalogEditHref, platformHref, serviceHref } from '@/lib/routes'
+
+import { BackLink, DetailState } from './DetailShell'
+
+export function ProductDetailPage() {
+  const { id = '' } = useParams()
+  const q = useProductDetail(id)
+  const { label } = useLabels()
+  const d = q.data
+  if (!d) return <DetailState error={q.error} back={`/overview/software${preservedSearch('overview:software')}`} backLabel="Back to Overview" onRetry={() => void q.refetch()} />
+  const p = d.product
+  return (
+    <div className="max-w-6xl space-y-6">
+      <div className="space-y-2">
+        <BackLink to={`/overview/software${preservedSearch('overview:software')}`}>Overview</BackLink>
+        <PageHeader
+          title={p.display_name}
+          description={<MetaLine items={[label('PackageType', p.package_type), `Used in ${p.installation_count} place${p.installation_count === 1 ? '' : 's'}`]} />}
+          actions={
+            <LinkButton size="sm" variant="outline" to={catalogEditHref(p.product_id)}>
+              <PencilIcon /> Edit in catalog
+            </LinkButton>
+          }
+        />
+      </div>
+      <Section title="Needs attention">
+        <FindingList findings={d.findings} />
+      </Section>
+      <Section title="Where it's used" description="Most at risk first.">
+        <Table aria-label="Where it's used">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Used by</TableHead>
+              <TableHead>Team</TableHead>
+              <TableHead>Version</TableHead>
+              <TableHead>Lifecycle</TableHead>
+              <TableHead>Support ends</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {p.installations.map((u) => (
+              <TableRow key={`${u.owner_type}:${u.owner_id}:${u.installation.installation_id}`}>
+                <TableCell>
+                  {u.owner_type === 'platform' ? (
+                    <Link className="hover:underline" to={platformHref(u.owner_id)}>
+                      {u.owner_display_name}
+                    </Link>
+                  ) : (
+                    <>
+                      <Link className="hover:underline" to={serviceHref(u.service_id ?? '')}>
+                        {u.service_display_name}
+                      </Link>
+                      <span className="text-text-muted"> / {u.owner_display_name}</span>
+                    </>
+                  )}
+                </TableCell>
+                <TableCell className="text-xs">{u.team_id}</TableCell>
+                <TableCell>
+                  <VersionCell inst={u.installation} />
+                </TableCell>
+                <TableCell>
+                  <LifecycleBadge status={u.installation.lifecycle_status} />
+                </TableCell>
+                <TableCell>
+                  <RunwayCell
+                    band={u.installation.support_ends_band}
+                    date={u.installation.support_end_date}
+                    rule={u.installation.support_end_rule}
+                    provider={u.installation.lifecycle_provider}
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Section>
+    </div>
+  )
+}

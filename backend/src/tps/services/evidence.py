@@ -19,14 +19,21 @@ from sqlalchemy.orm import Session
 from tps.auth import CurrentUser
 from tps.config import get_settings
 from tps.db.models import EvidenceRecordRow, EvidenceRefreshRunRow
-from tps.domain import policy, sources
+from tps.domain import lifecycle, policy, sources
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
 from tps.providers import endoflife, registry
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider
-from tps.schemas.evidence import LifecycleEvidence, RefreshRun, ReleaseEvidence, SourceResult
-from tps.schemas.inventory import SoftwareProduct
+from tps.schemas.evidence import (
+    EndoflifeMatch,
+    LifecycleEvidence,
+    RefreshRun,
+    ReleaseEvidence,
+    SourceCheck,
+    SourceResult,
+)
+from tps.schemas.inventory import SoftwareProduct, SoftwareProductDraft
 from tps.services import inventory, snapshot_hook
 from tps.services.errors import ServiceError
 
@@ -254,3 +261,60 @@ def load_index(session: Session) -> EvidenceIndex:
         elif row.kind == "release":
             releases[row.product_id].append(ReleaseEvidence.model_validate(row.payload))
     return EvidenceIndex(lifecycle=dict(lifecycle), releases=dict(releases))
+
+
+# --- Catalog editor helpers: endoflife.date search and "Check source" (nothing stored) ---
+
+PRODUCT_LIST_TTL_SECONDS = 3600
+_product_list: tuple[datetime, list[sources.EndoflifeProduct]] | None = None
+
+
+def clear_product_list_cache() -> None:
+    global _product_list
+    _product_list = None
+
+
+async def _fetch_product_list() -> list[sources.EndoflifeProduct]:
+    async with make_client() as client:
+        return await endoflife.product_list(make_http(client))
+
+
+def search_endoflife(query: str) -> list[EndoflifeMatch]:
+    """Raises ProviderError when the product list can't be fetched."""
+    global _product_list
+    now = datetime.now(UTC)
+    if _product_list is None or (now - _product_list[0]).total_seconds() > PRODUCT_LIST_TTL_SECONDS:
+        _product_list = (now, asyncio.run(_fetch_product_list()))
+    return [
+        EndoflifeMatch(name=p.name, label=p.label)
+        for p in sources.search_endoflife(_product_list[1], query)
+    ]
+
+
+def check_source(draft: SoftwareProductDraft, kind: SourceKind) -> SourceCheck:
+    text = draft.lifecycle_source if kind == "lifecycle" else draft.release_source
+    if not text or not text.strip():
+        return SourceCheck(ok=False, source="", kind=kind, message=f"No {kind} source is set.")
+    try:
+        ref = sources.parse(text, kind)
+    except sources.InvalidSource as exc:
+        return SourceCheck(ok=False, source=text, kind=kind, message=str(exc))
+    now = datetime.now(UTC)
+    pid = draft.product_id or "check"
+    if ref.provider == EvidenceProvider.MANUAL:
+        items = lifecycle.manual_evidence(pid, draft.manual_lifecycle, now)
+        return sources.check_summary(kind, str(ref), lifecycle_items=items)
+
+    async def fetch() -> SourceCheck:
+        async with make_client() as client:
+            http = make_http(client)
+            if kind == "lifecycle":
+                lc = await registry.fetch_lifecycle(http, pid, ref, now)
+                return sources.check_summary(kind, str(ref), lifecycle_items=lc)
+            rel = await registry.fetch_releases(http, draft, ref, now)
+            return sources.check_summary(kind, str(ref), release_items=rel)
+
+    try:
+        return asyncio.run(fetch())
+    except ProviderError as exc:
+        return SourceCheck(ok=False, source=str(ref), kind=kind, message=str(exc))

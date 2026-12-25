@@ -9,7 +9,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 - Users: the operations manager and director edit; the CTO reviews (D-1).
 
 ## 2. Inventory editing
-1. Add or edit a platform or service: select its software products, record each installation's version and assessments, **review changes**, then save.
+1. Add or edit a platform or service: select its software products, record each installation's version and assessments, then save. Save shows a review only when there are warnings or blocking issues (D-4).
 2. **Multi-instance services:** pick the instance before editing its software. Each instance's versions are edited independently (e.g. SEA on PostgreSQL 10.4, IAD on 15.2). A product definition never holds a version shared across instances.
 3. When "Edit service" is opened from the Service matrix, the instance being viewed is already selected.
 4. **Duplicate** a platform, service, or instance:

@@ -46,7 +46,7 @@ export function RecordPanel<T extends object>({
       {flow.conflict && <ConflictBanner onReload={onReload} />}
       <ErrorNote error={flow.error} />
       {children}
-      {flow.preview && <ReviewPanel preview={flow.preview} />}
+      {flow.preview && <ReviewPanel preview={flow.preview} onClose={flow.reset} />}
       {baseRevision > 0 && (
         <RemoveDialog
           open={removing}

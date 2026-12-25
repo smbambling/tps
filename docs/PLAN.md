@@ -74,3 +74,36 @@ Rules for working through this plan:
 
 ## M7: "Where to focus"
 - [x] Deterministic suggestion rules in `domain/`, each citing the facts that triggered it, plus the UI section
+
+## M8: UI foundation (D-29)
+- [x] Save flow per revised D-4: Save always enabled once changed; preview runs on Save; review only for warnings, wider impact or blocking; "Show changes" on demand
+- [x] App shell: navigation grouped into Home / Report / Manage, Settings page (Teams + Jira drivers), one date format, simpler evidence status, Rebuild moved out of the main nav
+- [x] Page template: `PageHeader` (title, purpose line, primary action) + toolbar (search, filters) on every page; tables full width, forms readable width (editor pages get theirs with the M9 editor layout)
+- [x] Shared pieces: search box, status badge (colour + text), empty states, `formatDate`
+- [x] Record detail pages (platform, service, product): risk, installations, Jira facts, assessment, Edit button; report rows, findings and inventory link to them (backend view in `domain/report.py`)
+- [x] Home page: headline numbers, Where to focus (prioritised) with Needs attention as its full list, so a finding is never shown twice
+- [x] Plain-language pass on labels (e.g. "Runway" → "Support ends" everywhere, "Component profile" → "Software set", "Recorded phase" → "Support status if not tracked")
+
+## M9: Catalog & editors
+- [x] Catalog: search + type filter, list badges (source, usage, refresh problems), side-panel editor, type first, plain-language source fields, endoflife.date lookup by name, "Check source" preview, manual dates only when chosen
+- [x] Service editor: sections (Details, Instances, Software, Assessment), sticky Save bar, shared-profile choice only when a shared set is changed, IDs and rarely used fields under Advanced
+- [x] Platform editor: same structure; clearer layers / OS layer
+- [x] Helm chart table: readable versions, explain Unknown (ambiguous) versions, bulk unlink
+
+## M10: Design system & navigation (D-30, `docs/DESIGN.md`)
+- [x] Tokens: theme variables per DESIGN.md §2 (paired semantic colours, IBM Plex fonts, spacing/radius/shadow/motion scales, focus ring); remove hard-coded colours; dark-mode-ready names
+- [x] Status component: one badge (colour + shape + word) used by every table, card and detail page
+- [x] Navigation: Report | Manage switch, per-area sidebar, footer with evidence status / Refresh / Settings, ⌘K search with create actions
+- [x] Summary cards on Home and Overview (real counts, what's behind them, share bar, click to filter)
+- [x] Tables: filter chips with active filters + Clear all, column visibility and density, sticky header, sortable columns, "Select all N matching", row actions as icon buttons or ⋯ menu
+- [x] States: skeleton loading, three empty-state kinds, 404/502 result pages, evidence refresh notifications drawer
+- [x] Create flows: step bar for catalog product, platform and service (Create now, Back/Next keep values, Review = D-4 preview, steps become tabs after save, session drafts, duplicate check on step 1)
+- [x] Catalog editor moves from the side panel to the main section, with Previous/Next and back link keeping view state; compact source picker (select + description)
+- [x] Copy pass: no middle dots or em dashes as separators, no redundant subtitles, headings name the task
+- [ ] Review checklist (DESIGN.md §10) run on every page; screenshots light theme (checklist run from code and tests; screenshots pending: no browser in the M10 session)
+
+## M11: Report pages
+- [ ] Service matrix: no horizontal scrolling (services × status, or a Services-tab view)
+- [ ] Completed work: work-mix bar with counts, drivers that fit, hide records with no tickets by default
+- [ ] Inventory: search, status column, labelled actions, readable categories
+- [ ] Jira: import page only (drivers move to Settings), proper file picker, plainer wording

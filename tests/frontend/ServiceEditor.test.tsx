@@ -1,7 +1,7 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { ASSESSMENT, mockApi, renderApp } from './helpers'
+import { ASSESSMENT, currentLocation, mockApi, renderApp } from './helpers'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -38,23 +38,29 @@ const SERVICE = {
   meta: { revision: 2, created_by: 'u', created_at: '', updated_by: 'u', updated_at: '' },
 }
 
-test('?instance= preselects the instance and the shared-profile choice is sent', async () => {
+const PREVIEW = { target_type: 'service', target_id: 'irrd', operation: 'upsert', base_revision: 2, diffs: [], impacts: [] }
+
+test('?instance= preselects the instance; the shared-set choice appears only after the shared set changes', async () => {
   const api = mockApi({
     'GET /services/irrd': () => SERVICE,
     'GET /products': () => [{ product_id: 'postgresql', display_name: 'PostgreSQL' }],
-    'POST /changes/preview': () => ({ target_type: 'service', target_id: 'irrd', operation: 'upsert', base_revision: 2, diffs: [], impacts: [] }),
+    'POST /changes/preview': () => PREVIEW,
   })
-  renderApp('/edit/service/irrd?instance=irrd-iad-instance')
+  renderApp('/edit/service/irrd?tab=software&instance=irrd-iad-instance')
 
-  expect(await screen.findByRole('tab', { name: 'IRRD IAD' })).toHaveAttribute('aria-selected', 'true')
-  expect(screen.getByLabelText('Instance name')).toHaveValue('IRRD IAD')
-  expect(screen.getByText(/Profile shared by IRRD SEA, IRRD IAD/)).toBeInTheDocument()
+  expect(await screen.findByLabelText('Instance')).toHaveValue('1')
+  expect(screen.getByText(/Shared with IRRD SEA/)).toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: /Shared software set/ })).not.toBeInTheDocument()
+  expect(screen.getByText('No unsaved changes')).toBeInTheDocument()
 
   const version = screen.getByLabelText('Version')
   await userEvent.clear(version)
   await userEvent.type(version, '15.20')
-  await userEvent.click(screen.getByLabelText(/Only this instance/))
-  await userEvent.click(screen.getByRole('button', { name: 'Review changes' }))
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: /Software/ })).toContainElement(screen.getByLabelText('has changes'))
+  const choice = screen.getByRole('group', { name: /Shared software set/ })
+  await userEvent.click(within(choice).getByLabelText(/Only IRRD IAD/))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
   await waitFor(() => expect(api.find('POST', '/changes/preview')).toHaveLength(1))
   const body = api.find('POST', '/changes/preview')[0].body as {
@@ -65,6 +71,32 @@ test('?instance= preselects the instance and the shared-profile choice is sent',
   expect(body.shared_profile_choices).toEqual([
     { profile_id: 'shared', scope: 'this_instance', instance_id: 'irrd-iad-instance' },
   ])
+})
+
+test('tabs keep their place in the URL; Discard restores the saved record', async () => {
+  mockApi({ 'GET /services/irrd': () => SERVICE })
+  renderApp('/edit/service/irrd')
+  expect(await screen.findByLabelText('Name')).toHaveValue('IRRD')
+  await userEvent.click(screen.getByRole('tab', { name: 'Instances' }))
+  await waitFor(() => expect(currentLocation).toBe('/edit/service/irrd?tab=instances'))
+  const name = screen.getByLabelText('Name of instance 1')
+  await userEvent.type(name, ' X')
+  await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+  expect(screen.getByLabelText('Name of instance 1')).toHaveValue('IRRD SEA')
+  expect(screen.getByText('No unsaved changes')).toBeInTheDocument()
+})
+
+test('leaving with unsaved changes asks first', async () => {
+  mockApi({ 'GET /services/irrd': () => SERVICE })
+  renderApp('/edit/service/irrd')
+  await userEvent.type(await screen.findByLabelText('Name'), ' X')
+  await userEvent.click(screen.getByRole('link', { name: 'Catalog' }))
+  expect(await screen.findByRole('alertdialog', { name: 'Leave without saving?' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+  expect(currentLocation).toBe('/edit/service/irrd')
+  await userEvent.click(screen.getByRole('link', { name: 'Catalog' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Discard changes' }))
+  await waitFor(() => expect(currentLocation).toBe('/catalog'))
 })
 
 test('duplicate opens the backend draft with review highlights', async () => {

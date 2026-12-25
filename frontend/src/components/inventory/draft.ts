@@ -4,10 +4,13 @@ import { suggestId } from '@/api/queries'
 
 import type { ReviewMarks } from './marks'
 
-export function useReviewMarks(initial: string[] = []): ReviewMarks & { reset: (p: string[]) => void } {
+export function useReviewMarks(
+  initial: string[] = [],
+): ReviewMarks & { reset: (p: string[]) => void; any: (prefixes: string[]) => boolean } {
   const [paths, setPaths] = useState(() => new Set(initial))
   return {
     has: (p) => paths.has(p),
+    any: (prefixes) => [...paths].some((p) => prefixes.some((x) => p.startsWith(x))),
     clear: (p) =>
       setPaths((prev) => {
         if (!prev.has(p)) return prev

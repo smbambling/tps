@@ -4,7 +4,7 @@ from report_fixtures import inst, lifecycle, platform, service, snap, ticket
 
 from tps.domain import report
 from tps.domain.evaluate import EvidenceIndex
-from tps.schemas.common import WorkFilter
+from tps.schemas.common import SummaryStatus, WorkFilter
 
 EV = EvidenceIndex(
     lifecycle={
@@ -86,6 +86,7 @@ def test_software_rows_most_at_risk_and_per_version_findings():
     rows = {r.product_id: r for r in report.software_rows(s, team_id=None)}
     pg = rows["postgresql"]
     assert pg.installation_count == 3 and pg.most_at_risk.recorded_version == "10.4"
+    assert pg.has_source is False and rows["nginx"].has_source is True
     rhel = rows["rhel"]
     assert rhel.most_at_risk.recorded_version == "7.9"
     (pg_item,) = [a for a in report.software_attention([pg])]
@@ -107,6 +108,38 @@ def test_pagination_keeps_needs_attention_whole():
     # D-20: Maintenance (ok-vm) ranks above Supported-but-amber (soon-vm).
     assert view.page.total == 3 and [p.platform_id for p in view.rows] == ["ok-vm"]
     assert len(view.needs_attention) == 2
+
+
+def test_summary_cards_one_per_status_with_names_and_share():
+    view = report.platforms_view(fixture(), team_id=None, page=1, page_size=50)
+    cards = {c.status: c for c in view.summary}
+    assert [c.status for c in view.summary] == ["red", "amber", "update", "gray"]
+    assert (cards["red"].count, cards["red"].total, cards["red"].names) == (1, 3, ["OLD-VM"])
+    assert cards["amber"].names == ["SOON-VM"] and cards["gray"].count == 0
+    assert [(p.kind, p.count) for p in cards["red"].parts] == [("platform", 1)]
+
+
+def test_summary_names_capped_with_more():
+    recs = [report.StatusRecord("service", f"s{i}", "red", False) for i in range(5)]
+    (red, *_rest) = report.summary_cards(recs)
+    assert red.names == ["s0", "s1", "s2"] and red.more == 2
+
+
+def test_status_filter_narrows_rows_not_cards_or_attention():
+    s = fixture()
+    view = report.platforms_view(s, team_id=None, page=1, page_size=50, status=SummaryStatus.AMBER)
+    assert [p.platform_id for p in view.rows] == ["soon-vm"] and view.page.total == 1
+    assert view.status == "amber" and view.summary[0].count == 1
+    assert len(view.needs_attention) == 2
+    sw = report.software_view(s, team_id=None, page=1, page_size=50, status=SummaryStatus.RED)
+    assert {r.product_id for r in sw.rows} == {"rhel", "postgresql"}
+
+
+def test_home_summary_mixes_platforms_and_services():
+    h = report.home_view(fixture(), team_id=None)
+    red = h.summary[0]
+    assert red.names == ["OLD-VM", "IRRD"]
+    assert [(p.kind, p.count) for p in red.parts] == [("platform", 1), ("service", 1)]
 
 
 def test_service_matrix_cells_and_columns():

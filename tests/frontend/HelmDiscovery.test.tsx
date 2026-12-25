@@ -113,7 +113,7 @@ test('chart components live inside the chart; discovery needs explicit selection
     'POST /helm/discover': () => DISCOVERY,
     'POST /helm/adopt': () => ({ draft: adopted, review_paths: ['component_profiles[p].installations[irrd].recorded_version'], skipped: [] }),
   })
-  renderApp('/edit/service/irrd')
+  renderApp('/edit/service/irrd?tab=software')
 
   const chart = await screen.findByLabelText('Chart irrd')
   const components = within(chart).getByLabelText('Chart components')
@@ -121,7 +121,7 @@ test('chart components live inside the chart; discovery needs explicit selection
   expect(await within(components).findByText('Stale chart context')).toBeInTheDocument()
   expect(within(components).getByLabelText('Provenance: Chart default')).toBeInTheDocument()
   // the chart-owned installation is not in the independent software list
-  expect(screen.getAllByLabelText('Installation ID')).toHaveLength(1)
+  expect(screen.getAllByLabelText('Version')).toHaveLength(1)
 
   await userEvent.click(within(chart).getByRole('button', { name: /Discover components/ }))
   await userEvent.upload(screen.getByLabelText('Values file'), new File(['image:\n  tag: 1\n'], 'values.yaml'))
@@ -153,4 +153,40 @@ test('chart components live inside the chart; discovery needs explicit selection
   expect(body.link_installation_ids).toEqual(['db'])
   expect(await screen.findByLabelText('Version of irrd')).toHaveValue('4.4.2')
   expect(screen.getByLabelText('Version of irrd')).toHaveClass('ring-2')
+})
+
+test('chart components read as text, explain Unknown versions, and unlink in bulk', async () => {
+  const labels = { ...LABELS, VersionProvenance: { 'chart-default': 'Chart default', manual: 'Manual' } }
+  const svc = structuredClone(SERVICE) as typeof SERVICE
+  const owned = svc.component_profiles[0].installations[1]
+  owned.recorded_version = null as unknown as string
+  svc.component_profiles[0].installations.push({ ...owned, installation_id: 'irrd2', product_id: 'postgresql', recorded_version: '16.1' })
+  const api = mockApi({
+    'GET /labels': () => labels,
+    'GET /services/irrd': () => svc,
+    'GET /products': () => PRODUCTS,
+    'GET /platforms': () => [{ platform_id: 'k8s', display_name: 'K8s' }],
+    'POST /changes/preview': () => ({ target_type: 'service', target_id: 'irrd', operation: 'upsert', base_revision: 2, diffs: [{ path: 'x', change_type: 'changed', old_value: 1, new_value: 2 }], impacts: [] }),
+    'POST /changes/save': () => ({ target_type: 'service', target_id: 'irrd', revision: 3, impacts: [] }),
+  })
+  renderApp('/edit/service/irrd?tab=software')
+  const components = await screen.findByLabelText('Chart components')
+  expect(await within(components).findByLabelText(/^Unknown version: Discovery couldn't pick one version/)).toBeInTheDocument()
+  expect(within(components).getByText('16.1')).toBeInTheDocument()
+  expect(within(components).queryByRole('textbox')).not.toBeInTheDocument()
+  await userEvent.click(within(components).getByRole('button', { name: 'Change version of PostgreSQL' }))
+  expect(within(components).getByLabelText('Version of irrd2')).toHaveValue('16.1')
+
+  await userEvent.click(within(components).getByLabelText('Select IRRD app'))
+  expect(screen.getByText('selected').parentElement).toHaveTextContent('1 selected')
+  await userEvent.click(screen.getByRole('button', { name: 'Select all 2 matching' }))
+  expect(screen.getByText('selected').parentElement).toHaveTextContent('2 selected')
+  await userEvent.click(screen.getByRole('button', { name: 'Unlink selected' }))
+  expect(screen.queryByLabelText('Chart components')).not.toBeInTheDocument()
+  expect(screen.getAllByLabelText('Version')).toHaveLength(3)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/preview')).toHaveLength(1))
+  const payload = (api.find('POST', '/changes/preview')[0].body as { payload: { component_profiles: { installations: { owner_chart_installation_id: string | null }[] }[] } }).payload
+  expect(payload.component_profiles[0].installations.every((i) => i.owner_chart_installation_id === null)).toBe(true)
 })

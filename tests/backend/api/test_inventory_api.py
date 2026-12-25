@@ -27,7 +27,7 @@ def test_preview_then_save_then_stale_409(client):
     stale = client.post("/api/v1/changes/save", json=change("team", "ops", renamed, base=1))
     assert stale.status_code == 409
     assert stale.json()["detail"] == {
-        "message": "This record changed — reload",
+        "message": "This record changed. Reload it.",
         "current_revision": 2,
     }
     stale_preview = client.post(

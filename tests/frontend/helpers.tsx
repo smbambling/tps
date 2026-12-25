@@ -1,14 +1,16 @@
 import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { MemoryRouter, useLocation } from 'react-router'
+import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { vi } from 'vitest'
 
-import { AppRoutes, Providers } from '@/App'
+import { Providers, routes } from '@/App'
 import { makeQueryClient } from '@/lib/queryClient'
 
 export const LABELS = {
   LifecycleStatus: { supported: 'Supported', maintenance: 'Maintenance', extended: 'Extended', eol: 'EOL', unknown: 'Unknown' },
-  SupportEndsBand: { red: 'Red', amber: 'Amber', green: 'Green', gray: 'Gray' },
+  SupportEndsBand: { red: 'EOL', amber: 'Ends soon', green: 'Supported', gray: 'Unknown' },
+  SummaryStatus: { red: 'EOL', amber: 'Ends soon', update: 'Updates available', gray: 'Unknown' },
+  PackageType: { software: 'Software', 'helm-chart': 'Helm chart' },
   SupportEndRule: { vendor: 'Vendor date', 'n-minus-2': 'N−2 rule' },
   WorkFilter: {
     all: 'All work',
@@ -34,11 +36,62 @@ export const LABELS = {
 }
 
 export const PROVIDERS = [
-  { provider: 'endoflife', label: 'endoflife.date', kinds: ['lifecycle', 'release'], takes_key: true, key_hint: 'product, e.g. rhel' },
-  { provider: 'manual', label: 'Manual', kinds: ['lifecycle'], takes_key: false, key_hint: '' },
-  { provider: 'github', label: 'GitHub releases', kinds: ['release'], takes_key: true, key_hint: 'owner/repo' },
-  { provider: 'k3s-channels', label: 'K3s release channels', kinds: ['release'], takes_key: false, key_hint: '' },
+  {
+    provider: 'endoflife',
+    label: 'endoflife.date',
+    kinds: ['lifecycle', 'release'],
+    takes_key: true,
+    key_hint: 'product, e.g. rhel',
+    description: 'Community-maintained support dates.',
+    key_label: 'endoflife.date product',
+  },
+  {
+    provider: 'manual',
+    label: 'Manual',
+    kinds: ['lifecycle'],
+    takes_key: false,
+    key_hint: '',
+    description: 'You enter the dates.',
+    key_label: '',
+  },
+  {
+    provider: 'github',
+    label: 'GitHub releases',
+    kinds: ['release'],
+    takes_key: true,
+    key_hint: 'owner/repo',
+    description: 'Releases on GitHub.',
+    key_label: 'GitHub repository (owner/repo)',
+  },
+  {
+    provider: 'k3s-channels',
+    label: 'K3s release channels',
+    kinds: ['release'],
+    takes_key: false,
+    key_hint: '',
+    description: 'K3s channels.',
+    key_label: '',
+  },
+  {
+    provider: 'helm',
+    label: 'Helm repository index',
+    kinds: ['release'],
+    takes_key: false,
+    key_hint: '',
+    description: 'Chart index.',
+    key_label: '',
+  },
 ]
+
+/** Summary cards (D-30), all zero unless a test overrides them. */
+export const SUMMARY = (['red', 'amber', 'update', 'gray'] as const).map((status) => ({
+  status,
+  count: 0,
+  total: 0,
+  names: [] as string[],
+  more: 0,
+  parts: [] as { kind: 'platform' | 'service' | 'software'; count: number }[],
+}))
 
 export const META = {
   snapshot_id: 's1',
@@ -73,6 +126,7 @@ export function mockApi(routes: Record<string, Handler>) {
     'GET /services': () => [],
     'GET /evidence/status': () => null,
     'GET /evidence/providers': () => PROVIDERS,
+    'GET /catalog/summary': () => [],
     ...routes,
   }
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -107,13 +161,25 @@ function LocationProbe() {
 
 export function renderApp(path: string, extra?: ReactNode) {
   const client = makeQueryClient()
+  const router = createMemoryRouter(
+    [
+      {
+        id: 'test-root',
+        element: (
+          <>
+            <Outlet />
+            <LocationProbe />
+            {extra}
+          </>
+        ),
+        children: routes,
+      },
+    ],
+    { initialEntries: [path] },
+  )
   return render(
     <Providers client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-        <LocationProbe />
-        {extra}
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </Providers>,
   )
 }

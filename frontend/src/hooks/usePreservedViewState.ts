@@ -31,10 +31,7 @@ export function preservedSearch(key: string): string {
   return qs ? `?${qs}` : ''
 }
 
-export function usePreservedViewState<T extends ViewState>(
-  key: string,
-  defaults: T,
-): [T, (patch: Partial<T>) => void] {
+export function usePreservedViewState<T extends ViewState>(key: string, defaults: T): [T, (patch: Partial<T>) => void] {
   const [params, setParams] = useSearchParams()
   const defaultsKey = JSON.stringify(defaults)
   const stable = useMemo(() => JSON.parse(defaultsKey) as T, [defaultsKey])
@@ -117,9 +114,7 @@ export function usePreservedScroll(key: string, ready: boolean) {
     let frame = 0
     const onScroll = () => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() =>
-        sessionStorage.setItem(`tps:scroll:${key}`, String(window.scrollY)),
-      )
+      frame = requestAnimationFrame(() => sessionStorage.setItem(`tps:scroll:${key}`, String(window.scrollY)))
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => {

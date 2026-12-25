@@ -1,17 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
 from tps.domain import report
 from tps.reporting import snapshot_builder
-from tps.schemas.common import LABELS, WorkFilter
+from tps.schemas.common import LABELS, SummaryStatus, WorkFilter
 from tps.schemas.report import (
     CompletedWorkSort,
     CompletedWorkView,
+    HomeView,
+    PlatformDetail,
     PlatformsView,
+    ProductDetail,
+    ServiceDetail,
     ServiceMatrix,
     ServicesView,
     SnapshotMeta,
@@ -25,6 +29,7 @@ UserDep = Annotated[CurrentUser, Depends(get_current_user)]
 TeamQ = Annotated[str | None, Query()]
 PageQ = Annotated[int, Query(ge=1)]
 PageSizeQ = Annotated[int, Query(ge=1, le=200)]
+StatusQ = Annotated[SummaryStatus | None, Query()]
 
 
 def _snapshot(session: SessionDep, user: UserDep) -> ReportSnapshot:
@@ -52,8 +57,11 @@ def overview_platforms(
     team_id: TeamQ = None,
     page: PageQ = 1,
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
+    status: StatusQ = None,
 ) -> PlatformsView:
-    return report.platforms_view(snap, team_id=team_id, page=page, page_size=page_size)
+    return report.platforms_view(
+        snap, team_id=team_id, page=page, page_size=page_size, status=status
+    )
 
 
 @router.get("/report/overview/services", response_model=ServicesView)
@@ -62,8 +70,11 @@ def overview_services(
     team_id: TeamQ = None,
     page: PageQ = 1,
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
+    status: StatusQ = None,
 ) -> ServicesView:
-    return report.services_view(snap, team_id=team_id, page=page, page_size=page_size)
+    return report.services_view(
+        snap, team_id=team_id, page=page, page_size=page_size, status=status
+    )
 
 
 @router.get("/report/overview/software", response_model=SoftwareView)
@@ -72,8 +83,37 @@ def overview_software(
     team_id: TeamQ = None,
     page: PageQ = 1,
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
+    status: StatusQ = None,
 ) -> SoftwareView:
-    return report.software_view(snap, team_id=team_id, page=page, page_size=page_size)
+    return report.software_view(
+        snap, team_id=team_id, page=page, page_size=page_size, status=status
+    )
+
+
+@router.get("/report/home", response_model=HomeView)
+def home(snap: SnapshotDep, team_id: TeamQ = None) -> HomeView:
+    return report.home_view(snap, team_id=team_id)
+
+
+def _found[T](value: T | None, what: str, record_id: str) -> T:
+    if value is None:
+        raise HTTPException(404, f"{what} {record_id} not found")
+    return value
+
+
+@router.get("/report/platforms/{platform_id}", response_model=PlatformDetail)
+def platform_detail(snap: SnapshotDep, platform_id: str) -> PlatformDetail:
+    return _found(report.platform_detail(snap, platform_id), "platform", platform_id)
+
+
+@router.get("/report/services/{service_id}", response_model=ServiceDetail)
+def service_detail(snap: SnapshotDep, service_id: str) -> ServiceDetail:
+    return _found(report.service_detail(snap, service_id), "service", service_id)
+
+
+@router.get("/report/products/{product_id}", response_model=ProductDetail)
+def product_detail(snap: SnapshotDep, product_id: str) -> ProductDetail:
+    return _found(report.product_detail(snap, product_id), "product", product_id)
 
 
 @router.get("/report/service-matrix", response_model=ServiceMatrix)

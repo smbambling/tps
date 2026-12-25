@@ -1,6 +1,6 @@
 import { MoreHorizontalIcon } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { ApiError, BlockedError, ConflictError, STALE_MESSAGE } from '@/api/client'
@@ -17,18 +17,16 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
 export function ConflictBanner({ onReload }: { onReload: () => void }) {
   return (
-    <div role="alert" className="flex items-center justify-between rounded-md border border-amber-400 bg-amber-50 px-3 py-2 text-sm">
+    <div
+      role="alert"
+      className="flex items-center justify-between rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm"
+    >
       <span>{STALE_MESSAGE}</span>
       <Button size="sm" variant="outline" onClick={onReload}>
         Reload
@@ -41,7 +39,7 @@ export function ErrorNote({ error }: { error: ApiError | null }) {
   if (!error) return null
   const detail = error.detail as { errors?: { loc?: unknown[]; msg?: string }[] } | null
   return (
-    <div role="alert" className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">
+    <div role="alert" className="rounded-md border border-error px-3 py-2 text-sm text-error">
       {error.message}
       {detail?.errors && (
         <ul className="mt-1 list-disc pl-5 text-xs">
@@ -59,9 +57,9 @@ export function ErrorNote({ error }: { error: ApiError | null }) {
 const SEVERITY_ORDER: ImpactWarning['severity'][] = ['blocking', 'warning', 'info']
 const SEVERITY_TEXT = { blocking: 'Blocking', warning: 'Warning', info: 'Info' }
 const SEVERITY_TONE = {
-  blocking: 'border-destructive/50 text-destructive',
-  warning: 'border-amber-400 text-amber-800',
-  info: 'border-border text-muted-foreground',
+  blocking: 'border-error text-error',
+  warning: 'border-warning text-warning',
+  info: 'border-border text-text-muted',
 }
 
 function show(v: unknown): string {
@@ -71,9 +69,7 @@ function show(v: unknown): string {
 }
 
 export function Impacts({ impacts }: { impacts: ImpactWarning[] }) {
-  const sorted = [...impacts].sort(
-    (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
-  )
+  const sorted = [...impacts].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
   if (sorted.length === 0) return null
   return (
     <ul className="space-y-1" aria-label="Impact warnings">
@@ -87,14 +83,30 @@ export function Impacts({ impacts }: { impacts: ImpactWarning[] }) {
   )
 }
 
-/** Path | Current | Proposed, plus impacts (ui-design-system: edit preview). */
-export function ReviewPanel({ preview }: { preview: ChangePreview }) {
+/**
+ * Path | Current | Proposed, plus impacts (D-4). Shown when a save needs confirming
+ * (warnings), is blocked, or the user asked to "Show changes".
+ */
+export function ReviewPanel({ preview, onClose }: { preview: ChangePreview; onClose?: () => void }) {
+  const blocked = preview.impacts.some((i) => i.severity === 'blocking')
+  const warned = preview.impacts.some((i) => i.severity === 'warning')
+  const title = blocked ? "Can't save yet" : warned ? 'Check before saving' : 'Changes'
   return (
-    <section aria-label="Review changes" className="space-y-2 rounded-lg border p-3">
-      <h3 className="text-sm font-semibold">Review changes</h3>
+    <section aria-label={title} className="space-y-2 rounded-lg border p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {onClose && (
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            Hide
+          </Button>
+        )}
+      </div>
+      {warned && !blocked && (
+        <p className="text-xs text-text-muted">Read the warnings, then select Confirm save.</p>
+      )}
       <Impacts impacts={preview.impacts} />
       {preview.diffs.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No field changes.</p>
+        <p className="text-xs text-text-muted">No field changes.</p>
       ) : (
         <Table>
           <TableHeader>
@@ -112,7 +124,7 @@ export function ReviewPanel({ preview }: { preview: ChangePreview }) {
                   {d.change_type === 'added' ? '—' : show(d.old_value)}
                 </TableCell>
                 <TableCell className="max-w-72 truncate font-mono text-xs" title={show(d.new_value)}>
-                  {d.change_type === 'removed' ? <span className="text-destructive">removed</span> : show(d.new_value)}
+                  {d.change_type === 'removed' ? <span className="text-error">removed</span> : show(d.new_value)}
                 </TableCell>
               </TableRow>
             ))}
@@ -123,7 +135,7 @@ export function ReviewPanel({ preview }: { preview: ChangePreview }) {
   )
 }
 
-/** Review changes · Save · More actions (Duplicate…, Remove…). */
+/** Save (or Confirm save) · More actions (Show changes, Duplicate…, Remove…). */
 export function EditActions({
   flow,
   canRemove,
@@ -137,27 +149,25 @@ export function EditActions({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <Button size="sm" variant="outline" disabled={flow.busy || flow.conflict} onClick={flow.review}>
-        Review changes
+      <Button size="sm" disabled={flow.blocked || flow.busy || flow.conflict} onClick={() => void flow.save()}>
+        {flow.busy ? 'Saving…' : flow.confirming ? 'Confirm save' : 'Save'}
       </Button>
-      <Button size="sm" disabled={!flow.preview || flow.blocked || flow.busy || flow.conflict} onClick={flow.save}>
-        Save
-      </Button>
-      {(onDuplicate || (canRemove && onRemove)) && (
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button size="sm" variant="ghost" aria-label="More actions" />}>
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            {onDuplicate && <DropdownMenuItem onClick={onDuplicate}>Duplicate…</DropdownMenuItem>}
-            {canRemove && onRemove && (
-              <DropdownMenuItem onClick={onRemove} className="text-destructive">
-                Remove…
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size="sm" variant="ghost" aria-label="More actions" />}>
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuItem disabled={flow.busy || flow.conflict} onClick={() => void flow.review()}>
+            Show changes
+          </DropdownMenuItem>
+          {onDuplicate && <DropdownMenuItem onClick={onDuplicate}>Duplicate…</DropdownMenuItem>}
+          {canRemove && onRemove && (
+            <DropdownMenuItem onClick={onRemove} className="text-error">
+              Remove…
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
@@ -201,7 +211,12 @@ export function RemoveDialog({
   const err = saveError ?? check.error
   const conflict = err instanceof ConflictError
   const preview = err instanceof BlockedError ? err.preview : check.data
-  const error = err && !conflict && !(err instanceof BlockedError) ? (err instanceof ApiError ? err : new ApiError(0, String(err))) : null
+  const error =
+    err && !conflict && !(err instanceof BlockedError)
+      ? err instanceof ApiError
+        ? err
+        : new ApiError(0, String(err))
+      : null
   const blocked = preview?.impacts.some((i) => i.severity === 'blocking') ?? true
 
   const remove = async () => {
@@ -227,20 +242,77 @@ export function RemoveDialog({
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
           <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
         </AlertDialogHeader>
-        {conflict && <p role="alert" className="text-sm text-amber-800">{STALE_MESSAGE}</p>}
+        {conflict && (
+          <p role="alert" className="text-sm text-warning">
+            {STALE_MESSAGE}
+          </p>
+        )}
         <ErrorNote error={error} />
-        {preview ? <Impacts impacts={preview.impacts} /> : !error && <p className="text-xs text-muted-foreground">Checking…</p>}
+        {preview ? (
+          <Impacts impacts={preview.impacts} />
+        ) : (
+          !error && <p className="text-xs text-text-muted">Checking…</p>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <Button
-            variant="destructive"
-            disabled={busy || blocked || conflict}
-            onClick={remove}
-          >
+          <Button variant="destructive" disabled={busy || blocked || conflict} onClick={remove}>
             Remove
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+/**
+ * Sticky Save bar (D-29): unsaved flag, Discard, Save / Confirm save and More actions.
+ * Review, conflict and error notes sit directly above it so they are seen when saving.
+ */
+export function SaveBar({
+  flow,
+  dirty,
+  onDiscard,
+  canRemove,
+  onRemove,
+  onDuplicate,
+  onReload,
+  extra,
+  className,
+}: {
+  flow: EditFlow
+  dirty: boolean
+  /** Decisions needed before saving (e.g. the shared software set choice). */
+  extra?: ReactNode
+  onDiscard: () => void
+  canRemove: boolean
+  onRemove?: () => void
+  onDuplicate?: () => void
+  onReload: () => void
+  className?: string
+}) {
+  return (
+    <div className={cn('sticky bottom-0 z-10 space-y-2 border-t bg-background py-3', className)}>
+      {flow.conflict && <ConflictBanner onReload={onReload} />}
+      <ErrorNote error={flow.error} />
+      {extra}
+      {flow.preview && (
+        <div className="max-h-[40vh] overflow-y-auto">
+          <ReviewPanel preview={flow.preview} onClose={flow.reset} />
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-3">
+        <p role="status" className={cn('text-sm', dirty ? 'font-medium text-warning' : 'text-text-muted')}>
+          {dirty ? 'Unsaved changes' : 'No unsaved changes'}
+        </p>
+        <div className="flex items-center gap-2">
+          {dirty && (
+            <Button size="sm" variant="ghost" onClick={onDiscard} disabled={flow.busy}>
+              Discard
+            </Button>
+          )}
+          <EditActions flow={flow} canRemove={canRemove} onRemove={onRemove} onDuplicate={onDuplicate} />
+        </div>
+      </div>
+    </div>
   )
 }

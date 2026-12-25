@@ -15,8 +15,15 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Python 3.14 in the container image, dependencies locked with `uv`.
 - **D-3 Dev data:** a plain-SQL `pg_dump` committed as `data/dev_seed.sql`, with scripts to dump and restore it. No SQLite.
 - **D-4 Edits:**
-  - Preview the diff and impact warnings, then save. No server-side drafts.
+  - The server always previews before it saves (field diffs + impact warnings). No server-side drafts.
   - Each aggregate has an integer `revision`. Saving with a stale revision returns `409`, and the UI says "This record changed — reload".
+  - UI (revised 2026-12-24, user): **Save is always available** once something changed; there is no separate "Review changes" step. On Save the UI runs the preview first:
+    - only informational notes (e.g. "Changing Prometheus shows everywhere it is used") or none → it saves straight away and confirms ("Saved", with the notes);
+    - warnings → it shows a compact review (the warnings plus the changed fields) and the button becomes "Confirm save";
+    - blocking issues → the review shows them and Save stays disabled;
+    - no field changes → nothing is saved ("No changes to save").
+  - The full field diff stays available on demand ("Show changes"), not as a required step.
+  - Removal keeps its preview + confirmation (SPEC §2.6).
 - **Auth (future):**
   - No logins in v1.
   - Identity comes only from `auth.get_current_user()`, which returns a fixed local user for now.
@@ -105,6 +112,10 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Optional env: `GITHUB_TOKEN`, `GITLAB_URL` (default gitlab.com), `GITLAB_TOKEN`. `docker-compose.yml` passes them through from the host. Without a token GitHub allows 60 requests an hour; when the quota is used, the failed source says so (with the reset time) instead of a bare HTTP 403.
   - Catalog convention (user): prefer endoflife.date for lifecycle and release evidence; use GitHub/GitLab releases only for products endoflife.date does not list. A refresh that uses a GitHub/GitLab source also fetches the endoflife.date product list; when that list has the product (by product ID, repository name or display name, aliases included), the source gets an advisory naming the endoflife.date key. Advisory only: the source is still fetched and nothing changes automatically.
   - Downloads: at most 2 requests at a time per host (8 overall). A dropped connection (ConnectError, RemoteProtocolError) is retried once after 1 s; HTTP error responses and timeouts are never retried. Env: `EVIDENCE_PER_HOST_CONCURRENCY`, `EVIDENCE_RETRIES`.
+  - Catalog editor (M9):
+    - The endoflife.date key is looked up by name (`GET /evidence/endoflife/search`): exact name/alias, then prefix, then substring, up to 10. The product list is cached for an hour.
+    - "Check source" (`POST /evidence/check`) fetches one source of the unsaved product and summarises it (version lines with support ends, or release count and newest stable releases). Nothing is stored; a provider error comes back as a message.
+    - Manual entries are the main table when the lifecycle source is Manual; for other sources they are "Override dates for a version line" under Advanced (precedence unchanged).
 
 - **D-26 Jira import (M6):**
   - The CSV is uploaded on the **Jira** page as text (JSON body, max 5 MB) and parsed in `importers/jira_csv.py`. Preview first (nothing written), then Import.
@@ -130,6 +141,43 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Each suggestion cites only the facts that triggered it. "Not assessed" never counts as None, Basic or Yes.
   - Records are ordered by best rule, then Critical before High, then the platform/service sort key.
   - UI: a section beside Needs attention on the Platforms and Services tabs (team-filtered, paged at 10). "Show other rules" reveals rules 2–4 and is kept in the tab's view state.
+
+- **D-29 UI structure (2026-12-24, user):** a usability pass across the app (M8–M11). Navigation and editor placement are refined by D-30.
+  - **Sections:**
+    - Home: a summary for the CTO and editors.
+    - Report: Platforms, Services, Software, Service matrix, Completed work.
+    - Manage: Inventory, Catalog, Jira import, Settings (Teams, Jira drivers).
+  - **Detail pages:** every platform, service and product has a read-only detail page with an Edit button. Report rows, findings, inventory and search link to it.
+  - **Page template:** header (title, one-line purpose, primary action at top right), then toolbar (search, filters), then content.
+  - **Editors:**
+    - Platforms and services: full pages in sections with a sticky Save bar.
+    - Small records (teams, catalog products): edited in a side panel over their list. *Superseded by D-30: every create and edit opens in the main section.*
+    - Rarely used fields go under "Advanced", and unsaved changes are flagged.
+  - **One attention list:** Where to focus is the prioritised list, and Needs attention is its full list, so a finding is never shown twice side by side. On Home, focus suggestions cite how many findings they rest on; the findings themselves appear once, in Needs attention.
+  - **Plain-language names:** the UI says "Software set" for a component profile, "Support ends" for runway, and "Support status if not tracked" for the recorded lifecycle phase. Code and API names stay unchanged.
+  - **Editors (M9):**
+    - Platform and service editors use tabs (Details, Instances/Software, Assessment), kept in `?tab=`; a dot marks a tab with unsaved changes or review marks.
+    - A sticky Save bar shows "Unsaved changes", Discard, Save and More actions. Leaving the page with unsaved changes asks first (in-app links via the data router's `useBlocker`, reload/close via the browser).
+    - The shared software set choice is asked only when a shared set actually changed, next to the Save bar: all instances, or one named instance gets its own copy.
+    - A layered platform records its OS in an "Operating system" picker (sets `is_os_layer`); other layers are listed below it.
+    - Catalog products are edited in a side panel: type first, name and purpose, "Where facts come from" (each source with a plain description; endoflife.date marked Preferred), then Advanced (ID, update check, extended support, chart candidates, overrides). The list shows sources, usage and the last refresh outcome (`GET /catalog/summary`, `domain/catalog.py`).
+    - Chart components read as text with their provenance; Unknown versions explain why; components can be unlinked in bulk. IDs and repository overrides are under Advanced.
+  - **Visual rules:**
+    - Status always pairs colour with text.
+    - One date format: `YYYY-MM-DD`, with `HH:MM` local time where a time matters (`frontend/src/lib/format.ts`).
+    - Plain-language labels, with tooltips kept for detail.
+
+- **D-30 Design direction (2026-12-25, user):** the look, navigation and create/edit flows in `docs/DESIGN.md`, chosen from the design-directions canvas.
+  - **Look:** light and cool ("Instrument"). IBM Plex Sans and Mono, a single blue primary (`#2F5BEA`) and semantic status tokens. The summary-card style was borrowed from the dark direction. Dark mode comes later from the same tokens.
+  - **Navigation:** a Report | Manage switch. The sidebar shows one area's pages; Settings and Refresh evidence sit in the sidebar footer; ⌘K searches everywhere.
+  - **Create/edit:** guided steps to create, direct editing after. Everything opens in the main section; the catalog's M9 side panel moves into the main section.
+  - **Rules:** No Slop UI's banned patterns and review checklist are adopted as project rules (`docs/DESIGN.md` §9–10). The third-party skill is not installed.
+  - **Borrowed patterns:** PatternFly (filters, bulk selection, empty-state kinds, notifications drawer) and Carbon (status = colour + shape + word).
+  - **Built in M10 (2026-12-25, user):**
+    - Summary cards are one per status: EOL, Ends soon, Updates available, Unknown (`SummaryStatus`). The backend counts them (`domain/report.py summary_cards`); a record with an update also counts under its band. The Overview endpoints take a `status` filter that narrows the rows only, never the cards, Needs attention or Where to focus. Home cards link to the Overview tab that holds their records.
+    - The support-ends band labels are EOL, Ends soon, Supported and Unknown. Lifecycle Maintenance and Extended use the warning triangle with their own word.
+    - The table toolkit is applied to Overview and Catalog; M11 applies it to the other report pages. Column sorting on Overview is offered only when every row fits on one page.
+    - The catalog editor has two tabs, Details and Sources, with rarely used fields under Advanced. A create flow's draft is kept for the browser session, so leaving a create flow does not ask; editing an existing record still does.
 
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.

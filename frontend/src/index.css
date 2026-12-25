@@ -1,130 +1,163 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Design tokens (D-30, docs/DESIGN.md §2). Components use these names only, never hex.
+ * shadcn's names (foreground, muted-foreground, card, destructive...) are mapped onto
+ * them so components/ui keeps working.
+ */
 @theme inline {
+    --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
+
     --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --color-surface: var(--surface);
+    --color-surface-muted: var(--surface-muted);
+    --color-sidebar: var(--sidebar);
+    --color-border: var(--border);
+    --color-border-strong: var(--border-strong);
+    --color-text: var(--text);
+    --color-text-muted: var(--text-muted);
+    --color-primary: var(--primary);
+    --color-primary-content: var(--primary-content);
+    --color-primary-subtle: var(--primary-subtle);
+    --color-error: var(--error);
+    --color-error-subtle: var(--error-subtle);
+    --color-warning: var(--warning);
+    --color-warning-subtle: var(--warning-subtle);
+    --color-success: var(--success);
+    --color-success-subtle: var(--success-subtle);
+    --color-neutral: var(--neutral);
+    --color-neutral-subtle: var(--neutral-subtle);
+
+    /* shadcn aliases */
+    --color-foreground: var(--text);
+    --color-muted: var(--neutral-subtle);
+    --color-muted-foreground: var(--text-muted);
+    --color-card: var(--surface);
+    --color-card-foreground: var(--text);
+    --color-popover: var(--surface);
+    --color-popover-foreground: var(--text);
+    --color-primary-foreground: var(--primary-content);
+    --color-secondary: var(--neutral-subtle);
+    --color-secondary-foreground: var(--text);
+    --color-accent: var(--neutral-subtle);
+    --color-accent-foreground: var(--text);
+    --color-destructive: var(--error);
+    --color-input: var(--border-strong);
+    --color-ring: var(--primary);
+    --color-sidebar-foreground: var(--text);
+    --color-sidebar-accent: var(--surface);
+    --color-sidebar-accent-foreground: var(--text);
+    --color-sidebar-border: var(--border);
+    --color-sidebar-primary: var(--primary);
+    --color-sidebar-primary-foreground: var(--primary-content);
+    --color-sidebar-ring: var(--primary);
+
+    /* 8 px for controls, cards and panels; 6 px for chips and badges. No pills. */
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 8px;
+    --radius-xl: 8px;
+    --radius-2xl: 8px;
+    --radius-3xl: 8px;
+    --radius-4xl: 8px;
+
+    --shadow-raised: 0 1px 2px rgba(16, 24, 40, 0.08);
+    --shadow-menu: 0 2px 8px rgba(0, 0, 0, 0.08);
+    --shadow-xs: var(--shadow-raised);
+    --shadow-sm: var(--shadow-raised);
+    --shadow-md: var(--shadow-menu);
+    --shadow-lg: var(--shadow-menu);
+    --shadow-xl: var(--shadow-menu);
+
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
+    --default-transition-duration: 150ms;
+    --default-transition-timing-function: var(--ease-out);
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --background: #F5F6F8;
+    --surface: #FFFFFF;
+    --surface-muted: #FAFBFC;
+    --sidebar: #EEF0F3;
+    --border: #E6E8EC;
+    --border-strong: #D0D5DD;
+    --text: #111827;
+    --text-muted: #5B6474;
+    --primary: #2F5BEA;
+    --primary-content: #FFFFFF;
+    --primary-subtle: #EEF2FF;
+    --error: #B42318;
+    --error-subtle: #FEF3F2;
+    --warning: #B54708;
+    --warning-subtle: #FFFAEB;
+    --success: #067647;
+    --success-subtle: #ECFDF3;
+    --neutral: #475467;
+    --neutral-subtle: #F2F4F7;
+    --radius: 8px;
 }
 
+/* Dark mode comes later from the same names (DESIGN.md §2); not exposed yet. */
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: #0F172A;
+    --surface: #1E293B;
+    --surface-muted: #172033;
+    --sidebar: #131C2E;
+    --border: #2A3549;
+    --border-strong: #3A475E;
+    --text: #E5E7EB;
+    --text-muted: #9AA4B5;
+    --primary: #6C8CF5;
+    --primary-content: #0F172A;
+    --primary-subtle: #1E2A4D;
+    --error: #F97066;
+    --error-subtle: #3B1A1A;
+    --warning: #F79009;
+    --warning-subtle: #3A2A12;
+    --success: #32D583;
+    --success-subtle: #13312A;
+    --neutral: #98A2B3;
+    --neutral-subtle: #253045;
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
+    * {
+        @apply border-border;
     }
-  body {
-    @apply bg-background text-foreground;
+    html {
+        @apply font-sans;
     }
-  html {
-    @apply font-sans;
+    body {
+        @apply bg-background text-text;
+        font-size: 14px;
     }
+    .font-mono {
+        font-variant-numeric: tabular-nums;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0s !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0s !important;
+        }
+    }
+}
+
+/* Focus (DESIGN.md §2): unlayered so `outline-none` utilities never hide it. */
+:where(a, button, input, select, textarea, summary, [tabindex], [role="tab"], [role="option"]):focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
 }

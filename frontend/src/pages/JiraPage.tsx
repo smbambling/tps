@@ -1,45 +1,43 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { PlusIcon, Trash2Icon, UploadIcon } from 'lucide-react'
+import { UploadIcon } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { ApiError, BlockedError, ConflictError } from '@/api/client'
-import {
-  keys,
-  previewDrivers,
-  previewJiraImport,
-  saveDrivers,
-  useJiraDrivers,
-  useJiraImport,
-  useJiraImports,
-  useJiraStatus,
-} from '@/api/queries'
-import type { ChangePreview, JiraDrivers, JiraImportReport, JiraUpload, UnattributedTicket, UnknownDriver } from '@/api/types'
-import { ConflictBanner, ErrorNote, ReviewPanel } from '@/components/inventory/editFlow'
+import { ApiError } from '@/api/client'
+import { previewJiraImport, useJiraImport, useJiraImports, useJiraStatus } from '@/api/queries'
+import type { JiraImportReport, JiraUpload, UnattributedTicket, UnknownDriver } from '@/api/types'
+import { ErrorNote } from '@/components/inventory/editFlow'
+import { PageHeader } from '@/components/page/Page'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { cn } from '@/lib/utils'
+import { formatDateTime } from '@/lib/format'
 
-const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const REASON = { no_components: 'No component', no_matching_component: 'No matching component' }
 
 export function JiraPage() {
   const status = useJiraStatus()
-  const drivers = useJiraDrivers()
   return (
     <div className="max-w-5xl space-y-6">
-      <div>
-        <h2 className="text-base font-semibold">Jira</h2>
-        <p className="text-xs text-muted-foreground">
-          Upload a CSV export (docs/JIRA.md). Tickets are upserted by issue key, so overlapping exports never double-count.
-          {status.data && ` ${status.data.ticket_count} tickets stored.`}
-        </p>
-      </div>
+      <PageHeader
+        title="Jira import"
+        description={
+          <>
+            Upload a CSV export of completed tickets. Importing the same ticket again updates it, so overlapping exports
+            never double-count.{status.data && ` ${status.data.ticket_count} tickets stored.`}
+          </>
+        }
+      />
       <ImportSection />
       {status.data && <StoredTickets unattributed={status.data.unattributed} />}
-      {drivers.data && (
-        <DriversEditor key={drivers.data.revision} saved={drivers.data} unknown={status.data?.unknown_drivers ?? []} />
+      {(status.data?.unknown_drivers.length ?? 0) > 0 && (
+        <p className="text-sm text-warning">
+          Stored tickets use drivers that aren't in the list:{' '}
+          {status.data!.unknown_drivers.map((d) => `${d.value} (${d.ticket_count})`).join(', ')}.{' '}
+          <Link to="/settings" className="underline underline-offset-4">
+            Manage drivers in Settings
+          </Link>
+        </p>
       )}
       <ImportHistory />
     </div>
@@ -98,7 +96,7 @@ function ImportSection() {
         >
           <UploadIcon /> {run.isPending ? 'Importing…' : 'Import'}
         </Button>
-        {busy && <span className="text-xs text-muted-foreground">Reading…</span>}
+        {busy && <span className="text-xs text-text-muted">Reading…</span>}
       </div>
       <ErrorNote error={error ?? (run.error instanceof ApiError ? run.error : null)} />
       {report && <ImportReport report={report} />}
@@ -110,20 +108,20 @@ function ImportReport({ report }: { report: JiraImportReport }) {
   return (
     <div className="space-y-3" aria-label="Import preview">
       {report.file_errors.length > 0 && (
-        <ul role="alert" className="space-y-1 text-sm text-destructive">
+        <ul role="alert" className="space-y-1 text-sm text-error">
           {report.file_errors.map((e) => (
             <li key={e}>{e}</li>
           ))}
         </ul>
       )}
       <p className="text-sm tabular-nums">
-        {report.filename}: {report.row_count} rows → {report.ticket_count} tickets · {report.new_count} new ·{' '}
-        {report.updated_count} updated · {report.unchanged_count} unchanged
+        {report.filename}: {report.row_count} rows → {report.ticket_count} tickets: {report.new_count} new,{" "}
+        {report.updated_count} updated, {report.unchanged_count} unchanged
       </p>
       {report.issues.length > 0 && (
         <ul aria-label="Row warnings" className="max-h-40 space-y-0.5 overflow-y-auto text-xs">
           {report.issues.map((i, n) => (
-            <li key={n} className={i.severity === 'error' ? 'text-destructive' : 'text-amber-800'}>
+            <li key={n} className={i.severity === 'error' ? 'text-error' : 'text-warning'}>
               {i.row > 0 ? `Row ${i.row}` : 'File'}
               {i.key ? ` (${i.key})` : ''}: {i.message}
             </li>
@@ -132,7 +130,10 @@ function ImportReport({ report }: { report: JiraImportReport }) {
       )}
       {report.unknown_drivers.length > 0 && <UnknownDrivers items={report.unknown_drivers} />}
       {report.unattributed.length > 0 && (
-        <UnattributedTable items={report.unattributed} caption="Rows TPS can't attribute (imported, but counted nowhere)" />
+        <UnattributedTable
+          items={report.unattributed}
+          caption="Rows TPS can't attribute (imported, but counted nowhere)"
+        />
       )}
     </div>
   )
@@ -140,9 +141,8 @@ function ImportReport({ report }: { report: JiraImportReport }) {
 
 function UnknownDrivers({ items }: { items: UnknownDriver[] }) {
   return (
-    <p className="text-xs text-amber-800">
-      Drivers not in the list (imported anyway):{' '}
-      {items.map((d) => `${d.value} (${d.ticket_count})`).join(', ')}
+    <p className="text-xs text-warning">
+      Drivers not in the list (imported anyway): {items.map((d) => `${d.value} (${d.ticket_count})`).join(', ')}
     </p>
   )
 }
@@ -151,7 +151,7 @@ function UnattributedTable({ items, caption }: { items: UnattributedTicket[]; ca
   return (
     <div className="space-y-1">
       <h4 className="text-xs font-medium">
-        {caption} · <span className="tabular-nums">{items.length}</span>
+        {caption} <span className="font-mono text-text-muted">{items.length}</span>
       </h4>
       <div className="max-h-64 overflow-y-auto">
         <Table>
@@ -181,109 +181,7 @@ function StoredTickets({ unattributed }: { unattributed: UnattributedTicket[] })
   if (unattributed.length === 0) return null
   return (
     <section aria-label="Unattributed tickets" className="rounded-lg border p-3">
-      <UnattributedTable
-        items={unattributed}
-        caption="Stored tickets no service or platform component matches today"
-      />
-    </section>
-  )
-}
-
-function DriversEditor({ saved, unknown }: { saved: JiraDrivers; unknown: UnknownDriver[] }) {
-  const qc = useQueryClient()
-  const [values, setValues] = useState(saved.values)
-  const [preview, setPreview] = useState<{ key: string; value: ChangePreview } | null>(null)
-  const [conflict, setConflict] = useState(false)
-  const [error, setError] = useState<ApiError | null>(null)
-  const [busy, setBusy] = useState(false)
-  const body = { base_revision: saved.revision, values }
-  const key = JSON.stringify(body)
-  const current = preview?.key === key ? preview.value : null
-  const blocked = current?.impacts.some((i) => i.severity === 'blocking') ?? false
-  const dirty = JSON.stringify(values) !== JSON.stringify(saved.values)
-  const missing = unknown.filter((u) => !values.some((v) => v.toLowerCase() === u.value.toLowerCase()))
-
-  const handle = (e: unknown) => {
-    if (e instanceof ConflictError) setConflict(true)
-    else if (e instanceof BlockedError) setPreview({ key, value: e.preview })
-    else setError(e instanceof ApiError ? e : new ApiError(0, String(e)))
-  }
-  const act = async (fn: () => Promise<void>) => {
-    setError(null)
-    setBusy(true)
-    try {
-      await fn()
-    } catch (e) {
-      handle(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section aria-label="Drivers" className="space-y-3 rounded-lg border p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-semibold">Drivers</h3>
-          <p className="text-xs text-muted-foreground">
-            Match the options of “Operations Portfolio Drivers” in Jira. Unknown values are imported and flagged, never rejected.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={busy || !dirty} onClick={() => act(async () => setPreview({ key, value: await previewDrivers(body) }))}>
-            Review changes
-          </Button>
-          <Button
-            size="sm"
-            disabled={busy || !current || blocked}
-            onClick={() =>
-              act(async () => {
-                await saveDrivers(body)
-                setPreview(null)
-                toast.success('Saved')
-                await qc.invalidateQueries({ queryKey: keys.jira })
-              })
-            }
-          >
-            Save
-          </Button>
-        </div>
-      </div>
-      {conflict && <ConflictBanner onReload={() => void qc.invalidateQueries({ queryKey: keys.jira })} />}
-      <ErrorNote error={error} />
-      <ul className="grid grid-cols-2 gap-2 md:grid-cols-3">
-        {values.map((v, n) => (
-          <li key={n} className="flex items-center gap-1">
-            <Input
-              aria-label={`Driver ${n + 1}`}
-              className="h-7 text-sm"
-              value={v}
-              onChange={(e) => setValues(values.map((x, i) => (i === n ? e.target.value : x)))}
-            />
-            <Button size="icon" variant="ghost" aria-label={`Remove ${v || 'driver'}`} onClick={() => setValues(values.filter((_, i) => i !== n))}>
-              <Trash2Icon />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setValues([...values, ''])}>
-          <PlusIcon /> Add value
-        </Button>
-        {missing.map((u) => (
-          <Button
-            key={u.value}
-            size="sm"
-            variant="outline"
-            className={cn('border-amber-400 text-amber-800')}
-            onClick={() => setValues([...values, u.value])}
-            title={`${u.ticket_count} stored tickets use this value`}
-          >
-            <PlusIcon /> {u.value} ({u.ticket_count})
-          </Button>
-        ))}
-      </div>
-      {current && <ReviewPanel preview={current} />}
+      <UnattributedTable items={unattributed} caption="Stored tickets no service or platform component matches today" />
     </section>
   )
 }
@@ -309,7 +207,7 @@ function ImportHistory() {
         <TableBody>
           {imports.data.map((i) => (
             <TableRow key={i.import_id}>
-              <TableCell className="text-xs tabular-nums">{when(i.imported_at)}</TableCell>
+              <TableCell className="text-xs tabular-nums">{formatDateTime(i.imported_at)}</TableCell>
               <TableCell className="text-xs">{i.report.filename}</TableCell>
               <TableCell className="text-right text-xs tabular-nums">{i.report.ticket_count}</TableCell>
               <TableCell className="text-right text-xs tabular-nums">{i.report.new_count}</TableCell>

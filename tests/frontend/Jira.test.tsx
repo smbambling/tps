@@ -38,7 +38,7 @@ test('upload previews the report, then imports the same file', async () => {
   await userEvent.upload(await screen.findByLabelText('Jira CSV export'), file)
 
   const preview = await screen.findByLabelText('Import preview')
-  expect(within(preview).getByText(/3 tickets · 2 new · 1 updated · 0 unchanged/)).toBeInTheDocument()
+  expect(within(preview).getByText(/3 tickets: 2 new, 1 updated, 0 unchanged/)).toBeInTheDocument()
   expect(within(preview).getByText('OPS-3')).toBeInTheDocument()
   expect(within(preview).getByText(/Snacks \(1\)/)).toBeInTheDocument()
   expect(within(preview).getByText(/Chores/)).toBeInTheDocument()
@@ -57,7 +57,7 @@ test('file errors disable Import', async () => {
   expect(screen.getByRole('button', { name: /Import$/ })).toBeDisabled()
 })
 
-test('drivers: add an unknown value, review, save, and a 409 shows reload', async () => {
+test('drivers: add an unknown value, save, and a 409 shows reload', async () => {
   const preview = {
     target_type: 'jira_drivers',
     target_id: 'jira_drivers',
@@ -66,13 +66,12 @@ test('drivers: add an unknown value, review, save, and a 409 shows reload', asyn
     diffs: [{ path: 'values', change_type: 'modified', old_value: ['Security', 'Incident'], new_value: ['Security', 'Incident', 'Snacks'] }],
     impacts: [],
   }
-  const api = mockApi(routes({ 'POST /jira/drivers/preview': () => preview, 'POST /jira/drivers/save': () => ({ status: 409, body: { detail: { message: 'This record changed — reload' } } }) }))
-  renderApp('/jira')
+  const api = mockApi(routes({ 'POST /jira/drivers/preview': () => preview, 'POST /jira/drivers/save': () => ({ status: 409, body: { detail: { message: 'This record changed. Reload it.' } } }) }))
+  renderApp('/settings')
   await userEvent.click(await screen.findByRole('button', { name: /Snacks \(4\)/ }))
   expect(screen.getByLabelText('Driver 3')).toHaveValue('Snacks')
-  await userEvent.click(screen.getByRole('button', { name: 'Review changes' }))
-  await screen.findByLabelText('Review changes')
+  await userEvent.click(within(screen.getByRole('region', { name: 'Jira drivers' })).getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('This record changed. Reload it.')).toBeInTheDocument()
   expect(api.find('POST', '/jira/drivers/preview')[0].body).toEqual({ base_revision: 1, values: ['Security', 'Incident', 'Snacks'] })
-  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByText('This record changed — reload')).toBeInTheDocument()
+  expect(api.find('POST', '/jira/drivers/save')).toHaveLength(1)
 })

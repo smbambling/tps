@@ -104,3 +104,69 @@ def test_endoflife_advisory_mentions_lifecycle_when_missing():
         "endoflife.date lists 'prometheus': prefer endoflife:prometheus for lifecycle dates "
         "and releases over github:prometheus/prometheus for Prometheus."
     )
+
+
+ELP = [
+    s.EndoflifeProduct("postgresql", "PostgreSQL", ("postgres",)),
+    s.EndoflifeProduct("rhel", "Red Hat Enterprise Linux", ("redhat",)),
+    s.EndoflifeProduct("amazon-rds-postgresql", "Amazon RDS for PostgreSQL"),
+    s.EndoflifeProduct("nginx", "nginx"),
+]
+
+
+@pytest.mark.parametrize(
+    ("q", "names"),
+    [
+        ("postgres", ["postgresql", "amazon-rds-postgresql"]),  # alias exact first
+        ("PostgreSQL", ["postgresql", "amazon-rds-postgresql"]),
+        ("red hat", ["rhel"]),  # label prefix
+        ("Red Hat Enterprise", ["rhel"]),
+        ("", []),
+        ("zzz", []),
+    ],
+)
+def test_search_endoflife_ranks_exact_then_prefix_then_substring(q, names):
+    assert [p.name for p in s.search_endoflife(ELP, q)] == names
+
+
+def test_describe_sources():
+    assert s.describe("endoflife:rhel", "lifecycle") == "endoflife.date (rhel)"
+    assert s.describe("helm", "release") == "Helm repository index"
+    assert s.describe(None, "release") is None
+    assert s.describe("rgs:x", "release") == "rgs:x (invalid)"
+
+
+def test_check_summary():
+    from datetime import UTC, date, datetime
+
+    from tps.schemas.evidence import LifecycleEvidence, ReleaseEvidence
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    lc = [
+        LifecycleEvidence(
+            product_id="p",
+            version_line=str(n),
+            support_end_date=date(2030, 1, n),
+            provider_name="x",
+            retrieved_at=now,
+        )
+        for n in range(1, 9)
+    ]
+    out = s.check_summary("lifecycle", "endoflife:p", lifecycle_items=lc)
+    assert out.ok and out.line_count == 8 and len(out.lines) == s.CHECK_LINES
+    assert out.lines[0].support_end_date == date(2030, 1, 1)
+
+    def rel(v, d, pre=False):
+        return ReleaseEvidence(
+            product_id="p",
+            version=v,
+            released_on=d,
+            prerelease=pre,
+            provider_name="x",
+            retrieved_at=now,
+        )
+
+    rels = [rel("1.0", date(2025, 1, 1)), rel("2.0-rc1", date(2025, 6, 1), True), rel("1.1", None)]
+    rels.append(rel("1.2", date(2025, 3, 1)))
+    out = s.check_summary("release", "github:a/b", release_items=rels)
+    assert out.release_count == 4 and out.newest_releases == ["1.2", "1.0", "1.1"]

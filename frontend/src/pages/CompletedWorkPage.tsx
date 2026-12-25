@@ -2,10 +2,11 @@ import { Fragment, useEffect, useState } from 'react'
 
 import { useCompletedWork, useLabels } from '@/api/queries'
 import type { CompletedWorkRow, CompletedWorkSort, WorkFilter } from '@/api/types'
+import { LoadFailed, SkeletonTable } from '@/components/page/States'
+import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { ColumnHeader } from '@/components/report/badges'
 import { ExpandButton, TeamFilter } from '@/components/report/controls'
 import { TOOLTIPS } from '@/components/report/tooltips'
-import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useExpandedRows, usePreservedScroll, usePreservedViewState } from '@/hooks/usePreservedViewState'
@@ -41,16 +42,12 @@ export function CompletedWorkPage() {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-base font-semibold">Completed work</h2>
-        <Input
-          type="search"
-          aria-label="Search records or people"
-          placeholder="Search records or people…"
-          className="h-7 w-64"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      <PageHeader
+        title="Completed work"
+        description="Ticket counts, work mix and participants. Facts only, never effort or staffing."
+      />
+      <Toolbar>
+        <SearchInput label="Search records or people" value={search} onChange={setSearch} />
         <NativeSelect size="sm" aria-label="Sort" value={state.sort} onChange={(e) => update({ sort: e.target.value })}>
           {SORTS.map((s) => (
             <NativeSelectOption key={s.value} value={s.value}>
@@ -71,15 +68,15 @@ export function CompletedWorkPage() {
           ))}
         </NativeSelect>
         <TeamFilter teams={data?.meta.teams ?? []} value={state.team_id} onChange={(t) => update({ team_id: t })} />
-      </div>
+      </Toolbar>
       {!data ? (
         q.error ? (
-          <p role="alert" className="text-sm text-destructive">{q.error.message}</p>
+          <LoadFailed what="completed work" error={q.error} onRetry={() => void q.refetch()} />
         ) : (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <SkeletonTable />
         )
       ) : data.rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No completed work matches.</p>
+        <p className="text-sm text-text-muted">No completed work matches.</p>
       ) : (
         <Table>
           <TableHeader>
@@ -140,28 +137,31 @@ function WorkRow({
 }) {
   const drivers = Object.entries(row.driver_counts)
   return (
-    <TableRow className={nested ? 'bg-muted/30' : undefined}>
+    <TableRow className={nested ? 'bg-surface-muted' : undefined}>
       <TableCell>{expand}</TableCell>
       <TableCell className={nested ? 'pl-5' : 'font-medium'}>
         {row.display_name}
-        <span className="ml-2 text-xs font-normal text-muted-foreground">{row.record_type}</span>
+        <span className="ml-2 text-xs font-normal text-text-muted">{row.record_type}</span>
       </TableCell>
       <TableCell className="text-xs">
         {row.ticket_count}
         {row.shared_ticket_count > 0 && (
-          <span className="ml-1 text-muted-foreground">({row.shared_ticket_count} shared)</span>
+          <span className="ml-1 text-text-muted">({row.shared_ticket_count} shared)</span>
         )}
       </TableCell>
       <TableCell className="text-xs">
         {row.work_mix
           .filter((w) => w.count > 0)
-          .map((w) => `${w.percent}% ${w.work_type === 'unspecified' ? 'unspecified' : label('JiraWorkType', w.work_type).toLowerCase()}`)
+          .map(
+            (w) =>
+              `${w.percent}% ${w.work_type === 'unspecified' ? 'unspecified' : label('JiraWorkType', w.work_type).toLowerCase()}`,
+          )
           .join(', ')}
       </TableCell>
       <TableCell className="text-xs" title={row.participants.join(', ')}>
         {row.participant_count}
         {row.participants.length > 0 && (
-          <span className="ml-1 text-muted-foreground">· {row.participants.join(', ')}</span>
+          <span className="ml-1 text-text-muted">· {row.participants.join(', ')}</span>
         )}
       </TableCell>
       <TableCell className="text-xs">{drivers.map(([d, n]) => `${d} ${n}`).join(', ')}</TableCell>

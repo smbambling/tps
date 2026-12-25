@@ -1,0 +1,12 @@
+// Links to the record detail pages (D-29).
+export const platformHref = (id: string) => `/platforms/${encodeURIComponent(id)}`
+export const serviceHref = (id: string) => `/services/${encodeURIComponent(id)}`
+export const productHref = (id: string) => `/products/${encodeURIComponent(id)}`
+export const itemHref = (type: 'platform' | 'service' | 'software', id: string) =>
+  type === 'platform' ? platformHref(id) : type === 'service' ? serviceHref(id) : productHref(id)
+
+// Manage-area editors (D-30: everything opens in the main section).
+export const catalogEditHref = (id: string, tab?: 'details' | 'sources' | 'advanced') =>
+  `/catalog/${encodeURIComponent(id)}${tab && tab !== 'details' ? `?tab=${tab}` : ''}`
+export const platformEditHref = (id: string) => `/edit/platform/${encodeURIComponent(id)}`
+export const serviceEditHref = (id: string) => `/edit/service/${encodeURIComponent(id)}`

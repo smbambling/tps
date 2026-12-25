@@ -1,0 +1,156 @@
+# TPS design direction (D-30)
+
+How TPS looks and behaves. `.claude/rules/ui-design-system.md` is the short, always-loaded version; this file is the full reference. Where a rule here conflicts with `docs/SPEC.md` or accessibility, those win.
+
+Reference mockups: the "TPS design directions" canvas (private to the owner): https://claude.ai/artifact/FkpRZHv1KairRYHETqg29E. The bottom two rows show the chosen direction.
+
+## 1. Principles
+- **An operations tool, not a marketing site.** Dense, calm and scannable. Every element earns its place: no decoration, filler copy or invented metrics.
+- **Facts first.** Show numbers the backend computed (D-14), each with what it rests on. Never add charts or badges just to fill space.
+- **One pattern per job.** Familiar tables, forms, tabs and menus. If a change breaks a familiar pattern, name the user need that justifies it or keep the pattern.
+- **Guided to create, direct to edit.** New records get short steps; existing records are edited in place.
+- **Colour is never the only signal.** Every status pairs colour with a shape or icon and a word.
+
+## 2. Tokens
+Use these names as Tailwind theme variables (shadcn CSS variables). Paired `-content` colours are the text on that background. Never hard-code hex values in components.
+
+### Colour (light; dark comes later from the same names)
+| Token | Value | Use |
+|---|---|---|
+| `background` | `#F5F6F8` | page background |
+| `surface` | `#FFFFFF` | tables, forms, cards |
+| `surface-muted` | `#FAFBFC` | table headers, collapsed sections |
+| `sidebar` | `#EEF0F3` | sidebar background |
+| `border` | `#E6E8EC` | dividers, card borders |
+| `border-strong` | `#D0D5DD` | inputs, secondary buttons |
+| `text` | `#111827` | body text |
+| `text-muted` | `#5B6474` | secondary text (passes 4.5:1 on white) |
+| `primary` / `primary-content` | `#2F5BEA` / `#FFFFFF` | primary actions, links, update arrows, focus ring |
+| `primary-subtle` | `#EEF2FF` | selected chip, selected row |
+| `error` / `error-subtle` | `#B42318` / `#FEF3F2` | EOL, failed, destructive |
+| `warning` / `warning-subtle` | `#B54708` / `#FFFAEB` | ends within 6 months, suggestion, unsaved dot |
+| `success` / `success-subtle` | `#067647` / `#ECFDF3` | supported, OK |
+| `neutral` / `neutral-subtle` | `#475467` / `#F2F4F7` | unknown, not tracked, no source |
+
+- **Dark mode (later):** the same token names with a true dark base (`#0F172A` background, `#1E293B` surface). No blue-black gradients, no glow. The user's theme choice beats the system setting.
+- The primary colour is never a status colour, and status colours are never decoration.
+
+### Status set (one component, used everywhere)
+| Status | Colour | Shape | Word |
+|---|---|---|---|
+| Past end of support | error | octagon | EOL |
+| Ends within 6 months | warning | triangle | Ends soon |
+| Supported | success | filled circle | Supported |
+| Unknown / not tracked | neutral | dashed circle | Unknown / Not tracked |
+| Newer release | primary | arrow (`15.2 → 15.20`) | inline in the version |
+
+Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No `::before` dots.
+
+### Type
+- **Typeface:** IBM Plex Sans for UI, IBM Plex Mono for versions, IDs, dates and counts. One family, no serif.
+- **Scale:** 12 (labels, meta), 13 (dense table text, chips), 14 (body), 16 (section headings), 20 (sub-page titles), 26 (page title). Weights 400, 500 and 600 only.
+- All numbers use `tabular-nums`. Uppercase with letter spacing only for genuinely categorical labels, never as section eyebrows.
+
+### Space, shape, depth, motion
+- **Spacing:** 4 / 8 / 12 / 16 / 24 / 32 px only. Page padding 24–32 px. Dense table rows 40 px, header 34 px.
+- **Radius:** buttons and inputs 8 px; chips and badges 6 px; cards and panels 8 px. Never pills or 20 px+ corners.
+- **Borders:** 1 px solid `border`. No thick, decorative or gradient borders.
+- **Shadows:** none by default. Raised (selected tab, segmented control) `0 1px 2px rgba(16,24,40,.08)`; menus and dialogs at most `0 2px 8px rgba(0,0,0,.08)`.
+- **Focus:** `outline: 2px solid var(--primary)` with a 2 px offset, on every interactive element.
+- **Motion:** 150 ms ease-out, opacity or colour only. Dialogs fade; menus appear without entrance animation. Nothing moves under `prefers-reduced-motion`.
+
+## 3. Layout and navigation
+- **Two areas:** a **Report | Manage** switch at the top of the sidebar. The sidebar lists only the current area's pages.
+  - Report: Home, Overview, Service matrix, Completed work.
+  - Manage: Inventory, Catalog, Jira import.
+  - Read-only roles (later) simply don't see Manage.
+- **Sidebar:** fixed 240 px, solid `sidebar` background, 1 px right border, no floating shell. Inactive items in `text-muted`; the current item on `surface` with a raised shadow. No nav badges unless they carry real data.
+- **Sidebar footer (both areas):** evidence status (dot plus "Evidence 2026-12-24 21:09"), Refresh evidence, and a Settings icon button.
+- **⌘K** searches platforms, services and products, and offers create actions ("New product").
+- **Crossing areas:** detail pages have **Edit** (opens Manage); editors have **View in report**. A report row with no source gets **Add source**, which opens the product at its sources step.
+- **Page template:** back link (sub-pages), title, one optional line only when it adds information (for example the assessment date), primary action at top right, then toolbar, then content. No hero sections.
+
+## 4. Data tables
+- Plain `<table>`, full width, sticky header, subtle row hover, no zebra stripes, no horizontal scrolling where avoidable.
+- Sortable columns show the direction. Long names truncate with a tooltip; rows keep one line.
+- **Toolbar:** search, filter chips (6 px radius) with counts, "+ Filter". Active filters show as removable chips with **Clear all**.
+- **Table settings:** show or hide columns; Compact or Comfortable density.
+- **Bulk selection:** checkbox column. The header says "N selected" and offers "Select all M matching". Actions apply to the selection.
+- **Row actions:** an icon button with a tooltip, or a row ⋯ menu. No repeated text buttons on every row.
+
+## 5. Summary cards
+- At most one row of up to four, only on Home and Overview. Each holds a real backend number, a status icon, a short line naming what's behind it ("RHEL, K3s, OpenShift"), and an optional thin bar showing its share of the total.
+- Each card is a link that applies the matching filter to the table below. Never a grid of cards as the default page layout.
+
+## 6. Create, edit, delete
+- **Everything opens in the main section.** No side panels for editing.
+- **Create = short steps** (a step bar plus a sticky bottom bar with Back, Create now and Next):
+  - Catalog product: What is it → Where facts come from → Review and save. After saving: Details and Sources tabs.
+  - Platform: Details → Software → Assessment (optional) → Review.
+  - Service: Details → Instances → Software → Assessment (optional) → Review.
+- **Step behaviour:**
+  - Step 1 runs the lookups early: the endoflife.date match, and "already in your catalog" with a link to the existing record.
+  - Check source runs automatically once a source is chosen.
+  - Back and Next keep values. Next blocks only on missing required fields and says which.
+  - **Create now** is available from step 1.
+  - The Review step is the D-4 preview; saving follows D-4 unchanged.
+  - After saving, the step bar becomes the editor's tabs or sections, with a confirmation and the obvious next action ("Add to a service").
+- **Edit:** tabs or sections on one page, kept in `?tab=`. Sticky Save bar with the unsaved flag, Discard, Save and More actions. Rarely used fields go under Advanced. Previous / Next buttons move between records of the same list. The back link returns to the list with its view state (`usePreservedViewState`).
+- **Leaving with unsaved changes** asks first. Half-done create flows are kept for the browser session and resume when reopened.
+- **Delete:** under More actions. It always shows what it affects ("Used by 4 installations"). For something still in use, it offers a replacement or blocks the delete; it never leaves broken links.
+
+## 7. States
+- **Loading:** skeleton rows that keep the final dimensions. No spinners replacing whole pages.
+- **Empty, three kinds, never confused:**
+  - nothing yet: say what's missing and give the next step ("No services yet. Add the first, or import from Jira");
+  - no matches: "No matches for these filters", with Clear filters;
+  - failed: what failed and a Retry.
+- **Result pages:** "Record not found" (404) and "Source unavailable" (502), each with a way back.
+- **Evidence refresh results:** a notifications drawer opened from the sidebar's evidence status, listing failures and suggestions per product with links to fix them.
+- Disabled, selected, active and error states keep the same size as the normal state.
+
+## 8. Copy
+- Headings name the task or result ("New product", "Support ends"). Buttons name the action and fit at narrow widths.
+- In new UI copy, use spacing, labels or separate elements instead of middle dots (·) and em dashes as separators.
+- No eyebrow label above a heading. No filler ("one place to track what matters", "clarity", "command center", "seamless").
+- Remove subtitles, repeated headings and totals that add no information. Keep required guidance, warnings, field labels and accessible names.
+- Plain-language names from D-29 ("Software set", "Support ends") stay.
+
+## 9. Banned patterns (from No Slop UI, adapted)
+| Don't | Do instead |
+|---|---|
+| Floating or rounded sidebar shell | Fixed sidebar, solid background, 1 px border |
+| Hero section in the app | One clear title |
+| Metric-card grid as the default layout | Content first; keep only metrics that inform a decision |
+| Asymmetric "creative" layouts, dead space to look premium | Predictable grid/flex, 24–32 px padding |
+| Glass or frosted panels, glow, gradient backgrounds, borders or text | Solid surfaces, 1 px borders |
+| Cards nested to separate single fields | Spacing or a divider; a box only for a separate scope or action |
+| Dramatic shadows (24 px+ blur) | At most `0 2px 8px rgba(0,0,0,.08)` |
+| Pill buttons everywhere, gradient buttons | Solid or outlined, 6–10 px radius |
+| Floating labels, animated underline inputs | Labels above fields, plain border, 2 px focus outline |
+| Animated dropdowns, sliding or scaling modals | Plain list; centred dialog with a fade |
+| Tabs with a sliding pill indicator | Underline indicator |
+| Hover transforms, bounce, spring, scale, page-load animation | Colour, border or shadow change only |
+| Decorative charts, fake activity, badges without data | Only real data |
+| Segoe UI / Arial stacks, mixed serif and sans | IBM Plex Sans and Mono |
+| Random colour combinations | The tokens in section 2 |
+
+## 10. Review checklist (every UI change and milestone)
+- **Fit:** uses existing components and tokens. It matches the neighbouring screen, or the difference is justified.
+- **Workflow:** the main action and a recovery path (Discard, Back, Undo) work. Filtered, empty, failed and long-label states still make sense.
+- **Same start:** compare before and after with the same data, filters, selection and viewport.
+- **Layout:** stable sidebar and toolbar sizes, aligned icons and baselines, no overlap at narrow widths, no horizontal scrolling.
+- **Accessibility:** text meets 4.5:1, visible focus everywhere, keyboard path through the flow, accessible names on icon buttons, status never colour-only.
+- **States:** loading, empty, error, disabled and selected keep their dimensions.
+- **Motion and style:** nothing from section 9; reduced motion respected.
+- **Verdict:**
+  - PASS: the applicable checks have evidence.
+  - REVISE: a relevant check fails or an interaction is untested; name the smallest fix.
+
+## 11. Sources
+- [No Slop UI](https://no-slop-ui.dev) ([repo](https://github.com/LeoStehlik/no-slop-ui), MIT): banned patterns, fallback values, review checklist. Adopted as rules here; the skill itself is not installed.
+- [PatternFly](https://www.patternfly.org/patterns/primary-detail/design-guidelines): filters, bulk selection, empty-state kinds, wizard review and success, notifications drawer.
+- [Carbon status indicators](https://carbondesignsystem.com/patterns/status-indicator-pattern): status as colour, shape, icon and label.
+- Ant Design: label/value layouts, result pages, step forms. daisyUI: paired semantic colour tokens. Open Props: scales for spacing, shadow and easing.
+- [Refactoring UI](https://refactoringui.com/), [NN/g data tables](https://nngroup.com/articles/data-tables), [Linear's UI redesign](https://linear.app/blog/how-we-redesigned-the-linear-ui): hierarchy, density, a dimmed sidebar.
+- [getdesign.md](https://cdn.jsdelivr.net/npm/getdesign@0.6.20/README.md): keeping a design file in the repo for coding agents.

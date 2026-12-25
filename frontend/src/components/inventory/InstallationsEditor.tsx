@@ -9,22 +9,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 import { AssessmentFields } from './fields'
-import { EMPTY_ASSESSMENT } from './marks'
-
-function newInstallation(productId: string): SoftwareInstallation {
-  return {
-    installation_id: productId,
-    product_id: productId,
-    recorded_version: null,
-    provenance: 'manual',
-    evidence_validity: 'unverified',
-    owner_chart_installation_id: null,
-    is_os_layer: false,
-    recorded_lifecycle_phase: null,
-    runtime_dependencies: [],
-    assessment: { ...EMPTY_ASSESSMENT },
-  }
-}
+import { newInstallation } from './installation'
 
 /**
  * Installations of one owner (platform or component profile). Installation IDs default
@@ -38,6 +23,7 @@ export function InstallationsEditor({
   showOsLayer,
   addLabel = 'Add software',
   emptyText = 'No software recorded yet.',
+  showIds = false,
 }: {
   value: SoftwareInstallation[]
   onChange: (v: SoftwareInstallation[]) => void
@@ -45,10 +31,13 @@ export function InstallationsEditor({
   showOsLayer?: boolean
   addLabel?: string
   emptyText?: ReactNode
+  /** Installation and dependency IDs (Advanced, D-29). */
+  showIds?: boolean
 }) {
   const products = useProducts()
   const { options } = useLabels()
   const productOptions = (products.data ?? []).map((p) => ({ value: p.product_id, label: p.display_name }))
+  const productName = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
   const phaseOptions = [{ value: '', label: 'From evidence' }, ...options('LifecycleStatus')]
 
   const set = (idx: number, patch: Partial<SoftwareInstallation>) =>
@@ -60,9 +49,9 @@ export function InstallationsEditor({
 
   return (
     <div className="space-y-2">
-      {value.length === 0 && <p className="text-sm text-muted-foreground">{emptyText}</p>}
+      {value.length === 0 && <p className="text-sm text-text-muted">{emptyText}</p>}
       {products.isSuccess && productOptions.length === 0 && (
-        <p role="status" className="text-sm text-amber-800">
+        <p role="status" className="text-sm text-warning">
           The catalog is empty. Add the product (e.g. OpenShift) in the{' '}
           <a href="/catalog" target="_blank" rel="noreferrer" className="underline">
             Catalog
@@ -71,172 +60,178 @@ export function InstallationsEditor({
         </p>
       )}
       {value.length > 0 && (
-      <table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted-foreground">
-          <tr>
-            <th className="py-1 font-medium">Product</th>
-            <th className="py-1 font-medium">Installation ID</th>
-            <th className="py-1 font-medium">Version</th>
-            <th className="py-1 font-medium">Recorded phase</th>
-            {showOsLayer && <th className="py-1 font-medium">OS layer</th>}
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {value.map((inst, idx) => (
-            <InstallationRow key={idx}>
-              <tr className="border-t align-top">
-                <td className="py-1 pr-2">
-                  <NativeSelect
-                    size="sm"
-                    aria-label="Product"
-                    value={inst.product_id}
-                    onChange={(e) => set(idx, { product_id: e.target.value })}
-                  >
-                    {productOptions.map((o) => (
-                      <NativeSelectOption key={o.value} value={o.value}>
-                        {o.label}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </td>
-                <td className="py-1 pr-2">
-                  <Input
-                    aria-label="Installation ID"
-                    className="h-7 font-mono text-xs"
-                    value={inst.installation_id}
-                    onChange={(e) => set(idx, { installation_id: e.target.value })}
-                  />
-                </td>
-                <td className="py-1 pr-2">
-                  <Input
-                    aria-label="Version"
-                    className="h-7 font-mono text-xs tabular-nums"
-                    value={inst.recorded_version ?? ''}
-                    onChange={(e) => set(idx, { recorded_version: e.target.value || null })}
-                  />
-                </td>
-                <td className="py-1 pr-2">
-                  <NativeSelect
-                    size="sm"
-                    aria-label="Recorded phase"
-                    value={inst.recorded_lifecycle_phase ?? ''}
-                    onChange={(e) =>
-                      set(idx, {
-                        recorded_lifecycle_phase: (e.target.value ||
-                          null) as SoftwareInstallation['recorded_lifecycle_phase'],
-                      })
-                    }
-                  >
-                    {phaseOptions.map((o) => (
-                      <NativeSelectOption key={o.value} value={o.value}>
-                        {o.label}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </td>
-                {showOsLayer && (
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-text-muted">
+            <tr>
+              <th className="py-1 font-medium">Product</th>
+              {showIds && <th className="py-1 font-medium">Installation ID</th>}
+              <th className="py-1 font-medium">Version</th>
+              <th className="py-1 font-medium" title="Used only when no lifecycle source tracks this product">
+                Support status if not tracked
+              </th>
+              {showOsLayer && <th className="py-1 font-medium">OS layer</th>}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {value.map((inst, idx) => (
+              <InstallationRow key={idx}>
+                <tr className="border-t align-top">
                   <td className="py-1 pr-2">
-                    <Checkbox
-                      aria-label="OS layer"
-                      checked={inst.is_os_layer}
-                      onCheckedChange={(c) => set(idx, { is_os_layer: c === true })}
+                    <NativeSelect
+                      size="sm"
+                      aria-label="Product"
+                      value={inst.product_id}
+                      onChange={(e) => set(idx, { product_id: e.target.value })}
+                    >
+                      {productOptions.map((o) => (
+                        <NativeSelectOption key={o.value} value={o.value}>
+                          {o.label}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </td>
+                  {showIds && (
+                    <td className="py-1 pr-2">
+                      <Input
+                        aria-label="Installation ID"
+                        className="h-7 font-mono text-xs"
+                        value={inst.installation_id}
+                        onChange={(e) => set(idx, { installation_id: e.target.value })}
+                      />
+                    </td>
+                  )}
+                  <td className="py-1 pr-2">
+                    <Input
+                      aria-label="Version"
+                      className="h-7 font-mono text-xs tabular-nums"
+                      value={inst.recorded_version ?? ''}
+                      onChange={(e) => set(idx, { recorded_version: e.target.value || null })}
                     />
                   </td>
-                )}
-                <td className="py-1 text-right">
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Remove ${inst.installation_id}`}
-                    onClick={() => onChange(value.filter((_, i) => i !== idx))}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </td>
-              </tr>
-              <tr>
-                <td colSpan={showOsLayer ? 6 : 5} className="pb-2">
-                  <details className="text-xs">
-                    <summary className="cursor-pointer text-muted-foreground">
-                      Runtime dependencies ({inst.runtime_dependencies.length}) and assessment
-                    </summary>
-                    <div className="mt-2 space-y-2 pl-4">
-                      {inst.runtime_dependencies.map((dep, d) => (
-                        <div key={d} className="flex items-center gap-2">
-                          <NativeSelect
-                            size="sm"
-                            aria-label="Runtime product"
-                            value={dep.product_id}
-                            onChange={(e) => setDep(idx, d, { product_id: e.target.value })}
-                          >
-                            {productOptions.map((o) => (
-                              <NativeSelectOption key={o.value} value={o.value}>
-                                {o.label}
-                              </NativeSelectOption>
-                            ))}
-                          </NativeSelect>
-                          <Input
-                            aria-label="Runtime dependency ID"
-                            className="h-7 w-40 font-mono text-xs"
-                            value={dep.dependency_id}
-                            onChange={(e) => setDep(idx, d, { dependency_id: e.target.value })}
-                          />
-                          <Input
-                            aria-label="Runtime version"
-                            className="h-7 w-32 font-mono text-xs tabular-nums"
-                            value={dep.recorded_version ?? ''}
-                            onChange={(e) => setDep(idx, d, { recorded_version: e.target.value || null })}
-                          />
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={`Remove ${dep.dependency_id}`}
-                            onClick={() =>
-                              set(idx, {
-                                runtime_dependencies: inst.runtime_dependencies.filter((_, j) => j !== d),
-                              })
-                            }
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </div>
+                  <td className="py-1 pr-2">
+                    <NativeSelect
+                      size="sm"
+                      aria-label="Support status if not tracked"
+                      value={inst.recorded_lifecycle_phase ?? ''}
+                      onChange={(e) =>
+                        set(idx, {
+                          recorded_lifecycle_phase: (e.target.value ||
+                            null) as SoftwareInstallation['recorded_lifecycle_phase'],
+                        })
+                      }
+                    >
+                      {phaseOptions.map((o) => (
+                        <NativeSelectOption key={o.value} value={o.value}>
+                          {o.label}
+                        </NativeSelectOption>
                       ))}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={productOptions.length === 0}
-                        onClick={() => {
-                          const pid = productOptions[0].value
-                          set(idx, {
-                            runtime_dependencies: [
-                              ...inst.runtime_dependencies,
-                              {
-                                dependency_id: pid,
-                                product_id: pid,
-                                recorded_version: null,
-                                provenance: 'manual',
-                                recorded_lifecycle_phase: null,
-                              },
-                            ],
-                          })
-                        }}
-                      >
-                        <PlusIcon /> Runtime dependency
-                      </Button>
-                      <AssessmentFields
-                        value={inst.assessment}
-                        onChange={(a) => set(idx, { assessment: a })}
-                        pathPrefix={`${pathPrefix}[${inst.installation_id}].assessment`}
+                    </NativeSelect>
+                  </td>
+                  {showOsLayer && (
+                    <td className="py-1 pr-2">
+                      <Checkbox
+                        aria-label="OS layer"
+                        checked={inst.is_os_layer}
+                        onCheckedChange={(c) => set(idx, { is_os_layer: c === true })}
                       />
-                    </div>
-                  </details>
-                </td>
-              </tr>
-            </InstallationRow>
-          ))}
-        </tbody>
-      </table>
+                    </td>
+                  )}
+                  <td className="py-1 text-right">
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Remove ${productName(inst.product_id)} (${inst.installation_id})`}
+                      onClick={() => onChange(value.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={4 + (showOsLayer ? 1 : 0) + (showIds ? 1 : 0)} className="pb-2">
+                    <details className="text-xs">
+                      <summary className="cursor-pointer text-text-muted">
+                        Runtime dependencies ({inst.runtime_dependencies.length}) and assessment
+                      </summary>
+                      <div className="mt-2 space-y-2 pl-4">
+                        {inst.runtime_dependencies.map((dep, d) => (
+                          <div key={d} className="flex items-center gap-2">
+                            <NativeSelect
+                              size="sm"
+                              aria-label="Runtime product"
+                              value={dep.product_id}
+                              onChange={(e) => setDep(idx, d, { product_id: e.target.value })}
+                            >
+                              {productOptions.map((o) => (
+                                <NativeSelectOption key={o.value} value={o.value}>
+                                  {o.label}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                            {showIds && (
+                              <Input
+                                aria-label="Runtime dependency ID"
+                                className="h-7 w-40 font-mono text-xs"
+                                value={dep.dependency_id}
+                                onChange={(e) => setDep(idx, d, { dependency_id: e.target.value })}
+                              />
+                            )}
+                            <Input
+                              aria-label="Runtime version"
+                              className="h-7 w-32 font-mono text-xs tabular-nums"
+                              value={dep.recorded_version ?? ''}
+                              onChange={(e) => setDep(idx, d, { recorded_version: e.target.value || null })}
+                            />
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={`Remove ${dep.dependency_id}`}
+                              onClick={() =>
+                                set(idx, {
+                                  runtime_dependencies: inst.runtime_dependencies.filter((_, j) => j !== d),
+                                })
+                              }
+                            >
+                              <Trash2Icon />
+                            </Button>
+                          </div>
+                        ))}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={productOptions.length === 0}
+                          onClick={() => {
+                            const pid = productOptions[0].value
+                            set(idx, {
+                              runtime_dependencies: [
+                                ...inst.runtime_dependencies,
+                                {
+                                  dependency_id: pid,
+                                  product_id: pid,
+                                  recorded_version: null,
+                                  provenance: 'manual',
+                                  recorded_lifecycle_phase: null,
+                                },
+                              ],
+                            })
+                          }}
+                        >
+                          <PlusIcon /> Runtime dependency
+                        </Button>
+                        <AssessmentFields
+                          value={inst.assessment}
+                          onChange={(a) => set(idx, { assessment: a })}
+                          pathPrefix={`${pathPrefix}[${inst.installation_id}].assessment`}
+                        />
+                      </div>
+                    </details>
+                  </td>
+                </tr>
+              </InstallationRow>
+            ))}
+          </tbody>
+        </table>
       )}
       <Button
         size="sm"

@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import Field
 
 from .common import JiraWorkType, LifecycleStatus, StrictModel
+from .inventory import SoftwareProductDraft
 
 
 class LifecycleEvidence(StrictModel):
@@ -99,3 +100,48 @@ class ProviderOption(StrictModel):
     kinds: list[Literal["lifecycle", "release"]]
     takes_key: bool
     key_hint: str
+    description: str = ""
+    key_label: str = ""
+
+
+class EndoflifeMatch(StrictModel):
+    name: str
+    label: str
+
+
+class CheckedLine(StrictModel):
+    version_line: str
+    support_end_date: date | None = None
+    extended_end_date: date | None = None
+    phase: LifecycleStatus | None = None
+
+
+class SourceCheck(StrictModel):
+    """What one source returns right now ("Check source"); nothing is stored."""
+
+    ok: bool
+    source: str
+    kind: Literal["lifecycle", "release"]
+    message: str | None = None
+    line_count: int = 0
+    lines: list[CheckedLine] = Field(default_factory=list)
+    release_count: int = 0
+    newest_releases: list[str] = Field(default_factory=list)
+
+
+class SourceCheckRequest(StrictModel):
+    draft: SoftwareProductDraft
+    kind: Literal["lifecycle", "release"]
+
+
+class CatalogEntry(StrictModel):
+    """One catalog list row (domain/catalog.py)."""
+
+    product_id: str
+    display_name: str
+    package_type: str
+    lifecycle_source: str | None  # display text
+    release_source: str | None
+    usage_count: int
+    refresh: Literal["ok", "failed", "advisory", "not_refreshed", "no_sources"]
+    refresh_message: str | None = None

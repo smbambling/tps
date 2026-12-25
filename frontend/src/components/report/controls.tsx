@@ -1,12 +1,14 @@
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
 import type { AttentionItem, Page, SnapshotTeam } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { itemHref } from '@/lib/routes'
 
-import { ColumnHeader, Dot } from './badges'
+import { ColumnHeader, BandIcon } from './badges'
 import { TOOLTIPS } from './tooltips'
 
 export function TeamFilter({
@@ -19,12 +21,7 @@ export function TeamFilter({
   onChange: (team_id: string) => void
 }) {
   return (
-    <NativeSelect
-      size="sm"
-      aria-label="Team"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
+    <NativeSelect size="sm" aria-label="Team" value={value} onChange={(e) => onChange(e.target.value)}>
       <NativeSelectOption value="">All teams</NativeSelectOption>
       {teams.map((t) => (
         <NativeSelectOption key={t.team_id} value={t.team_id}>
@@ -46,31 +43,18 @@ export function Pager({ page, onPage }: { page: Page; onPage: (n: number) => voi
       <span>
         Page {page.page} of {pages}
       </span>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={page.page >= pages}
-        onClick={() => onPage(page.page + 1)}
-      >
+      <Button size="sm" variant="outline" disabled={page.page >= pages} onClick={() => onPage(page.page + 1)}>
         Next
       </Button>
     </nav>
   )
 }
 
-export function ExpandButton({
-  open,
-  onToggle,
-  label,
-}: {
-  open: boolean
-  onToggle: () => void
-  label: string
-}) {
+export function ExpandButton({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) {
   return (
     <button
       type="button"
-      className="inline-flex size-5 items-center justify-center rounded hover:bg-muted"
+      className="inline-flex size-5 items-center justify-center rounded hover:bg-surface-muted"
       aria-expanded={open}
       aria-label={`${open ? 'Collapse' : 'Expand'} ${label}`}
       onClick={onToggle}
@@ -92,25 +76,29 @@ export function NeedsAttention({ items }: { items: AttentionItem[] }) {
     <section aria-labelledby="needs-attention" className="rounded-lg border p-3">
       <h2 id="needs-attention" className="mb-2 text-sm font-semibold">
         <ColumnHeader tip={TOOLTIPS.needsAttention}>Needs attention</ColumnHeader>
-        <span className="ml-2 text-xs font-normal text-muted-foreground">{items.length}</span>
+        <span className="ml-2 text-xs font-normal text-text-muted">{items.length}</span>
       </h2>
       {items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Nothing needs attention.</p>
+        <p className="text-xs text-text-muted">Nothing needs attention.</p>
       ) : (
         <ul className="space-y-1 text-sm">
           {shown.map((item) => (
             <li key={`${item.item_type}:${item.item_id}`} className="flex flex-wrap gap-x-3">
-              <span className="font-medium">{item.display_name}</span>
+              <Link className="font-medium hover:underline" to={itemHref(item.item_type, item.item_id)}>
+                {item.display_name}
+              </Link>
               {item.findings.map((f) => (
                 <span key={f.installation_id} className="inline-flex items-center gap-1 text-xs">
-                  <Dot band={f.support_ends_band} />
+                  <BandIcon band={f.support_ends_band} />
                   {f.product_display_name} {f.recorded_version}: {label('FindingCode', f.code)}
-                  {f.support_end_date && <span className="tabular-nums text-muted-foreground">({f.support_end_date})</span>}
+                  {f.support_end_date && (
+                    <span className="tabular-nums text-text-muted">({f.support_end_date})</span>
+                  )}
                   {f.instance_ids.length > 0 && (
-                    <span className="text-muted-foreground">· {f.instance_ids.join(', ')}</span>
+                    <span className="text-text-muted">· {f.instance_ids.join(', ')}</span>
                   )}
                   {f.installation_count > 1 && (
-                    <span className="text-muted-foreground">· {f.installation_count} installations</span>
+                    <span className="text-text-muted">· {f.installation_count} installations</span>
                   )}
                 </span>
               ))}

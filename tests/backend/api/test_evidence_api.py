@@ -43,3 +43,38 @@ def test_invalid_source_blocks_save(client):
     preview = client.post("/api/v1/changes/preview", json=body).json()
     assert [i["code"] for i in preview["impacts"]] == ["invalid_evidence_source"]
     assert client.post("/api/v1/changes/save", json=body).status_code == 422
+
+
+def test_catalog_summary(client, seeded):
+    rows = client.get("/api/v1/catalog/summary").json()
+    pg = next(r for r in rows if r["product_id"] == "postgresql")
+    assert pg["usage_count"] == 2 and pg["refresh"] == "no_sources"
+
+
+def test_endoflife_search_and_check_source(client, monkeypatch):
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded()))
+    evidence.clear_product_list_cache()
+    found = client.get("/api/v1/evidence/endoflife/search", params={"q": "redhat"}).json()
+    assert found == [{"name": "rhel", "label": "Red Hat Enterprise Linux"}]
+
+    draft = {"product_id": "rhel", "display_name": "RHEL", "purpose": ""}
+    ok = client.post(
+        "/api/v1/evidence/check",
+        json={"draft": {**draft, "lifecycle_source": "endoflife:rhel"}, "kind": "lifecycle"},
+    ).json()
+    assert ok["ok"] and ok["line_count"] > 0 and ok["lines"][0]["version_line"]
+
+    missing = client.post(
+        "/api/v1/evidence/check",
+        json={"draft": {**draft, "release_source": "github:nope/nope"}, "kind": "release"},
+    ).json()
+    assert not missing["ok"] and missing["message"]
+
+    unset = client.post("/api/v1/evidence/check", json={"draft": draft, "kind": "release"}).json()
+    assert unset == {**unset, "ok": False, "message": "No release source is set."}
+
+
+def test_endoflife_search_unavailable_is_502(client, monkeypatch):
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded({})))
+    evidence.clear_product_list_cache()
+    assert client.get("/api/v1/evidence/endoflife/search", params={"q": "x"}).status_code == 502

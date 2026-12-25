@@ -12,6 +12,7 @@ from .common import (
     JiraWorkType,
     LifecycleStatus,
     StrictModel,
+    SummaryStatus,
     SupportEndRule,
     SupportEndsBand,
     WorkFilter,
@@ -77,6 +78,25 @@ class FocusItem(StrictModel):
     suggestions: list[FocusSuggestion]
 
 
+class SummaryPart(StrictModel):
+    """How many of a card's records are of one kind (Home mixes platforms and services)."""
+
+    kind: Literal["platform", "service", "software"]
+    count: int
+
+
+class SummaryCard(StrictModel):
+    """One summary card (D-30): a status, how many records have it, the first few names
+    behind it (in report order), and the total for its share bar."""
+
+    status: SummaryStatus
+    count: int
+    total: int
+    names: list[str]
+    more: int
+    parts: list[SummaryPart]
+
+
 class Page(StrictModel):
     page: int
     page_size: int
@@ -85,6 +105,8 @@ class Page(StrictModel):
 
 class PlatformsView(StrictModel):
     meta: SnapshotMeta
+    summary: list[SummaryCard]
+    status: SummaryStatus | None = None
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
     needs_attention: list[AttentionItem]
@@ -95,6 +117,8 @@ class PlatformsView(StrictModel):
 
 class ServicesView(StrictModel):
     meta: SnapshotMeta
+    summary: list[SummaryCard]
+    status: SummaryStatus | None = None
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
     needs_attention: list[AttentionItem]
@@ -117,6 +141,7 @@ class SoftwareRow(StrictModel):
     product_id: str
     display_name: str
     package_type: str
+    has_source: bool = Field(description="The catalog names a lifecycle or release source.")
     installation_count: int
     most_at_risk: EvaluatedInstallation
     installations: list[SoftwareUsage]
@@ -124,6 +149,8 @@ class SoftwareRow(StrictModel):
 
 class SoftwareView(StrictModel):
     meta: SnapshotMeta
+    summary: list[SummaryCard]
+    status: SummaryStatus | None = None
     installation_rollup: ReportRollup
     needs_attention: list[AttentionItem]
     page: Page
@@ -186,6 +213,56 @@ class CompletedWorkRow(StrictModel):
 
 
 CompletedWorkSort = Literal["most_tickets", "fewest_tickets", "name"]
+
+
+class HomeView(StrictModel):
+    """Home (D-29): headline numbers, then Where to focus across platforms and services
+    (one ordering), then Needs attention as the full list of findings."""
+
+    meta: SnapshotMeta
+    summary: list[SummaryCard]
+    platform_rollup: ReportRollup
+    service_rollup: ReportRollup
+    installation_rollup: ReportRollup
+    where_to_focus: list[FocusItem]
+    needs_attention: list[AttentionItem]
+
+
+# --- Record detail pages (D-29): one record with everything already computed. ---
+
+
+class HostedInstance(StrictModel):
+    """A service instance on a platform. Listed for context; never inherited (SPEC §4)."""
+
+    service_id: str
+    service_display_name: str
+    instance_id: str
+    instance_display_name: str
+    lifecycle_status: LifecycleStatus
+    support_ends_band: SupportEndsBand
+
+
+class PlatformDetail(StrictModel):
+    meta: SnapshotMeta
+    platform: EvaluatedPlatform
+    findings: list[Finding]
+    focus: list[FocusSuggestion]
+    work: CompletedWorkRow
+    hosted: list[HostedInstance]
+
+
+class ServiceDetail(StrictModel):
+    meta: SnapshotMeta
+    service: EvaluatedService
+    findings: list[Finding]
+    focus: list[FocusSuggestion]
+    work: CompletedWorkRow
+
+
+class ProductDetail(StrictModel):
+    meta: SnapshotMeta
+    product: SoftwareRow
+    findings: list[Finding]
 
 
 class CompletedWorkView(StrictModel):

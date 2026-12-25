@@ -2,7 +2,7 @@ from typing import Any
 
 from tps.schemas.changesets import ChangePreview
 
-STALE_MESSAGE = "This record changed — reload"
+STALE_MESSAGE = "This record changed. Reload it."
 
 
 class ServiceError(Exception):
