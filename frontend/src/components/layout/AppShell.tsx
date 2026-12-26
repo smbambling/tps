@@ -6,6 +6,7 @@ import { LinkButton } from '@/components/page/LinkButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
 import { areaOf, lastPage, rememberPage, type Area } from '@/lib/areas'
+import { AppMark } from '@/components/brand/AppMark'
 import { cn } from '@/lib/utils'
 
 import { CommandMenu } from './CommandMenu'
@@ -77,7 +78,8 @@ export function AppShell() {
     <div className="flex min-h-screen bg-background text-text">
       <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r bg-sidebar">
         <div className="space-y-3 p-3">
-          <p className="px-2 pt-1 text-sm font-semibold" title="Technology Portfolio & Strategy">
+          <p className="flex items-center gap-2 px-2 pt-1 text-sm font-semibold" title="Technology Portfolio & Strategy">
+            <AppMark />
             TPS
           </p>
           <AreaSwitch area={area} />

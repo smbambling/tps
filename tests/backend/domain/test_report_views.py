@@ -142,13 +142,27 @@ def test_home_summary_mixes_platforms_and_services():
     assert [(p.kind, p.count) for p in red.parts] == [("platform", 1), ("service", 1)]
 
 
-def test_service_matrix_cells_and_columns():
+def test_service_matrix_software_and_rollup():
     m = report.service_matrix(fixture(), team_id=None)
-    assert [c.display_name for c in m.columns] == ["nginx", "OpenJDK", "PostgreSQL"]
     sea, ams, iad = m.services[0].instances
-    assert sea.cells["postgresql"].recorded_version == "10.4"
-    assert iad.cells["postgresql"].recorded_version == "15.2" and "openjdk" not in iad.cells
+    sea_sw = {i.product_id: i for i in sea.software}
+    iad_sw = {i.product_id: i for i in iad.software}
+    assert sea_sw["postgresql"].recorded_version == "10.4"
+    assert iad_sw["postgresql"].recorded_version == "15.2" and "openjdk" not in iad_sw
+    assert [i.sort_key for i in sea.software] == sorted(i.sort_key for i in sea.software)
+    r = sea.rollup
+    total = r.red_count + r.amber_count + r.green_count + r.gray_count
+    assert total == len(sea.software)
     assert sea.profile_shared_with == ["irrd-ams"]
+
+
+def test_record_statuses_are_the_records_own_risk():
+    snap_ = fixture()
+    st = report.record_statuses(snap_)
+    for p in snap_.platforms:
+        assert st.platforms[p.platform_id].support_ends_band == p.support_ends_band
+    for s in snap_.services:
+        assert st.services[s.service_id].lifecycle_status == s.lifecycle_status
 
 
 def _work_snap():

@@ -52,3 +52,22 @@ def test_minor_release_dates_use_earliest_stable_dated_release():
         release("k3s", "v1.32.0+k3s1"),  # channel entry: no date
     ]
     assert currency.minor_release_dates(rels) == {(1, 31): date(2024, 8, 13)}
+
+
+RHEL = [release("rhel", "7.9"), release("rhel", "8.10"), release("rhel", "10.3")]
+
+
+@pytest.mark.parametrize(
+    ("recorded", "line", "label", "in_line", "newest"),
+    [
+        ("7.9", "7", "7.x", None, "10.3"),  # current in 7.x, newer overall
+        ("7.8", "7", "7.x", "7.9", "10.3"),
+        ("10.3", "10", "10.x", None, None),
+        ("15.2", None, "15.2.x", None, None),  # nothing comparable
+        (None, None, None, None, None),
+    ],
+)
+def test_other_releases_show_both_scopes(recorded, line, label, in_line, newest):
+    rels = [*RHEL, release("rhel", "7.10-beta", prerelease=True)]
+    out = currency.other_releases(recorded, rels, line)
+    assert (out.line_label, out.latest_in_line, out.newest_stable) == (label, in_line, newest)

@@ -39,6 +39,7 @@ import type {
   PlatformDetail,
   ProductDetail,
   ServiceDetail,
+  RecordStatuses,
   ServiceMatrix,
   ServicesView,
   SnapshotMeta,
@@ -89,6 +90,13 @@ export const useSoftwareView = (p: PageParams) =>
   useQuery({
     queryKey: [...keys.report, 'software', p],
     queryFn: () => api<SoftwareView>('/report/overview/software', { query: { ...p } }),
+    ...keep,
+  })
+
+export const useRecordStatuses = () =>
+  useQuery({
+    queryKey: [...keys.report, 'inventory-status'],
+    queryFn: () => api<RecordStatuses>('/report/inventory-status'),
     ...keep,
   })
 

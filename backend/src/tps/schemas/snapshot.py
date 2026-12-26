@@ -42,6 +42,10 @@ class EvaluatedInstallation(StrictModel):
     currency_band: CurrencyBand
     release_provider: str | None = None
     update_to: str | None = None  # set only when an update is confirmed (`15.2 → 15.20`)
+    # Both scopes for display (D-31); the band still follows the product's update check.
+    release_line: str | None = None  # e.g. "7.x"
+    latest_in_line: str | None = None  # newer stable release in the line
+    newest_stable: str | None = None  # newer stable release overall
     sort_key: SortKey
 
 

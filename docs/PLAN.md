@@ -100,10 +100,18 @@ Rules for working through this plan:
 - [x] Create flows: step bar for catalog product, platform and service (Create now, Back/Next keep values, Review = D-4 preview, steps become tabs after save, session drafts, duplicate check on step 1)
 - [x] Catalog editor moves from the side panel to the main section, with Previous/Next and back link keeping view state; compact source picker (select + description)
 - [x] Copy pass: no middle dots or em dashes as separators, no redundant subtitles, headings name the task
-- [ ] Review checklist (DESIGN.md §10) run on every page; screenshots light theme (checklist run from code and tests; screenshots pending: no browser in the M10 session)
+- [ ] Review checklist (DESIGN.md §10) run on every page; screenshots light theme (checklist run from code and tests; screenshots pending: no browser in the M10 session; moved to M12)
 
 ## M11: Report pages
-- [ ] Service matrix: no horizontal scrolling (services × status, or a Services-tab view)
-- [ ] Completed work: work-mix bar with counts, drivers that fit, hide records with no tickets by default
-- [ ] Inventory: search, status column, labelled actions, readable categories
-- [ ] Jira: import page only (drivers move to Settings), proper file picker, plainer wording
+- [x] Service matrix: no horizontal scrolling (services × status, or a Services-tab view)
+- [x] Completed work: work-mix bar with counts, drivers that fit, hide records with no tickets by default
+- [x] Inventory: search, status column, labelled actions, readable categories
+- [x] Jira: import page only (drivers move to Settings), proper file picker, plainer wording
+
+## M12: Review, type safety & Helm catalog help
+- [ ] Review checklist (DESIGN.md §10) on every page in a browser with light-theme screenshots (carried from M10), including the M11 pages, the Version column tags (D-31) and the favicon
+- [ ] Python static type checking in compose (pyright, ty or pyrefly), strict on `backend/src/tps/domain/` first, `assert_never` for exhaustive `match`; add the command to the wrap-up list
+- [ ] Artifact Hub release source `artifacthub:<repo>/<chart>` (D-33): versions, dates, deprecated flag, OCI charts; works in Check source and Refresh evidence
+- [ ] Add to catalog from Discover (D-32): Not in catalog group, suggestions from Artifact Hub declared images, endoflife.date / GitHub source guesses, default selection, duplicate name check, Add N to catalog via preview → save
+- [ ] GitHub releases-feed fallback when the API quota is exhausted (D-33), noted in the refresh run
+- [ ] Copy: remove the middle-dot separator from the Discover status notes

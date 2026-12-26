@@ -7,13 +7,13 @@ import { ApiError } from '@/api/client'
 import { previewJiraImport, useJiraImport, useJiraImports, useJiraStatus } from '@/api/queries'
 import type { JiraImportReport, JiraUpload, UnattributedTicket, UnknownDriver } from '@/api/types'
 import { ErrorNote } from '@/components/inventory/editFlow'
+import { FilePicker } from '@/components/page/FilePicker'
 import { PageHeader } from '@/components/page/Page'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDateTime } from '@/lib/format'
 
-const REASON = { no_components: 'No component', no_matching_component: 'No matching component' }
+const REASON = { no_components: 'No component', no_matching_component: 'Component not in inventory' }
 
 export function JiraPage() {
   const status = useJiraStatus()
@@ -21,45 +21,39 @@ export function JiraPage() {
     <div className="max-w-5xl space-y-6">
       <PageHeader
         title="Jira import"
-        description={
-          <>
-            Upload a CSV export of completed tickets. Importing the same ticket again updates it, so overlapping exports
-            never double-count.{status.data && ` ${status.data.ticket_count} tickets stored.`}
-          </>
-        }
+        description="Upload a Jira CSV export of completed tickets. Tickets already imported are updated, not counted twice."
       />
-      <ImportSection />
-      {status.data && <StoredTickets unattributed={status.data.unattributed} />}
-      {(status.data?.unknown_drivers.length ?? 0) > 0 && (
-        <p className="text-sm text-warning">
-          Stored tickets use drivers that aren't in the list:{' '}
-          {status.data!.unknown_drivers.map((d) => `${d.value} (${d.ticket_count})`).join(', ')}.{' '}
-          <Link to="/settings" className="underline underline-offset-4">
-            Manage drivers in Settings
-          </Link>
+      {status.data && (
+        <p className="text-sm text-text-muted">
+          <span className="font-mono text-text tabular-nums">{status.data.ticket_count}</span> tickets stored.
         </p>
       )}
+      <ImportSection />
+      {status.data && <StoredTickets unattributed={status.data.unattributed} />}
       <ImportHistory />
     </div>
   )
 }
 
 function ImportSection() {
+  const [file, setFile] = useState<File | null>(null)
   const [upload, setUpload] = useState<JiraUpload | null>(null)
   const [report, setReport] = useState<JiraImportReport | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
   const run = useJiraImport()
 
-  const choose = async (file: File | undefined) => {
+  const choose = async (next: File | null) => {
+    setFile(next)
     setReport(null)
     setError(null)
-    if (!file) return setUpload(null)
-    const next = { filename: file.name, content: await file.text() }
-    setUpload(next)
+    run.reset()
+    if (!next) return setUpload(null)
+    const body = { filename: next.name, content: await next.text() }
+    setUpload(body)
     setBusy(true)
     try {
-      setReport(await previewJiraImport(next))
+      setReport(await previewJiraImport(body))
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError(0, String(e)))
     } finally {
@@ -70,19 +64,20 @@ function ImportSection() {
   const canImport = !!report && report.file_errors.length === 0 && report.ticket_count > 0
 
   return (
-    <section aria-label="Import CSV" className="space-y-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <h3 className="text-sm font-semibold">Import CSV</h3>
-        <Input
-          type="file"
-          accept=".csv,text/csv"
-          aria-label="Jira CSV export"
-          className="h-8 w-80"
-          onChange={(e) => void choose(e.target.files?.[0])}
-        />
+    <section aria-label="Import a CSV file" className="space-y-3">
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-80 flex-1">
+          <FilePicker
+            label="Jira CSV export"
+            accept=".csv,text/csv"
+            file={file}
+            onChange={(f) => void choose(f)}
+            disabled={run.isPending}
+          />
+        </div>
         <Button
-          size="sm"
           disabled={!canImport || run.isPending}
+          className="mt-4"
           onClick={() =>
             upload &&
             run.mutate(upload, {
@@ -90,14 +85,18 @@ function ImportSection() {
                 toast.success(`Imported ${r.report.ticket_count} tickets`)
                 setReport(null)
                 setUpload(null)
+                setFile(null)
               },
             })
           }
         >
           <UploadIcon /> {run.isPending ? 'Importing…' : 'Import'}
         </Button>
-        {busy && <span className="text-xs text-text-muted">Reading…</span>}
       </div>
+      {busy && <p className="text-xs text-text-muted">Checking the file…</p>}
+      {!file && !busy && (
+        <p className="text-xs text-text-muted">You'll see what the file contains before anything is imported.</p>
+      )}
       <ErrorNote error={error ?? (run.error instanceof ApiError ? run.error : null)} />
       {report && <ImportReport report={report} />}
     </section>
@@ -115,8 +114,8 @@ function ImportReport({ report }: { report: JiraImportReport }) {
         </ul>
       )}
       <p className="text-sm tabular-nums">
-        {report.filename}: {report.row_count} rows → {report.ticket_count} tickets: {report.new_count} new,{" "}
-        {report.updated_count} updated, {report.unchanged_count} unchanged
+        {report.row_count} rows, {report.ticket_count} tickets: {report.new_count} new, {report.updated_count} updated,{' '}
+        {report.unchanged_count} unchanged
       </p>
       {report.issues.length > 0 && (
         <ul aria-label="Row warnings" className="max-h-40 space-y-0.5 overflow-y-auto text-xs">
@@ -132,7 +131,7 @@ function ImportReport({ report }: { report: JiraImportReport }) {
       {report.unattributed.length > 0 && (
         <UnattributedTable
           items={report.unattributed}
-          caption="Rows TPS can't attribute (imported, but counted nowhere)"
+          caption="Tickets TPS can't link to a service or platform (imported, but not counted anywhere)"
         />
       )}
     </div>
@@ -142,7 +141,10 @@ function ImportReport({ report }: { report: JiraImportReport }) {
 function UnknownDrivers({ items }: { items: UnknownDriver[] }) {
   return (
     <p className="text-xs text-warning">
-      Drivers not in the list (imported anyway): {items.map((d) => `${d.value} (${d.ticket_count})`).join(', ')}
+      Drivers not in your list (imported anyway): {items.map((d) => `${d.value} (${d.ticket_count})`).join(', ')}.{' '}
+      <Link to="/settings" className="text-primary underline underline-offset-4">
+        Manage drivers in Settings
+      </Link>
     </p>
   )
 }
@@ -166,7 +168,7 @@ function UnattributedTable({ items, caption }: { items: UnattributedTicket[]; ca
             {items.map((u) => (
               <TableRow key={u.key}>
                 <TableCell className="font-mono text-xs">{u.key}</TableCell>
-                <TableCell className="font-mono text-xs">{u.components.join(', ') || '—'}</TableCell>
+                <TableCell className="font-mono text-xs">{u.components.join(', ') || 'None'}</TableCell>
                 <TableCell className="text-xs">{REASON[u.reason]}</TableCell>
               </TableRow>
             ))}
@@ -181,7 +183,10 @@ function StoredTickets({ unattributed }: { unattributed: UnattributedTicket[] })
   if (unattributed.length === 0) return null
   return (
     <section aria-label="Unattributed tickets" className="rounded-lg border p-3">
-      <UnattributedTable items={unattributed} caption="Stored tickets no service or platform component matches today" />
+      <UnattributedTable
+        items={unattributed}
+        caption="Stored tickets not linked to a service or platform yet (add the component to a record to count them)"
+      />
     </section>
   )
 }

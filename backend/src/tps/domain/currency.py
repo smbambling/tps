@@ -54,6 +54,38 @@ def compare(
     return Comparison(update_available=best[0].key > current.key, latest=best[1])
 
 
+@dataclass(frozen=True)
+class OtherReleases:
+    """Both scopes side by side (D-31), for display only: neither changes the band."""
+
+    line_label: str | None  # e.g. "7.x"; None when the version is unparseable
+    latest_in_line: str | None  # newest stable in the release line, when newer than recorded
+    newest_stable: str | None  # newest stable overall, when newer than recorded
+
+
+def other_releases(
+    recorded: str | None,
+    releases: Iterable[ReleaseEvidence],
+    line: str | None = None,
+) -> OtherReleases:
+    current = versions.parse(recorded)
+    if current is None:
+        return OtherReleases(None, None, None)
+    rels = list(releases)
+    prefix = scope_prefix(current, line)
+    label = ".".join(str(n) for n in prefix) + ".x" if prefix else None
+
+    def newer(scope: ComparisonScope) -> str | None:
+        c = compare(recorded, rels, scope, line)
+        return c.latest.version if c.update_available and c.latest else None
+
+    return OtherReleases(
+        line_label=label,
+        latest_in_line=newer(ComparisonScope.SAME_LINE),
+        newest_stable=newer(ComparisonScope.LATEST_STABLE),
+    )
+
+
 def minor_release_dates(releases: Iterable[ReleaseEvidence]) -> Mapping[tuple[int, int], date]:
     """Earliest stable release date per (major, minor): feeds the K3s/RKE2 N−2 rule."""
     out: dict[tuple[int, int], date] = {}

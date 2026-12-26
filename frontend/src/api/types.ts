@@ -246,6 +246,10 @@ export interface EvaluatedInstallation {
   currency_band: CurrencyBand
   release_provider: string | null
   update_to: string | null
+  /** Both update scopes for display (D-31); the band follows the product's update check. */
+  release_line?: string | null
+  latest_in_line?: string | null
+  newest_stable?: string | null
   sort_key: unknown[]
 }
 
@@ -429,11 +433,6 @@ export interface SoftwareView {
   rows: SoftwareRow[]
 }
 
-export interface MatrixColumn {
-  product_id: string
-  display_name: string
-}
-
 export interface MatrixInstance {
   instance_id: string
   display_name: string
@@ -445,7 +444,9 @@ export interface MatrixInstance {
   lifecycle_status: LifecycleStatus
   support_ends_band: SupportEndsBand
   has_confirmed_update: boolean
-  cells: Record<string, EvaluatedInstallation>
+  rollup: ReportRollup
+  /** The most-at-risk installation of each product, in the backend's order. */
+  software: EvaluatedInstallation[]
 }
 
 export interface MatrixService {
@@ -458,8 +459,20 @@ export interface MatrixService {
 
 export interface ServiceMatrix {
   meta: SnapshotMeta
-  columns: MatrixColumn[]
   services: MatrixService[]
+}
+
+export interface RecordStatus {
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  earliest_support_end_date: string | null
+  has_confirmed_update: boolean
+}
+
+export interface RecordStatuses {
+  meta: SnapshotMeta
+  platforms: Record<string, RecordStatus>
+  services: Record<string, RecordStatus>
 }
 
 export interface WorkMixEntry {

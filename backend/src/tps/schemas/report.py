@@ -157,11 +157,6 @@ class SoftwareView(StrictModel):
     rows: list[SoftwareRow]
 
 
-class MatrixColumn(StrictModel):
-    product_id: str
-    display_name: str
-
-
 class MatrixInstance(StrictModel):
     instance_id: str
     display_name: str
@@ -173,7 +168,9 @@ class MatrixInstance(StrictModel):
     lifecycle_status: LifecycleStatus
     support_ends_band: SupportEndsBand
     has_confirmed_update: bool
-    cells: dict[str, EvaluatedInstallation]  # product_id → most-at-risk installation
+    rollup: ReportRollup  # support-ends bands and updates of the instance's installations
+    # The most-at-risk installation of each product, in sort-key order.
+    software: list[EvaluatedInstallation]
 
 
 class MatrixService(StrictModel):
@@ -186,7 +183,6 @@ class MatrixService(StrictModel):
 
 class ServiceMatrix(StrictModel):
     meta: SnapshotMeta
-    columns: list[MatrixColumn]
     services: list[MatrixService]
 
 
@@ -263,6 +259,21 @@ class ProductDetail(StrictModel):
     meta: SnapshotMeta
     product: SoftwareRow
     findings: list[Finding]
+
+
+class RecordStatus(StrictModel):
+    """A platform's or service's own risk, for the Inventory status column."""
+
+    lifecycle_status: LifecycleStatus
+    support_ends_band: SupportEndsBand
+    earliest_support_end_date: date | None
+    has_confirmed_update: bool
+
+
+class RecordStatuses(StrictModel):
+    meta: SnapshotMeta
+    platforms: dict[str, RecordStatus]
+    services: dict[str, RecordStatus]
 
 
 class CompletedWorkView(StrictModel):

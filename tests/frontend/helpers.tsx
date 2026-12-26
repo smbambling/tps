@@ -11,6 +11,7 @@ export const LABELS = {
   SupportEndsBand: { red: 'EOL', amber: 'Ends soon', green: 'Supported', gray: 'Unknown' },
   SummaryStatus: { red: 'EOL', amber: 'Ends soon', update: 'Updates available', gray: 'Unknown' },
   PackageType: { software: 'Software', 'helm-chart': 'Helm chart' },
+  PlatformCategory: { physical: 'Physical', vm: 'VM', cluster: 'Cluster', managed: 'Managed service', appliance: 'Appliance', other: 'Other' },
   SupportEndRule: { vendor: 'Vendor date', 'n-minus-2': 'N−2 rule' },
   WorkFilter: {
     all: 'All work',

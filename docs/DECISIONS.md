@@ -178,6 +178,39 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
     - The support-ends band labels are EOL, Ends soon, Supported and Unknown. Lifecycle Maintenance and Extended use the warning triangle with their own word.
     - The table toolkit is applied to Overview and Catalog; M11 applies it to the other report pages. Column sorting on Overview is offered only when every row fits on one page.
     - The catalog editor has two tabs, Details and Sources, with rarely used fields under Advanced. A create flow's draft is kept for the browser session, so leaving a create flow does not ask; editing an existing record still does.
+  - **Built in M11 (2026-12-25):**
+    - Service matrix is services × status: one row per instance with its own Lifecycle and Support ends, a Software rollup (support-ends counts over the most-at-risk installation of each product) and an Updates count. Expanding the row lists each product. There are no per-product columns. The response carries `rollup` and an ordered `software` list per instance, replacing `columns`/`cells`.
+    - Inventory shows each record's own Lifecycle and Support ends from `GET /report/inventory-status` (`domain/report.py record_statuses`). Records not yet in the snapshot say so. Row actions are an Edit icon and a ⋯ menu (Edit, Duplicate, View in report). Platforms filter by category; editor Previous / Next follows the same search and category.
+    - Completed work hides records with no tickets (for the current work-type filter) until "Show records with no tickets" is on. The work mix is a thin bar of the backend's percents plus written counts, in primary shades, never status colours. Drivers show the top two by count and "+N more" with all of them in a tooltip.
+    - The Jira page is import only: a file picker with drag and drop, preview, import, unlinked tickets and history. Unknown drivers in stored tickets are shown in Settings. The import preview still warns about them and links there.
+
+- **D-31 Both update scopes in the Version column (2026-12-25, user):** next to the arrow (`update_to`, from the product's Update check), the Version column shows the other scope in grey when it is newer and not already the arrow target. That is the newest stable release in the version's release line ("7.x 7.10") or the newest stable release overall ("Latest 10.3").
+  - Computed in `domain/currency.py other_releases` as `release_line`, `latest_in_line` and `newest_stable` on each evaluated installation. The release line is the lifecycle line when one matched, else major.minor. Pre-releases never count.
+  - Display only: the currency band, findings, sorting and summary cards still follow the configured scope (D-7). Nothing is shown when currency is Gray (no comparison, stale chart context, missing K3s/RKE2 revision).
+  - Display: the version, the arrow target and a grey tag sit in fixed-width slots so they line up down a column. The tag reads "Latest 1.31.11" (newest overall) or "4.20.x 4.20.48" (newest in the line, when the arrow already goes to the newest overall). Release names drop build metadata (`17.0.21.1+2` → `17.0.21.1`, `lib/format.ts shortVersion`); K3s/RKE2 revisions stay. The hover text gives everything in full, including "this version" when the recorded version is already the newest in its line.
+  - Service matrix: the Updates count lists each product's update and latest release on hover or focus. Expand all / Collapse all opens every instance; the state is kept with the page's view.
+
+- **D-32 Add to catalog from Helm discovery (2026-12-26, user):** discovered chart components that match no catalog product can be added to the catalog from the Discover dialog, with suggestions the user confirms. The catalog is never changed automatically (SPEC §3.4 spirit, D-18).
+  - Unmatched candidates are listed as **Not in catalog**. Each gets a suggested product:
+    - a clean display name from the image (`quay.io/prometheus/prometheus` → Prometheus);
+    - an endoflife.date key from the existing name lookup (D-25), preferred;
+    - otherwise a GitHub repository guessed from the chart's source links or the image path, shown as a suggestion to check.
+  - Suggestions use the Artifact Hub images declared for that exact chart version (D-33) when the chart is listed there; otherwise Discover's findings alone.
+  - Default selection: declared images with a source match start ticked. Helpers with nothing to track (config reloaders, webhook cert generators, `kubectl`/`busybox`, init containers) and anything Artifact Hub does not declare start unticked.
+  - A name check flags a suggestion that looks like an existing product ("prometheus-operator: did you mean Prometheus Operator?") before anything is created.
+  - **Add N to catalog** creates the products through the normal preview → save (D-4), each with its source. Discover then re-matches. Adopting components stays the separate, explicit step it is today (D-27).
+  - Name cleaning, source guesses, default selection and the duplicate check live in `domain/`; the dialog only renders them.
+
+- **D-33 Artifact Hub and the GitHub limit (2026-12-26, user):**
+  - **Artifact Hub** (`https://artifacthub.io/api/v1`, public, no key), for Helm charts only:
+    - New release source `artifacthub:<repository>/<chart>` (e.g. `artifacthub:prometheus-community/kube-prometheus-stack`) beside `helm`. One package document gives available versions with dates and app versions, plus prerelease, deprecated and "contains security updates" flags. It also covers OCI-hosted charts, which `helm` cannot read (D-25).
+    - Per-version declared images (`/packages/helm/<repo>/<chart>/<version>`) feed D-32's suggestions and are shown beside Discover's findings. Discover still reads the exact chart archive; Artifact Hub never replaces it, and its images never set an installed version.
+    - A deprecated chart shows that as a fact on the product. Security report counts are **not** shown (an update or scan never implies a vulnerability, D-7); at most a link to the Artifact Hub page.
+    - Requests follow the evidence download limits (D-25); a failed Artifact Hub source keeps its previous evidence.
+  - **GitHub rate limit:**
+    - `GITHUB_TOKEN` (already supported, D-25) stays the main fix: 5,000 requests an hour instead of 60. The UI says so when the quota runs out.
+    - Fallback for `github:<owner>/<repo>`: when the API quota is exhausted, read `https://github.com/<owner>/<repo>/releases.atom` (outside the API quota). It lists only recent releases: enough for currency (newer release and its date), not for the K3s/RKE2 N−2 rule, so `*-channels` sources keep the API and channels. The refresh run notes which sources used the feed.
+    - endoflife.date stays preferred wherever it lists the product (D-25 convention).
 
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.

@@ -49,6 +49,21 @@ test('upload previews the report, then imports the same file', async () => {
   expect(api.find('POST', '/jira/imports')[0].body).toEqual({ filename: 'q1.csv', content: 'Issue key,Component/s\nOPS-1,irrd\n' })
 })
 
+test('file picker shows the chosen file and clears it; stored drivers live in Settings', async () => {
+  mockApi(routes())
+  renderApp('/jira')
+  expect(await screen.findByRole('button', { name: /Choose CSV file/ })).toBeInTheDocument()
+  // The stored-tickets unknown-drivers notice moved to Settings.
+  expect(screen.queryByText(/Snacks \(4\)/)).not.toBeInTheDocument()
+  await userEvent.upload(screen.getByLabelText('Jira CSV export'), new File(['x'], 'q1.csv'))
+  const preview = await screen.findByLabelText('Import preview')
+  expect(within(preview).getByRole('link', { name: 'Manage drivers in Settings' })).toHaveAttribute('href', '/settings')
+  expect(within(preview).getByText('Component not in inventory')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Clear q1.csv' }))
+  expect(screen.queryByLabelText('Import preview')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Import$/ })).toBeDisabled()
+})
+
 test('file errors disable Import', async () => {
   mockApi(routes({ 'POST /jira/imports/preview': () => ({ ...REPORT, file_errors: ['Missing column: Component/s.'], ticket_count: 0 }) }))
   renderApp('/jira')

@@ -32,10 +32,16 @@ def test_overview_tabs_matrix_and_completed_work(client, seeded):
     assert software["rows"][0]["installation_count"] == 2
 
     matrix = client.get("/api/v1/report/service-matrix").json()
-    assert [c["product_id"] for c in matrix["columns"]] == ["nginx", "postgresql"]
-    assert (
-        matrix["services"][0]["instances"][0]["cells"]["postgresql"]["recorded_version"] == "15.2"
-    )
+    assert "columns" not in matrix
+    first = matrix["services"][0]["instances"][0]
+    pg = next(i for i in first["software"] if i["product_id"] == "postgresql")
+    assert pg["recorded_version"] == "15.2"
+    assert set(first["rollup"]) >= {"red_count", "gray_count", "confirmed_update_count"}
+
+    inv = client.get("/api/v1/report/inventory-status").json()
+    assert set(inv["services"]) == {"irrd"}
+    assert {p["platform_id"] for p in platforms["rows"]} <= set(inv["platforms"])
+    assert inv["services"]["irrd"]["support_ends_band"] == svc["support_ends_band"]
 
     work = client.get(
         "/api/v1/report/completed-work",

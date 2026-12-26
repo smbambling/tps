@@ -2,11 +2,12 @@ import { InfoIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { useLabels } from '@/api/queries'
-import type { EvaluatedInstallation, LifecycleStatus, SupportEndRule, SupportEndsBand } from '@/api/types'
+import type { EvaluatedInstallation, LifecycleStatus, ReportRollup, SupportEndRule, SupportEndsBand } from '@/api/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { shortVersion } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { StatusBadge, StatusIcon } from './Status'
+import { StatusBadge, StatusIcon, StatusText } from './Status'
 import { BAND_TONE, LIFECYCLE_TONE } from './statusTone'
 
 /** The support-ends shape for a band, named by the backend's band label. */
@@ -15,6 +16,29 @@ export function BandIcon({ band, className }: { band: SupportEndsBand; className
   return (
     <span role="img" aria-label={label('SupportEndsBand', band)} className={cn('inline-flex', className)}>
       <StatusIcon tone={BAND_TONE[band]} />
+    </span>
+  )
+}
+
+const ROLLUP_BANDS: [SupportEndsBand, keyof ReportRollup][] = [
+  ['red', 'red_count'],
+  ['amber', 'amber_count'],
+  ['green', 'green_count'],
+  ['gray', 'gray_count'],
+]
+
+/** The backend's support-ends rollup as "2 EOL  1 Ends soon  9 Supported"; zero counts hidden. */
+export function RollupCounts({ rollup }: { rollup: ReportRollup }) {
+  const { label } = useLabels()
+  const parts = ROLLUP_BANDS.filter(([, k]) => rollup[k] > 0)
+  if (parts.length === 0) return <span className="text-xs text-text-muted">No software</span>
+  return (
+    <span className="inline-flex items-center gap-3 whitespace-nowrap text-xs">
+      {parts.map(([band, k]) => (
+        <StatusText key={band} tone={BAND_TONE[band]}>
+          <span className="font-mono tabular-nums">{rollup[k]}</span> {label('SupportEndsBand', band)}
+        </StatusText>
+      ))}
     </span>
   )
 }
@@ -58,29 +82,65 @@ export function RunwayCell({
   )
 }
 
-/** Version with the update inline (`15.2 → 15.20`), provenance in the title. */
+/**
+ * Version with the update inline (`15.2 → 15.20`), then the other update scope (D-31) as a
+ * grey tag: "Latest 1.31.11" (newest stable overall) or "4.20.x 4.20.48" (newest in the
+ * release line). Fixed slot widths line versions, arrows and tags up down a column.
+ * Build metadata is dropped from release names; the hover text has them in full.
+ */
 export function VersionCell({
   inst,
 }: {
   inst: Pick<EvaluatedInstallation, 'recorded_version' | 'update_to' | 'version_complete'> &
-    Partial<Pick<EvaluatedInstallation, 'release_provider' | 'provenance' | 'evidence_validity'>>
+    Partial<
+      Pick<
+        EvaluatedInstallation,
+        'release_provider' | 'provenance' | 'evidence_validity' | 'release_line' | 'latest_in_line' | 'newest_stable'
+      >
+    >
 }) {
   const { label } = useLabels()
   const stale = inst.evidence_validity === 'stale-chart-context'
+  const { update_to, latest_in_line, newest_stable, release_line } = inst
+  const tag =
+    newest_stable && newest_stable !== update_to && newest_stable !== latest_in_line
+      ? { word: 'Latest', version: newest_stable, label: `Latest stable release: ${newest_stable}` }
+      : latest_in_line && latest_in_line !== update_to
+        ? { word: release_line ?? 'Line', version: latest_in_line, label: `Newest in ${release_line}: ${latest_in_line}` }
+        : null
   const title = [
     inst.provenance && inst.provenance !== 'manual'
       ? `Version from: ${label('VersionProvenance', inst.provenance)}`
       : null,
+    update_to ? `Update: ${update_to}` : null,
+    release_line ? `Newest in ${release_line}: ${latest_in_line ?? `${inst.recorded_version} (this version)`}` : null,
+    release_line ? `Latest stable release: ${newest_stable ?? latest_in_line ?? inst.recorded_version}` : null,
     inst.release_provider ? `Releases: ${inst.release_provider}` : null,
   ]
     .filter(Boolean)
     .join('\n')
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs" title={title || undefined}>
-      {inst.recorded_version ?? <span className="font-sans text-text-muted">Not recorded</span>}
-      {inst.update_to && (
-        <span className="text-primary" aria-label={`update available to ${inst.update_to}`}>
-          → {inst.update_to}
+      <span className="min-w-[8ch]">
+        {inst.recorded_version ?? <span className="font-sans text-text-muted">Not recorded</span>}
+      </span>
+      <span className="min-w-[11ch]">
+        {update_to && (
+          <span className="text-primary" aria-label={`update available to ${update_to}`}>
+            → {shortVersion(update_to)}
+          </span>
+        )}
+      </span>
+      {tag && (
+        <span
+          role="img"
+          aria-label={tag.label}
+          className="inline-flex h-5 items-center gap-1 rounded-sm bg-neutral-subtle px-1.5 text-text-muted"
+        >
+          <span aria-hidden className="font-sans">
+            {tag.word}
+          </span>
+          <span aria-hidden>{shortVersion(tag.version)}</span>
         </span>
       )}
       {stale && (

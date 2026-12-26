@@ -19,3 +19,11 @@ export function formatDateTime(value: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return value
   return `${formatDate(value)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
+
+/**
+ * A release name without Java-style build metadata (`17.0.21.1+2` → `17.0.21.1`), for
+ * display only. K3s/RKE2 revisions (`+k3s1`, `+rke2r1`) are real releases and stay.
+ */
+export function shortVersion(value: string): string {
+  return value.replace(/\+(?!(?:k3s|rke2r)\d+$)[0-9A-Za-z.-]+$/, '')
+}

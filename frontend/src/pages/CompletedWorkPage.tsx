@@ -1,15 +1,31 @@
 import { Fragment, useEffect, useState } from 'react'
+import { Link } from 'react-router'
 
 import { useCompletedWork, useLabels } from '@/api/queries'
 import type { CompletedWorkRow, CompletedWorkSort, WorkFilter } from '@/api/types'
-import { LoadFailed, SkeletonTable } from '@/components/page/States'
+import { LinkButton } from '@/components/page/LinkButton'
+import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { ColumnHeader } from '@/components/report/badges'
-import { ExpandButton, TeamFilter } from '@/components/report/controls'
+import { ExpandButton } from '@/components/report/controls'
 import { TOOLTIPS } from '@/components/report/tooltips'
+import { WorkMixBar } from '@/components/report/WorkMixBar'
+import { useTableSettings } from '@/components/table/tableState'
+import {
+  ActiveFilters,
+  AddFilter,
+  FilterChip,
+  TableSettings,
+  Truncate,
+  type ActiveFilter,
+  type ColumnDef,
+} from '@/components/table/toolkit'
+import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useExpandedRows, usePreservedScroll, usePreservedViewState } from '@/hooks/usePreservedViewState'
+import { platformHref, serviceHref } from '@/lib/routes'
 
 const SORTS: { value: CompletedWorkSort; label: string }[] = [
   { value: 'most_tickets', label: 'Most tickets' },
@@ -17,12 +33,26 @@ const SORTS: { value: CompletedWorkSort; label: string }[] = [
   { value: 'name', label: 'Name A–Z' },
 ]
 
-const DEFAULTS = { q: '', sort: 'most_tickets', work_type: 'all', team_id: '', open: '' }
+const WORK_CHIPS: WorkFilter[] = ['feature', 'maintenance', 'unplanned', 'maintenance_unplanned']
+
+const COLUMNS: ColumnDef[] = [
+  { key: 'name', label: 'Record', hideable: false },
+  { key: 'tickets', label: 'Tickets', hideable: false },
+  { key: 'mix', label: 'Work mix' },
+  { key: 'participants', label: 'Participants' },
+  { key: 'drivers', label: 'Drivers' },
+]
+
+const DRIVERS_SHOWN = 2
+
+const DEFAULTS = { q: '', sort: 'most_tickets', work_type: 'all', team_id: '', open: '', empty: '' }
 
 export function CompletedWorkPage() {
   const [state, update] = usePreservedViewState('work', DEFAULTS)
   const [open, toggle] = useExpandedRows(state, update)
-  const { label, options } = useLabels()
+  const { label } = useLabels()
+  const settings = useTableSettings('work')
+  const { show } = settings
   const [search, setSearch] = useState(state.q)
 
   useEffect(() => {
@@ -39,70 +69,142 @@ export function CompletedWorkPage() {
   })
   usePreservedScroll('work', q.isSuccess)
   const data = q.data
+  const teams = data?.meta.teams ?? []
+  const showEmpty = state.empty === '1'
+  const all = data?.rows ?? []
+  const emptyCount = all.filter((r) => r.ticket_count === 0).length
+  const rows = showEmpty ? all : all.filter((r) => r.ticket_count > 0)
+
+  const clear = () => {
+    setSearch('')
+    update({ q: '', work_type: 'all', team_id: '' })
+  }
+  const filters: ActiveFilter[] = []
+  if (state.q) filters.push({ key: 'q', label: `Search: ${state.q}`, onRemove: () => {
+        setSearch('')
+        update({ q: '' })
+      },
+    })
+  if (state.work_type !== 'all')
+    filters.push({
+      key: 'work',
+      label: `Work type: ${label('WorkFilter', state.work_type)}`,
+      onRemove: () => update({ work_type: 'all' }),
+    })
+  if (state.team_id)
+    filters.push({
+      key: 'team',
+      label: `Team: ${teams.find((t) => t.team_id === state.team_id)?.display_name ?? state.team_id}`,
+      onRemove: () => update({ team_id: '' }),
+    })
 
   return (
-    <div className="space-y-3">
-      <PageHeader
-        title="Completed work"
-        description="Ticket counts, work mix and participants. Facts only, never effort or staffing."
-      />
+    <div className="space-y-4">
+      <PageHeader title="Completed work" />
       <Toolbar>
-        <SearchInput label="Search records or people" value={search} onChange={setSearch} />
-        <NativeSelect size="sm" aria-label="Sort" value={state.sort} onChange={(e) => update({ sort: e.target.value })}>
-          {SORTS.map((s) => (
-            <NativeSelectOption key={s.value} value={s.value}>
-              {s.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          size="sm"
-          aria-label="Work type"
-          value={state.work_type}
-          onChange={(e) => update({ work_type: e.target.value })}
-        >
-          {options('WorkFilter').map((o) => (
-            <NativeSelectOption key={o.value} value={o.value}>
-              {o.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <TeamFilter teams={data?.meta.teams ?? []} value={state.team_id} onChange={(t) => update({ team_id: t })} />
+        <SearchInput
+          label="Search records or people"
+          placeholder="Search by record or person"
+          value={search}
+          onChange={setSearch}
+        />
+        {WORK_CHIPS.map((w) => (
+          <FilterChip
+            key={w}
+            active={state.work_type === w}
+            onClick={() => update({ work_type: state.work_type === w ? 'all' : w })}
+          >
+            {label('WorkFilter', w)}
+          </FilterChip>
+        ))}
+        <AddFilter
+          groups={[
+            {
+              key: 'team',
+              label: 'Team',
+              value: state.team_id,
+              onChange: (v) => update({ team_id: v }),
+              options: [{ value: '', label: 'All teams' }, ...teams.map((t) => ({ value: t.team_id, label: t.display_name }))],
+            },
+          ]}
+        />
+        <span className="ml-auto flex items-center gap-2">
+          {data && emptyCount > 0 && (
+            <FilterChip active={showEmpty} count={emptyCount} onClick={() => update({ empty: showEmpty ? '' : '1' })}>
+              Show records with no tickets
+            </FilterChip>
+          )}
+          <NativeSelect size="sm" aria-label="Sort" value={state.sort} onChange={(e) => update({ sort: e.target.value })}>
+            {SORTS.map((s) => (
+              <NativeSelectOption key={s.value} value={s.value}>
+                {s.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <TableSettings columns={COLUMNS} settings={settings} />
+        </span>
       </Toolbar>
+      <ActiveFilters filters={filters} onClearAll={clear} />
       {!data ? (
         q.error ? (
           <LoadFailed what="completed work" error={q.error} onRetry={() => void q.refetch()} />
         ) : (
-          <SkeletonTable />
+          <SkeletonTable columns={5} />
         )
-      ) : data.rows.length === 0 ? (
-        <p className="text-sm text-text-muted">No completed work matches.</p>
+      ) : rows.length === 0 ? (
+        filters.length > 0 ? (
+          <EmptyNoMatches onClear={clear} />
+        ) : (
+          <EmptyNothing
+            title="No completed work yet"
+            action={
+              <>
+                <LinkButton size="sm" to="/jira">
+                  Import from Jira
+                </LinkButton>
+                {emptyCount > 0 && (
+                  <Button size="sm" variant="outline" onClick={() => update({ empty: '1' })}>
+                    Show records with no tickets
+                  </Button>
+                )}
+              </>
+            }
+          >
+            No tickets are linked to a service or platform. Import a Jira CSV export to add them.
+          </EmptyNothing>
+        )
       ) : (
-        <Table>
+        <Table aria-label="Completed work" density={settings.density}>
           <TableHeader>
             <TableRow>
               <TableHead className="w-6" />
               <TableHead>Record</TableHead>
-              <TableHead>
+              <TableHead className="text-right">
                 <ColumnHeader tip={TOOLTIPS.tickets}>Tickets</ColumnHeader>
               </TableHead>
-              <TableHead>
-                <ColumnHeader tip={TOOLTIPS.workMix}>Work mix</ColumnHeader>
-              </TableHead>
-              <TableHead>
-                <ColumnHeader tip={TOOLTIPS.participants}>Participants</ColumnHeader>
-              </TableHead>
-              <TableHead>
-                <ColumnHeader tip={TOOLTIPS.drivers}>Drivers</ColumnHeader>
-              </TableHead>
+              {show('mix') && (
+                <TableHead>
+                  <ColumnHeader tip={TOOLTIPS.workMix}>Work mix</ColumnHeader>
+                </TableHead>
+              )}
+              {show('participants') && (
+                <TableHead>
+                  <ColumnHeader tip={TOOLTIPS.participants}>Participants</ColumnHeader>
+                </TableHead>
+              )}
+              {show('drivers') && (
+                <TableHead>
+                  <ColumnHeader tip={TOOLTIPS.drivers}>Drivers</ColumnHeader>
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.rows.map((r) => (
+            {rows.map((r) => (
               <Fragment key={`${r.record_type}:${r.record_id}`}>
                 <WorkRow
                   row={r}
-                  label={label}
+                  show={show}
                   expand={
                     r.instances.length > 0 ? (
                       <ExpandButton
@@ -114,7 +216,7 @@ export function CompletedWorkPage() {
                   }
                 />
                 {open.has(r.record_id) &&
-                  r.instances.map((i) => <WorkRow key={i.record_id} row={i} label={label} nested />)}
+                  r.instances.map((i) => <WorkRow key={i.record_id} row={i} show={show} nested />)}
               </Fragment>
             ))}
           </TableBody>
@@ -124,47 +226,85 @@ export function CompletedWorkPage() {
   )
 }
 
+const TYPE_TEXT = { service: 'Service', instance: 'Instance', platform: 'Platform' } as const
+
 function WorkRow({
   row,
-  label,
+  show,
   expand,
   nested,
 }: {
   row: CompletedWorkRow
-  label: (e: string, v: string) => string
+  show: (col: string) => boolean
   expand?: React.ReactNode
   nested?: boolean
 }) {
-  const drivers = Object.entries(row.driver_counts)
+  const href =
+    row.record_type === 'service' ? serviceHref(row.record_id) : row.record_type === 'platform' ? platformHref(row.record_id) : null
   return (
     <TableRow className={nested ? 'bg-surface-muted' : undefined}>
       <TableCell>{expand}</TableCell>
       <TableCell className={nested ? 'pl-5' : 'font-medium'}>
-        {row.display_name}
-        <span className="ml-2 text-xs font-normal text-text-muted">{row.record_type}</span>
+        {href ? (
+          <Link to={href} className="hover:underline">
+            {row.display_name}
+          </Link>
+        ) : (
+          row.display_name
+        )}
+        <span className="ml-2 text-xs font-normal text-text-muted">{TYPE_TEXT[row.record_type]}</span>
       </TableCell>
-      <TableCell className="text-xs">
+      <TableCell className="text-right font-mono text-xs tabular-nums">
         {row.ticket_count}
         {row.shared_ticket_count > 0 && (
-          <span className="ml-1 text-text-muted">({row.shared_ticket_count} shared)</span>
+          <span className="ml-1 font-sans text-text-muted">({row.shared_ticket_count} shared)</span>
         )}
       </TableCell>
-      <TableCell className="text-xs">
-        {row.work_mix
-          .filter((w) => w.count > 0)
-          .map(
-            (w) =>
-              `${w.percent}% ${w.work_type === 'unspecified' ? 'unspecified' : label('JiraWorkType', w.work_type).toLowerCase()}`,
-          )
-          .join(', ')}
-      </TableCell>
-      <TableCell className="text-xs" title={row.participants.join(', ')}>
-        {row.participant_count}
-        {row.participants.length > 0 && (
-          <span className="ml-1 text-text-muted">· {row.participants.join(', ')}</span>
-        )}
-      </TableCell>
-      <TableCell className="text-xs">{drivers.map(([d, n]) => `${d} ${n}`).join(', ')}</TableCell>
+      {show('mix') && (
+        <TableCell>
+          <WorkMixBar mix={row.work_mix} />
+        </TableCell>
+      )}
+      {show('participants') && (
+        <TableCell className="text-xs">
+          <span className="inline-flex items-center gap-2">
+            <span className="font-mono tabular-nums">{row.participant_count}</span>
+            {row.participants.length > 0 && (
+              <Truncate className="max-w-[24ch] text-text-muted">{row.participants.join(', ')}</Truncate>
+            )}
+          </span>
+        </TableCell>
+      )}
+      {show('drivers') && (
+        <TableCell className="text-xs">
+          <Drivers counts={row.driver_counts} />
+        </TableCell>
+      )}
     </TableRow>
+  )
+}
+
+/** The top drivers by count, then "+N more" with every driver in a tooltip. */
+function Drivers({ counts }: { counts: Record<string, number> }) {
+  const all = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  if (all.length === 0) return <span className="text-text-muted">None</span>
+  const text = (list: [string, number][]) => list.map(([d, n]) => `${d} ${n}`).join(', ')
+  const rest = all.length - DRIVERS_SHOWN
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums">
+      {text(all.slice(0, DRIVERS_SHOWN))}
+      {rest > 0 && (
+        <Tooltip>
+          <TooltipTrigger
+            render={<button type="button" />}
+            className="text-primary hover:underline"
+            aria-label={`All drivers: ${text(all)}`}
+          >
+            +{rest} more
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">{text(all)}</TooltipContent>
+        </Tooltip>
+      )}
+    </span>
   )
 }

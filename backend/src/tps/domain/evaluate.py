@@ -153,6 +153,13 @@ def evaluate_installation(
         evidence_validity=validity,
         version_complete=complete,
     )
+    others = (
+        currency.other_releases(
+            version, evidence.releases.get(product_id, ()), lc.version_line if lc else None
+        )
+        if currency_band != CurrencyBand.GRAY
+        else currency.OtherReleases(None, None, None)
+    )
     return EvaluatedInstallation(
         installation_id=installation_id,
         kind=kind,
@@ -177,6 +184,9 @@ def evaluate_installation(
         update_to=(
             cmp.latest.version if cmp.latest and currency_band == CurrencyBand.AMBER else None
         ),
+        release_line=others.line_label,
+        latest_in_line=others.latest_in_line,
+        newest_stable=others.newest_stable,
         sort_key=policy.installation_sort_key(
             lifecycle_status=status,
             is_os_layer=is_os_layer,

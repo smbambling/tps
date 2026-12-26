@@ -23,13 +23,14 @@ from tps.schemas.report import (
     Finding,
     HomeView,
     HostedInstance,
-    MatrixColumn,
     MatrixInstance,
     MatrixService,
     Page,
     PlatformDetail,
     PlatformsView,
     ProductDetail,
+    RecordStatus,
+    RecordStatuses,
     ServiceDetail,
     ServiceMatrix,
     ServicesView,
@@ -430,17 +431,17 @@ def software_view(
 
 
 def service_matrix(snap: ReportSnapshot, *, team_id: str | None) -> ServiceMatrix:
-    columns: dict[str, str] = {}
+    """Services × status: each instance's own status, its software rollup, and the
+    most-at-risk installation of each product (no product columns, M11)."""
     services = []
     for s in sorted(snap.services, key=lambda s: s.display_name.casefold()):
         if not _team_ok(s.team_id, team_id):
             continue
         instances = []
         for inst in s.instances:
-            cells: dict[str, EvaluatedInstallation] = {}
+            software: dict[str, EvaluatedInstallation] = {}
             for i in sorted(inst.installations, key=lambda i: i.sort_key):
-                cells.setdefault(i.product_id, i)
-                columns.setdefault(i.product_id, i.product_display_name)
+                software.setdefault(i.product_id, i)
             instances.append(
                 MatrixInstance(
                     instance_id=inst.instance_id,
@@ -453,7 +454,8 @@ def service_matrix(snap: ReportSnapshot, *, team_id: str | None) -> ServiceMatri
                     lifecycle_status=inst.lifecycle_status,
                     support_ends_band=inst.support_ends_band,
                     has_confirmed_update=inst.has_confirmed_update,
-                    cells=cells,
+                    rollup=installation_rollup(software.values()),
+                    software=list(software.values()),
                 )
             )
         services.append(
@@ -465,13 +467,26 @@ def service_matrix(snap: ReportSnapshot, *, team_id: str | None) -> ServiceMatri
                 instances=instances,
             )
         )
-    return ServiceMatrix(
+    return ServiceMatrix(meta=meta(snap), services=services)
+
+
+# --- Inventory status (M11) ---
+
+
+def _record_status(r: EvaluatedPlatform | EvaluatedService) -> RecordStatus:
+    return RecordStatus(
+        lifecycle_status=r.lifecycle_status,
+        support_ends_band=r.support_ends_band,
+        earliest_support_end_date=r.earliest_support_end_date,
+        has_confirmed_update=r.has_confirmed_update,
+    )
+
+
+def record_statuses(snap: ReportSnapshot) -> RecordStatuses:
+    return RecordStatuses(
         meta=meta(snap),
-        columns=[
-            MatrixColumn(product_id=pid, display_name=name)
-            for pid, name in sorted(columns.items(), key=lambda c: c[1].casefold())
-        ],
-        services=services,
+        platforms={p.platform_id: _record_status(p) for p in snap.platforms},
+        services={s.service_id: _record_status(s) for s in snap.services},
     )
 
 

@@ -111,7 +111,8 @@ test('duplicate opens the backend draft with review highlights', async () => {
     }),
   })
   renderApp('/inventory')
-  await userEvent.click(await screen.findByRole('button', { name: 'Duplicate IRRD' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Actions for IRRD' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate' }))
   await userEvent.click(screen.getByLabelText(/Separate component/))
   await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
 

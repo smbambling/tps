@@ -15,6 +15,7 @@ from tps.schemas.report import (
     PlatformDetail,
     PlatformsView,
     ProductDetail,
+    RecordStatuses,
     ServiceDetail,
     ServiceMatrix,
     ServicesView,
@@ -119,6 +120,11 @@ def product_detail(snap: SnapshotDep, product_id: str) -> ProductDetail:
 @router.get("/report/service-matrix", response_model=ServiceMatrix)
 def service_matrix(snap: SnapshotDep, team_id: TeamQ = None) -> ServiceMatrix:
     return report.service_matrix(snap, team_id=team_id)
+
+
+@router.get("/report/inventory-status", response_model=RecordStatuses)
+def inventory_status(snap: SnapshotDep) -> RecordStatuses:
+    return report.record_statuses(snap)
 
 
 @router.get("/report/completed-work", response_model=CompletedWorkView)
