@@ -5,7 +5,6 @@ from pydantic import Field
 from .common import (
     AuditMeta,
     BusinessCriticality,
-    ComparisonScope,
     DocumentationCoverage,
     EvidenceValidity,
     LifecycleStatus,
@@ -49,7 +48,9 @@ class SoftwareProductDraft(StrictModel):
     display_name: str
     purpose: str
     package_type: PackageType = PackageType.SOFTWARE
-    comparison_scope: ComparisonScope = ComparisonScope.SAME_LINE
+    # D-39 removed the Update check. Accepted only so the preview can list a non-default
+    # value an older client or file still sends as removed; never stored or returned.
+    comparison_scope: str | None = Field(default=None, exclude=True)
     lifecycle_source: str | None = None  # `provider[:key]`, see domain/sources.py
     release_source: str | None = None
     extended_support_purchased: bool = False

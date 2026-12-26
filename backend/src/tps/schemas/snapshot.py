@@ -8,6 +8,7 @@ from pydantic import Field
 from .common import (
     CurrencyBand,
     LifecycleStatus,
+    LineDecisionStep,
     ReleaseLineTier,
     StrictModel,
     SupportEndRule,
@@ -48,7 +49,7 @@ class UpdateItem(StrictModel):
     update_to: str
     update_basis: Literal["upstream", "chart"] = "upstream"
     chart_version: str | None = None
-    newest_stable: str | None = None
+    newer_line_release: str | None = None  # the parentheses (D-39)
 
 
 class EvaluatedInstallation(StrictModel):
@@ -71,10 +72,15 @@ class EvaluatedInstallation(StrictModel):
     currency_band: CurrencyBand
     release_provider: str | None = None
     update_to: str | None = None  # set only when an update is confirmed (`15.2 → 15.20`)
-    # Both scopes for display (D-31); the band still follows the product's update check.
+    # D-39: both releases are kept; `line_maintained` decides which one is `update_to`.
     release_line: str | None = None  # e.g. "4.2" (no ".x", D-37)
     latest_in_line: str | None = None  # newer stable release in the line
     newest_stable: str | None = None  # newer stable release overall
+    # The grey parentheses: newest stable overall when newer and not the arrow target.
+    newer_line_release: str | None = None
+    line_maintained: bool | None = None  # None: chart-owned or Gray (no decision shown)
+    update_step: LineDecisionStep | None = None  # the deciding step, for the hover
+    update_reason: str | None = None  # "3 of 4 older lines got patches after their successor…"
     # D-34: a chart-owned component compares with its chart's newest version, not upstream.
     update_basis: Literal["upstream", "chart"] = "upstream"
     chart_version: str | None = None  # the newest stable chart version compared with

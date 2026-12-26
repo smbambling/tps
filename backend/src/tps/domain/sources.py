@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from tps.domain.ids import slugify
-from tps.schemas.common import ComparisonScope, PackageType, label
 from tps.schemas.common import EvidenceProvider as P
+from tps.schemas.common import PackageType, label
 from tps.schemas.evidence import (
     CheckedLine,
     LifecycleEvidence,
@@ -238,13 +238,13 @@ def normalize(product: SoftwareProductDraft) -> tuple[SoftwareProductDraft, list
         drop["old_lines_maintained"] = False  # D-36: shown only with a software release source
     if product.manual_lifecycle and lc is None:
         drop["manual_lifecycle"] = []
-    if (
-        product.comparison_scope != ComparisonScope.SAME_LINE
-        and rel is None
-        and not product.release_source
-    ):
-        drop["comparison_scope"] = ComparisonScope.SAME_LINE
     drop = {k: v for k, v in drop.items() if getattr(product, k) not in (None, [], False)}
+    # D-39: the Update check is gone; a non-default value sent anyway is listed as removed.
+    if product.comparison_scope is not None:
+        if product.comparison_scope != "same-line":
+            drop["comparison_scope"] = None
+        else:
+            product = product.model_copy(update={"comparison_scope": None})
     if not drop:
         return product, []
     return product.model_copy(update=drop), list(drop)

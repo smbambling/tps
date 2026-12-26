@@ -91,7 +91,14 @@ def test_refresh_stores_evidence_and_rebuilds_snapshot(db, catalog, upstream):
     assert by_id["os"].lifecycle_provider == "endoflife.date"
     assert (by_id["os"].update_to, by_id["os"].release_provider) == ("8.10", "endoflife.date")
     assert by_id["k3s"].lifecycle_provider == "Rancher Government"
-    assert by_id["k3s"].update_to == "v1.30.14+k3s2"
+    # D-40: 1.30 support has ended (RGS / N−2), so the oldest supported line's newest counts.
+    k3s = by_id["k3s"]
+    assert (k3s.lifecycle_status, k3s.line_maintained) == ("eol", False)
+    assert (k3s.update_to, k3s.latest_in_line) == ("v1.37.4+k3s1", "v1.30.14+k3s2")
+    assert k3s.update_reason == (
+        "Lifecycle: 1.30 support has ended; 1.37 is the oldest supported line, "
+        "so 1.37.4+k3s1 is the update"
+    )
 
 
 def test_failed_source_keeps_previous_evidence(db, catalog, upstream):

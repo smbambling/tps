@@ -1,7 +1,9 @@
-"""Version currency against release evidence (SPEC §5, D-7). Pure.
+"""Version currency against release evidence (SPEC §5, D-7, D-39). Pure.
 
-Only a confirmed newer stable release within the comparison scope is an update.
-Release age or count never matters. Missing or unparseable data → None (Gray).
+Only a confirmed newer stable release is an update. Which one counts is decided per
+installation (D-39 `line_decision`): the newest in the installed release line when that
+line is maintained, else the newest overall. Release age or count of releases behind
+never matters. Missing or unparseable data → None (Gray).
 """
 
 from collections.abc import Iterable, Mapping
@@ -9,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from tps.domain import policy, versions
-from tps.schemas.common import ComparisonScope, ReleaseLineTier
+from tps.schemas.common import LineDecisionStep, ReleaseLineTier
 from tps.schemas.evidence import ReleaseEvidence
 from tps.schemas.snapshot import ReleaseLineActivity
 
@@ -36,21 +38,32 @@ def scope_prefix(recorded: versions.Version, line: str | None) -> tuple[int, ...
     return recorded.numbers[:2]
 
 
-def compare(
-    recorded: str | None,
-    releases: Iterable[ReleaseEvidence],
-    scope: ComparisonScope,
-    line: str | None = None,
-) -> Comparison:
-    current = versions.parse(recorded)
-    if current is None:
-        return UNKNOWN
-    prefix = scope_prefix(current, line) if scope == ComparisonScope.SAME_LINE else ()
-    best: tuple[versions.Version, ReleaseEvidence] | None = None
+def _stable(releases: Iterable[ReleaseEvidence]) -> list[tuple[versions.Version, ReleaseEvidence]]:
+    out: list[tuple[versions.Version, ReleaseEvidence]] = []
     for rel in releases:
         v = versions.parse(rel.version)
         if v is None or v.prerelease or rel.prerelease:
             continue
+        out.append((v, rel))
+    return out
+
+
+def compare(
+    recorded: str | None,
+    releases: Iterable[ReleaseEvidence],
+    line: str | None = None,
+    *,
+    same_line: bool = True,
+    within: tuple[int, ...] | None = None,
+) -> Comparison:
+    """Newest stable release in the installed line (`same_line`), in the line `within`
+    (D-40: the oldest supported or maintained newer line), or overall."""
+    current = versions.parse(recorded)
+    if current is None:
+        return UNKNOWN
+    prefix = within or (scope_prefix(current, line) if same_line else ())
+    best: tuple[versions.Version, ReleaseEvidence] | None = None
+    for v, rel in _stable(releases):
         if prefix and not versions.in_line(v, prefix):
             continue
         if best is None or v.key > best[0].key:
@@ -62,19 +75,13 @@ def compare(
 
 def newest_stable(releases: Iterable[ReleaseEvidence]) -> ReleaseEvidence | None:
     """The newest stable release by version (pre-releases never count)."""
-    best: tuple[versions.Version, ReleaseEvidence] | None = None
-    for rel in releases:
-        v = versions.parse(rel.version)
-        if v is None or v.prerelease or rel.prerelease:
-            continue
-        if best is None or v.key > best[0].key:
-            best = (v, rel)
-    return best[1] if best else None
+    stable = _stable(releases)
+    return max(stable, key=lambda s: s[0].key)[1] if stable else None
 
 
 @dataclass(frozen=True)
 class OtherReleases:
-    """Both scopes side by side (D-31), for display only: neither changes the band."""
+    """The newest stable release in the line and overall, when newer than recorded."""
 
     line_label: str | None  # e.g. "7"; None when the version is unparseable
     latest_in_line: str | None  # newest stable in the release line, when newer than recorded
@@ -93,14 +100,178 @@ def other_releases(
     prefix = scope_prefix(current, line)
     label = _label(prefix) if prefix else None  # "4.2", shown as "newest in 4.2" (D-37)
 
-    def newer(scope: ComparisonScope) -> str | None:
-        c = compare(recorded, rels, scope, line)
+    def newer(same_line: bool) -> str | None:
+        c = compare(recorded, rels, line, same_line=same_line)
         return c.latest.version if c.update_available and c.latest else None
 
     return OtherReleases(
         line_label=label,
-        latest_in_line=newer(ComparisonScope.SAME_LINE),
-        newest_stable=newer(ComparisonScope.LATEST_STABLE),
+        latest_in_line=newer(True),
+        newest_stable=newer(False),
+    )
+
+
+# --- D-39: is the installed release line maintained? ---
+
+
+@dataclass(frozen=True)
+class LineDecision:
+    """`maintained`: only updates in the line count. Otherwise the update comes from
+    `target_line` (D-40: the oldest newer supported or maintained line), or from the newest
+    release overall when that is None."""
+
+    maintained: bool
+    step: LineDecisionStep
+    reason: str
+    target_line: tuple[int, ...] | None = None
+
+
+def _line_of(v: versions.Version, width: int) -> tuple[int, ...]:
+    padded = v.numbers + (0,) * (width - len(v.numbers))
+    return padded[:width]
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def line_decision(
+    recorded: str | None,
+    releases: Iterable[ReleaseEvidence],
+    line: str | None = None,
+    *,
+    lifecycle_supported: bool | None = None,
+    supported_lines: Iterable[str] = (),
+) -> LineDecision | None:
+    """Decide which release counts as the update (D-39). The first step with an answer wins:
+
+    1. lifecycle evidence for the line (`lifecycle_supported`, None when there is none);
+       ended → the oldest newer line in `supported_lines` (D-40);
+    2. the line's own history: enough stable releases after its successor first shipped;
+    3. the product's pattern: half or more older lines patched after their successor;
+    4. too little dated history → only updates in the line count (the safe side).
+
+    A line that isn't maintained updates to the oldest newer supported (step 1) or
+    maintained (step 3) line with a newer release, else to the newest release overall.
+    Never uses release age or how far behind a version is. None: unparseable version."""
+    current = versions.parse(recorded)
+    if current is None:
+        return None
+    prefix = scope_prefix(current, line)
+    name = _label(prefix)
+    in_line = f"only {name}.x updates count"
+    stable = _stable(releases)
+    newest = max(stable, key=lambda s: s[0].key) if stable else None
+    newest_text = (
+        f"{_shown(newest[1].version)} is the update"
+        if newest and newest[0].key > current.key
+        else "the newest release overall counts"
+    )
+
+    def toward(
+        candidates: Iterable[tuple[int, ...]], kind: str
+    ) -> tuple[tuple[int, ...] | None, str]:
+        """D-40: the oldest newer candidate line with a release newer than recorded."""
+        for c in sorted(set(candidates)):
+            if c <= prefix:
+                continue
+            best = max(
+                (x for x in stable if versions.in_line(x[0], c)),
+                default=None,
+                key=lambda x: x[0].key,
+            )
+            if best is not None and best[0].key > current.key:
+                return c, (
+                    f"{_label(c)} is the oldest {kind} line, so "
+                    f"{_shown(best[1].version)} is the update"
+                )
+        return None, newest_text
+
+    if lifecycle_supported is True:
+        return LineDecision(
+            True, LineDecisionStep.LIFECYCLE, f"Lifecycle: {name} is supported, so {in_line}"
+        )
+    if lifecycle_supported is False:
+        prefixes = [p for p in map(versions.line_prefix, supported_lines) if p]
+        target, text = toward(prefixes, "supported")
+        return LineDecision(
+            False,
+            LineDecisionStep.LIFECYCLE,
+            f"Lifecycle: {name} support has ended; {text}"
+            if target
+            else f"Lifecycle: {name} support has ended, so {text}",
+            target,
+        )
+
+    width = len(prefix)
+    lines = {_line_of(v, width) for v, _ in stable}
+    if not any(ln > prefix for ln in lines):
+        return LineDecision(True, LineDecisionStep.NEWEST_LINE, f"{name} is the newest line")
+    thin = LineDecision(
+        True,
+        LineDecisionStep.THIN_HISTORY,
+        f"Too little dated release history to tell whether {name} is still maintained, "
+        f"so {in_line}",
+    )
+    if any(rel.provider_name == FEED_PROVIDER_NAME for rel in releases):
+        return thin
+
+    dated: dict[tuple[int, ...], list[date]] = {}
+    for v, rel in stable:
+        if rel.released_on is not None:
+            dated.setdefault(_line_of(v, width), []).append(rel.released_on)
+    first = {ln: min(ds) for ln, ds in dated.items()}
+
+    def successor_first(ln: tuple[int, ...]) -> tuple[tuple[int, ...], date] | None:
+        later = sorted(x for x in lines if x > ln)
+        if not later or later[0] not in first:
+            return None
+        return later[0], first[later[0]]
+
+    def after(ln: tuple[int, ...], since: date) -> int:
+        return sum(1 for d in dated.get(ln, ()) if d > since)
+
+    own = successor_first(prefix)
+    if own is not None:
+        n = after(prefix, own[1])
+        if n >= policy.LINE_MAINTAINED_MIN_RELEASES:
+            return LineDecision(
+                True,
+                LineDecisionStep.LINE_HISTORY,
+                f"{name} got {_plural(n, 'release')} after {_label(own[0])} first shipped, "
+                f"so {in_line}",
+            )
+
+    counted = patched = 0
+    for ln in sorted(lines):
+        succ = successor_first(ln)
+        if succ is None:
+            continue
+        counted += 1
+        patched += after(ln, succ[1]) > 0
+    if counted == 0:
+        return thin
+    if patched >= counted * policy.PARALLEL_LINES_MIN_SHARE:
+        return LineDecision(
+            True,
+            LineDecisionStep.PRODUCT_PATTERN,
+            f"{patched} of {_plural(counted, 'older line')} got patches after their successor, "
+            f"so {in_line}",
+        )
+    lead = "Only " if patched else ""
+    pattern = f"{lead}{patched} of {_plural(counted, 'older line')} got a patch after its successor"
+    # D-40: a newer line whose own history shows it maintained, oldest first.
+    maintained_lines: list[tuple[int, ...]] = []
+    for ln in lines:
+        succ = successor_first(ln)
+        if succ is not None and after(ln, succ[1]) >= policy.LINE_MAINTAINED_MIN_RELEASES:
+            maintained_lines.append(ln)
+    target, text = toward(maintained_lines, "maintained")
+    return LineDecision(
+        False,
+        LineDecisionStep.PRODUCT_PATTERN,
+        f"{pattern}; {text}" if target else f"{pattern}, so {text}",
+        target,
     )
 
 

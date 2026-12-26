@@ -243,11 +243,13 @@ function StatusHeads({ show }: { show: (c: string) => boolean }) {
 /** Integrated suites show their software inline instead of expanding into duplicate rows. */
 function InlineVersions({ installations }: { installations: EvaluatedInstallation[] }) {
   const items = installations.filter((i) => i.kind === 'software')
+  // D-39: a suite with a single product shows its version alone; the row already names it.
+  const named = items.length > 1
   return (
     <span className="inline-flex flex-wrap gap-x-3">
       {items.map((i) => (
         <span key={i.installation_id} className="inline-flex items-center gap-1 text-xs">
-          <span className="text-text-muted">{i.product_display_name}</span>
+          {named && <span className="text-text-muted">{i.product_display_name}</span>}
           <VersionCell inst={i} />
         </span>
       ))}

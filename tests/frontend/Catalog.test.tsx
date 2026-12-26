@@ -20,7 +20,6 @@ const PRODUCT = {
   display_name: 'RHEL',
   purpose: 'OS',
   package_type: 'software',
-  comparison_scope: 'same-line',
   lifecycle_source: 'endoflife:rhel',
   release_source: null,
   extended_support_purchased: false,
@@ -38,7 +37,6 @@ const BLANK_DRAFT = {
   display_name: '',
   purpose: '',
   package_type: 'software',
-  comparison_scope: 'same-line',
   lifecycle_source: null,
   release_source: null,
   extended_support_purchased: false,
@@ -317,6 +315,8 @@ test('the old release lines opt-out shows only with a release source (D-36)', as
   renderApp('/catalog/irrd?tab=sources')
   await screen.findByRole('heading', { name: 'IRRd' })
   expect(screen.getByRole('checkbox', { name: /Old release lines stay maintained/ })).toBeInTheDocument()
+  // D-39: the Update check is automatic, so the editor no longer asks for it.
+  expect(screen.queryByText('Update check')).toBeNull()
 })
 
 test('no opt-out without a release source', async () => {

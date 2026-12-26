@@ -12,7 +12,7 @@ import { RemoveDialog, SaveBar } from '@/components/inventory/editFlow'
 import { stripMeta, useEditorNav } from '@/components/inventory/editorState'
 import { ManualLifecycleTable, SourcePicker } from '@/components/inventory/EvidenceFields'
 import { FindSources } from '@/components/inventory/FindSources'
-import { SelectField, TextField } from '@/components/inventory/fields'
+import { TextField } from '@/components/inventory/fields'
 import { RecordPager } from '@/components/inventory/RecordPager'
 import { useEditFlow } from '@/components/inventory/useEditFlow'
 import { Advanced } from '@/components/page/Advanced'
@@ -33,7 +33,6 @@ const BLANK: SoftwareProductDraft = {
   display_name: '',
   purpose: '',
   package_type: 'software',
-  comparison_scope: 'same-line',
   lifecycle_source: null,
   release_source: null,
   extended_support_purchased: false,
@@ -340,18 +339,6 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
           )}
 
           <Advanced defaultOpen={hasOverrides}>
-            {draft.release_source ? (
-              <SelectField
-                label="Update check"
-                value={draft.comparison_scope}
-                options={[
-                  { value: 'same-line', label: 'Same release line (15.2 → 15.20)' },
-                  { value: 'latest-stable', label: 'Newest stable (15.2 → 17.1)' },
-                ]}
-                hint="Which newer release counts as an available update."
-                onChange={(v) => set({ comparison_scope: v as SoftwareProductDraft['comparison_scope'] })}
-              />
-            ) : null}
             {!isChart && draft.release_source && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox

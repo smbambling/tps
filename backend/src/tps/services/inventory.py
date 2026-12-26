@@ -23,7 +23,6 @@ from tps.domain.changes import ChangeContext
 from tps.schemas.changesets import TargetType
 from tps.schemas.common import (
     AuditMeta,
-    ComparisonScope,
     EvidenceValidity,
     LifecycleStatus,
     PackageType,
@@ -112,7 +111,6 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         display_name=row.display_name,
         purpose=row.purpose,
         package_type=PackageType(row.package_type),
-        comparison_scope=ComparisonScope(row.comparison_scope),
         lifecycle_source=row.lifecycle_source,
         release_source=row.release_source,
         extended_support_purchased=row.extended_support_purchased,

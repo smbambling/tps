@@ -139,11 +139,22 @@ Rules for working through this plan:
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
 
 ## M15: Automatic update check per release line (D-39)
-- [ ] Domain: line maintenance decision per installation in `domain/currency.py` (lifecycle evidence → line's own history with 2+ releases after its successor → product pattern at half or more of older lines → in-line only), thresholds in `domain/policy.py`, reason text; tests for LTS lines, single backports, parallel products, newest-line-only projects and thin history
-- [ ] Currency band and `update_to` follow the decision; newest-in-line and newest-overall both in the snapshot; chart-owned components unchanged (D-34); Support ends, Lifecycle, findings and D-36 tiers unchanged (tests prove it)
-- [ ] Remove the catalog Update check: drop `comparison_scope` (migration by autogenerate), D-35 preview lists a stored non-default value as removed, editor and create steps no longer show it
-- [ ] Version column: `4.2.7 → 4.2.9 (4.5.6)`, `8.10 (10.3)`, `3.17.0 → 3.18.0`, chart `3.17.0 → 3.18.0 (3.19.0)`; hover names the deciding step; "N updates" lists and Service matrix use the same wording
-- [ ] Fit to width (D-38) step 1 drops the parentheses instead of the tag
-- [ ] Integrated-suite row with a single product: version without the product name
-- [ ] Tooltips, SPEC, GLOSSARY and DESIGN updated for the new format and rule
+- [x] Domain: line maintenance decision per installation in `domain/currency.py` (lifecycle evidence → line's own history with 2+ releases after its successor → product pattern at half or more of older lines → in-line only), thresholds in `domain/policy.py`, reason text; tests for LTS lines, single backports, parallel products, newest-line-only projects and thin history
+- [x] Currency band and `update_to` follow the decision; newest-in-line and newest-overall both in the snapshot; chart-owned components unchanged (D-34); Support ends, Lifecycle, findings and D-36 tiers unchanged (tests prove it)
+- [x] Remove the catalog Update check: drop `comparison_scope` (migration by autogenerate), D-35 preview lists a stored non-default value as removed, editor and create steps no longer show it
+- [x] Version column: `4.2.7 → 4.2.9 (4.5.6)`, `8.10 (10.3)`, `3.17.0 → 3.18.0`, chart `3.17.0 → 3.18.0 (3.19.0)`; hover names the deciding step; "N updates" lists and Service matrix use the same wording
+- [x] Fit to width (D-38) step 1 drops the parentheses instead of the tag
+- [x] Integrated-suite row with a single product: version without the product name
+- [x] Tooltips, SPEC, GLOSSARY and DESIGN updated for the new format and rule
+- [x] D-40: an ended or unmaintained line updates to the oldest newer supported (lifecycle) or maintained (history) line, newest overall in parentheses (`4.13.20 → 4.20.55 (5.0.3)`); tests for ended lines, purchased extended support, no supported newer line and history-maintained lines
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
+
+## M16: Home holds the attention lists, Overview holds the tables (D-41)
+- [ ] Backend: `GET /report/home` takes `kind` (platform | service) besides `team_id` and pages Where to focus at 10; tests for each kind and the team filter together
+- [ ] Backend: Overview views drop `needs_attention` / `where_to_focus` and carry `needs_attention_count` / `focus_count` from `domain/report.py`; tests prove the counts match Home's lists for the same team and kind
+- [ ] Home: record-kind filter (All / Platforms / Services) beside Team, kept in view state; Where to focus paged, Show other rules kept
+- [ ] Overview: remove the Needs attention and Where to focus panels from all three tabs; summary cards stay as the status filter
+- [ ] Overview: one line above the table, "N findings, M focus suggestions on Home", linking with the same team and kind; hidden when both are 0
+- [ ] Tooltips, SPEC, DESIGN (§5 and page layouts) and GLOSSARY updated; frontend tests for both pages
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots, before and after on the same data
+

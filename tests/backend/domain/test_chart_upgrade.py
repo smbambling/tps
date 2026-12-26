@@ -100,6 +100,8 @@ def test_chart_owned_component_follows_the_chart_and_keeps_upstream_as_the_grey_
     assert prom.update_basis == "chart" and prom.currency_band == "amber"
     assert prom.update_to == "v3.18.0-distroless" and prom.chart_version == "96.10.0"
     assert prom.newest_stable == "3.19.0"  # upstream, information only
+    # D-39: `3.17.0 → 3.18.0 (3.19.0)`; the chart decides, no line decision.
+    assert prom.newer_line_release == "3.19.0" and prom.line_maintained is None
     assert prom.currency_note == "kube-prometheus-stack chart 96.10.0 brings v3.18.0-distroless."
     assert prom.release_provider == "kube-prometheus-stack chart 96.10.0 (Artifact Hub)"
     # Independent installations keep the upstream comparison.

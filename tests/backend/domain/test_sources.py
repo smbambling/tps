@@ -212,7 +212,11 @@ def test_normalize_drops_values_that_no_longer_apply():
         draft(chart_repo_url="https://c", chart_name="c", comparison_scope="latest-stable")
     )
     assert removed == ["chart_repo_url", "chart_name", "comparison_scope"]
+    assert "Update check" in s.removed_message(removed)
     assert "Chart repository URL" in s.removed_message(removed)
+    default, none = s.normalize(draft(comparison_scope="same-line"))
+    assert none == [] and default.comparison_scope is None
+    assert "comparison_scope" not in default.model_dump()
     kept = draft(lifecycle_source="endoflife:rhel", extended_support_purchased=True)
     assert s.normalize(kept) == (kept, [])
     _, removed = s.normalize(draft(lifecycle_source="rgs:x", extended_support_purchased=True))

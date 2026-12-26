@@ -16,6 +16,12 @@ from tps.schemas.snapshot import ReportRollup, SortKey
 
 RUNWAY_MONTHS = 6
 
+# D-39 automatic update check: is the installed release line maintained?
+# Step 2: this many stable releases in the line after its successor's first stable release.
+LINE_MAINTAINED_MIN_RELEASES = 2
+# Step 3: this share of older lines got a stable release after their successor's first.
+PARALLEL_LINES_MIN_SHARE = 0.5
+
 
 def add_calendar_months(start: date, months: int) -> date:
     """Add calendar months, clamping the day to the target month's last day."""

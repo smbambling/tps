@@ -16,7 +16,7 @@ paths:
   - Gray: no usable date, or stale chart context.
 - **K3s/RKE2:** use the earlier of the vendor/official date and the N/N−1/N−2 date, and record which rule applied.
 - **Version currency:**
-  - Amber: confirmed newer comparable release within the `ComparisonScope` (same-line by default).
+  - Amber: confirmed newer stable release: in the installed line when that line is maintained, else the newest overall (D-39, decided in `domain/currency.py`, never from release age).
   - Green: current.
   - Gray: unknown or incomplete.
   - Age alone never makes a version Red.

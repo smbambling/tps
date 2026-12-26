@@ -27,9 +27,14 @@ class PackageType(StrEnum):
     HELM_CHART = "helm-chart"
 
 
-class ComparisonScope(StrEnum):
-    SAME_LINE = "same-line"
-    LATEST_STABLE = "latest-stable"
+class LineDecisionStep(StrEnum):
+    """Which step of the automatic update check decided the installed line (D-39)."""
+
+    LIFECYCLE = "lifecycle"
+    LINE_HISTORY = "line_history"
+    PRODUCT_PATTERN = "product_pattern"
+    THIN_HISTORY = "thin_history"
+    NEWEST_LINE = "newest_line"
 
 
 class VersionProvenance(StrEnum):
@@ -301,9 +306,12 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
     },
     PlatformModel: {"layered": "Layered (OS + software)", "integrated": "Integrated suite"},
     PackageType: {"software": "Software", "helm-chart": "Helm chart"},
-    ComparisonScope: {
-        "same-line": "Same release line (15.2 → 15.20)",
-        "latest-stable": "Newest stable (15.2 → 17.1)",
+    LineDecisionStep: {
+        "lifecycle": "Lifecycle evidence",
+        "line_history": "The line's own history",
+        "product_pattern": "The product's pattern",
+        "thin_history": "Too little dated history",
+        "newest_line": "Newest line",
     },
     FindingCode: {
         "support_ended": "Support ended",

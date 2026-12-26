@@ -11,7 +11,6 @@ from typing import Any
 
 from tps.domain import chart_upgrade, currency, helm, jira, lifecycle, policy
 from tps.schemas.common import (
-    ComparisonScope,
     CurrencyBand,
     EvidenceValidity,
     JiraWorkType,
@@ -80,9 +79,8 @@ class EvidenceIndex:
 
 @dataclass(frozen=True)
 class ProductConfig:
-    """Catalog settings evaluation needs: comparison scope, extended opt-in, manual lines."""
+    """Catalog settings evaluation needs: extended opt-in, manual lines, D-36 opt-out."""
 
-    comparison_scope: ComparisonScope = ComparisonScope.SAME_LINE
     extended_support_purchased: bool = False
     manual: Sequence[LifecycleEvidence] = ()
     old_lines_maintained: bool = False  # D-36 opt-out
@@ -90,7 +88,6 @@ class ProductConfig:
 
 def product_config(p: SoftwareProduct) -> ProductConfig:
     return ProductConfig(
-        comparison_scope=p.comparison_scope,
         extended_support_purchased=p.extended_support_purchased,
         old_lines_maintained=p.old_lines_maintained,
         manual=tuple(
@@ -104,6 +101,46 @@ def match_lifecycle(
 ) -> LifecycleEvidence | None:
     """Longest `version_line` that equals the version or is a dotted prefix of it."""
     return lifecycle.match(list(evidences), version)
+
+
+def supported_lines(
+    product_id: str, evidence: EvidenceIndex, config: ProductConfig, assessment_date: date
+) -> list[str]:
+    """Version lines still supported on the assessment date (D-40), with the same evidence
+    order and rules as an installation: manual → provider → fallback per line, extended
+    support only if purchased, and the K3s/RKE2 N−2 date."""
+    provided = evidence.lifecycle.get(product_id, ())
+    by_line: dict[str, LifecycleEvidence] = {}
+    for tier in (
+        [e for e in provided if e.is_fallback],
+        [e for e in provided if not e.is_fallback],
+        list(config.manual),
+    ):
+        for ev in tier:  # later tiers win
+            by_line[ev.version_line.strip().removesuffix(".x")] = ev
+    out: list[str] = []
+    for line, ev in by_line.items():
+        eff = lifecycle.effective(
+            ev,
+            assessment_date=assessment_date,
+            extended_purchased=config.extended_support_purchased,
+        )
+        end = eff.support_end_date
+        if policy.is_k3s_rke2(product_id):
+            end, _ = policy.k3s_rke2_support_end(
+                vendor_date=end, version=line, minor_release_dates=evidence.minor_dates(product_id)
+            )
+        status = policy.lifecycle_status(
+            assessment_date=assessment_date,
+            support_end_date=end,
+            phase=eff.phase,
+            is_supported=eff.is_supported,
+            recorded_phase=None,
+            evidence_validity=EvidenceValidity.VALID,
+        )
+        if status not in (LifecycleStatus.EOL, LifecycleStatus.UNKNOWN):
+            out.append(line)
+    return out
 
 
 def evaluate_installation(
@@ -164,11 +201,36 @@ def evaluate_installation(
         assessment_date=assessment_date, support_end_date=end_date, evidence_validity=validity
     )
     complete = policy.is_complete_version(product_id, version)
+    releases = evidence.releases.get(product_id, ())
+    line = lc.version_line if lc else None
+    # D-39: lifecycle evidence for the line answers first; Unknown falls through to history.
+    has_lifecycle = lc is not None or end_date is not None or recorded_phase is not None
+    lifecycle_supported = (
+        None
+        if not has_lifecycle or status == LifecycleStatus.UNKNOWN
+        else status != LifecycleStatus.EOL
+    )
+    decision = (
+        currency.line_decision(
+            version,
+            releases,
+            line,
+            lifecycle_supported=lifecycle_supported,
+            supported_lines=(
+                supported_lines(product_id, evidence, config, assessment_date)
+                if lifecycle_supported is False
+                else ()
+            ),
+        )
+        if chart_cmp is None
+        else None
+    )
     cmp = currency.compare(
         version,
-        evidence.releases.get(product_id, ()),
-        config.comparison_scope,
-        lc.version_line if lc else None,
+        releases,
+        line,
+        same_line=decision is None or decision.maintained,
+        within=decision.target_line if decision else None,
     )
     currency_band = policy.currency_band(
         update_available=chart_cmp.update_available if chart_cmp else cmp.update_available,
@@ -188,17 +250,19 @@ def evaluate_installation(
         update_to = cmp.latest.version if cmp.latest and amber else None
         release_provider = cmp.latest.provider_name if cmp.latest and not gray else None
     others = (
-        currency.other_releases(
-            version, evidence.releases.get(product_id, ()), lc.version_line if lc else None
-        )
-        if currency_band != CurrencyBand.GRAY
+        currency.other_releases(version, releases, line)
+        if not gray
         else currency.OtherReleases(None, None, None)
+    )
+    # D-39: the parentheses: the newest release overall when it isn't the arrow target.
+    newer_line_release = (
+        others.newest_stable
+        if others.newest_stable and others.newest_stable != (update_to or version)
+        else None
     )
     # D-36: only without any lifecycle evidence; never for charts or what they install.
     activity = (
-        currency.release_line_activity(
-            version, evidence.releases.get(product_id, ()), assessment_date
-        )
+        currency.release_line_activity(version, releases, assessment_date)
         if lc is None
         and recorded_phase is None
         and end_date is None
@@ -232,6 +296,10 @@ def evaluate_installation(
         release_line=others.line_label,
         latest_in_line=others.latest_in_line,
         newest_stable=others.newest_stable,
+        newer_line_release=newer_line_release,
+        line_maintained=decision.maintained if decision and not gray else None,
+        update_step=decision.step if decision and not gray else None,
+        update_reason=decision.reason if decision and not gray else None,
         update_basis="chart" if chart_cmp else "upstream",
         chart_version=chart_cmp.chart_version if chart_cmp else None,
         chart_pin=chart_cmp.pin if chart_cmp else None,
@@ -265,7 +333,7 @@ def update_items(installations: Iterable[EvaluatedInstallation]) -> list[UpdateI
                 update_to=i.update_to,
                 update_basis=i.update_basis,
                 chart_version=i.chart_version,
-                newest_stable=i.newest_stable,
+                newer_line_release=i.newer_line_release,
             )
         )
     return out

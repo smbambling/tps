@@ -42,7 +42,7 @@ Use these names as Tailwind theme variables (shadcn CSS variables). Paired `-con
 | Ends within 6 months | warning | triangle | Ends soon |
 | Supported | success | filled circle | Supported |
 | Unknown / not tracked | neutral | dashed circle | Unknown / Not tracked |
-| Newer release | primary | arrow (`15.2 → 15.20`) | inline in the version |
+| Newer release | primary | arrow (`4.2.7 → 4.2.9`), newest overall in grey parentheses (`(4.5.6)`, D-39) | inline in the version |
 | Release line likely unsupported (inferred, D-36) | warning | outlined diamond | Likely unsupported, beside Unknown only |
 
 A Quiet line (D-36) is a neutral bordered chip with the backend's text ("4.2 line: no release in 9 months"), no shape. Rollup rows show "N updates" (D-37), with each update listed on hover or focus.
@@ -78,7 +78,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
 - Sortable columns show the direction. Long names truncate with a tooltip; rows keep one line.
 - **Toolbar:** search, filter chips (6 px radius) with counts, "+ Filter". Active filters show as removable chips with **Clear all**.
 - **Table settings:** show or hide columns; Compact or Comfortable density.
-- **Fit to width (D-38):** when rows don't fit, a table shrinks in this order and grows back when room returns: (1) information-only tags hide (the grey release tag; its text is in the Version hover); (2) fixed slot widths tighten; (3) secondary badges become icon + hover (Likely unsupported keeps its diamond, Quiet line shows a clock; the word stays in the hover and the accessible name); (4) the table's optional columns hide in a set order (Overview: Team or Installs; Service matrix: Host). The settings button and menu then say "Hidden to fit", and re-ticking a column keeps it shown. (5) Only after that does a horizontal scrollbar appear. Nothing is ever clipped silently, and the band and action columns never hide. Hidden information stays one hover or keyboard focus away: hovers are focusable tooltips, never a bare `title`.
+- **Fit to width (D-38):** when rows don't fit, a table shrinks in this order and grows back when room returns: (1) information-only text hides (the grey parentheses after a version, D-39; their text is in the Version hover); (2) fixed slot widths tighten; (3) secondary badges become icon + hover (Likely unsupported keeps its diamond, Quiet line shows a clock; the word stays in the hover and the accessible name); (4) the table's optional columns hide in a set order (Overview: Team or Installs; Service matrix: Host). The settings button and menu then say "Hidden to fit", and re-ticking a column keeps it shown. (5) Only after that does a horizontal scrollbar appear. Nothing is ever clipped silently, and the band and action columns never hide. Hidden information stays one hover or keyboard focus away: hovers are focusable tooltips, never a bare `title`.
 - **Bulk selection:** checkbox column. The header says "N selected" and offers "Select all M matching". Actions apply to the selection.
 - **Row actions:** an icon button with a tooltip, or a row ⋯ menu. No repeated text buttons on every row.
 

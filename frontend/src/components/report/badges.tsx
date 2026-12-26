@@ -116,16 +116,13 @@ export function ReleaseLineMark({ activity }: { activity: ReleaseLineActivity })
   )
 }
 
-/** One update as a line: "IRRd 4.2.7 → 4.5.6", chart wording for chart-owned software (D-34). */
-function updateLine(x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newest_stable'>): string {
+/** One update as a line, worded as the Version column (D-39): "IRRd 4.2.7 → 4.2.9 (4.5.6)",
+ * with the chart for chart-owned software (D-34): "Prometheus 3.17.0 → 3.18.0 (3.19.0) with chart 96.10.0". */
+function updateLine(x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release'>): string {
   const chart = x.update_basis === 'chart'
   return `${x.product_display_name} ${x.recorded_version ? displayVersion(x.recorded_version) : ''} → ${shortVersion(x.update_to)}${
-    chart ? ` with chart ${x.chart_version}` : ''
-  }${
-    x.newest_stable && x.newest_stable !== x.update_to
-      ? ` (${chart ? 'upstream latest' : 'Latest'} ${shortVersion(x.newest_stable)})`
-      : ''
-  }`
+    x.newer_line_release ? ` (${shortVersion(x.newer_line_release)})` : ''
+  }${chart ? ` with chart ${x.chart_version}` : ''}`
 }
 
 /** D-37: "N updates" from the backend's count; hover or focus lists each one. */
@@ -136,7 +133,7 @@ export function UpdatesCount({
   compact = false,
 }: {
   count: number
-  items: Pick<UpdateItem, 'installation_id' | 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newest_stable'>[]
+  items: Pick<UpdateItem, 'installation_id' | 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release'>[]
   name: string
   /** Just the number (Service matrix Updates column). */
   compact?: boolean
@@ -202,10 +199,11 @@ export function RunwayCell({
 }
 
 /**
- * Version with the update inline (`15.2 → 15.20`), then the other update scope (D-31) as a
- * grey tag: "Latest 1.31.11" (newest stable overall) or "newest in 4.2: 4.2.9" (newest in
- * the release line, D-37). A leading `v` is dropped for display. Fixed slot widths line versions, arrows and tags up down a column.
- * Build metadata is dropped from release names; the hover text has them in full.
+ * Version with the update inline, as the backend decided it (D-39): `4.2.7 → 4.2.9 (4.5.6)` on a
+ * maintained line (the parentheses are the newer line, grey, information only), `8.10 (10.3)`
+ * on the newest of its line, `3.17.0 → 3.18.0` when the line isn't maintained. The hover names
+ * the deciding step. A leading `v` is dropped for display. Fixed slot widths line versions and
+ * arrows up down a column. Build metadata is dropped from release names; the hover has them in full.
  * A chart-owned component's arrow is its chart's upgrade (D-34); with no chart comparison it
  * shows "No chart comparison", linking to where its releases are published when known.
  */
@@ -222,6 +220,8 @@ export function VersionCell({
         | 'release_line'
         | 'latest_in_line'
         | 'newest_stable'
+        | 'newer_line_release'
+        | 'update_reason'
         | 'currency_band'
         | 'update_basis'
         | 'chart_version'
@@ -233,30 +233,23 @@ export function VersionCell({
 }) {
   const { label } = useLabels()
   const stale = inst.evidence_validity === 'stale-chart-context'
-  const { update_to, latest_in_line, newest_stable, release_line } = inst
+  const { update_to, latest_in_line, newest_stable, release_line, newer_line_release } = inst
   const chart = inst.update_basis === 'chart'
   const noChart = chart && inst.currency_band === 'gray' && !stale
-  const tag =
-    newest_stable && newest_stable !== update_to && newest_stable !== latest_in_line
-      ? { word: 'Latest', version: newest_stable, label: `Latest stable release: ${shortVersion(newest_stable)}` }
-      : latest_in_line && latest_in_line !== update_to
-        ? {
-            word: release_line ? `newest in ${release_line}:` : 'Line',
-            version: latest_in_line,
-            label: `Newest in ${release_line}: ${shortVersion(latest_in_line)}`,
-          }
-        : null
+  const extraLabel = newer_line_release
+    ? `${chart ? 'Newest upstream release' : 'Newer line'}: ${shortVersion(newer_line_release)}, information only`
+    : null
   const title = [
     inst.provenance && inst.provenance !== 'manual'
       ? `Version from: ${label('VersionProvenance', inst.provenance)}`
       : null,
-    chart ? inst.currency_note : null,
+    chart ? inst.currency_note : inst.update_reason,
     update_to && !chart ? `Update: ${displayVersion(update_to)}` : null,
     release_line
       ? `${chart ? 'Upstream newest' : 'Newest'} in ${release_line}: ${displayVersion(latest_in_line ?? inst.recorded_version ?? '')}${latest_in_line ? '' : ' (this version)'}`
       : null,
     release_line
-      ? `${chart ? 'Upstream latest' : 'Latest'} stable release: ${displayVersion(newest_stable ?? latest_in_line ?? inst.recorded_version ?? '')}`
+      ? `${chart ? 'Upstream newest' : 'Newest'} release overall: ${displayVersion(newest_stable ?? latest_in_line ?? inst.recorded_version ?? '')}`
       : null,
     noChart && inst.releases_url ? `Check releases by hand: ${inst.releases_url}` : null,
     noChart && !inst.releases_url ? 'No releases page known: Find sources in the catalog.' : null,
@@ -286,16 +279,9 @@ export function VersionCell({
           )}
         </span>
       </VersionHover>
-      {tag && (
-        <span
-          role="img"
-          aria-label={chart ? `Upstream: ${tag.label}` : tag.label}
-          className="inline-flex h-5 items-center gap-1 rounded-sm bg-neutral-subtle px-1.5 text-text-muted group-data-[fit]/table:hidden"
-        >
-          <span aria-hidden className="font-sans">
-            {tag.word}
-          </span>
-          <span aria-hidden>{shortVersion(tag.version)}</span>
+      {newer_line_release && (
+        <span role="img" aria-label={extraLabel ?? undefined} className="text-text-muted group-data-[fit]/table:hidden">
+          <span aria-hidden>({shortVersion(newer_line_release)})</span>
         </span>
       )}
       {noChart &&

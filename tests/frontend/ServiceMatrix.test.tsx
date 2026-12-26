@@ -18,11 +18,11 @@ const instance = (id: string, name: string, over: Record<string, unknown> = {}) 
   has_confirmed_update: true,
   rollup: ROLLUP,
   updates: [
-    { installation_id: 'web', product_display_name: 'nginx', recorded_version: '1.24', update_to: '1.26', update_basis: 'upstream', chart_version: null, newest_stable: '1.26' },
+    { installation_id: 'web', product_display_name: 'nginx', recorded_version: '1.24', update_to: '1.24.9', update_basis: 'upstream', chart_version: null, newer_line_release: '1.26' },
   ],
   software: [
-    inst({ product_display_name: 'PostgreSQL', recorded_version: '10.4', lifecycle_status: 'eol', support_ends_band: 'red', support_end_date: '2022-11-10', release_line: '10', newest_stable: '17.2' }),
-    inst({ installation_id: 'web', product_id: 'nginx', product_display_name: 'nginx', recorded_version: '1.24', update_to: '1.26', release_line: '1.24', latest_in_line: '1.24.9', newest_stable: '1.26' }),
+    inst({ product_display_name: 'PostgreSQL', recorded_version: '10.4', lifecycle_status: 'eol', support_ends_band: 'red', support_end_date: '2022-11-10', release_line: '10', newest_stable: '17.2', newer_line_release: '17.2', update_reason: 'Lifecycle: 10 support has ended, so 17.2 is the update' }),
+    inst({ installation_id: 'web', product_id: 'nginx', product_display_name: 'nginx', recorded_version: '1.24', update_to: '1.24.9', release_line: '1.24', latest_in_line: '1.24.9', newest_stable: '1.26', newer_line_release: '1.26', line_maintained: true, update_reason: '3 of 4 older lines got patches after their successor, so only 1.24.x updates count' }),
   ],
   ...over,
 })
@@ -57,15 +57,15 @@ test('services × status: rollup per instance, no product columns, expand lists 
 
   await userEvent.click(within(table).getByRole('button', { name: 'Expand IRRD SEA' }))
   expect(within(table).getByText('10.4')).toBeInTheDocument()
-  expect(within(table).getByText('→ 1.26')).toBeInTheDocument()
-  // Both scopes side by side (D-31): the other one in grey, never repeating the arrow target.
-  expect(within(table).getByRole('img', { name: 'Newest in 1.24: 1.24.9' })).toBeInTheDocument()
-  expect(within(table).getByRole('img', { name: 'Latest stable release: 17.2' })).toBeInTheDocument()
-  expect(within(table).queryByRole('img', { name: 'Latest stable release: 1.26' })).not.toBeInTheDocument()
+  expect(within(table).getByText('→ 1.24.9')).toBeInTheDocument()
+  // D-39: the newer line in grey parentheses, information only; the hover names the step.
+  expect(within(table).getByRole('img', { name: 'Newer line: 1.26, information only' })).toHaveTextContent('(1.26)')
+  expect(within(table).getByRole('img', { name: 'Newer line: 17.2, information only' })).toHaveTextContent('(17.2)')
+  expect(within(table).getByLabelText(/^1\.24, update available to 1\.24\.9\. 3 of 4 older lines got patches/)).toBeInTheDocument()
 
   // The Updates count lists each product's update without expanding.
   expect(
-    within(table).getAllByRole('button', { name: /^1 update for IRRD SEA: nginx 1\.24 → 1\.26$/ }),
+    within(table).getAllByRole('button', { name: /^1 update for IRRD SEA: nginx 1\.24 → 1\.24\.9 \(1\.26\)$/ }),
   ).toHaveLength(1)
 
   // Expand all / Collapse all (only instances with software).
@@ -97,6 +97,7 @@ test('chart-owned software shows its chart upgrade; an unlisted chart has no cha
       currency_note: 'kube-prometheus-stack chart 96.10.0 brings 3.18.0.',
       release_line: '3.17',
       newest_stable: '3.19.0',
+      newer_line_release: '3.19.0',
     }),
     inst({
       installation_id: 'loki',
@@ -119,7 +120,7 @@ test('chart-owned software shows its chart upgrade; an unlisted chart has no cha
             instance('irrd-sea', 'SEA', {
               software,
               updates: [
-                { installation_id: 'prom', product_display_name: 'Prometheus', recorded_version: '3.17.0', update_to: '3.18.0', update_basis: 'chart', chart_version: '96.10.0', newest_stable: '3.19.0' },
+                { installation_id: 'prom', product_display_name: 'Prometheus', recorded_version: '3.17.0', update_to: '3.18.0', update_basis: 'chart', chart_version: '96.10.0', newer_line_release: '3.19.0' },
               ],
             }),
           ],
@@ -131,12 +132,12 @@ test('chart-owned software shows its chart upgrade; an unlisted chart has no cha
   const table = await screen.findByRole('table', { name: 'Service matrix' })
   expect(
     await within(table).findByRole('button', {
-      name: /^1 update for IRRD SEA: Prometheus 3\.17\.0 → 3\.18\.0 with chart 96\.10\.0 \(upstream latest 3\.19\.0\)$/,
+      name: /^1 update for IRRD SEA: Prometheus 3\.17\.0 → 3\.18\.0 \(3\.19\.0\) with chart 96\.10\.0$/,
     }),
   ).toBeInTheDocument()
   await userEvent.click(within(table).getByRole('button', { name: 'Expand IRRD SEA' }))
   expect(within(table).getByLabelText('chart 96.10.0 brings 3.18.0')).toHaveTextContent('→ 3.18.0')
-  expect(within(table).getByRole('img', { name: 'Upstream: Latest stable release: 3.19.0' })).toBeInTheDocument()
+  expect(within(table).getByRole('img', { name: 'Newest upstream release: 3.19.0, information only' })).toBeInTheDocument()
   const none = within(table).getByRole('link', { name: /^No chart comparison\./ })
   expect(none).toHaveAttribute('href', 'https://github.com/grafana/loki/releases')
 })

@@ -43,7 +43,6 @@ class SoftwareProductRow(AuditMixin, Base):
     display_name: Mapped[str] = mapped_column(String(200))
     purpose: Mapped[str] = mapped_column(Text)
     package_type: Mapped[str] = mapped_column(String(40))
-    comparison_scope: Mapped[str] = mapped_column(String(40))
     lifecycle_source: Mapped[str | None] = mapped_column(String(200))
     release_source: Mapped[str | None] = mapped_column(String(200))
     extended_support_purchased: Mapped[bool] = mapped_column(default=False, server_default="false")

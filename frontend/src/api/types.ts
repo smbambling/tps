@@ -23,6 +23,7 @@ export type FocusFactCode =
   | 'not_assessed'
   | 'release_line'
 export type ReleaseLineTier = 'quiet' | 'likely_unsupported'
+export type LineDecisionStep = 'lifecycle' | 'line_history' | 'product_pattern' | 'thin_history' | 'newest_line'
 export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
 export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'other'
@@ -104,7 +105,6 @@ export interface SoftwareProductDraft {
   display_name: string
   purpose: string
   package_type: 'software' | 'helm-chart'
-  comparison_scope: 'same-line' | 'latest-stable'
   lifecycle_source: string | null
   release_source: string | null
   extended_support_purchased: boolean
@@ -253,10 +253,16 @@ export interface EvaluatedInstallation {
   currency_band: CurrencyBand
   release_provider: string | null
   update_to: string | null
-  /** Both update scopes for display (D-31); the band follows the product's update check. */
+  /** D-39: both releases are kept; `line_maintained` decided which one is `update_to`. */
   release_line?: string | null
   latest_in_line?: string | null
   newest_stable?: string | null
+  /** The grey parentheses: the newest release overall when it isn't the arrow target. */
+  newer_line_release?: string | null
+  line_maintained?: boolean | null
+  update_step?: LineDecisionStep | null
+  /** The deciding step in words, for the hover. */
+  update_reason?: string | null
   /** D-34: a chart-owned component compares with its chart's newest version, not upstream. */
   update_basis?: 'upstream' | 'chart'
   chart_version?: string | null
@@ -290,7 +296,7 @@ export interface UpdateItem {
   update_to: string
   update_basis: 'upstream' | 'chart'
   chart_version: string | null
-  newest_stable: string | null
+  newer_line_release: string | null
 }
 
 export interface RiskSummary {

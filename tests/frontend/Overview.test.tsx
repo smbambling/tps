@@ -44,8 +44,8 @@ const view = {
   page: { page: 1, page_size: 50, total: 2 },
   rows: [
     // Backend order: deliberately not alphabetical.
-    platform('zeta-vm', { lifecycle_status: 'eol', support_ends_band: 'red', has_confirmed_update: true, update_count: 1, updates: [{ installation_id: 'os', product_display_name: 'RHEL', recorded_version: '7.9', update_to: '7.10', update_basis: 'upstream', chart_version: null, newest_stable: null }], installations: [inst({ installation_id: 'os', product_display_name: 'RHEL', recorded_version: '7.9', lifecycle_status: 'eol', support_ends_band: 'red', update_to: '7.10' })] }),
-    platform('alpha-okd-cluster', { platform_model: 'integrated', expandable: false, installations: [inst({ installation_id: 'okd', product_display_name: 'OKD', recorded_version: '4.14' })] }),
+    platform('zeta-vm', { lifecycle_status: 'eol', support_ends_band: 'red', has_confirmed_update: true, update_count: 1, updates: [{ installation_id: 'os', product_display_name: 'RHEL', recorded_version: '7.9', update_to: '7.10', update_basis: 'upstream', chart_version: null, newer_line_release: null }], installations: [inst({ installation_id: 'os', product_display_name: 'RHEL', recorded_version: '7.9', lifecycle_status: 'eol', support_ends_band: 'red', update_to: '7.10' })] }),
+    platform('alpha-okd-cluster', { platform_model: 'integrated', expandable: false, installations: [inst({ installation_id: 'okd', product_display_name: 'OKD', recorded_version: '4.14', newer_line_release: '4.18' })] }),
   ],
 }
 
@@ -60,6 +60,9 @@ test('platform rows keep backend order, expand only when expandable, and show up
   // Integrated suite: no expander, version inline.
   expect(within(rows[1]).queryByRole('button', { name: /expand/i })).toBeNull()
   expect(rows[1]).toHaveTextContent('4.14')
+  // D-39: a single-product suite shows the version without the product name; `4.14 (4.18)`.
+  expect(rows[1]).not.toHaveTextContent('OKD4.14')
+  expect(within(rows[1]).getByRole('img', { name: 'Newer line: 4.18, information only' })).toHaveTextContent('(4.18)')
   // Never colour alone: each status is a shape plus a word, named for screen readers.
   expect(await within(rows[0]).findByLabelText('Lifecycle: EOL')).toHaveTextContent('EOL')
   expect(within(rows[0]).getByLabelText('Support ends: EOL').querySelector('[data-shape="octagon"]')).not.toBeNull()
