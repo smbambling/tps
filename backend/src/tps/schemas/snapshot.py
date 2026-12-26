@@ -8,6 +8,7 @@ from pydantic import Field
 from .common import (
     CurrencyBand,
     LifecycleStatus,
+    ReleaseLineTier,
     StrictModel,
     SupportEndRule,
     SupportEndsBand,
@@ -20,6 +21,34 @@ from .inventory import OperationalAssessment
 SortKey = tuple[int, int, date, int, str]
 
 InstallationKind = Literal["software", "runtime_dependency", "chart"]
+
+
+class ReleaseLineActivity(StrictModel):
+    """How active the installed release line still is, when no lifecycle evidence exists
+    (D-36). A fact: it never changes Lifecycle, Support ends, currency or findings."""
+
+    line: str  # e.g. "4.2"
+    last_release: str  # newest dated stable release in the line
+    last_release_on: date
+    months_since: int  # full calendar months to the assessment date
+    newest_line: str | None = None  # a newer stable line, e.g. "4.5"
+    newest_release: str | None = None
+    newest_release_on: date | None = None
+    tier: ReleaseLineTier | None = None
+    chip: str | None = None  # "4.2 line: no release in 9 months", set with a tier
+    note: str | None = None  # the hover text, set with a tier
+
+
+class UpdateItem(StrictModel):
+    """One confirmed update in a rollup's "N updates" list (D-37)."""
+
+    installation_id: str
+    product_display_name: str
+    recorded_version: str | None
+    update_to: str
+    update_basis: Literal["upstream", "chart"] = "upstream"
+    chart_version: str | None = None
+    newest_stable: str | None = None
 
 
 class EvaluatedInstallation(StrictModel):
@@ -43,9 +72,16 @@ class EvaluatedInstallation(StrictModel):
     release_provider: str | None = None
     update_to: str | None = None  # set only when an update is confirmed (`15.2 → 15.20`)
     # Both scopes for display (D-31); the band still follows the product's update check.
-    release_line: str | None = None  # e.g. "7.x"
+    release_line: str | None = None  # e.g. "4.2" (no ".x", D-37)
     latest_in_line: str | None = None  # newer stable release in the line
     newest_stable: str | None = None  # newer stable release overall
+    # D-34: a chart-owned component compares with its chart's newest version, not upstream.
+    update_basis: Literal["upstream", "chart"] = "upstream"
+    chart_version: str | None = None  # the newest stable chart version compared with
+    chart_pin: Literal["values", "manual"] | None = None
+    currency_note: str | None = None  # plain sentence for the hover
+    releases_url: str | None = None  # no chart comparison: where releases are published
+    release_line_activity: ReleaseLineActivity | None = None  # D-36, display only
     sort_key: SortKey
 
 
@@ -54,8 +90,12 @@ class RiskSummary(StrictModel):
 
     lifecycle_status: LifecycleStatus
     support_ends_band: SupportEndsBand
+    # The date of the installation that sets the band (D-37); None when the band is Gray.
     earliest_support_end_date: date | None
     has_confirmed_update: bool
+    # D-37: installations with a confirmed update (Amber currency), counted by the backend.
+    update_count: int = 0
+    updates: list[UpdateItem] = Field(default_factory=list[UpdateItem])
     unknown_evidence_count: int
     sort_key: SortKey
 

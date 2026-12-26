@@ -81,6 +81,9 @@ class CatalogSuggestion(StrictModel):
     selection_note: str | None = None  # why it starts unticked
     similar_product_ids: list[str] = Field(default_factory=list)
     similar_note: str | None = None  # e.g. "Did you mean Prometheus Operator?"
+    # D-34: an Anitya project on a clear repository match, offered unticked.
+    anitya_source: str | None = None
+    anitya_note: str | None = None
 
 
 class ArtifactHubChart(StrictModel):

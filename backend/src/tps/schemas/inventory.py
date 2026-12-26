@@ -53,6 +53,8 @@ class SoftwareProductDraft(StrictModel):
     lifecycle_source: str | None = None  # `provider[:key]`, see domain/sources.py
     release_source: str | None = None
     extended_support_purchased: bool = False
+    # D-36: old release lines stay maintained without regular releases (no line tiers).
+    old_lines_maintained: bool = False
     manual_lifecycle: list[ManualLifecycleEntry] = Field(default_factory=list)
     chart_repo_url: str | None = None
     chart_name: str | None = None

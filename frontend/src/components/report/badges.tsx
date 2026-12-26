@@ -1,10 +1,20 @@
-import { InfoIcon } from 'lucide-react'
+import { ClockIcon, InfoIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
-import type { EvaluatedInstallation, LifecycleStatus, ReportRollup, SupportEndRule, SupportEndsBand } from '@/api/types'
+import type {
+  EvaluatedInstallation,
+  LifecycleStatus,
+  ReleaseLineActivity,
+  ReportRollup,
+  SupportEndRule,
+  SupportEndsBand,
+  UpdateItem,
+} from '@/api/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { shortVersion } from '@/lib/format'
+import { displayVersion, shortVersion } from '@/lib/format'
+import { findSourcesHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { StatusBadge, StatusIcon, StatusText } from './Status'
@@ -44,11 +54,119 @@ export function RollupCounts({ rollup }: { rollup: ReportRollup }) {
   )
 }
 
-/** Lifecycle status: shape, colour and the backend's label. */
-export function LifecycleBadge({ status }: { status: LifecycleStatus }) {
+/**
+ * Lifecycle status: shape, colour and the backend's label. Beside an Unknown status, the
+ * release line activity the backend inferred (D-36): a Quiet line chip or a Likely
+ * unsupported badge. Neither changes the status.
+ */
+export function LifecycleBadge({
+  status,
+  activity,
+}: {
+  status: LifecycleStatus
+  activity?: ReleaseLineActivity | null
+}) {
   const { label } = useLabels()
   const text = label('LifecycleStatus', status)
-  return <StatusBadge tone={LIFECYCLE_TONE[status]} word={text} label={`Lifecycle: ${text}`} />
+  const badge = <StatusBadge tone={LIFECYCLE_TONE[status]} word={text} label={`Lifecycle: ${text}`} />
+  if (status !== 'unknown' || !activity?.tier) return badge
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      {badge}
+      <ReleaseLineMark activity={activity} />
+    </span>
+  )
+}
+
+/** The diamond: Likely unsupported's own shape, apart from the EOL octagon and Ends soon triangle. */
+function DiamondIcon() {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden className="size-3 shrink-0" data-shape="diamond">
+      <path d="M6 0.8l5.2 5.2L6 11.2 0.8 6z" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  )
+}
+
+/** D-36: the backend's tier, chip text and hover text for a release line; facts only. */
+export function ReleaseLineMark({ activity }: { activity: ReleaseLineActivity }) {
+  const { label } = useLabels()
+  if (!activity.tier) return null
+  const likely = activity.tier === 'likely_unsupported'
+  const word = likely ? label('ReleaseLineTier', activity.tier) : (activity.chip ?? label('ReleaseLineTier', activity.tier))
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span tabIndex={0} />}
+        className={cn(
+          'inline-flex h-5 cursor-help items-center gap-1 rounded-sm px-1.5 text-xs whitespace-nowrap',
+          likely ? 'bg-warning-subtle font-medium text-warning' : 'border text-text-muted',
+          'group-data-[fit-icons]/table:px-1',
+        )}
+        aria-label={`${likely ? word : label('ReleaseLineTier', activity.tier)}: ${activity.note ?? activity.chip ?? ''}`}
+        data-tier={activity.tier}
+      >
+        {likely ? <DiamondIcon /> : <ClockIcon aria-hidden className="hidden size-3 group-data-[fit-icons]/table:inline" />}
+        <span className="group-data-[fit-icons]/table:sr-only">{word}</span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm">
+        {likely && activity.chip && <p className="font-medium">{activity.chip}</p>}
+        <p>{activity.note}</p>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** One update as a line: "IRRd 4.2.7 → 4.5.6", chart wording for chart-owned software (D-34). */
+function updateLine(x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newest_stable'>): string {
+  const chart = x.update_basis === 'chart'
+  return `${x.product_display_name} ${x.recorded_version ? displayVersion(x.recorded_version) : ''} → ${shortVersion(x.update_to)}${
+    chart ? ` with chart ${x.chart_version}` : ''
+  }${
+    x.newest_stable && x.newest_stable !== x.update_to
+      ? ` (${chart ? 'upstream latest' : 'Latest'} ${shortVersion(x.newest_stable)})`
+      : ''
+  }`
+}
+
+/** D-37: "N updates" from the backend's count; hover or focus lists each one. */
+export function UpdatesCount({
+  count,
+  items,
+  name,
+  compact = false,
+}: {
+  count: number
+  items: Pick<UpdateItem, 'installation_id' | 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newest_stable'>[]
+  name: string
+  /** Just the number (Service matrix Updates column). */
+  compact?: boolean
+}) {
+  if (count === 0 || items.length === 0) {
+    return compact ? <span className="text-text-muted">{count}</span> : null
+  }
+  const text = compact ? String(count) : `${count} ${count === 1 ? 'update' : 'updates'}`
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<button type="button" />}
+        className={cn(
+          'cursor-help rounded-sm px-1 underline decoration-dotted underline-offset-4 hover:text-primary',
+          !compact && 'text-xs text-primary',
+        )}
+        aria-label={`${count} ${count === 1 ? 'update' : 'updates'} for ${name}: ${items.map(updateLine).join('; ')}`}
+      >
+        {compact ? text : <span className="font-mono tabular-nums">{count}</span>}
+        {!compact && ` ${count === 1 ? 'update' : 'updates'}`}
+      </TooltipTrigger>
+      <TooltipContent align="end" className="max-w-sm">
+        <ul className="space-y-0.5 font-mono text-xs">
+          {items.map((x) => (
+            <li key={x.installation_id}>{updateLine(x)}</li>
+          ))}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 /** Support-ends date with its status badge; the rule and source are in the title. */
@@ -85,9 +203,11 @@ export function RunwayCell({
 
 /**
  * Version with the update inline (`15.2 → 15.20`), then the other update scope (D-31) as a
- * grey tag: "Latest 1.31.11" (newest stable overall) or "4.20.x 4.20.48" (newest in the
- * release line). Fixed slot widths line versions, arrows and tags up down a column.
+ * grey tag: "Latest 1.31.11" (newest stable overall) or "newest in 4.2: 4.2.9" (newest in
+ * the release line, D-37). A leading `v` is dropped for display. Fixed slot widths line versions, arrows and tags up down a column.
  * Build metadata is dropped from release names; the hover text has them in full.
+ * A chart-owned component's arrow is its chart's upgrade (D-34); with no chart comparison it
+ * shows "No chart comparison", linking to where its releases are published when known.
  */
 export function VersionCell({
   inst,
@@ -96,47 +216,81 @@ export function VersionCell({
     Partial<
       Pick<
         EvaluatedInstallation,
-        'release_provider' | 'provenance' | 'evidence_validity' | 'release_line' | 'latest_in_line' | 'newest_stable'
+        | 'release_provider'
+        | 'provenance'
+        | 'evidence_validity'
+        | 'release_line'
+        | 'latest_in_line'
+        | 'newest_stable'
+        | 'currency_band'
+        | 'update_basis'
+        | 'chart_version'
+        | 'currency_note'
+        | 'releases_url'
+        | 'product_id'
       >
     >
 }) {
   const { label } = useLabels()
   const stale = inst.evidence_validity === 'stale-chart-context'
   const { update_to, latest_in_line, newest_stable, release_line } = inst
+  const chart = inst.update_basis === 'chart'
+  const noChart = chart && inst.currency_band === 'gray' && !stale
   const tag =
     newest_stable && newest_stable !== update_to && newest_stable !== latest_in_line
-      ? { word: 'Latest', version: newest_stable, label: `Latest stable release: ${newest_stable}` }
+      ? { word: 'Latest', version: newest_stable, label: `Latest stable release: ${shortVersion(newest_stable)}` }
       : latest_in_line && latest_in_line !== update_to
-        ? { word: release_line ?? 'Line', version: latest_in_line, label: `Newest in ${release_line}: ${latest_in_line}` }
+        ? {
+            word: release_line ? `newest in ${release_line}:` : 'Line',
+            version: latest_in_line,
+            label: `Newest in ${release_line}: ${shortVersion(latest_in_line)}`,
+          }
         : null
   const title = [
     inst.provenance && inst.provenance !== 'manual'
       ? `Version from: ${label('VersionProvenance', inst.provenance)}`
       : null,
-    update_to ? `Update: ${update_to}` : null,
-    release_line ? `Newest in ${release_line}: ${latest_in_line ?? `${inst.recorded_version} (this version)`}` : null,
-    release_line ? `Latest stable release: ${newest_stable ?? latest_in_line ?? inst.recorded_version}` : null,
-    inst.release_provider ? `Releases: ${inst.release_provider}` : null,
+    chart ? inst.currency_note : null,
+    update_to && !chart ? `Update: ${displayVersion(update_to)}` : null,
+    release_line
+      ? `${chart ? 'Upstream newest' : 'Newest'} in ${release_line}: ${displayVersion(latest_in_line ?? inst.recorded_version ?? '')}${latest_in_line ? '' : ' (this version)'}`
+      : null,
+    release_line
+      ? `${chart ? 'Upstream latest' : 'Latest'} stable release: ${displayVersion(newest_stable ?? latest_in_line ?? inst.recorded_version ?? '')}`
+      : null,
+    noChart && inst.releases_url ? `Check releases by hand: ${inst.releases_url}` : null,
+    noChart && !inst.releases_url ? 'No releases page known: Find sources in the catalog.' : null,
+    inst.release_provider ? `${chart ? 'Compared with' : 'Releases'}: ${inst.release_provider}` : null,
   ]
     .filter(Boolean)
     .join('\n')
+  const arrowLabel = chart
+    ? `chart ${inst.chart_version} brings ${update_to}`
+    : `update available to ${update_to}`
+  const noChartChip = 'inline-flex h-5 items-center rounded-sm border px-1.5 font-sans text-text-muted'
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs" title={title || undefined}>
-      <span className="min-w-[8ch]">
-        {inst.recorded_version ?? <span className="font-sans text-text-muted">Not recorded</span>}
-      </span>
-      <span className="min-w-[11ch]">
-        {update_to && (
-          <span className="text-primary" aria-label={`update available to ${update_to}`}>
-            → {shortVersion(update_to)}
-          </span>
-        )}
-      </span>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs">
+      <VersionHover title={title} label={`${inst.recorded_version ? displayVersion(inst.recorded_version) : 'Not recorded'}${update_to ? `, ${arrowLabel}` : ''}`}>
+        <span className="min-w-[8ch] group-data-[fit-tight]/table:min-w-0">
+          {inst.recorded_version ? (
+            displayVersion(inst.recorded_version)
+          ) : (
+            <span className="font-sans text-text-muted">Not recorded</span>
+          )}
+        </span>
+        <span className="min-w-[11ch] group-data-[fit-tight]/table:min-w-0">
+          {update_to && (
+            <span className="text-primary" aria-label={arrowLabel}>
+              → {shortVersion(update_to)}
+            </span>
+          )}
+        </span>
+      </VersionHover>
       {tag && (
         <span
           role="img"
-          aria-label={tag.label}
-          className="inline-flex h-5 items-center gap-1 rounded-sm bg-neutral-subtle px-1.5 text-text-muted"
+          aria-label={chart ? `Upstream: ${tag.label}` : tag.label}
+          className="inline-flex h-5 items-center gap-1 rounded-sm bg-neutral-subtle px-1.5 text-text-muted group-data-[fit]/table:hidden"
         >
           <span aria-hidden className="font-sans">
             {tag.word}
@@ -144,6 +298,28 @@ export function VersionCell({
           <span aria-hidden>{shortVersion(tag.version)}</span>
         </span>
       )}
+      {noChart &&
+        (inst.releases_url ? (
+          <a
+            href={inst.releases_url}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(noChartChip, 'hover:underline')}
+            aria-label={`No chart comparison. ${inst.currency_note ?? ''} Opens the releases page.`}
+          >
+            No chart comparison
+          </a>
+        ) : inst.product_id ? (
+          <Link
+            to={findSourcesHref(inst.product_id)}
+            className={cn(noChartChip, 'hover:underline')}
+            aria-label={`No chart comparison. ${inst.currency_note ?? ''} Find sources in the catalog.`}
+          >
+            No chart comparison
+          </Link>
+        ) : (
+          <span className={noChartChip}>No chart comparison</span>
+        ))}
       {stale && (
         <StatusBadge
           tone="neutral"
@@ -158,6 +334,29 @@ export function VersionCell({
         </span>
       )}
     </span>
+  )
+}
+
+/**
+ * The Version hover (provenance, chart note, both update scopes, release source): a
+ * tooltip that opens on hover or keyboard focus, its text also in the accessible name, so
+ * a tag hidden to fit (DESIGN.md §4) stays reachable without a mouse.
+ */
+function VersionHover({ title, label, children }: { title: string; label: string; children: ReactNode }) {
+  if (!title) return <span className="inline-flex items-center gap-1.5">{children}</span>
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span tabIndex={0} />}
+        className="inline-flex cursor-help items-center gap-1.5 rounded-sm"
+        aria-label={`${label}. ${title.replace(/\n/g, '. ')}`}
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent align="start" className="max-w-sm">
+        <span className="whitespace-pre-line font-sans">{title}</span>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

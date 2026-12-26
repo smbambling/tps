@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from tps.domain import currency, helm, jira, lifecycle, policy
+from tps.domain import chart_upgrade, currency, helm, jira, lifecycle, policy
 from tps.schemas.common import (
     ComparisonScope,
     CurrencyBand,
@@ -20,7 +20,13 @@ from tps.schemas.common import (
     SupportEndsBand,
     WorkFilter,
 )
-from tps.schemas.evidence import JiraTicket, JiraWorkSummary, LifecycleEvidence, ReleaseEvidence
+from tps.schemas.evidence import (
+    ChartImagesEvidence,
+    JiraTicket,
+    JiraWorkSummary,
+    LifecycleEvidence,
+    ReleaseEvidence,
+)
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     ChartInstallation,
@@ -39,6 +45,7 @@ from tps.schemas.snapshot import (
     ReportSnapshot,
     SnapshotProduct,
     SnapshotTeam,
+    UpdateItem,
 )
 
 UNASSIGNED_TEAM_NAME = "Unassigned"
@@ -60,6 +67,10 @@ class EvidenceIndex:
     minor_release_dates: Mapping[str, Mapping[tuple[int, int], date]] = field(
         default_factory=dict[str, Mapping[tuple[int, int], date]]
     )
+    # D-34: per chart product, the newest stable chart version's declared images.
+    charts: Mapping[str, ChartImagesEvidence] = field(
+        default_factory=dict[str, ChartImagesEvidence]
+    )
 
     def minor_dates(self, product_id: str) -> Mapping[tuple[int, int], date]:
         if product_id in self.minor_release_dates:
@@ -74,12 +85,14 @@ class ProductConfig:
     comparison_scope: ComparisonScope = ComparisonScope.SAME_LINE
     extended_support_purchased: bool = False
     manual: Sequence[LifecycleEvidence] = ()
+    old_lines_maintained: bool = False  # D-36 opt-out
 
 
 def product_config(p: SoftwareProduct) -> ProductConfig:
     return ProductConfig(
         comparison_scope=p.comparison_scope,
         extended_support_purchased=p.extended_support_purchased,
+        old_lines_maintained=p.old_lines_maintained,
         manual=tuple(
             lifecycle.manual_evidence(p.product_id, p.manual_lifecycle, p.meta.updated_at)
         ),
@@ -109,7 +122,9 @@ def evaluate_installation(
     kind: InstallationKind = "software",
     parent_installation_id: str | None = None,
     owner_chart_installation_id: str | None = None,
+    chart_cmp: chart_upgrade.ChartComparison | None = None,
 ) -> EvaluatedInstallation:
+    """`chart_cmp` set: a chart-owned component whose band follows its chart (D-34)."""
     config = config or ProductConfig()
     stale = validity == EvidenceValidity.STALE_CHART_CONTEXT
     lc = lifecycle.match(evidence.lifecycle.get(product_id, ()), version, config.manual)
@@ -156,16 +171,43 @@ def evaluate_installation(
         lc.version_line if lc else None,
     )
     currency_band = policy.currency_band(
-        update_available=cmp.update_available,
+        update_available=chart_cmp.update_available if chart_cmp else cmp.update_available,
         evidence_validity=validity,
         version_complete=complete,
     )
+    amber = currency_band == CurrencyBand.AMBER
+    gray = currency_band == CurrencyBand.GRAY
+    if chart_cmp is not None:
+        update_to = chart_cmp.default_version if amber else None
+        release_provider = (
+            f"{chart_cmp.chart_name} chart {chart_cmp.chart_version} (Artifact Hub)"
+            if not gray
+            else None
+        )
+    else:
+        update_to = cmp.latest.version if cmp.latest and amber else None
+        release_provider = cmp.latest.provider_name if cmp.latest and not gray else None
     others = (
         currency.other_releases(
             version, evidence.releases.get(product_id, ()), lc.version_line if lc else None
         )
         if currency_band != CurrencyBand.GRAY
         else currency.OtherReleases(None, None, None)
+    )
+    # D-36: only without any lifecycle evidence; never for charts or what they install.
+    activity = (
+        currency.release_line_activity(
+            version, evidence.releases.get(product_id, ()), assessment_date
+        )
+        if lc is None
+        and recorded_phase is None
+        and end_date is None
+        and not stale
+        and kind != "chart"
+        and owner_chart_installation_id is None
+        and chart_cmp is None
+        and not config.old_lines_maintained
+        else None
     )
     return EvaluatedInstallation(
         installation_id=installation_id,
@@ -185,15 +227,17 @@ def evaluate_installation(
         support_end_date=end_date,
         support_end_rule=rule,
         currency_band=currency_band,
-        release_provider=(
-            cmp.latest.provider_name if cmp.latest and currency_band != CurrencyBand.GRAY else None
-        ),
-        update_to=(
-            cmp.latest.version if cmp.latest and currency_band == CurrencyBand.AMBER else None
-        ),
+        release_provider=release_provider,
+        update_to=update_to,
         release_line=others.line_label,
         latest_in_line=others.latest_in_line,
         newest_stable=others.newest_stable,
+        update_basis="chart" if chart_cmp else "upstream",
+        chart_version=chart_cmp.chart_version if chart_cmp else None,
+        chart_pin=chart_cmp.pin if chart_cmp else None,
+        currency_note=chart_cmp.note if chart_cmp and not stale else None,
+        releases_url=chart_cmp.releases_url if chart_cmp and not stale else None,
+        release_line_activity=activity,
         sort_key=policy.installation_sort_key(
             lifecycle_status=status,
             is_os_layer=is_os_layer,
@@ -204,16 +248,49 @@ def evaluate_installation(
     )
 
 
+def update_items(installations: Iterable[EvaluatedInstallation]) -> list[UpdateItem]:
+    """Each installation with a confirmed update (Amber), once per installation ID, in
+    sort-key order (D-37)."""
+    seen: set[str] = set()
+    out: list[UpdateItem] = []
+    for i in sorted(installations, key=lambda i: i.sort_key):
+        if i.currency_band != CurrencyBand.AMBER or not i.update_to or i.installation_id in seen:
+            continue
+        seen.add(i.installation_id)
+        out.append(
+            UpdateItem(
+                installation_id=i.installation_id,
+                product_display_name=i.product_display_name,
+                recorded_version=i.recorded_version,
+                update_to=i.update_to,
+                update_basis=i.update_basis,
+                chart_version=i.chart_version,
+                newest_stable=i.newest_stable,
+            )
+        )
+    return out
+
+
+def band_date(installations: Sequence[EvaluatedInstallation], band: SupportEndsBand) -> date | None:
+    """The support-end date of the most-at-risk installation with the rollup's band, so a
+    date never sits beside a band it didn't produce (D-37). Gray: no date."""
+    if band == SupportEndsBand.GRAY:
+        return None
+    setters = [i for i in installations if i.support_ends_band == band]
+    return min(setters, key=lambda i: i.sort_key).support_end_date if setters else None
+
+
 def summarize_risk(installations: Sequence[EvaluatedInstallation], *, name: str) -> dict[str, Any]:
     """RiskSummary fields for an owner from its own installations only."""
-    dates = [i.support_end_date for i in installations if i.support_end_date is not None]
+    band = policy.worst_support_ends_band(i.support_ends_band for i in installations)
+    updates = update_items(installations)
     return {
         "lifecycle_status": policy.most_urgent_lifecycle(i.lifecycle_status for i in installations),
-        "support_ends_band": policy.worst_support_ends_band(
-            i.support_ends_band for i in installations
-        ),
-        "earliest_support_end_date": min(dates, default=None),
+        "support_ends_band": band,
+        "earliest_support_end_date": band_date(installations, band),
         "has_confirmed_update": any(i.currency_band == CurrencyBand.AMBER for i in installations),
+        "update_count": len(updates),
+        "updates": updates,
         "unknown_evidence_count": sum(
             1 for i in installations if i.support_ends_band == SupportEndsBand.GRAY
         ),
@@ -225,6 +302,8 @@ class _Ctx:
     def __init__(
         self, products: Sequence[SoftwareProduct], evidence: EvidenceIndex, assessment_date: date
     ) -> None:
+        self.products = list(products)
+        self.by_id = {p.product_id: p for p in products}
         self.names = {p.product_id: p.display_name for p in products}
         self.chart_sources = helm.chart_sources(products)
         self.configs = {p.product_id: product_config(p) for p in products}
@@ -236,6 +315,23 @@ class _Ctx:
 
     def config(self, product_id: str) -> ProductConfig | None:
         return self.configs.get(product_id)
+
+    def chart_comparison(
+        self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation] | None
+    ) -> chart_upgrade.ChartComparison | None:
+        """D-34: a component owned by a chart compares with that chart's newest version."""
+        chart = (charts or {}).get(inst.owner_chart_installation_id or "")
+        if chart is None:
+            return None
+        return chart_upgrade.compare(
+            product_id=inst.product_id,
+            product_name=self.name(inst.product_id),
+            recorded=inst.recorded_version,
+            provenance=inst.provenance,
+            chart_product=self.by_id.get(chart.product_id),
+            chart_evidence=self.evidence.charts.get(chart.product_id),
+            products=self.products,
+        )
 
     def installation(
         self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation] | None = None
@@ -263,6 +359,7 @@ class _Ctx:
                 assessment_date=self.assessment_date,
                 config=self.config(inst.product_id),
                 owner_chart_installation_id=inst.owner_chart_installation_id,
+                chart_cmp=self.chart_comparison(inst, charts),
             )
         ]
         for dep in inst.runtime_dependencies:

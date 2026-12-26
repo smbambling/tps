@@ -4,7 +4,7 @@ Software rows, Service matrix, Completed work, pagination."""
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
-from tps.domain import focus, policy
+from tps.domain import evaluate, focus, policy
 from tps.schemas.common import (
     CurrencyBand,
     FindingCode,
@@ -457,6 +457,7 @@ def service_matrix(snap: ReportSnapshot, *, team_id: str | None) -> ServiceMatri
                     support_ends_band=inst.support_ends_band,
                     has_confirmed_update=inst.has_confirmed_update,
                     rollup=installation_rollup(software.values()),
+                    updates=evaluate.update_items(software.values()),
                     software=list(software.values()),
                 )
             )

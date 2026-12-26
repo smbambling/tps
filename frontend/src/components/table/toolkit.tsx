@@ -175,17 +175,20 @@ export function TableSettings({
   columns: ColumnDef[]
   settings: ReturnType<typeof useTableSettings>
 }) {
+  const fitted = columns.filter((c) => settings.autoHidden.has(c.key)).map((c) => c.label)
+  const settingsLabel = fitted.length ? `Table settings (${fitted.join(', ')} hidden to fit)` : 'Table settings'
   return (
     <DropdownMenu>
       <Tooltip>
         <TooltipTrigger
           render={
-            <DropdownMenuTrigger render={<Button size="icon-sm" variant="outline" aria-label="Table settings" />} />
+            <DropdownMenuTrigger render={<Button size="icon-sm" variant="outline" aria-label={settingsLabel} />} />
           }
         >
           <Settings2Icon />
+
         </TooltipTrigger>
-        <TooltipContent>Table settings</TooltipContent>
+        <TooltipContent>{settingsLabel}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuGroup>
@@ -195,6 +198,9 @@ export function TableSettings({
             .map((c) => (
               <DropdownMenuCheckboxItem key={c.key} checked={settings.show(c.key)} onCheckedChange={() => settings.toggle(c.key)}>
                 {c.label}
+                {settings.autoHidden.has(c.key) && (
+                  <span className="ml-auto text-xs text-text-muted">Hidden to fit</span>
+                )}
               </DropdownMenuCheckboxItem>
             ))}
         </DropdownMenuGroup>

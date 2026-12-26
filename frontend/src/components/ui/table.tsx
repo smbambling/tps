@@ -3,24 +3,91 @@ import { cn } from "cn"
 
 export type TableDensity = "compact" | "comfortable"
 
+/** Visual shrink steps before any column hides (DESIGN.md §4, "Fit to width"). */
+export const FIT_STEPS = 3
+
 /**
  * Plain data table (DESIGN.md §4): sticky header, hover only, no zebra stripes.
- * Rows are 40 px (Compact) or 48 px (Comfortable). `scroll` keeps a horizontal scroll
- * container for the rare wide table; its header then sticks only within it.
+ * Rows are 40 px (Compact) or 48 px (Comfortable).
+ *
+ * Fit to width: when the rows don't fit, the table shrinks in order and grows back when
+ * room returns. Cells read the step from the container's data attributes:
+ * 1 `data-fit` hides information-only tags (their text stays in the hover);
+ * 2 `data-fit-tight` tightens fixed slot widths;
+ * 3 `data-fit-icons` turns secondary badges to icon + hover (the word stays in the label);
+ * then each `autoHide` column in turn (reported through `onAutoHide`); and only then a
+ * horizontal scrollbar, so a column is never clipped silently. `scroll` forces the
+ * scrollbar; its header then sticks only within it.
  */
 function Table({
   className,
   density = "compact",
   scroll = false,
+  autoHide,
+  onAutoHide,
   ...props
-}: React.ComponentProps<"table"> & { density?: TableDensity; scroll?: boolean }) {
+}: React.ComponentProps<"table"> & {
+  density?: TableDensity
+  scroll?: boolean
+  /** Optional column keys, first hidden first, when the visual steps aren't enough. */
+  autoHide?: string[]
+  onAutoHide?: (keys: string[]) => void
+}) {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const needs = React.useRef<number[]>([])
+  const [level, setLevel] = React.useState(0)
+  const [overflow, setOverflow] = React.useState(false)
+  const candidates = (autoHide ?? []).join("|")
+  const max = FIT_STEPS + (autoHide?.length ?? 0)
+
+  const check = React.useCallback(() => {
+    const el = ref.current
+    const table = el?.querySelector("table")
+    if (!el || !table) return
+    const avail = el.clientWidth
+    const need = table.offsetWidth
+    if (avail === 0) return
+    setLevel((l) => {
+      const at = Math.min(l, max)
+      if (need > avail + 1 && at < max) {
+        needs.current[at] = need
+        return at + 1
+      }
+      // Grow back only once the width the previous step needed is available again.
+      if (at > 0 && need <= avail + 1 && avail >= (needs.current[at - 1] ?? Infinity)) return at - 1
+      return at
+    })
+    setOverflow(need > avail + 1)
+  }, [max])
+
+  React.useLayoutEffect(check)
+  React.useEffect(() => {
+    if (typeof ResizeObserver === "undefined" || !ref.current) return
+    const ro = new ResizeObserver(check)
+    ro.observe(ref.current)
+    return () => ro.disconnect()
+  }, [check])
+
+  const report = React.useRef(onAutoHide)
+  React.useLayoutEffect(() => {
+    report.current = onAutoHide
+  })
+  const hiddenKey = (autoHide ?? []).slice(0, Math.max(0, Math.min(level, max) - FIT_STEPS)).join("|")
+  React.useEffect(() => {
+    report.current?.(hiddenKey ? hiddenKey.split("|") : [])
+  }, [hiddenKey, candidates])
+
   return (
     <div
+      ref={ref}
       data-slot="table-container"
       data-density={density}
+      data-fit={level >= 1 ? "" : undefined}
+      data-fit-tight={level >= 2 ? "" : undefined}
+      data-fit-icons={level >= 3 ? "" : undefined}
       className={cn(
         "group/table relative w-full rounded-lg border bg-surface",
-        scroll ? "overflow-x-auto" : "overflow-x-clip"
+        scroll || (overflow && level >= max) ? "overflow-x-auto" : "overflow-x-clip"
       )}
     >
       <table

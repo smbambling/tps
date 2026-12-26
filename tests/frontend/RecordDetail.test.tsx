@@ -10,6 +10,8 @@ const RISK = {
   support_ends_band: 'red',
   earliest_support_end_date: '2024-06-30',
   has_confirmed_update: false,
+  update_count: 0,
+  updates: [],
   unknown_evidence_count: 0,
   sort_key: [],
 }

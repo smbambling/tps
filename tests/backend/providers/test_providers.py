@@ -7,7 +7,17 @@ import pytest
 from evidence_recorded import FIXTURES, NOW, run_with
 from tps.config import Settings
 from tps.domain.sources import SourceRef
-from tps.providers import artifacthub, endoflife, github, gitlab, helm, k3s_rke2, registry, rgs
+from tps.providers import (
+    anitya,
+    artifacthub,
+    endoflife,
+    github,
+    gitlab,
+    helm,
+    k3s_rke2,
+    registry,
+    rgs,
+)
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.inventory import SoftwareProductDraft
@@ -297,3 +307,51 @@ def test_github_feed_failure_keeps_the_rate_limit_message():
             httpx.MockTransport(_rate_limited),
             lambda h: github.releases(h, "p", "a/b", NOW, feed_fallback=True),
         )
+
+
+def test_anitya_versions_dates_and_prereleases(fetch):
+    rels = fetch(lambda h: anitya.releases(h, "irrd", "22896", NOW))
+    assert [r.version for r in rels][:2] == ["4.5.6", "4.5.5"]
+    assert rels[0].released_on == date(2026, 12, 14) and not rels[0].prerelease
+    assert rels[-1].version == "4.0.0rc1" and rels[-1].prerelease
+    assert rels[0].provider_name == "Anitya"
+    assert rels[0].source_url == "https://release-monitoring.org/project/22896/"
+    with pytest.raises(ProviderError, match="Anitya has no project 1"):
+        fetch(lambda h: anitya.releases(h, "x", "1", NOW))
+
+
+def test_anitya_search_and_registry(fetch):
+    found = fetch(lambda h: anitya.search(h, "prometheus"))
+    by_id = {p.project_id: p for p in found}
+    assert by_id[6527].homepage == "https://github.com/prometheus/prometheus"
+    assert by_id[6527].backend == "GitHub"
+    product = SoftwareProductDraft(product_id="irrd", display_name="IRRd", purpose="")
+    rels = fetch(lambda h: registry.fetch_releases(h, product, SourceRef(P.ANITYA, "22896"), NOW))
+    assert len(rels) == 5
+
+
+def test_artifacthub_search_fills_and_newest_chart_images(fetch):
+    packages = fetch(lambda h: artifacthub.search(h, "kube-prometheus-stack"))
+    assert AH_KEY in [p.key for p in packages]
+    assert fetch(lambda h: artifacthub.package_fills(h, AH_KEY)) == {
+        "chart_repo_url": "https://prometheus-community.github.io/helm-charts",
+        "chart_name": "kube-prometheus-stack",
+    }
+    kps = SoftwareProductDraft(
+        product_id="kps", display_name="KPS", purpose="", package_type="helm-chart"
+    )
+    found = fetch(
+        lambda h: registry.fetch_chart_images(h, kps, SourceRef(P.ARTIFACTHUB, AH_KEY), NOW)
+    )
+    assert found.key == AH_KEY
+    [ev] = found.items
+    assert ev.chart_version == "96.10.0"  # newest stable; 97.0.0-rc.1 doesn't count
+    assert "quay.io/prometheus/prometheus:v3.18.0-distroless" in ev.images
+    unlisted = kps.model_copy(
+        update={
+            "chart_repo_url": "https://other.test",
+            "chart_name": "kube-prometheus-stack",
+        }
+    )
+    found = fetch(lambda h: registry.fetch_chart_images(h, unlisted, SourceRef(P.HELM, None), NOW))
+    assert found.key is None and found.items == []

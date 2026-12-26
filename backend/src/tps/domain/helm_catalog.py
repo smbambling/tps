@@ -11,8 +11,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from tps.domain import find_sources
 from tps.domain.ids import slugify, unique_id
-from tps.schemas.common import PackageType
+from tps.domain.sources import AnityaProject
+from tps.schemas.common import EvidenceProvider, PackageType
 from tps.schemas.helm import (
     ArtifactHubChart,
     CatalogSuggestion,
@@ -237,6 +239,47 @@ def suggestions(
                     if similar
                     else None
                 ),
+            )
+        )
+    return out
+
+
+def repository_names(items: Sequence[CatalogSuggestion]) -> dict[str, str]:
+    """Suggestion ID → name to search Anitya with, for suggestions with a GitHub source."""
+    out: dict[str, str] = {}
+    for s in items:
+        src = s.draft.release_source or ""
+        if s.source in ("chart-links", "image-path") and src.startswith("github:"):
+            out[s.suggestion_id] = src.removeprefix("github:").rsplit("/", 1)[-1]
+    return out
+
+
+def with_anitya(
+    items: Sequence[CatalogSuggestion], projects: Mapping[str, Sequence[AnityaProject]]
+) -> list[CatalogSuggestion]:
+    """Offer an Anitya ID (unticked) where a project's homepage is the suggested GitHub
+    repository (D-34). Never replaces the suggested source by itself."""
+    out: list[CatalogSuggestion] = []
+    for s in items:
+        found = projects.get(s.suggestion_id)
+        repo = (s.draft.release_source or "").removeprefix("github:")
+        match = (
+            find_sources.anitya_for_repository(
+                s.draft.display_name, EvidenceProvider.GITHUB, repo, found
+            )
+            if found and repo
+            else None
+        )
+        if match is None:
+            out.append(s)
+            continue
+        out.append(
+            s.model_copy(
+                update={
+                    "anitya_source": f"anitya:{match.project_id}",
+                    "anitya_note": f"Anitya tracks {repo} ({match.name}), outside the GitHub "
+                    "quota.",
+                }
             )
         )
     return out

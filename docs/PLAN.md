@@ -116,3 +116,34 @@ Rules for working through this plan:
 - [x] Add to catalog from Discover (D-32): Not in catalog group, suggestions from Artifact Hub declared images, endoflife.date / GitHub source guesses, default selection, duplicate name check, Add N to catalog via preview → save
 - [x] GitHub releases-feed fallback when the API quota is exhausted (D-33), noted in the refresh run
 - [x] Copy: remove the middle-dot separator from the Discover status notes
+
+## M13: Chart-driven updates & finding sources (D-34)
+- [x] Chart upgrade signal: at refresh, the newest stable chart version's declared images (Artifact Hub) per chart product; chart-owned components compare with them; band follows the chart; hover names a values pin or manual version; upstream release as the grey tag; unlisted (private) charts Gray "no chart comparison" with a releases link from the component's own source
+- [x] Version column, Service matrix Updates count and tooltips updated for the chart wording (D-31 slots kept)
+- [x] Anitya release source `anitya:<project-id>`: versions, dates, pre-release; works in Check source and Refresh evidence
+- [x] Find sources: endoflife.date, Anitya, Artifact Hub and known-link GitHub/GitLab candidates, ranked by the D-34 order, in the catalog Sources tab and for products with no source; Anitya ID in Not in catalog on a clear repository match
+- [x] Only the fields a choice needs (D-35): providers filtered by package type; Artifact Hub fills chart repository URL and name (read-only); "Same as support dates" for New versions; dependent fields (extended support, manual override, Update check) shown only when they apply; same rules in the create steps; dropped values shown in the preview
+- [x] Refresh advisories: prefer `artifacthub:` over `helm` where listed; "Anitya also tracks this" for repository sources
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots, carried from M12 (needs browser tools)
+
+## M14: Release line activity and rollup display (D-36, D-37)
+- [x] Domain: release line activity per installation without lifecycle evidence (line, last stable release and date, months since, newest stable line); Quiet line (6 months) and Likely unsupported (12 months) tiers, only when a newer stable line exists; guards for incomplete history (feed fallback, undated releases), chart-owned components and the catalog opt-out
+- [x] Snapshot fields on evaluated installations; Lifecycle, Support ends, currency, findings and summary cards unchanged (tests prove it)
+- [x] Catalog: "Old release lines stay maintained without regular releases" opt-out, shown only with a release source (D-35), preview → save
+- [x] Where to focus rule "Support unknown, release line likely unsupported" (after rule 1), citing its facts; default-visible for High/Critical, else under Show other rules
+- [x] UI: Quiet line chip and Likely unsupported badge (own shape, colour + shape + word) beside an Unknown lifecycle, hover with the facts and "Add support dates to confirm"; Lifecycle tooltip and Where to focus tooltip updated
+- [x] Updates rollup (D-37): "N updates" on platform, service and instance rows from a backend count, hover/focus list of each update (chart wording for chart-owned components)
+- [x] Release-line tag worded "newest in 4.2: 4.2.9" (refines D-31); leading `v` dropped in displayed versions; Version tooltip updated
+- [x] Rollup Support ends date taken from the installation that sets the band; "No date" when the band is Unknown (domain, with tests)
+- [x] Tables fit to width (D-38): shrink order, focusable Version hover, "Hidden to fit" in table settings, scrollbar only as the last step
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
+
+## M15: Automatic update check per release line (D-39)
+- [ ] Domain: line maintenance decision per installation in `domain/currency.py` (lifecycle evidence → line's own history with 2+ releases after its successor → product pattern at half or more of older lines → in-line only), thresholds in `domain/policy.py`, reason text; tests for LTS lines, single backports, parallel products, newest-line-only projects and thin history
+- [ ] Currency band and `update_to` follow the decision; newest-in-line and newest-overall both in the snapshot; chart-owned components unchanged (D-34); Support ends, Lifecycle, findings and D-36 tiers unchanged (tests prove it)
+- [ ] Remove the catalog Update check: drop `comparison_scope` (migration by autogenerate), D-35 preview lists a stored non-default value as removed, editor and create steps no longer show it
+- [ ] Version column: `4.2.7 → 4.2.9 (4.5.6)`, `8.10 (10.3)`, `3.17.0 → 3.18.0`, chart `3.17.0 → 3.18.0 (3.19.0)`; hover names the deciding step; "N updates" lists and Service matrix use the same wording
+- [ ] Fit to width (D-38) step 1 drops the parentheses instead of the tag
+- [ ] Integrated-suite row with a single product: version without the product name
+- [ ] Tooltips, SPEC, GLOSSARY and DESIGN updated for the new format and rule
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)

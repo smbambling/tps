@@ -7,7 +7,14 @@ import type { EvaluatedInstallation, SnapshotMeta, SummaryCard, SummaryStatus } 
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonCards, SkeletonTable } from '@/components/page/States'
-import { ColumnHeader, DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
+import {
+  ColumnHeader,
+  DeprecatedChartTag,
+  LifecycleBadge,
+  RunwayCell,
+  UpdatesCount,
+  VersionCell,
+} from '@/components/report/badges'
 import { ExpandButton, NeedsAttention, Pager } from '@/components/report/controls'
 import { InstallationRows } from '@/components/report/InstallationRows'
 import { SummaryCards } from '@/components/report/SummaryCards'
@@ -248,14 +255,6 @@ function InlineVersions({ installations }: { installations: EvaluatedInstallatio
   )
 }
 
-function UpdateMark({ show }: { show: boolean }) {
-  return show ? (
-    <span className="text-xs text-primary" aria-label="update available">
-      → update
-    </span>
-  ) : null
-}
-
 const OWNER_COLUMNS: ColumnDef[] = [
   { key: 'name', label: 'Name', hideable: false },
   { key: 'team', label: 'Team' },
@@ -314,7 +313,7 @@ function PlatformsTab() {
               }
             />
           ) : (
-            <Table density={settings.density}>
+            <Table density={settings.density} {...settings.fit(['team'])}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8" />
@@ -343,7 +342,7 @@ function PlatformsTab() {
                         {show('version') && (
                           <TableCell>
                             {p.expandable ? (
-                              <UpdateMark show={p.has_confirmed_update} />
+                              <UpdatesCount count={p.update_count} items={p.updates} name={p.display_name} />
                             ) : (
                               <InlineVersions installations={p.installations} />
                             )}
@@ -422,7 +421,7 @@ function ServicesTab() {
               }
             />
           ) : (
-            <Table density={settings.density}>
+            <Table density={settings.density} {...settings.fit(['team'])}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8" />
@@ -450,7 +449,7 @@ function ServicesTab() {
                         {show('team') && <TableCell className="text-text-muted">{sv.team_name}</TableCell>}
                         {show('version') && (
                           <TableCell>
-                            <UpdateMark show={sv.has_confirmed_update} />
+                            <UpdatesCount count={sv.update_count} items={sv.updates} name={sv.display_name} />
                           </TableCell>
                         )}
                         {show('lifecycle') && (
@@ -502,7 +501,7 @@ function ServicesTab() {
                                 {show('team') && <TableCell />}
                                 {show('version') && (
                                   <TableCell>
-                                    <UpdateMark show={i.has_confirmed_update} />
+                                    <UpdatesCount count={i.update_count} items={i.updates} name={`${sv.display_name} ${i.display_name}`} />
                                   </TableCell>
                                 )}
                                 {show('lifecycle') && (
@@ -575,7 +574,7 @@ function SoftwareTab() {
               }
             />
           ) : (
-            <Table density={settings.density}>
+            <Table density={settings.density} {...settings.fit(['installs'])}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8" />
@@ -632,7 +631,7 @@ function SoftwareTab() {
                         )}
                         {show('lifecycle') && (
                           <TableCell>
-                            <LifecycleBadge status={m.lifecycle_status} />
+                            <LifecycleBadge status={m.lifecycle_status} activity={m.release_line_activity} />
                           </TableCell>
                         )}
                         <TableCell>
@@ -680,7 +679,7 @@ function SoftwareTab() {
                             )}
                             {show('lifecycle') && (
                               <TableCell>
-                                <LifecycleBadge status={u.installation.lifecycle_status} />
+                                <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} />
                               </TableCell>
                             )}
                             <TableCell>

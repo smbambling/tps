@@ -24,6 +24,7 @@ from .snapshot import (
     EvaluatedService,
     ReportRollup,
     SnapshotTeam,
+    UpdateItem,
 )
 
 
@@ -173,6 +174,7 @@ class MatrixInstance(StrictModel):
     support_ends_band: SupportEndsBand
     has_confirmed_update: bool
     rollup: ReportRollup  # support-ends bands and updates of the instance's installations
+    updates: list[UpdateItem] = Field(default_factory=list[UpdateItem])  # D-37 hover list
     # The most-at-risk installation of each product, in sort-key order.
     software: list[EvaluatedInstallation]
 

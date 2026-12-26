@@ -21,14 +21,20 @@ export function SourcePicker({
   draft,
   value,
   onChange,
+  onFills,
 }: {
   title: string
   kind: SourceKind
   draft: SoftwareProductDraft
   value: string | null
   onChange: (v: string | null) => void
+  /** D-35: fields the checked source provides (Artifact Hub's chart repository and name). */
+  onFills?: (fills: SourceCheck['fills']) => void
 }) {
-  const providers = (useEvidenceProviders().data ?? []).filter((p) => p.kinds.includes(kind))
+  // D-35: only the providers this package type uses (backend provider specs).
+  const providers = (useEvidenceProviders().data ?? []).filter(
+    (p) => p.kinds.includes(kind) && (p.package_types ?? []).includes(draft.package_type),
+  )
   const [provider, key] = splitSource(value)
   const spec = providers.find((p) => p.provider === provider)
   const compose = (p: string, k: string) => {
@@ -83,7 +89,7 @@ export function SourcePicker({
           )}
         </Field>
       )}
-      {complete && <CheckSource draft={draft} kind={kind} source={value ?? ''} />}
+      {complete && <CheckSource draft={draft} kind={kind} source={value ?? ''} onFills={onFills} />}
     </fieldset>
   )
 }
@@ -162,7 +168,17 @@ function EndoflifeKey({ label, value, onChange }: { label: string; value: string
  * Fetches the source and shows what it returns; nothing is stored. Runs by itself once
  * the source stops changing (D-30); "Check again" re-runs it.
  */
-function CheckSource({ draft, kind, source }: { draft: SoftwareProductDraft; kind: SourceKind; source: string }) {
+function CheckSource({
+  draft,
+  kind,
+  source,
+  onFills,
+}: {
+  draft: SoftwareProductDraft
+  kind: SourceKind
+  source: string
+  onFills?: (fills: SourceCheck['fills']) => void
+}) {
   const [result, setResult] = useState<SourceCheck | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -175,7 +191,9 @@ function CheckSource({ draft, kind, source }: { draft: SoftwareProductDraft; kin
     setBusy(true)
     setError(null)
     try {
-      setResult(await checkSource(draft, kind))
+      const checked = await checkSource(draft, kind)
+      setResult(checked)
+      if (checked.ok && checked.fills && Object.keys(checked.fills).length > 0) onFills?.(checked.fills)
     } catch (e) {
       setResult(null)
       setError(e instanceof Error ? e.message : String(e))

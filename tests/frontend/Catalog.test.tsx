@@ -24,6 +24,7 @@ const PRODUCT = {
   lifecycle_source: 'endoflife:rhel',
   release_source: null,
   extended_support_purchased: false,
+  old_lines_maintained: false,
   manual_lifecycle: [
     { version_line: '7', phase: null, maintenance_from: null, support_end_date: '2028-06-30', source_url: null, note: null },
   ],
@@ -41,6 +42,7 @@ const BLANK_DRAFT = {
   lifecycle_source: null,
   release_source: null,
   extended_support_purchased: false,
+  old_lines_maintained: false,
   manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
@@ -86,6 +88,11 @@ test('list shows sources, usage and refresh status; chips and search filter; Cle
   expect(row).toHaveTextContent('endoflife.date (rhel)')
   expect(within(row).getByLabelText(/Last refresh: Failed \(endoflife.date rhel: HTTP 500\)/)).toBeInTheDocument()
   expect(within(table).getAllByText('Not tracked').length).toBeGreaterThan(0)
+  // D-34: a product with no source links straight to Find sources.
+  expect(within(table).getByRole('link', { name: 'Find sources' })).toHaveAttribute(
+    'href',
+    '/catalog/nginx?tab=sources&find=1',
+  )
 
   await userEvent.click(screen.getByRole('button', { name: /^No sources/ }))
   expect(within(table).queryByRole('link', { name: 'RHEL' })).not.toBeInTheDocument()
@@ -151,6 +158,10 @@ test('new product steps: what it is, where facts come from (check runs by itself
     kind: 'lifecycle',
     draft: { lifecycle_source: 'endoflife:longhorn' },
   })
+  // D-35: one source for both; Change opens the picker.
+  const same = screen.getByRole('group', { name: 'New versions' })
+  expect(same).toHaveTextContent('Same as support dates (endoflife.date)')
+  await userEvent.click(within(same).getByRole('button', { name: 'Change' }))
   const versions = screen.getByRole('group', { name: 'New versions' })
   await userEvent.selectOptions(within(versions).getByRole('combobox', { name: 'New versions source' }), 'github')
   await userEvent.type(within(versions).getByLabelText(/GitHub repository/), 'longhorn/longhorn')
@@ -207,23 +218,87 @@ test('manual dates sit in the sources tab only when Manual is chosen; overrides 
   expect(screen.getByRole('group', { name: 'Support dates per version line' })).toBeInTheDocument()
 })
 
-test('helm chart type shows chart fields and defaults to the Helm index', async () => {
-  const api = mockApi({ 'GET /ids/suggest': () => ({ id: 'longhorn' }), 'POST /changes/preview': () => PREVIEW, 'POST /changes/save': () => SAVED })
+const AH_CANDIDATE = {
+  provider: 'artifacthub',
+  provider_label: 'Artifact Hub',
+  key: 'longhorn/longhorn',
+  lifecycle_source: null,
+  release_source: 'artifacthub:longhorn/longhorn',
+  title: 'longhorn/longhorn',
+  read_from: 'https://charts.longhorn.io',
+  homepage: 'https://artifacthub.io/packages/helm/longhorn/longhorn',
+  latest_version: '1.10.1',
+  note: 'Same chart name; check the repository.',
+  fills: { chart_repo_url: 'https://charts.longhorn.io', chart_name: 'longhorn' },
+}
+
+test('a new helm chart is found on Artifact Hub first, which fills the repository and name (D-35)', async () => {
+  const api = mockApi({
+    'GET /ids/suggest': () => ({ id: 'longhorn' }),
+    'POST /evidence/find-sources': () => ({ candidates: [AH_CANDIDATE], unavailable: [] }),
+    'POST /changes/preview': () => PREVIEW,
+    'POST /changes/save': () => SAVED,
+  })
   renderApp('/catalog/new')
   await screen.findByRole('heading', { name: 'New product' })
   expect(screen.queryByLabelText('Chart name')).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('radio', { name: 'Helm chart' }))
+  // Not found yet: the repository index fields are asked.
   expect(screen.getByLabelText('Chart name')).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Name'), 'Longhorn')
+  const found = await screen.findByRole('status', { name: 'Found sources' }, { timeout: 2000 })
+  await userEvent.click(within(found).getByRole('button', { name: 'Use Artifact Hub longhorn/longhorn' }))
+  expect(screen.queryByLabelText('Chart name')).not.toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'From Artifact Hub' })).toHaveTextContent('https://charts.longhorn.io')
   await waitFor(() => expect(screen.getByLabelText(/^ID/)).toHaveValue('longhorn'))
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))
-  expect(screen.getByRole('combobox', { name: 'New versions source' })).toHaveValue('helm')
+  // Charts get no support-dates source; only chart providers are offered.
+  expect(screen.queryByRole('group', { name: 'Support dates' })).not.toBeInTheDocument()
+  const versions = screen.getByRole('combobox', { name: 'Chart versions source' })
+  expect(versions).toHaveValue('artifacthub')
+  expect(within(versions).queryByRole('option', { name: /GitHub/ })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Create now' }))
   await waitFor(() => expect(api.find('POST', '/changes/preview')).toHaveLength(1))
   expect((api.find('POST', '/changes/preview')[0].body as { payload: unknown }).payload).toMatchObject({
     package_type: 'helm-chart',
-    release_source: 'helm',
+    release_source: 'artifacthub:longhorn/longhorn',
+    chart_repo_url: 'https://charts.longhorn.io',
+    chart_name: 'longhorn',
   })
+})
+
+test('Find sources from the catalog list runs by itself and fills both sources (D-34)', async () => {
+  const api = mockApi({
+    'GET /products': () => [{ ...PRODUCT, lifecycle_source: null, manual_lifecycle: [] }],
+    'GET /catalog/summary': () => [ENTRY],
+    'POST /evidence/find-sources': () => ({
+      candidates: [
+        {
+          ...AH_CANDIDATE,
+          provider: 'endoflife',
+          provider_label: 'endoflife.date',
+          key: 'rhel',
+          lifecycle_source: 'endoflife:rhel',
+          release_source: 'endoflife:rhel',
+          title: 'Red Hat Enterprise Linux',
+          fills: {},
+        },
+      ],
+      unavailable: ['Anitya'],
+    }),
+    'POST /evidence/check': () => ({ ok: false, source: '', kind: 'lifecycle', message: 'x', line_count: 0, lines: [], release_count: 0, newest_releases: [], fills: {} }),
+  })
+  renderApp('/catalog/rhel?tab=sources&find=1')
+  const found = await screen.findByRole('status', { name: 'Found sources' }, { timeout: 2000 })
+  expect(found).toHaveTextContent("Couldn't search Anitya right now.")
+  expect(api.find('POST', '/evidence/find-sources')[0].body).toMatchObject({ draft: { product_id: 'rhel' } })
+  // No support-dates source yet: extended support and overrides aren't offered.
+  expect(screen.queryByText('Extended support purchased')).not.toBeInTheDocument()
+  await userEvent.click(within(found).getByRole('button', { name: /^Use endoflife.date/ }))
+  expect(screen.getByRole('combobox', { name: 'Support dates source' })).toHaveValue('endoflife')
+  expect(screen.getByRole('group', { name: 'New versions' })).toHaveTextContent('Same as support dates')
+  expect(within(found).getByText('In use')).toBeInTheDocument()
+  expect(screen.getByText('Extended support purchased')).toBeInTheDocument()
 })
 
 test('leaving an edited product with unsaved changes asks first', async () => {
@@ -235,4 +310,18 @@ test('leaving an edited product with unsaved changes asks first', async () => {
   expect(await screen.findByRole('alertdialog', { name: 'Leave without saving?' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
   await waitFor(() => expect(currentLocation).toBe('/catalog'))
+})
+
+test('the old release lines opt-out shows only with a release source (D-36)', async () => {
+  mockApi({ 'GET /products': () => [PRODUCT, { ...PRODUCT, product_id: 'irrd', display_name: 'IRRd', lifecycle_source: null, manual_lifecycle: [], release_source: 'anitya:22896' }], 'GET /catalog/summary': () => [ENTRY] })
+  renderApp('/catalog/irrd?tab=sources')
+  await screen.findByRole('heading', { name: 'IRRd' })
+  expect(screen.getByRole('checkbox', { name: /Old release lines stay maintained/ })).toBeInTheDocument()
+})
+
+test('no opt-out without a release source', async () => {
+  mockApi({ 'GET /products': () => [PRODUCT], 'GET /catalog/summary': () => [ENTRY] })
+  renderApp('/catalog/rhel?tab=sources')
+  await screen.findByRole('heading', { name: 'RHEL' })
+  expect(screen.queryByRole('checkbox', { name: /Old release lines stay maintained/ })).toBeNull()
 })

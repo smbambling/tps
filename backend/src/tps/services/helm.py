@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 
 from tps.domain import helm, helm_catalog
 from tps.domain import sources as source_refs
+from tps.domain.sources import AnityaProject
 from tps.importers import helm_chart
-from tps.providers import artifacthub, endoflife
+from tps.providers import anitya, artifacthub, endoflife
 from tps.providers import helm as helm_provider
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider, PackageType
@@ -120,6 +121,22 @@ async def _fetch(product: SoftwareProductDraft, repo: str, version: str) -> _Fet
         return _Fetched(url, data, ah, note, names)
 
 
+async def _anitya(names: dict[str, str]) -> dict[str, list[AnityaProject]]:
+    """Anitya projects per suggestion; failing to search only means no Anitya offer."""
+    async with evidence.make_client() as client:
+        http = evidence.make_http(client)
+
+        async def one(name: str) -> list[AnityaProject]:
+            try:
+                return await anitya.search(http, name)
+            except ProviderError as exc:
+                log.info("Anitya search unavailable: %s", exc)
+                return []
+
+        found = await asyncio.gather(*(one(n) for n in names.values()))
+        return dict(zip(names, found, strict=True))
+
+
 def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
     draft = _draft(req.draft)
     inst, chart = _locate(draft, req.instance_id, req.chart_installation_id)
@@ -172,6 +189,18 @@ def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
         owned=owned,
         manifest=manifest,
     )
+    suggestions = helm_catalog.suggestions(
+        candidates=candidates,
+        chart_name=tree.name,
+        chart_version=chart.chart_version,
+        products=products,
+        chart_links=helm.chart_links(tree),
+        artifacthub=fetched.artifacthub,
+        endoflife_names=fetched.endoflife_names,
+    )
+    searches = helm_catalog.repository_names(suggestions)
+    if searches:
+        suggestions = helm_catalog.with_anitya(suggestions, asyncio.run(_anitya(searches)))
     return HelmDiscovery(
         chart_installation_id=chart.chart_installation_id,
         chart_name=tree.name,
@@ -183,15 +212,7 @@ def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
         warnings=warnings,
         artifacthub=fetched.artifacthub,
         artifacthub_note=fetched.artifacthub_note,
-        suggestions=helm_catalog.suggestions(
-            candidates=candidates,
-            chart_name=tree.name,
-            chart_version=chart.chart_version,
-            products=products,
-            chart_links=helm.chart_links(tree),
-            artifacthub=fetched.artifacthub,
-            endoflife_names=fetched.endoflife_names,
-        ),
+        suggestions=suggestions,
     )
 
 

@@ -13,6 +13,7 @@ from tps.schemas.common import (
     FocusFactCode,
     FocusRule,
     ObservabilityCoverage,
+    ReleaseLineTier,
     SinglePointOfFailure,
     WorkFilter,
     label,
@@ -20,7 +21,12 @@ from tps.schemas.common import (
 from tps.schemas.evidence import JiraWorkSummary
 from tps.schemas.inventory import OperationalAssessment
 from tps.schemas.report import AttentionItem, Finding, FocusFact, FocusItem, FocusSuggestion
-from tps.schemas.snapshot import EvaluatedPlatform, EvaluatedService, SortKey
+from tps.schemas.snapshot import (
+    EvaluatedInstallation,
+    EvaluatedPlatform,
+    EvaluatedService,
+    SortKey,
+)
 
 MIN_TICKETS = 5
 UNPLANNED_SHARE_PERCENT = 50
@@ -43,6 +49,8 @@ class FocusInput:
     sort_key: SortKey
     findings: list[Finding] = field(default_factory=list[Finding])
     work: JiraWorkSummary | None = None
+    # D-36: installations whose release line is Likely unsupported (no lifecycle evidence).
+    quiet_lines: list[EvaluatedInstallation] = field(default_factory=list[EvaluatedInstallation])
 
 
 def _fact(code: FocusFactCode, value: str) -> FocusFact:
@@ -50,11 +58,41 @@ def _fact(code: FocusFactCode, value: str) -> FocusFact:
 
 
 def _suggestion(
-    rule: FocusRule, facts: list[FocusFact], findings: list[Finding] | None = None
+    rule: FocusRule,
+    facts: list[FocusFact],
+    findings: list[Finding] | None = None,
+    *,
+    visible: bool | None = None,
 ) -> FocusSuggestion:
     return FocusSuggestion(
-        rule=rule, default_visible=rule in DEFAULT_VISIBLE, facts=facts, findings=findings or []
+        rule=rule,
+        default_visible=rule in DEFAULT_VISIBLE if visible is None else visible,
+        facts=facts,
+        findings=findings or [],
     )
+
+
+def _line_fact(i: EvaluatedInstallation) -> str:
+    a = i.release_line_activity
+    assert a is not None
+    return (
+        f"{i.product_display_name} {i.recorded_version}: no {a.line} release in "
+        f"{a.months_since} months, newest line {a.newest_line}"
+    )
+
+
+def likely_unsupported(
+    installations: Iterable[EvaluatedInstallation],
+) -> list[EvaluatedInstallation]:
+    """Installations on a Likely unsupported release line (D-36), once per ID."""
+    seen: set[str] = set()
+    out: list[EvaluatedInstallation] = []
+    for i in sorted(installations, key=lambda i: i.sort_key):
+        a = i.release_line_activity
+        if a and a.tier == ReleaseLineTier.LIKELY_UNSUPPORTED and i.installation_id not in seen:
+            seen.add(i.installation_id)
+            out.append(i)
+    return out
 
 
 def _not_assessed(a: OperationalAssessment) -> list[str]:
@@ -79,6 +117,20 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
     # 1. High+ criticality with a lifecycle finding.
     if high and x.findings:
         out.append(_suggestion(FocusRule.CRITICAL_LIFECYCLE, [crit], x.findings))
+
+    # 1b. Support unknown, release line likely unsupported (D-36): inferred, so shown by
+    #     default only for High+ criticality.
+    if x.quiet_lines:
+        out.append(
+            _suggestion(
+                FocusRule.LIKELY_UNSUPPORTED,
+                [
+                    crit,
+                    _fact(FocusFactCode.RELEASE_LINE, "; ".join(map(_line_fact, x.quiet_lines))),
+                ],
+                visible=high,
+            )
+        )
 
     # 2. High+ criticality with a single point of failure or thin observability.
     if high:
@@ -176,6 +228,7 @@ def platform_inputs(
             sort_key=p.sort_key,
             findings=findings.get(p.platform_id, []),
             work=work.get(("platform", p.platform_id)),
+            quiet_lines=likely_unsupported(p.installations),
         )
         for p in platforms
     ]
@@ -196,6 +249,7 @@ def service_inputs(
             sort_key=s.sort_key,
             findings=findings.get(s.service_id, []),
             work=work.get(("service", s.service_id)),
+            quiet_lines=likely_unsupported(i for inst in s.instances for i in inst.installations),
         )
         for s in services
     ]

@@ -20,10 +20,15 @@ export function formatDateTime(value: string | null | undefined): string {
   return `${formatDate(value)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
+/** A version without a leading `v`/`V` (`v4.5.6` → `4.5.6`), for display only (D-37). */
+export function displayVersion(value: string): string {
+  return value.replace(/^[vV](?=\d)/, '')
+}
+
 /**
- * A release name without Java-style build metadata (`17.0.21.1+2` → `17.0.21.1`), for
+ * A release name without a leading `v` and Java-style build metadata (`17.0.21.1+2` → `17.0.21.1`), for
  * display only. K3s/RKE2 revisions (`+k3s1`, `+rke2r1`) are real releases and stay.
  */
 export function shortVersion(value: string): string {
-  return value.replace(/\+(?!(?:k3s|rke2r)\d+$)[0-9A-Za-z.-]+$/, '')
+  return displayVersion(value).replace(/\+(?!(?:k3s|rke2r)\d+$)[0-9A-Za-z.-]+$/, '')
 }

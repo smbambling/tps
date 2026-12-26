@@ -23,7 +23,7 @@ import {
 import { useTableSettings } from '@/components/table/tableState'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
-import { catalogEditHref, productHref } from '@/lib/routes'
+import { catalogEditHref, findSourcesHref, productHref } from '@/lib/routes'
 
 // Presentation only: the backend decides the outcome (domain/catalog.py).
 const REFRESH_TEXT = {
@@ -196,7 +196,17 @@ function CatalogTable({
               <TableCell>{e.lifecycle_source ? <Truncate>{e.lifecycle_source}</Truncate> : <Muted>Not tracked</Muted>}</TableCell>
             )}
             {show('release') && (
-              <TableCell>{e.release_source ? <Truncate>{e.release_source}</Truncate> : <Muted>Not tracked</Muted>}</TableCell>
+              <TableCell>
+                {e.release_source ? (
+                  <Truncate>{e.release_source}</Truncate>
+                ) : e.refresh === 'no_sources' ? (
+                  <Link to={findSourcesHref(e.product_id)} className="text-primary hover:underline">
+                    Find sources
+                  </Link>
+                ) : (
+                  <Muted>Not tracked</Muted>
+                )}
+              </TableCell>
             )}
             {show('used') && <TableCell className="text-right font-mono text-xs">{e.usage_count}</TableCell>}
             {show('refresh') && (
@@ -215,6 +225,9 @@ function CatalogTable({
                 items={[
                   { label: 'Edit', onSelect: () => navigate(catalogEditHref(e.product_id)) },
                   { label: 'Sources', onSelect: () => navigate(catalogEditHref(e.product_id, 'sources')) },
+                  ...(e.refresh === 'no_sources'
+                    ? [{ label: 'Find sources', onSelect: () => navigate(findSourcesHref(e.product_id)) }]
+                    : []),
                   { label: 'View in report', onSelect: () => navigate(productHref(e.product_id)) },
                 ]}
               />

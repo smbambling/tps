@@ -22,6 +22,8 @@ Definitions are drawn from the user's own statements and the legacy app's behavi
 | **Evidence source** | A catalog product's `provider[:key]` reference for lifecycle or release evidence (e.g. `endoflife:rhel`, `github:longhorn/longhorn`). Evidence is refreshed only on request (D-25). |
 | **Extended support** | A paid support window after normal support ends. It counts only when the product is marked "Extended support purchased". |
 | **Version currency** | Whether a newer comparable release exists within the comparison scope. A confirmed update is amber, current is green, and unavailable or incomplete is gray. It is never red on age alone. |
+| **Chart upgrade** | For software a Helm chart installs, the version the chart's newest stable release declares (Artifact Hub). It is that software's update signal; the upstream release is information only (D-34). |
+| **Find sources** | Ranked source suggestions for a catalog product (endoflife.date, Anitya, Artifact Hub, known repositories). The user picks one; nothing is set automatically (D-34). |
 | **Comparison scope** | The release range used for update comparisons: `same-line` (default, e.g. PostgreSQL 15.2 → 15.20) or `latest-stable` (optional). |
 | **Complete K3s/RKE2 version** | A version including its distribution revision (`+k3sN` / `+rke2rN`). An incomplete version gets an advisory warning in the editor, but saving is not blocked. |
 | **Jira work type** | Feature, Maintenance, or Unplanned (a fixed field, "Operations Portfolio Work Type"). Filters also offer "Maintenance + unplanned". |
@@ -32,3 +34,4 @@ Definitions are drawn from the user's own statements and the legacy app's behavi
 | **Needs attention** | A per-tab section (Platforms / Services / Software) listing items that need action, without repeating the same finding. |
 | **Summary card** | One of up to four cards on Home and Overview (D-30): EOL, Ends soon, Updates available, Unknown. Each shows how many records have that status, the first names behind it and their share of the total, and filters the table below. Counted by the backend. |
 | **Team** | The shared, accountable team, chosen from a list (not free text). Removing a team leaves its assignments as `unassigned`. |
+| **Release line activity** | How recently the installed release line had a stable release, shown only without lifecycle evidence (D-36). **Quiet line**: 6+ months with no release in the line while a newer line exists. **Likely unsupported**: 12+ months. Inferred facts, never a band or a finding. |

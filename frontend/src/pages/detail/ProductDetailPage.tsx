@@ -69,7 +69,7 @@ export function ProductDetailPage() {
                   <VersionCell inst={u.installation} />
                 </TableCell>
                 <TableCell>
-                  <LifecycleBadge status={u.installation.lifecycle_status} />
+                  <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} />
                 </TableCell>
                 <TableCell>
                   <RunwayCell

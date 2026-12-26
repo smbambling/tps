@@ -54,13 +54,30 @@ export function useTableSettings(key: string) {
     [storageKey],
   )
   const hidden = useMemo(() => new Set(settings.hidden), [settings.hidden])
+  // Fit to width (DESIGN.md §4): columns the table hid to fit, and ones the user asked
+  // to keep anyway (never auto-hidden again this visit; the table scrolls instead).
+  const [fitHidden, setFitHidden] = useState<string[]>([])
+  const [pinned, setPinned] = useState<string[]>([])
+  const autoHidden = useMemo(() => new Set(fitHidden), [fitHidden])
   return {
     hidden,
+    autoHidden,
     density: settings.density,
-    show: (col: string) => !hidden.has(col),
-    toggle: (col: string) =>
-      save({ ...settings, hidden: hidden.has(col) ? settings.hidden.filter((c) => c !== col) : [...settings.hidden, col] }),
+    show: (col: string) => !hidden.has(col) && !autoHidden.has(col),
+    toggle: (col: string) => {
+      if (autoHidden.has(col)) {
+        setPinned((p) => [...p, col])
+        setFitHidden((f) => f.filter((c) => c !== col))
+        return
+      }
+      save({ ...settings, hidden: hidden.has(col) ? settings.hidden.filter((c) => c !== col) : [...settings.hidden, col] })
+    },
     setDensity: (density: TableDensity) => save({ ...settings, density }),
+    /** Props for `<Table>`: the optional columns it may hide to fit, in order. */
+    fit: (order: string[]) => ({
+      autoHide: order.filter((c) => !hidden.has(c) && !pinned.includes(c)),
+      onAutoHide: (keys: string[]) => setFitHidden((f) => (f.join('|') === keys.join('|') ? f : keys)),
+    }),
   }
 }
 

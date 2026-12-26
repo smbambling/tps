@@ -94,8 +94,11 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 
 - Release age or release count never makes a version Red and never implies a vulnerability.
 - An active old release channel does not prove the version is supported.
+- **Release line activity (D-36):** with no lifecycle evidence, an installed line with no stable release for 6 months shows a Quiet line chip, and for 12 months a Likely unsupported badge, only when a newer stable line exists. Facts only: Lifecycle, Support ends, currency, findings and summary cards are unchanged. Where to focus has the rule "Support unknown, release line likely unsupported".
+- **Rollups (D-37):** a platform, service or instance row's Support ends date is the one of the installation that sets its band ("No date" when Unknown); updates show as "N updates".
 - The default scope is the same release line; latest-stable is optional.
 - Comparable distribution revisions (`+k3sN`, `+rke2rN`) are included in comparisons.
+- Software a Helm chart installs compares with the version its chart's newest stable release declares on Artifact Hub, not with upstream; a version pinned by values or entered by hand still compares with the chart. The upstream release stays an information-only tag. A chart Artifact Hub doesn't list gives its components Gray ("no chart comparison") (D-34).
 
 ### Ranking platforms
 Sort platforms by these keys in order:
@@ -122,6 +125,9 @@ Sort platforms by these keys in order:
   - GitHub/GitLab releases; when the GitHub API quota runs out, the repository's releases feed (recent releases only, noted in the refresh run; not for K3s/RKE2 channels) (D-33)
   - GitHub releases plus community support policies for Longhorn and Harvester
   - the repository index for Helm charts, or Artifact Hub (`artifacthub:<repository>/<chart>`, also for OCI-hosted charts); a chart Artifact Hub marks deprecated shows that as a fact on the product (D-33)
+  - Anitya (`anitya:<project-id>`, release-monitoring.org): versions with dates and pre-release flags, pinned by project ID (D-34)
+  - for each Helm chart Artifact Hub lists, the images its newest stable chart version declares (the chart upgrade signal, D-34)
+- **Source order:** software: endoflife.date → Anitya → GitHub/GitLab; Helm charts: Artifact Hub → the repository index. Find sources suggests candidates in that order; the user confirms them (D-34). The catalog editor asks only for the fields the chosen type and sources use (D-35).
 - Refreshing evidence updates the stored evidence, only when the user clicks **Refresh evidence** (O-2). A source that fails keeps its previous evidence (D-25).
 - Extended support counts only for products marked "Extended support purchased" (D-25).
 

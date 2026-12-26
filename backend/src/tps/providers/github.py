@@ -10,14 +10,14 @@ from datetime import UTC, datetime
 from urllib.parse import unquote
 
 from tps.config import get_settings
-from tps.domain import versions
+from tps.domain import currency, versions
 from tps.providers.base import Http, HttpStatusError, ProviderError, parse_date
 from tps.schemas.common import EvidenceProvider, label
 from tps.schemas.evidence import ReleaseEvidence
 
 API = "https://api.github.com"
 SITE = "https://github.com"
-FEED_PROVIDER_NAME = "GitHub releases feed"
+FEED_PROVIDER_NAME = currency.FEED_PROVIDER_NAME
 _ATOM = "{http://www.w3.org/2005/Atom}"
 PER_PAGE = 100
 MAX_PAGES = 5

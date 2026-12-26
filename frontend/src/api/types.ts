@@ -7,7 +7,10 @@ export type SummaryStatus = 'red' | 'amber' | 'update' | 'gray'
 export type CurrencyBand = 'amber' | 'green' | 'gray'
 export type SupportEndRule = 'vendor' | 'n-minus-2'
 export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'extended'
-export type FocusRule = 'critical_lifecycle' | 'critical_resilience' | 'jira_strain' | 'assessment_gap'
+export type FocusRule =
+  | 'critical_lifecycle'
+  | 'likely_unsupported'
+  | 'critical_resilience' | 'jira_strain' | 'assessment_gap'
 export type FocusFactCode =
   | 'business_criticality'
   | 'single_point_of_failure'
@@ -18,6 +21,8 @@ export type FocusFactCode =
   | 'participants'
   | 'needs_attention'
   | 'not_assessed'
+  | 'release_line'
+export type ReleaseLineTier = 'quiet' | 'likely_unsupported'
 export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
 export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'other'
@@ -103,6 +108,8 @@ export interface SoftwareProductDraft {
   lifecycle_source: string | null
   release_source: string | null
   extended_support_purchased: boolean
+  /** D-36 opt-out: old release lines stay maintained without regular releases. */
+  old_lines_maintained: boolean
   manual_lifecycle: ManualLifecycleEntry[]
   chart_repo_url: string | null
   chart_name: string | null
@@ -250,14 +257,50 @@ export interface EvaluatedInstallation {
   release_line?: string | null
   latest_in_line?: string | null
   newest_stable?: string | null
+  /** D-34: a chart-owned component compares with its chart's newest version, not upstream. */
+  update_basis?: 'upstream' | 'chart'
+  chart_version?: string | null
+  chart_pin?: 'values' | 'manual' | null
+  currency_note?: string | null
+  /** No chart comparison: where the component's releases are published (information only). */
+  releases_url?: string | null
+  /** D-36: release line activity without lifecycle evidence; a fact, never a band. */
+  release_line_activity?: ReleaseLineActivity | null
   sort_key: unknown[]
+}
+
+export interface ReleaseLineActivity {
+  line: string
+  last_release: string
+  last_release_on: string
+  months_since: number
+  newest_line: string | null
+  newest_release: string | null
+  newest_release_on: string | null
+  tier: ReleaseLineTier | null
+  chip: string | null
+  note: string | null
+}
+
+/** One confirmed update in a rollup's "N updates" list (D-37). */
+export interface UpdateItem {
+  installation_id: string
+  product_display_name: string
+  recorded_version: string | null
+  update_to: string
+  update_basis: 'upstream' | 'chart'
+  chart_version: string | null
+  newest_stable: string | null
 }
 
 export interface RiskSummary {
   lifecycle_status: LifecycleStatus
   support_ends_band: SupportEndsBand
+  /** The date of the installation that sets the band (D-37); null when Unknown. */
   earliest_support_end_date: string | null
   has_confirmed_update: boolean
+  update_count: number
+  updates: UpdateItem[]
   unknown_evidence_count: number
   sort_key: unknown[]
 }
@@ -448,6 +491,7 @@ export interface MatrixInstance {
   support_ends_band: SupportEndsBand
   has_confirmed_update: boolean
   rollup: ReportRollup
+  updates: UpdateItem[]
   /** The most-at-risk installation of each product, in the backend's order. */
   software: EvaluatedInstallation[]
 }
@@ -511,7 +555,8 @@ export type SourceKind = 'lifecycle' | 'release'
 
 export interface SourceResult {
   source: string
-  kind: SourceKind
+  /** `chart`: the newest chart version's declared images (D-34). */
+  kind: SourceKind | 'chart'
   product_ids: string[]
   ok: boolean
   item_count: number
@@ -539,6 +584,11 @@ export interface ProviderOption {
   key_hint: string
   description: string
   key_label: string
+  /** D-35: package types it serves, and product fields it fills itself. */
+  package_types: Array<'software' | 'helm-chart'>
+  fills: string[]
+  /** Its releases come with its support dates ("Same as support dates"). */
+  also_release: boolean
 }
 
 export interface EndoflifeMatch {
@@ -562,6 +612,28 @@ export interface SourceCheck {
   lines: CheckedLine[]
   release_count: number
   newest_releases: string[]
+  /** Product fields the source provides (D-35), e.g. Artifact Hub's chart repository. */
+  fills: Partial<Record<'chart_repo_url' | 'chart_name', string>>
+}
+
+/** D-34 Find sources: one suggested source; the user confirms it. */
+export interface SourceCandidate {
+  provider: string
+  provider_label: string
+  key: string | null
+  lifecycle_source: string | null
+  release_source: string | null
+  title: string
+  read_from: string | null
+  homepage: string | null
+  latest_version: string | null
+  note: string | null
+  fills: Partial<Record<'chart_repo_url' | 'chart_name', string>>
+}
+
+export interface FindSourcesResult {
+  candidates: SourceCandidate[]
+  unavailable: string[]
 }
 
 export type CatalogRefresh = 'ok' | 'failed' | 'advisory' | 'not_refreshed' | 'no_sources'
@@ -681,6 +753,9 @@ export interface CatalogSuggestion {
   selection_note: string | null
   similar_product_ids: string[]
   similar_note: string | null
+  /** D-34: an Anitya project on a clear repository match, offered unticked. */
+  anitya_source?: string | null
+  anitya_note?: string | null
 }
 
 export interface HelmDiscovery {

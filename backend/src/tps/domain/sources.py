@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from tps.domain.ids import slugify
+from tps.schemas.common import ComparisonScope, PackageType, label
 from tps.schemas.common import EvidenceProvider as P
-from tps.schemas.common import PackageType, label
 from tps.schemas.evidence import (
     CheckedLine,
     LifecycleEvidence,
@@ -22,6 +22,10 @@ SourceKind = Literal["lifecycle", "release"]
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 _GITHUB = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _GITLAB = re.compile(r"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$")
+_DIGITS = re.compile(r"^[0-9]+$")
+
+SOFTWARE = frozenset({PackageType.SOFTWARE})
+CHART = frozenset({PackageType.HELM_CHART})
 
 
 @dataclass(frozen=True)
@@ -32,6 +36,8 @@ class ProviderSpec:
     key_hint: str
     description: str = ""  # one plain sentence for the catalog editor
     key_label: str = ""
+    package_types: frozenset[PackageType] = SOFTWARE  # D-35: offered only for these
+    fills: tuple[str, ...] = ()  # product fields the source provides itself (D-35)
 
 
 SPECS: dict[P, ProviderSpec] = {
@@ -78,8 +84,8 @@ SPECS: dict[P, ProviderSpec] = {
         ("release",),
         _GITHUB,
         "owner/repo",
-        "Releases published on a GitHub repository. Use only when endoflife.date doesn't list "
-        "the product.",
+        "Releases published on a GitHub repository. Use only when endoflife.date and Anitya "
+        "don't list the product.",
         "GitHub repository (owner/repo)",
     ),
     P.GITLAB: ProviderSpec(
@@ -87,8 +93,8 @@ SPECS: dict[P, ProviderSpec] = {
         ("release",),
         _GITLAB,
         "group/project",
-        "Releases published on a GitLab project. Use only when endoflife.date doesn't list "
-        "the product.",
+        "Releases published on a GitLab project. Use only when endoflife.date and Anitya "
+        "don't list the product.",
         "GitLab project (group/project)",
     ),
     P.HELM: ProviderSpec(
@@ -97,7 +103,8 @@ SPECS: dict[P, ProviderSpec] = {
         None,
         "",
         "Chart versions from the chart repository's index (uses the chart repository URL and "
-        "name).",
+        "name). Use it when Artifact Hub doesn't list the chart.",
+        package_types=CHART,
     ),
     P.ARTIFACTHUB: ProviderSpec(
         P.ARTIFACTHUB,
@@ -105,8 +112,20 @@ SPECS: dict[P, ProviderSpec] = {
         _GITHUB,
         "repository/chart, e.g. prometheus-community/kube-prometheus-stack",
         "Chart versions with dates from Artifact Hub, including charts hosted in OCI "
-        "registries. Also flags a chart its publisher has deprecated.",
+        "registries. Also flags a chart its publisher has deprecated, and lists the images "
+        "each chart version installs.",
         "Artifact Hub package (repository/chart)",
+        package_types=CHART,
+        fills=("chart_repo_url", "chart_name"),
+    ),
+    P.ANITYA: ProviderSpec(
+        P.ANITYA,
+        ("release",),
+        _DIGITS,
+        "project ID, e.g. 22896",
+        "Release monitoring (release-monitoring.org) for projects on PyPI, npm, crates.io, "
+        "GitHub and more. Versions with dates; no support dates.",
+        "Anitya project ID",
     ),
 }
 
@@ -171,20 +190,90 @@ def problems(product: SoftwareProductDraft) -> tuple[list[str], list[str]]:
     if lc and lc.provider == P.MANUAL and not product.manual_lifecycle:
         advisory.append("Lifecycle source is Manual but no manual entries are recorded.")
     rel = refs.get("release")
-    if rel and rel.provider == P.ARTIFACTHUB and product.package_type != PackageType.HELM_CHART:
-        blocking.append("Artifact Hub needs package type Helm chart.")
-    if rel and rel.provider == P.HELM:
-        if product.package_type != PackageType.HELM_CHART:
-            blocking.append("Helm repository index needs package type Helm chart.")
-        elif not (product.chart_repo_url and product.chart_name):
+    if rel and product.package_type not in SPECS[rel.provider].package_types:
+        blocking.append(
+            f"{label(rel.provider)} needs package type "
+            f"{' or '.join(label(t) for t in sorted(SPECS[rel.provider].package_types))}."
+        )
+    elif rel and rel.provider == P.HELM:
+        if not (product.chart_repo_url and product.chart_name):
             blocking.append("Helm repository index needs the chart repository URL and name.")
         elif not product.chart_repo_url.startswith(("https://", "http://")):
             advisory.append(
                 "Only HTTP(S) chart repositories can be refreshed; use Artifact Hub for OCI charts."
             )
-    if product.extended_support_purchased and not (lc and lc.provider == P.ENDOFLIFE):
-        advisory.append("Extended support dates come only from endoflife.date.")
     return blocking, advisory
+
+
+# --- D-35: only the fields a choice needs ---
+
+FIELD_LABELS = {
+    "lifecycle_source": "Support dates source",
+    "extended_support_purchased": "Extended support purchased",
+    "old_lines_maintained": "Old release lines stay maintained without regular releases",
+    "manual_lifecycle": "Support dates per version line",
+    "comparison_scope": "Update check",
+    "chart_repo_url": "Chart repository URL",
+    "chart_name": "Chart name",
+    "candidate_product_ids": "Products this chart usually installs",
+}
+
+
+def normalize(product: SoftwareProductDraft) -> tuple[SoftwareProductDraft, list[str]]:
+    """Drop stored values the package type and sources no longer use (D-35). Returns the
+    product and the fields removed, so the preview can list them; never silent."""
+    lc = configured(product, "lifecycle")
+    rel = configured(product, "release")
+    chart = product.package_type == PackageType.HELM_CHART
+    drop: dict[str, object] = {}
+    if chart:
+        if product.lifecycle_source:
+            drop["lifecycle_source"] = None
+            lc = None
+    elif product.chart_repo_url or product.chart_name or product.candidate_product_ids:
+        drop |= {"chart_repo_url": None, "chart_name": None, "candidate_product_ids": []}
+    if product.extended_support_purchased and not (lc and lc.provider == P.ENDOFLIFE):
+        drop["extended_support_purchased"] = False
+    if product.old_lines_maintained and (chart or rel is None):
+        drop["old_lines_maintained"] = False  # D-36: shown only with a software release source
+    if product.manual_lifecycle and lc is None:
+        drop["manual_lifecycle"] = []
+    if (
+        product.comparison_scope != ComparisonScope.SAME_LINE
+        and rel is None
+        and not product.release_source
+    ):
+        drop["comparison_scope"] = ComparisonScope.SAME_LINE
+    drop = {k: v for k, v in drop.items() if getattr(product, k) not in (None, [], False)}
+    if not drop:
+        return product, []
+    return product.model_copy(update=drop), list(drop)
+
+
+def removed_message(fields: Sequence[str]) -> str:
+    names = ", ".join(FIELD_LABELS.get(f, f) for f in fields)
+    return f"No longer used by this type or its sources, so removed: {names}."
+
+
+def releases_url(product: SoftwareProductDraft) -> str | None:
+    """Where the product's releases are published, from its own source (D-34): a link for
+    checking by hand when its chart gets no chart comparison. Information only."""
+    for kind in ("release", "lifecycle"):
+        ref = configured(product, kind)
+        if ref is None or not ref.key:
+            continue
+        match ref.provider:
+            case P.GITHUB:
+                return f"https://github.com/{ref.key}/releases"
+            case P.GITLAB:
+                return f"https://gitlab.com/{ref.key}/-/releases"
+            case P.ANITYA:
+                return f"https://release-monitoring.org/project/{ref.key}/"
+            case P.ENDOFLIFE:
+                return f"https://endoflife.date/{ref.key}"
+            case _:
+                pass
+    return None
 
 
 def configured(product: SoftwareProductDraft, kind: SourceKind) -> SourceRef | None:
@@ -208,6 +297,9 @@ def provider_options() -> list[ProviderOption]:
             key_hint=spec.key_hint,
             description=spec.description,
             key_label=spec.key_label,
+            package_types=sorted(t.value for t in spec.package_types),
+            fills=list(spec.fills),
+            also_release=spec.kinds == ("lifecycle", "release"),
         )
         for spec in SPECS.values()
     ]
@@ -239,6 +331,55 @@ def endoflife_advisory(product: SoftwareProductDraft, name: str) -> str:
     return (
         f"endoflife.date lists {name!r}: prefer endoflife:{name}{uses} "
         f"over {product.release_source} for {product.display_name}."
+    )
+
+
+def artifacthub_advisory(product: SoftwareProductDraft, key: str) -> str:
+    """D-34: a `helm` source for a chart Artifact Hub lists."""
+    return (
+        f"Artifact Hub lists this chart: prefer artifacthub:{key} over helm for "
+        f"{product.display_name} (dates, deprecation and the chart upgrade signal)."
+    )
+
+
+@dataclass(frozen=True)
+class AnityaProject:
+    project_id: int
+    name: str
+    homepage: str | None = None
+    backend: str | None = None
+    ecosystem: str | None = None
+    version: str | None = None
+    version_url: str | None = None
+
+
+def _repo_url(provider: P, key: str) -> str:
+    host = "github.com" if provider == P.GITHUB else "gitlab.com"
+    return f"https://{host}/{key}".casefold()
+
+
+def _norm_url(url: str | None) -> str:
+    u = (url or "").strip().casefold().removesuffix(".git").rstrip("/")
+    return u.replace("http://", "https://").replace("://www.", "://")
+
+
+def anitya_tracking(
+    projects: Sequence[AnityaProject], provider: P, key: str
+) -> AnityaProject | None:
+    """The Anitya project whose homepage or version URL is this repository, if any."""
+    want = _norm_url(_repo_url(provider, key))
+    for p in projects:
+        if want in {_norm_url(p.homepage), _norm_url(p.version_url)}:
+            return p
+        if p.version_url and _norm_url(f"https://github.com/{p.version_url}") == want:
+            return p
+    return None
+
+
+def anitya_advisory(product: SoftwareProductDraft, project: AnityaProject) -> str:
+    return (
+        f"Anitya also tracks this ({project.name}, anitya:{project.project_id}), outside the "
+        f"GitHub quota. Information only."
     )
 
 

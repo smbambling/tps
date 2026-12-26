@@ -72,6 +72,13 @@ class CurrencyBand(StrEnum):
     GRAY = "gray"
 
 
+class ReleaseLineTier(StrEnum):
+    """Release line activity without lifecycle evidence (D-36). A fact, never a band."""
+
+    QUIET = "quiet"
+    LIKELY_UNSUPPORTED = "likely_unsupported"
+
+
 class SupportEndRule(StrEnum):
     """Which rule set an installation's support-end date (D-16 tooltip)."""
 
@@ -159,6 +166,7 @@ class EvidenceProvider(StrEnum):
     GITLAB = "gitlab"
     HELM = "helm"
     ARTIFACTHUB = "artifacthub"
+    ANITYA = "anitya"
     KUBERNETES_FALLBACK = "kubernetes-fallback"
 
 
@@ -175,6 +183,7 @@ class FocusRule(StrEnum):
     """ "Where to focus" rules (D-28), in priority order."""
 
     CRITICAL_LIFECYCLE = "critical_lifecycle"
+    LIKELY_UNSUPPORTED = "likely_unsupported"
     CRITICAL_RESILIENCE = "critical_resilience"
     JIRA_STRAIN = "jira_strain"
     ASSESSMENT_GAP = "assessment_gap"
@@ -192,6 +201,7 @@ class FocusFactCode(StrEnum):
     PARTICIPANTS = "participants"
     NEEDS_ATTENTION = "needs_attention"
     NOT_ASSESSED = "not_assessed"
+    RELEASE_LINE = "release_line"
 
 
 # Display labels: the backend owns them so the frontend never hard-codes wording.
@@ -212,6 +222,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "gray": "Unknown",
     },
     CurrencyBand: {"amber": "Update available", "green": "Current", "gray": "Unknown"},
+    ReleaseLineTier: {"quiet": "Quiet line", "likely_unsupported": "Likely unsupported"},
     SupportEndRule: {"vendor": "Vendor date", "n-minus-2": "N−2 rule"},
     BusinessCriticality: {
         "not_assessed": "Not assessed",
@@ -266,6 +277,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "gitlab": "GitLab releases",
         "helm": "Helm repository index",
         "artifacthub": "Artifact Hub",
+        "anitya": "Anitya",
         "kubernetes-fallback": "Kubernetes upstream (fallback)",
     },
     VersionProvenance: {
@@ -301,6 +313,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
     },
     FocusRule: {
         "critical_lifecycle": "Critical with lifecycle risk",
+        "likely_unsupported": "Support unknown, release line likely unsupported",
         "critical_resilience": "Critical with a single point of failure or thin observability",
         "jira_strain": "Heavy Jira activity",
         "assessment_gap": "Assessment incomplete",
@@ -315,6 +328,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "participants": "Participants",
         "needs_attention": "Needs-attention findings",
         "not_assessed": "Not assessed",
+        "release_line": "Release line",
     },
 }
 

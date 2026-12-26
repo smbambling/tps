@@ -286,3 +286,42 @@ def test_n_minus_2_date_is_derived_from_dated_releases():
         date(2026, 3, 1),
         "n-minus-2",
     )
+
+
+def test_rollup_date_comes_from_the_band_setter_and_gray_has_no_date():
+    from report_fixtures import release
+
+    ev = EvidenceIndex(
+        lifecycle={
+            "rhel": [lifecycle("rhel", "9", date(2026, 10, 1))],  # Ends soon
+            "postgresql": [lifecycle("postgresql", "15", date(2026, 9, 1))],  # earlier, Ends soon
+            "nginx": [lifecycle("nginx", "1.24", date(2026, 3, 1))],  # EOL sets the band
+        },
+        releases={"postgresql": [release("postgresql", "15.20")]},
+    )
+    s = snap(
+        [
+            platform("a", [inst("os", "rhel", "9.4"), inst("pg", "postgresql", "15.2")]),
+            platform("b", [inst("os2", "rhel", "9.4"), inst("ng", "nginx", "1.24.0")]),
+            platform("c", [inst("k", "k3s", "v1.30.4+k3s1")]),
+        ],
+        evidence=ev,
+    )
+    by = {p.platform_id: p for p in s.platforms}
+    assert (by["a"].support_ends_band, by["a"].earliest_support_end_date) == (
+        "amber",
+        date(2026, 9, 1),
+    )
+    assert (by["b"].support_ends_band, by["b"].earliest_support_end_date) == (
+        "red",
+        date(2026, 3, 1),
+    )
+    assert (by["c"].support_ends_band, by["c"].earliest_support_end_date) == ("gray", None)
+    assert by["a"].update_count == 1
+    u = by["a"].updates[0]
+    assert (u.product_display_name, u.recorded_version, u.update_to) == (
+        "PostgreSQL",
+        "15.2",
+        "15.20",
+    )
+    assert by["b"].update_count == 0 and by["b"].updates == []

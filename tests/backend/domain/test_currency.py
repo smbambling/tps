@@ -60,10 +60,10 @@ RHEL = [release("rhel", "7.9"), release("rhel", "8.10"), release("rhel", "10.3")
 @pytest.mark.parametrize(
     ("recorded", "line", "label", "in_line", "newest"),
     [
-        ("7.9", "7", "7.x", None, "10.3"),  # current in 7.x, newer overall
-        ("7.8", "7", "7.x", "7.9", "10.3"),
-        ("10.3", "10", "10.x", None, None),
-        ("15.2", None, "15.2.x", None, None),  # nothing comparable
+        ("7.9", "7", "7", None, "10.3"),  # current in 7.x, newer overall
+        ("7.8", "7", "7", "7.9", "10.3"),
+        ("10.3", "10", "10", None, None),
+        ("15.2", None, "15.2", None, None),  # nothing comparable
         (None, None, None, None, None),
     ],
 )

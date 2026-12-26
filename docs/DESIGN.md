@@ -43,6 +43,9 @@ Use these names as Tailwind theme variables (shadcn CSS variables). Paired `-con
 | Supported | success | filled circle | Supported |
 | Unknown / not tracked | neutral | dashed circle | Unknown / Not tracked |
 | Newer release | primary | arrow (`15.2 → 15.20`) | inline in the version |
+| Release line likely unsupported (inferred, D-36) | warning | outlined diamond | Likely unsupported, beside Unknown only |
+
+A Quiet line (D-36) is a neutral bordered chip with the backend's text ("4.2 line: no release in 9 months"), no shape. Rollup rows show "N updates" (D-37), with each update listed on hover or focus.
 
 Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No `::before` dots.
 
@@ -75,6 +78,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
 - Sortable columns show the direction. Long names truncate with a tooltip; rows keep one line.
 - **Toolbar:** search, filter chips (6 px radius) with counts, "+ Filter". Active filters show as removable chips with **Clear all**.
 - **Table settings:** show or hide columns; Compact or Comfortable density.
+- **Fit to width (D-38):** when rows don't fit, a table shrinks in this order and grows back when room returns: (1) information-only tags hide (the grey release tag; its text is in the Version hover); (2) fixed slot widths tighten; (3) secondary badges become icon + hover (Likely unsupported keeps its diamond, Quiet line shows a clock; the word stays in the hover and the accessible name); (4) the table's optional columns hide in a set order (Overview: Team or Installs; Service matrix: Host). The settings button and menu then say "Hidden to fit", and re-ticking a column keeps it shown. (5) Only after that does a horizontal scrollbar appear. Nothing is ever clipped silently, and the band and action columns never hide. Hidden information stays one hover or keyboard focus away: hovers are focusable tooltips, never a bare `title`.
 - **Bulk selection:** checkbox column. The header says "N selected" and offers "Select all M matching". Actions apply to the selection.
 - **Row actions:** an icon button with a tooltip, or a row ⋯ menu. No repeated text buttons on every row.
 
@@ -95,6 +99,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
   - **Create now** is available from step 1.
   - The Review step is the D-4 preview; saving follows D-4 unchanged.
   - After saving, the step bar becomes the editor's tabs or sections, with a confirmation and the obvious next action ("Add to a service").
+- **Only what's needed (D-35):** a field appears only when the chosen type or source uses it; a value a source already provides is filled from it and shown read-only, never asked again (an Artifact Hub chart needs no repository URL or chart name; endoflife.date for support dates covers New versions too).
 - **Edit:** tabs or sections on one page, kept in `?tab=`. Sticky Save bar with the unsaved flag, Discard, Save and More actions. Rarely used fields go under Advanced. Previous / Next buttons move between records of the same list. The back link returns to the list with its view state (`usePreservedViewState`).
 - **Leaving with unsaved changes** asks first. Half-done create flows are kept for the browser session and resume when reopened.
 - **Delete:** under More actions. It always shows what it affects ("Used by 4 installations"). For something still in use, it offers a replacement or blocks the delete; it never leaves broken links.
@@ -139,7 +144,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
 - **Fit:** uses existing components and tokens. It matches the neighbouring screen, or the difference is justified.
 - **Workflow:** the main action and a recovery path (Discard, Back, Undo) work. Filtered, empty, failed and long-label states still make sense.
 - **Same start:** compare before and after with the same data, filters, selection and viewport.
-- **Layout:** stable sidebar and toolbar sizes, aligned icons and baselines, no overlap at narrow widths, no horizontal scrolling.
+- **Layout:** stable sidebar and toolbar sizes, aligned icons and baselines, no overlap at narrow widths, no horizontal scrolling until the fit-to-width steps (§4) are used up, never a clipped column.
 - **Accessibility:** text meets 4.5:1, visible focus everywhere, keyboard path through the flow, accessible names on icon buttons, status never colour-only.
 - **States:** loading, empty, error, disabled and selected keep their dimensions.
 - **Motion and style:** nothing from section 9; reduced motion respected.

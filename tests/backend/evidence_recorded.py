@@ -16,6 +16,7 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "evidence"
 NOW = datetime(2026, 6, 1, 12, tzinfo=UTC)
 
 _AH = "https://artifacthub.io/api/v1/packages"
+_ANITYA = "https://release-monitoring.org/api/v2"
 ROUTES: dict[str, str] = {
     "https://endoflife.date/api/v1/products": "endoflife_products.json",
     "https://endoflife.date/api/v1/products/rhel": "endoflife_rhel.json",
@@ -39,6 +40,11 @@ ROUTES: dict[str, str] = {
         "artifacthub_search_kube_prometheus_stack.json"
     ),
     "https://github.com/prometheus/prometheus/releases.atom": "github_prometheus_releases.atom",
+    f"{_AH}/helm/prometheus-community/kube-prometheus-stack/96.10.0": (
+        "artifacthub_kube_prometheus_stack_96.10.0.json"
+    ),
+    f"{_ANITYA}/versions/?project_id=22896": "anitya_versions_22896.json",
+    f"{_ANITYA}/projects/?name=prometheus&items_per_page=20": "anitya_projects_prometheus.json",
 }
 
 

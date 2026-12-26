@@ -29,11 +29,13 @@ export const LABELS = {
   SinglePointOfFailure: { not_assessed: 'Not assessed' },
   FocusRule: {
     critical_lifecycle: 'Critical with lifecycle risk',
+    likely_unsupported: 'Support unknown, release line likely unsupported',
     critical_resilience: 'Critical with a single point of failure or thin observability',
     jira_strain: 'Heavy Jira activity',
     assessment_gap: 'Assessment incomplete',
   },
-  FocusFactCode: { business_criticality: 'Business criticality', tickets: 'Tickets', unplanned: 'Unplanned' },
+  FocusFactCode: { business_criticality: 'Business criticality', tickets: 'Tickets', unplanned: 'Unplanned', release_line: 'Release line' },
+  ReleaseLineTier: { quiet: 'Quiet line', likely_unsupported: 'Likely unsupported' },
 }
 
 export const PROVIDERS = [
@@ -45,6 +47,9 @@ export const PROVIDERS = [
     key_hint: 'product, e.g. rhel',
     description: 'Community-maintained support dates.',
     key_label: 'endoflife.date product',
+    package_types: ['software'],
+    fills: [],
+    also_release: true,
   },
   {
     provider: 'manual',
@@ -54,6 +59,9 @@ export const PROVIDERS = [
     key_hint: '',
     description: 'You enter the dates.',
     key_label: '',
+    package_types: ['software'],
+    fills: [],
+    also_release: false,
   },
   {
     provider: 'github',
@@ -63,6 +71,9 @@ export const PROVIDERS = [
     key_hint: 'owner/repo',
     description: 'Releases on GitHub.',
     key_label: 'GitHub repository (owner/repo)',
+    package_types: ['software'],
+    fills: [],
+    also_release: false,
   },
   {
     provider: 'k3s-channels',
@@ -72,6 +83,9 @@ export const PROVIDERS = [
     key_hint: '',
     description: 'K3s channels.',
     key_label: '',
+    package_types: ['software'],
+    fills: [],
+    also_release: false,
   },
   {
     provider: 'helm',
@@ -81,6 +95,33 @@ export const PROVIDERS = [
     key_hint: '',
     description: 'Chart index.',
     key_label: '',
+    package_types: ['helm-chart'],
+    fills: [],
+    also_release: false,
+  },
+  {
+    provider: 'artifacthub',
+    label: 'Artifact Hub',
+    kinds: ['release'],
+    takes_key: true,
+    key_hint: 'repository/chart',
+    description: 'Chart versions from Artifact Hub.',
+    key_label: 'Artifact Hub package (repository/chart)',
+    package_types: ['helm-chart'],
+    fills: ['chart_repo_url', 'chart_name'],
+    also_release: false,
+  },
+  {
+    provider: 'anitya',
+    label: 'Anitya',
+    kinds: ['release'],
+    takes_key: true,
+    key_hint: 'project ID, e.g. 22896',
+    description: 'Release monitoring.',
+    key_label: 'Anitya project ID',
+    package_types: ['software'],
+    fills: [],
+    also_release: false,
   },
 ]
 

@@ -13,7 +13,7 @@ import type {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { productHref } from '@/lib/routes'
 
-import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, VersionCell } from './badges'
+import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, UpdatesCount, VersionCell } from './badges'
 import { TOOLTIPS } from './tooltips'
 
 // Shared blocks for the record detail pages (D-29). Everything shown is computed by
@@ -28,7 +28,7 @@ export function StatusSummary({ risk }: { risk: RiskSummary }) {
         <span className="text-text-muted">Support ends</span>
         <RunwayCell band={risk.support_ends_band} date={risk.earliest_support_end_date} />
       </span>
-      {risk.has_confirmed_update && <span className="text-xs text-primary">Update available</span>}
+      <UpdatesCount count={risk.update_count} items={risk.updates} name="this record" />
       {risk.unknown_evidence_count > 0 && (
         <span className="text-xs text-text-muted">{risk.unknown_evidence_count} without evidence</span>
       )}
@@ -149,7 +149,7 @@ export function InstallationTable({
               <VersionCell inst={i} />
             </TableCell>
             <TableCell>
-              <LifecycleBadge status={i.lifecycle_status} />
+              <LifecycleBadge status={i.lifecycle_status} activity={i.release_line_activity} />
             </TableCell>
             <TableCell>
               <RunwayCell

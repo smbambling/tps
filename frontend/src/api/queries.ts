@@ -12,6 +12,7 @@ import type {
   CatalogEntry,
   EndoflifeMatch,
   SourceCheck,
+  FindSourcesResult,
   SourceKind,
   SoftwareProductDraft,
   ChangePreview,
@@ -223,6 +224,9 @@ export const useEndoflifeSearch = (q: string) =>
 
 export const checkSource = (draft: SoftwareProductDraft, kind: SourceKind) =>
   api<SourceCheck>('/evidence/check', { method: 'POST', body: { draft, kind } })
+
+export const findSources = (draft: SoftwareProductDraft) =>
+  api<FindSourcesResult>('/evidence/find-sources', { method: 'POST', body: { draft } })
 
 export const useEvidenceProviders = () =>
   useQuery({

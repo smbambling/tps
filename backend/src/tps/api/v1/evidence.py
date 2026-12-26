@@ -9,6 +9,8 @@ from tps.domain import sources
 from tps.providers.base import ProviderError
 from tps.schemas.evidence import (
     EndoflifeMatch,
+    FindSourcesRequest,
+    FindSourcesResult,
     ProviderOption,
     RefreshRun,
     SourceCheck,
@@ -51,3 +53,9 @@ def endoflife_search(q: Annotated[str, Query(max_length=100)] = "") -> list[Endo
 def check(body: SourceCheckRequest) -> SourceCheck:
     """Fetch one source of an (unsaved) product now and summarise it; nothing is stored."""
     return evidence.check_source(body.draft, body.kind)
+
+
+@router.post("/find-sources", response_model=FindSourcesResult)
+def find_sources(body: FindSourcesRequest) -> FindSourcesResult:
+    """Suggest sources for an (unsaved) product, ranked (D-34); nothing is set or stored."""
+    return evidence.find_source_candidates(body.draft)

@@ -367,3 +367,20 @@ def test_owner_chart_on_another_instance_is_blocked():
     ev = evaluate(req, None, replace(CTX, product_ids=CTX.product_ids | {"pg-chart"}))
     codes = {i.code: i for i in ev.preview.impacts}
     assert codes["unknown_chart_installation"].affected_ids == ["x"]
+
+
+def test_values_that_no_longer_apply_are_removed_in_the_preview():
+    old = SoftwareProductDraft(
+        product_id="kps",
+        display_name="KPS",
+        purpose="",
+        package_type="software",
+        lifecycle_source="endoflife:kps",
+        extended_support_purchased=True,
+    )
+    new = old.model_copy(update={"package_type": "helm-chart", "release_source": "artifacthub:a/b"})
+    ev = evaluate(req("software_product", "kps", new), old, ChangeContext())
+    assert codes(ev.preview)["fields_no_longer_apply"] == "warning"
+    removed = {d.path for d in ev.preview.diffs if d.new_value in (None, False)}
+    assert {"lifecycle_source", "extended_support_purchased"} <= removed
+    assert ev.effective.lifecycle_source is None

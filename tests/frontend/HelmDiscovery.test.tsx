@@ -247,7 +247,12 @@ test('Not in catalog: suggestions start ticked as the backend says and add throu
     },
     artifacthub_note: null,
     suggestions: [
-      suggestion({}),
+      suggestion({
+        source: 'chart-links',
+        draft: { ...suggestion({}).draft, lifecycle_source: null, release_source: 'github:prometheus/prometheus' },
+        anitya_source: 'anitya:6527',
+        anitya_note: 'Anitya tracks prometheus/prometheus (prometheus), outside the GitHub quota.',
+      }),
       suggestion({
         suggestion_id: 'configreloader',
         found: 'quay.io/prometheus-operator/config-reloader',
@@ -284,10 +289,20 @@ test('Not in catalog: suggestions start ticked as the backend says and add throu
   await userEvent.clear(within(section).getByLabelText('Name for quay.io/prometheus/prometheus'))
   await userEvent.type(within(section).getByLabelText('Name for quay.io/prometheus/prometheus'), 'Prometheus Server')
 
+  // D-34: the Anitya project is offered unticked; ticking it uses it instead.
+  const useAnitya = within(section).getByLabelText('Use anitya:6527 for Prometheus Server')
+  expect(useAnitya).not.toBeChecked()
+  await userEvent.click(useAnitya)
+
   await userEvent.click(within(section).getByRole('button', { name: 'Add 1 to catalog' }))
   await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
-  const req = api.find('POST', '/changes/preview')[0].body as { target_id: string; base_revision: number; payload: { display_name: string } }
+  const req = api.find('POST', '/changes/preview')[0].body as {
+    target_id: string
+    base_revision: number
+    payload: { display_name: string; release_source: string }
+  }
   expect([req.target_id, req.base_revision, req.payload.display_name]).toEqual(['prometheus', 0, 'Prometheus Server'])
+  expect(req.payload.release_source).toBe('anitya:6527')
   // Discover re-matches after the save; the suggestion is gone.
   await waitFor(() => expect(api.find('POST', '/helm/discover')).toHaveLength(2))
   await waitFor(() => expect(screen.queryByLabelText('Not in catalog')).not.toBeInTheDocument())

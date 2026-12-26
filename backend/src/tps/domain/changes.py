@@ -541,6 +541,17 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
     if current is None and ctx.target_exists:
         impacts.append(_blocking("id_taken", "This ID is already in use.", [req.target_id]))
 
+    if isinstance(proposed, SoftwareProductDraft):
+        proposed, removed = sources.normalize(proposed)
+        if removed:
+            impacts.append(
+                ImpactWarning(
+                    code="fields_no_longer_apply",
+                    severity="warning",
+                    message=sources.removed_message(removed),
+                    affected_ids=[proposed.product_id],
+                )
+            )
     if isinstance(proposed, ServiceDraft):
         proposed, newly_stale = helm.apply_staleness(proposed, ctx.chart_sources)
         impacts.extend(_stale_impacts(newly_stale, proposed))

@@ -78,3 +78,15 @@ def test_endoflife_search_unavailable_is_502(client, monkeypatch):
     monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded({})))
     evidence.clear_product_list_cache()
     assert client.get("/api/v1/evidence/endoflife/search", params={"q": "x"}).status_code == 502
+
+
+def test_find_sources_endpoint(client, monkeypatch):
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded()))
+    evidence.clear_product_list_cache()
+    draft = {"product_id": "irrd", "display_name": "IRRd", "purpose": ""}
+    body = client.post("/api/v1/evidence/find-sources", json={"draft": draft}).json()
+    assert body == {
+        "candidates": [],
+        "unavailable": ["Anitya"],
+    }  # unrecorded search: 404
+    evidence.clear_product_list_cache()

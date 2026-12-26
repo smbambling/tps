@@ -151,3 +151,21 @@ def test_name_check_flags_lookalikes_and_ids_stay_unique():
     assert op.similar_note == "prometheus-operatr: did you mean Prometheus Operator?"
     # An exact name match would have matched the catalog; the ID is still kept unique.
     assert loki.draft.product_id == "loki-3"
+
+
+def test_anitya_is_offered_unticked_only_on_a_clear_repository_match():
+    from tps.domain.sources import AnityaProject
+
+    [s] = hc.suggestions(
+        candidates=[cand("exporter", repo="ghcr.io/acme/exporter")],
+        chart_name="c",
+        chart_version="1",
+        products=[],
+    )
+    assert hc.repository_names([s]) == {s.suggestion_id: "exporter"}
+    hit = AnityaProject(42, "exporter", "https://github.com/acme/exporter", "GitHub")
+    miss = AnityaProject(43, "exporter", "https://pypi.org/project/exporter", "PyPI")
+    [got] = hc.with_anitya([s], {s.suggestion_id: [miss, hit]})
+    assert got.anitya_source == "anitya:42" and got.draft.release_source == "github:acme/exporter"
+    [got] = hc.with_anitya([s], {s.suggestion_id: [miss]})
+    assert got.anitya_source is None

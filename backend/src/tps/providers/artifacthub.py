@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import quote
 
+from tps.domain.find_sources import ArtifactHubPackage
 from tps.providers.base import Http, HttpStatusError, ProviderError
 from tps.schemas.common import EvidenceProvider, label
 from tps.schemas.evidence import ReleaseEvidence
@@ -101,6 +102,52 @@ async def chart(http: Http, key: str, version: str) -> ArtifactHubChart:
         images=images,
         source_links=links,
     )
+
+
+def fills(data: dict[str, Any]) -> dict[str, str]:
+    """The chart repository URL and chart name of a package document (D-35)."""
+    repo = data.get("repository")
+    url = repo.get("url") if isinstance(repo, dict) else None
+    name = data.get("name")
+    out: dict[str, str] = {}
+    if isinstance(url, str) and url:
+        out["chart_repo_url"] = url
+    if isinstance(name, str) and name:
+        out["chart_name"] = name
+    return out
+
+
+async def package_fills(http: Http, key: str) -> dict[str, str]:
+    return fills(await _package(http, key))
+
+
+async def chart_images(http: Http, key: str, version: str) -> list[str]:
+    return (await chart(http, key, version)).images
+
+
+async def search(http: Http, name: str) -> list[ArtifactHubPackage]:
+    """Helm chart packages whose name matches, for Find sources (D-34)."""
+    url = f"{API}/packages/search?ts_query_web={quote(name)}&kind=0&limit=60"
+    data = await http.json(url)
+    packages = data.get("packages") if isinstance(data, dict) else None
+    out: list[ArtifactHubPackage] = []
+    for p in packages if isinstance(packages, list) else []:
+        if not isinstance(p, dict) or not isinstance(p.get("name"), str):
+            continue
+        repo = p.get("repository")
+        if not isinstance(repo, dict) or not isinstance(repo.get("name"), str):
+            continue
+        version, app = p.get("version"), p.get("app_version")
+        out.append(
+            ArtifactHubPackage(
+                key=f"{repo['name']}/{p['name']}",
+                name=p["name"],
+                repo_url=str(repo.get("url") or ""),
+                version=version if isinstance(version, str) else None,
+                app_version=app if isinstance(app, str) else None,
+            )
+        )
+    return out
 
 
 def _norm_url(url: str) -> str:

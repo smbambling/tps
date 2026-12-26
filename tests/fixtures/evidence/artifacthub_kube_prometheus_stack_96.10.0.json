@@ -1,0 +1,68 @@
+{
+ "package_id": "7918f2cb-0742-4993-b58a-673129604cf6",
+ "name": "kube-prometheus-stack",
+ "version": "96.10.0",
+ "app_version": "v0.96.0",
+ "deprecated": false,
+ "prerelease": false,
+ "contains_security_updates": false,
+ "ts": 1798061955,
+ "home_url": "https://github.com/prometheus-operator/kube-prometheus",
+ "links": [
+  {
+   "url": "https://github.com/prometheus-community/helm-charts",
+   "name": "Chart Source"
+  },
+  {
+   "url": "https://github.com/prometheus-operator/kube-prometheus",
+   "name": "Upstream Project"
+  },
+  {
+   "url": "https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/README.md#upgrading-chart",
+   "name": "Upgrade Process"
+  }
+ ],
+ "containers_images": [
+  {
+   "name": "",
+   "image": "quay.io/prometheus/node-exporter:v1.13.1-distroless",
+   "whitelisted": false
+  },
+  {
+   "name": "",
+   "image": "quay.io/kiwigrid/k8s-sidecar:2.18.1",
+   "whitelisted": false
+  },
+  {
+   "name": "",
+   "image": "docker.io/grafana/grafana:13.4.1-distroless",
+   "whitelisted": false
+  },
+  {
+   "name": "",
+   "image": "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0",
+   "whitelisted": false
+  },
+  {
+   "name": "",
+   "image": "quay.io/prometheus-operator/prometheus-operator:v0.96.0",
+   "whitelisted": false
+  },
+  {
+   "name": "",
+   "image": "quay.io/prometheus/alertmanager:v0.35.1-distroless",
+   "whitelisted": false
+  },
+  {
+   "name": "",
+   "image": "quay.io/prometheus/prometheus:v3.18.0-distroless",
+   "whitelisted": false
+  }
+ ],
+ "repository": {
+  "name": "prometheus-community",
+  "display_name": "prometheus-community",
+  "url": "https://prometheus-community.github.io/helm-charts",
+  "kind": 0
+ }
+}

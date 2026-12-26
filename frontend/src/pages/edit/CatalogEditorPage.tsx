@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 
-import { useEndoflifeSearch, useProducts } from '@/api/queries'
-import type { SoftwareProduct, SoftwareProductDraft } from '@/api/types'
+import { useEndoflifeSearch, useEvidenceProviders, useProducts } from '@/api/queries'
+import type { ProviderOption, SoftwareProduct, SoftwareProductDraft, SourceCandidate } from '@/api/types'
 import { useCatalogOrder } from '@/components/catalog/catalogRows'
 import { findDuplicates, REVIEW_STEP, useSessionDraft } from '@/components/create/stepState'
 import { DuplicateNote, ReviewStep, StepBar, StepFooter } from '@/components/create/steps'
@@ -11,6 +11,7 @@ import { EditorShell } from '@/components/inventory/EditorShell'
 import { RemoveDialog, SaveBar } from '@/components/inventory/editFlow'
 import { stripMeta, useEditorNav } from '@/components/inventory/editorState'
 import { ManualLifecycleTable, SourcePicker } from '@/components/inventory/EvidenceFields'
+import { FindSources } from '@/components/inventory/FindSources'
 import { SelectField, TextField } from '@/components/inventory/fields'
 import { RecordPager } from '@/components/inventory/RecordPager'
 import { useEditFlow } from '@/components/inventory/useEditFlow'
@@ -23,7 +24,7 @@ import { preservedSearch } from '@/hooks/usePreservedViewState'
 import { useEditorTab } from '@/hooks/useEditorTab'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { catalogEditHref, productHref } from '@/lib/routes'
-import { splitSource } from '@/lib/sources'
+import { applyCandidate, splitSource } from '@/lib/sources'
 import { cn } from '@/lib/utils'
 import { NotFoundPage } from '@/pages/ResultPage'
 
@@ -36,6 +37,7 @@ const BLANK: SoftwareProductDraft = {
   lifecycle_source: null,
   release_source: null,
   extended_support_purchased: false,
+  old_lines_maintained: false,
   manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
@@ -117,11 +119,34 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   })
 
   const isChart = draft.package_type === 'helm-chart'
-  const manual = splitSource(draft.lifecycle_source)[0] === 'manual'
+  const providers = useEvidenceProviders().data ?? []
+  const spec = (ref: string | null) => providers.find((p) => p.provider === splitSource(ref)[0])
+  const lcProvider = splitSource(draft.lifecycle_source)[0]
+  const manual = lcProvider === 'manual'
+  // D-35: only the fields the chosen type and sources use.
+  const fromArtifactHub = isChart && splitSource(draft.release_source)[0] === 'artifacthub'
+  const fetchedLifecycle = !isChart && !!draft.lifecycle_source && !manual
+  const sameAsSupport =
+    !isChart && !!draft.lifecycle_source && !!spec(draft.lifecycle_source)?.also_release &&
+    draft.release_source === draft.lifecycle_source
+  const [changingRelease, setChangingRelease] = useState(false)
+  const [params] = useSearchParams()
+  const autoFind = params.get('find') === '1'
+  const useCandidate = (c: SourceCandidate) => {
+    setChangingRelease(false)
+    set(applyCandidate(draft, c))
+  }
+  const setLifecycle = (v: string | null) => {
+    // One source for both (D-35): endoflife.date's releases come with its support dates.
+    const follows = !draft.release_source || draft.release_source === draft.lifecycle_source
+    set({ lifecycle_source: v, ...(follows && v && spec(v)?.also_release ? { release_source: v } : {}) })
+  }
   const software = (products.data ?? []).filter((p) => p.package_type === 'software')
   // Opened once, from the saved record, so editing overrides never collapses it.
   const [hasOverrides] = useState(
-    () => splitSource(initial.lifecycle_source)[0] !== 'manual' && initial.manual_lifecycle.length > 0,
+    () =>
+      (splitSource(initial.lifecycle_source)[0] !== 'manual' && initial.manual_lifecycle.length > 0) ||
+      initial.old_lines_maintained,
   )
   const duplicates = creating
     ? findDuplicates(products.data, draft.display_name, draft.product_id, (p) => ({
@@ -226,7 +251,8 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
                     onChange={() =>
                       set({
                         package_type: t,
-                        release_source: t === 'helm-chart' && !draft.release_source ? 'helm' : draft.release_source,
+                        // A source the new type can't use is dropped (D-35); saving lists it.
+                        release_source: serves(spec(draft.release_source), t) ? draft.release_source : null,
                       })
                     }
                   />
@@ -244,19 +270,13 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
               placeholder="e.g. Primary database"
               onChange={(v) => set({ purpose: v })}
             />
-            {isChart && (
-              <>
-                <TextField
-                  label="Chart repository URL"
-                  value={draft.chart_repo_url}
-                  placeholder="https://charts.example.com"
-                  onChange={(v) => set({ chart_repo_url: v || null })}
-                />
-                <TextField label="Chart name" value={draft.chart_name} onChange={(v) => set({ chart_name: v || null })} />
-              </>
-            )}
+            {isChart && !fromArtifactHub && <ChartRepoFields draft={draft} set={set} />}
           </div>
+          {isChart && fromArtifactHub && <FromArtifactHub draft={draft} />}
           {creating && !isChart && <EndoflifeMatch draft={draft} set={set} />}
+          {creating && isChart && !fromArtifactHub && (
+            <FindSources title="Find it on Artifact Hub" draft={draft} auto onUse={useCandidate} />
+          )}
 
           <Advanced>
             <TextField
@@ -277,45 +297,91 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
       {tab === 'sources' && (
         <div className="max-w-3xl space-y-5">
           <p className="text-sm text-text-muted">
-            TPS fetches these when you refresh evidence. Prefer endoflife.date when it lists the product.
+            {isChart
+              ? 'TPS fetches chart versions when you refresh evidence. Prefer Artifact Hub when it lists the chart.'
+              : 'TPS fetches these when you refresh evidence. Prefer endoflife.date when it lists the product, then Anitya.'}
           </p>
-          <SourcePicker
-            title="Support dates"
-            kind="lifecycle"
-            draft={draft}
-            value={draft.lifecycle_source}
-            onChange={(v) => set({ lifecycle_source: v })}
-          />
-          {manual && (
+          <FindSources draft={draft} auto={autoFind} onUse={useCandidate} />
+          {!isChart && (
+            <SourcePicker
+              title="Support dates"
+              kind="lifecycle"
+              draft={draft}
+              value={draft.lifecycle_source}
+              onChange={setLifecycle}
+            />
+          )}
+          {!isChart && manual && (
             <ManualLifecycleTable value={draft.manual_lifecycle} onChange={(manual_lifecycle) => set({ manual_lifecycle })} />
           )}
-          <SourcePicker
-            title="New versions"
-            kind="release"
-            draft={draft}
-            value={draft.release_source}
-            onChange={(v) => set({ release_source: v })}
-          />
+          {sameAsSupport && !changingRelease ? (
+            <div
+              role="group"
+              aria-label="New versions"
+              className="flex flex-wrap items-center gap-3 rounded-lg border bg-surface p-4 text-sm"
+            >
+              <span className="font-medium">New versions</span>
+              <span className="text-text-muted">Same as support dates ({spec(draft.lifecycle_source)?.label})</span>
+              <Button size="sm" variant="outline" onClick={() => setChangingRelease(true)}>
+                Change
+              </Button>
+            </div>
+          ) : (
+            <SourcePicker
+              title={isChart ? 'Chart versions' : 'New versions'}
+              kind="release"
+              draft={draft}
+              value={draft.release_source}
+              onChange={(v) => set({ release_source: v })}
+              onFills={(fills) => {
+                if (Object.entries(fills).some(([k, v]) => draft[k as keyof SoftwareProductDraft] !== v)) set(fills)
+              }}
+            />
+          )}
 
           <Advanced defaultOpen={hasOverrides}>
-            <SelectField
-              label="Update check"
-              value={draft.comparison_scope}
-              options={[
-                { value: 'same-line', label: 'Same release line (15.2 → 15.20)' },
-                { value: 'latest-stable', label: 'Newest stable (15.2 → 17.1)' },
-              ]}
-              hint="Which newer release counts as an available update."
-              onChange={(v) => set({ comparison_scope: v as SoftwareProductDraft['comparison_scope'] })}
-            />
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={draft.extended_support_purchased}
-                onCheckedChange={(c) => set({ extended_support_purchased: c === true })}
+            {draft.release_source ? (
+              <SelectField
+                label="Update check"
+                value={draft.comparison_scope}
+                options={[
+                  { value: 'same-line', label: 'Same release line (15.2 → 15.20)' },
+                  { value: 'latest-stable', label: 'Newest stable (15.2 → 17.1)' },
+                ]}
+                hint="Which newer release counts as an available update."
+                onChange={(v) => set({ comparison_scope: v as SoftwareProductDraft['comparison_scope'] })}
               />
-              Extended support purchased
-              <span className="text-xs text-text-muted">(counts endoflife.date extended support dates)</span>
-            </label>
+            ) : null}
+            {!isChart && draft.release_source && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={draft.old_lines_maintained}
+                  onCheckedChange={(c) => set({ old_lines_maintained: c === true })}
+                />
+                Old release lines stay maintained without regular releases
+                <span className="text-xs text-text-muted">(no Quiet line or Likely unsupported marks)</span>
+              </label>
+            )}
+            {lcProvider === 'endoflife' && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={draft.extended_support_purchased}
+                  onCheckedChange={(c) => set({ extended_support_purchased: c === true })}
+                />
+                Extended support purchased
+                <span className="text-xs text-text-muted">(counts endoflife.date extended support dates)</span>
+              </label>
+            )}
+            {fromArtifactHub && (
+              <div className="space-y-1">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <ChartRepoFields draft={draft} set={set} />
+                </div>
+                <p className="text-xs text-text-muted">
+                  Override what Artifact Hub gives only when Discover must read the chart elsewhere.
+                </p>
+              </div>
+            )}
             {isChart && (
               <Field label="Products this chart usually installs" hint="Preferred matches when discovering chart components.">
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -337,7 +403,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
                 </div>
               </Field>
             )}
-            {!manual && (
+            {fetchedLifecycle && (
               <div className="space-y-1">
                 <ManualLifecycleTable
                   legend="Override dates for a version line"
@@ -367,6 +433,44 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
         />
       )}
     </EditorShell>
+  )
+}
+
+const serves = (p: ProviderOption | undefined, type: SoftwareProductDraft['package_type']) =>
+  !!p && p.package_types.includes(type)
+
+function ChartRepoFields({
+  draft,
+  set,
+}: {
+  draft: SoftwareProductDraft
+  set: (patch: Partial<SoftwareProductDraft>) => void
+}) {
+  return (
+    <>
+      <TextField
+        label="Chart repository URL"
+        value={draft.chart_repo_url}
+        placeholder="https://charts.example.com"
+        onChange={(v) => set({ chart_repo_url: v || null })}
+      />
+      <TextField label="Chart name" value={draft.chart_name} onChange={(v) => set({ chart_name: v || null })} />
+    </>
+  )
+}
+
+/** D-35: an Artifact Hub chart's repository and name come from its package, read-only. */
+function FromArtifactHub({ draft }: { draft: SoftwareProductDraft }) {
+  return (
+    <div role="group" aria-label="From Artifact Hub" className="space-y-1 rounded-lg border bg-surface-muted px-3 py-2 text-sm">
+      <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_1fr]">
+        <dt className="text-text-muted">Chart repository</dt>
+        <dd className="font-mono text-xs">{draft.chart_repo_url ?? 'Filled when the source is checked'}</dd>
+        <dt className="text-text-muted">Chart name</dt>
+        <dd className="font-mono text-xs">{draft.chart_name ?? 'Filled when the source is checked'}</dd>
+      </dl>
+      <p className="text-xs text-text-muted">From Artifact Hub. Discover reads the chart from here.</p>
+    </div>
   )
 }
 

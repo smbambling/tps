@@ -33,7 +33,7 @@ export function InstallationRows({
               </TableCell>
             ) : c === 'lifecycle' ? (
               <TableCell key={c}>
-                <LifecycleBadge status={inst.lifecycle_status} />
+                <LifecycleBadge status={inst.lifecycle_status} activity={inst.release_line_activity} />
               </TableCell>
             ) : c === 'support' ? (
               <TableCell key={c}>

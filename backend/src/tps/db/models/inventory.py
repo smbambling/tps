@@ -47,6 +47,7 @@ class SoftwareProductRow(AuditMixin, Base):
     lifecycle_source: Mapped[str | None] = mapped_column(String(200))
     release_source: Mapped[str | None] = mapped_column(String(200))
     extended_support_purchased: Mapped[bool] = mapped_column(default=False, server_default="false")
+    old_lines_maintained: Mapped[bool] = mapped_column(default=False, server_default="false")
     manual_lifecycle: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )

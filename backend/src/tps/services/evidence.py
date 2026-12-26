@@ -11,6 +11,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 import httpx
 from sqlalchemy import delete, func, select
@@ -19,14 +20,16 @@ from sqlalchemy.orm import Session
 from tps.auth import CurrentUser
 from tps.config import get_settings
 from tps.db.models import EvidenceRecordRow, EvidenceRefreshRunRow
-from tps.domain import lifecycle, policy, sources
+from tps.domain import find_sources, lifecycle, policy, sources
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
-from tps.providers import endoflife, github, registry
+from tps.providers import anitya, artifacthub, endoflife, github, registry
 from tps.providers.base import Http, ProviderError
-from tps.schemas.common import EvidenceProvider
+from tps.schemas.common import EvidenceProvider, PackageType
 from tps.schemas.evidence import (
+    ChartImagesEvidence,
     EndoflifeMatch,
+    FindSourcesResult,
     LifecycleEvidence,
     RefreshRun,
     ReleaseEvidence,
@@ -42,7 +45,9 @@ log = logging.getLogger(__name__)
 _LOCK_KEY = 0x7495_0002  # one refresh at a time
 FALLBACK = SourceRef(EvidenceProvider.KUBERNETES_FALLBACK, None)
 
-Evidence = LifecycleEvidence | ReleaseEvidence
+Evidence = LifecycleEvidence | ReleaseEvidence | ChartImagesEvidence
+JobKind = Literal["lifecycle", "release", "chart"]
+CHART_SOURCES = frozenset({EvidenceProvider.ARTIFACTHUB, EvidenceProvider.HELM})
 
 
 class RefreshInProgress(ServiceError):
@@ -54,7 +59,7 @@ class RefreshInProgress(ServiceError):
 
 @dataclass(frozen=True)
 class Job:
-    kind: SourceKind
+    kind: JobKind
     ref: SourceRef
     product: SoftwareProduct
 
@@ -64,11 +69,14 @@ class Outcome:
     job: Job
     items: list[Evidence] | None  # None: failed
     message: str | None = None
+    advisory: str | None = None
+    note: str | None = None
 
 
 def plan(products: Sequence[SoftwareProduct]) -> list[Job]:
     """What to fetch: each product's lifecycle and release source, plus the
-    Kubernetes-upstream fallback for K3s/RKE2. Manual lifecycle needs no fetch."""
+    Kubernetes-upstream fallback for K3s/RKE2, plus the newest chart version's declared
+    images for each Helm chart (D-34). Manual lifecycle needs no fetch."""
     jobs: list[Job] = []
     for p in products:
         lc = sources.configured(p, "lifecycle")
@@ -79,6 +87,8 @@ def plan(products: Sequence[SoftwareProduct]) -> list[Job]:
         rel = sources.configured(p, "release")
         if rel is not None:
             jobs.append(Job("release", rel, p))
+            if p.package_type == PackageType.HELM_CHART and rel.provider in CHART_SOURCES:
+                jobs.append(Job("chart", rel, p))
     return jobs
 
 
@@ -100,9 +110,47 @@ def make_http(client: httpx.AsyncClient) -> Http:
     )
 
 
+async def _chart_job(http: Http, job: Job, now: datetime) -> Outcome:
+    found = await registry.fetch_chart_images(http, job.product, job.ref, now)
+    if found.key is None:
+        return Outcome(
+            job,
+            [],
+            note="Artifact Hub doesn't list this chart, so its components get no chart comparison.",
+        )
+    advisory = (
+        sources.artifacthub_advisory(job.product, found.key)
+        if job.ref.provider == EvidenceProvider.HELM
+        else None
+    )
+    return Outcome(job, list(found.items), advisory=advisory)
+
+
+async def _anitya_advisory(http: Http, job: Job) -> str | None:
+    """D-34: a GitHub/GitLab source Anitya also tracks (information only)."""
+    if job.kind != "release" or job.ref.provider not in sources.REPOSITORY_PROVIDERS:
+        return None
+    key = job.ref.key or ""
+    try:
+        projects = await anitya.search(http, key.rsplit("/", 1)[-1])
+    except ProviderError as exc:
+        log.info("Anitya search unavailable: %s", exc)
+        return None
+    found = sources.anitya_tracking(projects, job.ref.provider, key)
+    return sources.anitya_advisory(job.product, found) if found else None
+
+
 async def _run_job(http: Http, job: Job, now: datetime) -> Outcome:
+    out = await _fetch_job(http, job, now)
+    out.advisory = out.advisory or await _anitya_advisory(http, job)
+    return out
+
+
+async def _fetch_job(http: Http, job: Job, now: datetime) -> Outcome:
     try:
         items: list[Evidence]
+        if job.kind == "chart":
+            return await _chart_job(http, job, now)
         if job.kind == "lifecycle":
             items = list(await registry.fetch_lifecycle(http, job.product.product_id, job.ref, now))
         else:
@@ -142,11 +190,16 @@ def _advisory(items: Sequence[Outcome], names: dict[str, str]) -> str | None:
         for o in items
         if (name := sources.endoflife_alternative(o.job.product, o.job.ref, names))
     ]
-    return " ".join(msgs) or None
+    msgs += [o.advisory for o in items if o.advisory]
+    return " ".join(dict.fromkeys(msgs)) or None
 
 
 def _feed_note(items: Sequence[Outcome]) -> str | None:
-    """D-33: say when a GitHub source was read from its releases feed."""
+    """D-33: say when a GitHub source was read from its releases feed; D-34: a chart
+    Artifact Hub doesn't list."""
+    notes = [o.note for o in items if o.note]
+    if notes:
+        return notes[0]
     if not any(r.provider_name == github.FEED_PROVIDER_NAME for o in items for r in o.items or ()):
         return None
     fix = (
@@ -161,7 +214,7 @@ def _feed_note(items: Sequence[Outcome]) -> str | None:
 
 
 def _results(outcomes: Sequence[Outcome], names: dict[str, str]) -> list[SourceResult]:
-    groups: dict[tuple[SourceKind, str], list[Outcome]] = defaultdict(list)
+    groups: dict[tuple[JobKind, str], list[Outcome]] = defaultdict(list)
     for o in outcomes:
         groups[(o.job.kind, str(o.job.ref))].append(o)
     out = []
@@ -271,12 +324,15 @@ def last_run(session: Session) -> RefreshRun | None:
 def load_index(session: Session) -> EvidenceIndex:
     lifecycle: dict[str, list[LifecycleEvidence]] = defaultdict(list)
     releases: dict[str, list[ReleaseEvidence]] = defaultdict(list)
+    charts: dict[str, ChartImagesEvidence] = {}
     for row in session.scalars(select(EvidenceRecordRow).order_by(EvidenceRecordRow.pk)):
         if row.kind == "lifecycle":
             lifecycle[row.product_id].append(LifecycleEvidence.model_validate(row.payload))
         elif row.kind == "release":
             releases[row.product_id].append(ReleaseEvidence.model_validate(row.payload))
-    return EvidenceIndex(lifecycle=dict(lifecycle), releases=dict(releases))
+        elif row.kind == "chart":
+            charts[row.product_id] = ChartImagesEvidence.model_validate(row.payload)
+    return EvidenceIndex(lifecycle=dict(lifecycle), releases=dict(releases), charts=charts)
 
 
 # --- Catalog editor helpers: endoflife.date search and "Check source" (nothing stored) ---
@@ -295,16 +351,62 @@ async def _fetch_product_list() -> list[sources.EndoflifeProduct]:
         return await endoflife.product_list(make_http(client))
 
 
-def search_endoflife(query: str) -> list[EndoflifeMatch]:
-    """Raises ProviderError when the product list can't be fetched."""
+def _endoflife_products() -> list[sources.EndoflifeProduct]:
+    """The cached endoflife.date product list. Raises ProviderError when unavailable."""
     global _product_list
     now = datetime.now(UTC)
     if _product_list is None or (now - _product_list[0]).total_seconds() > PRODUCT_LIST_TTL_SECONDS:
         _product_list = (now, asyncio.run(_fetch_product_list()))
+    return _product_list[1]
+
+
+def search_endoflife(query: str) -> list[EndoflifeMatch]:
+    """Raises ProviderError when the product list can't be fetched."""
     return [
         EndoflifeMatch(name=p.name, label=p.label)
-        for p in sources.search_endoflife(_product_list[1], query)
+        for p in sources.search_endoflife(_endoflife_products(), query)
     ]
+
+
+def find_source_candidates(draft: SoftwareProductDraft) -> FindSourcesResult:
+    """Find sources (D-34): searches each provider by name; matching and ranking are in
+    `domain/find_sources.py`. A provider that can't be reached is named, not fatal."""
+    unavailable: list[str] = []
+    names = find_sources.queries(draft)
+    chart = draft.package_type == PackageType.HELM_CHART
+    eol: list[sources.EndoflifeProduct] = []
+    if not chart:
+        try:
+            eol = _endoflife_products()
+        except ProviderError as exc:
+            log.warning("endoflife.date product list unavailable: %s", exc)
+            unavailable.append("endoflife.date")
+
+    async def fetch() -> tuple[list[sources.AnityaProject], list[find_sources.ArtifactHubPackage]]:
+        async with make_client() as client:
+            http = make_http(client)
+            if chart:
+                found = await asyncio.gather(
+                    *(artifacthub.search(http, n) for n in names), return_exceptions=True
+                )
+                if any(isinstance(f, BaseException) for f in found):
+                    unavailable.append("Artifact Hub")
+                return [], [p for f in found if isinstance(f, list) for p in f]
+            projects = await asyncio.gather(
+                *(anitya.search(http, n) for n in dict.fromkeys(n.casefold() for n in names)),
+                return_exceptions=True,
+            )
+            if any(isinstance(f, BaseException) for f in projects):
+                unavailable.append("Anitya")
+            return [p for f in projects if isinstance(f, list) for p in f], []
+
+    projects, packages = asyncio.run(fetch())
+    return FindSourcesResult(
+        candidates=find_sources.candidates(
+            draft, endoflife=eol, anitya=projects, artifacthub=packages
+        ),
+        unavailable=unavailable,
+    )
 
 
 def check_source(draft: SoftwareProductDraft, kind: SourceKind) -> SourceCheck:
@@ -328,7 +430,12 @@ def check_source(draft: SoftwareProductDraft, kind: SourceKind) -> SourceCheck:
                 lc = await registry.fetch_lifecycle(http, pid, ref, now)
                 return sources.check_summary(kind, str(ref), lifecycle_items=lc)
             rel = await registry.fetch_releases(http, draft, ref, now)
-            return sources.check_summary(kind, str(ref), release_items=rel)
+            out = sources.check_summary(kind, str(ref), release_items=rel)
+            if ref.provider == EvidenceProvider.ARTIFACTHUB and ref.key:
+                out = out.model_copy(
+                    update={"fills": await artifacthub.package_fills(http, ref.key)}
+                )
+            return out
 
     try:
         return asyncio.run(fetch())

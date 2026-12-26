@@ -60,8 +60,10 @@ def test_problems():
         )
     )
     assert "OCI" in advisory[0]
-    _, advisory = s.problems(draft(extended_support_purchased=True))
-    assert advisory == ["Extended support dates come only from endoflife.date."]
+    blocking, _ = s.problems(draft(release_source="anitya:x"))
+    assert blocking == ["Release source: Anitya needs a key (project ID, e.g. 22896)."]
+    blocking, _ = s.problems(draft(package_type="helm-chart", release_source="github:o/r"))
+    assert blocking == ["GitHub releases needs package type Software."]
     entry = ManualLifecycleEntry(version_line="1")
     blocking, _ = s.problems(draft(manual_lifecycle=[entry, entry]))
     assert blocking == ["Manual lifecycle entries repeat a version line."]
@@ -185,3 +187,71 @@ def test_artifacthub_source_needs_a_helm_chart():
         [],
         [],
     )
+
+
+def test_normalize_drops_values_that_no_longer_apply():
+    entry = ManualLifecycleEntry(version_line="1")
+    chart, removed = s.normalize(
+        draft(
+            package_type="helm-chart",
+            lifecycle_source="endoflife:x",
+            extended_support_purchased=True,
+            manual_lifecycle=[entry],
+            release_source="helm",
+            chart_repo_url="https://c",
+            chart_name="c",
+        )
+    )
+    assert removed == [
+        "lifecycle_source",
+        "extended_support_purchased",
+        "manual_lifecycle",
+    ]
+    assert chart.lifecycle_source is None and chart.chart_name == "c"
+    soft, removed = s.normalize(
+        draft(chart_repo_url="https://c", chart_name="c", comparison_scope="latest-stable")
+    )
+    assert removed == ["chart_repo_url", "chart_name", "comparison_scope"]
+    assert "Chart repository URL" in s.removed_message(removed)
+    kept = draft(lifecycle_source="endoflife:rhel", extended_support_purchased=True)
+    assert s.normalize(kept) == (kept, [])
+    _, removed = s.normalize(draft(lifecycle_source="rgs:x", extended_support_purchased=True))
+    assert removed == ["extended_support_purchased"]
+
+
+@pytest.mark.parametrize(
+    ("kw", "url"),
+    [
+        ({"release_source": "github:o/r"}, "https://github.com/o/r/releases"),
+        ({"release_source": "gitlab:g/p"}, "https://gitlab.com/g/p/-/releases"),
+        ({"release_source": "anitya:7"}, "https://release-monitoring.org/project/7/"),
+        ({"lifecycle_source": "endoflife:rhel"}, "https://endoflife.date/rhel"),
+        ({"release_source": "k3s-channels"}, None),
+    ],
+)
+def test_releases_url(kw, url):
+    assert s.releases_url(draft(**kw)) == url
+
+
+def test_provider_options_carry_package_types_and_fills():
+    opts = {o.provider: o for o in s.provider_options()}
+    assert opts["artifacthub"].package_types == ["helm-chart"]
+    assert opts["artifacthub"].fills == ["chart_repo_url", "chart_name"]
+    assert opts["anitya"].package_types == ["software"] and opts["anitya"].takes_key
+    assert opts["endoflife"].also_release and not opts["github"].also_release
+
+
+def test_anitya_tracking_and_artifacthub_advisory():
+    from tps.schemas.common import EvidenceProvider as P
+
+    projects = [s.AnityaProject(5, "irrd", "https://GitHub.com/irrdnet/irrd.git")]
+    assert s.anitya_tracking(projects, P.GITHUB, "irrdnet/irrd") == projects[0]
+    assert s.anitya_tracking(projects, P.GITLAB, "irrdnet/irrd") is None
+    assert "prefer artifacthub:a/b over helm" in s.artifacthub_advisory(draft(), "a/b")
+
+
+def test_normalize_drops_old_lines_opt_out_without_a_release_source():
+    kept = draft(release_source="anitya:22896", old_lines_maintained=True)
+    assert s.normalize(kept) == (kept, [])
+    _, removed = s.normalize(draft(old_lines_maintained=True))
+    assert removed == ["old_lines_maintained"]

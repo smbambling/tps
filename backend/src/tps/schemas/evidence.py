@@ -39,11 +39,24 @@ class ReleaseEvidence(StrictModel):
     chart_deprecated: bool = False
 
 
+class ChartImagesEvidence(StrictModel):
+    """Images Artifact Hub declares for a chart product's newest stable chart version (D-34).
+    Chart-owned components compare with these, not with their upstream releases."""
+
+    product_id: str  # the chart product
+    chart_version: str
+    images: list[str] = Field(default_factory=list)
+    provider_name: str
+    source_url: str | None = None
+    retrieved_at: datetime
+
+
 class SourceResult(StrictModel):
-    """Outcome of one catalog source during a refresh. A failure keeps prior evidence."""
+    """Outcome of one catalog source during a refresh. A failure keeps prior evidence.
+    Kind `chart` is the newest chart version's declared images (D-34)."""
 
     source: str  # the source reference, e.g. "endoflife:rhel"
-    kind: Literal["lifecycle", "release"]
+    kind: Literal["lifecycle", "release", "chart"]
     product_ids: list[str]
     ok: bool
     item_count: int = Field(ge=0, default=0)
@@ -105,6 +118,11 @@ class ProviderOption(StrictModel):
     key_hint: str
     description: str = ""
     key_label: str = ""
+    # D-35: which package types it serves, and which product fields it fills by itself.
+    package_types: list[str] = Field(default_factory=list)
+    fills: list[str] = Field(default_factory=list)
+    # A source whose releases also come with its support dates ("Same as support dates").
+    also_release: bool = False
 
 
 class EndoflifeMatch(StrictModel):
@@ -130,6 +148,33 @@ class SourceCheck(StrictModel):
     lines: list[CheckedLine] = Field(default_factory=list)
     release_count: int = 0
     newest_releases: list[str] = Field(default_factory=list)
+    # Product fields the source provides (D-35), e.g. Artifact Hub's chart repository.
+    fills: dict[str, str] = Field(default_factory=dict)
+
+
+class SourceCandidate(StrictModel):
+    """One suggested source from Find sources (D-34); the user confirms it."""
+
+    provider: str
+    provider_label: str
+    key: str | None = None
+    lifecycle_source: str | None = None
+    release_source: str | None = None
+    title: str  # what it is, e.g. "irrd (PyPI)"
+    read_from: str | None = None  # where the versions are read, e.g. "PyPI"
+    homepage: str | None = None
+    latest_version: str | None = None
+    note: str | None = None  # why it ranks where it does
+    fills: dict[str, str] = Field(default_factory=dict)
+
+
+class FindSourcesRequest(StrictModel):
+    draft: SoftwareProductDraft
+
+
+class FindSourcesResult(StrictModel):
+    candidates: list[SourceCandidate] = Field(default_factory=list)
+    unavailable: list[str] = Field(default_factory=list)  # sources that couldn't be searched
 
 
 class SourceCheckRequest(StrictModel):

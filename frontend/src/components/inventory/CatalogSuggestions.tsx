@@ -15,10 +15,11 @@ import { Impacts } from './editFlow'
 interface Pick {
   checked: boolean
   display_name: string
+  anitya: boolean // D-34: use the offered Anitya project instead (starts unticked)
 }
 
 const initialPicks = (s: CatalogSuggestion[]): Record<string, Pick> =>
-  Object.fromEntries(s.map((x) => [x.suggestion_id, { checked: x.selected, display_name: x.draft.display_name }]))
+  Object.fromEntries(s.map((x) => [x.suggestion_id, { checked: x.selected, display_name: x.draft.display_name, anitya: false }]))
 
 const DECLARED_TEXT = (d: boolean | null) => (d === null ? 'Not listed' : d ? 'Declared' : 'Not declared')
 
@@ -53,7 +54,11 @@ export function CatalogSuggestions({ found, onAdded }: { found: HelmDiscovery; o
       operation: 'upsert',
       base_revision: 0,
       shared_profile_choices: [],
-      payload: { ...s.draft, display_name: picks[s.suggestion_id].display_name.trim() || s.draft.display_name },
+      payload: {
+        ...s.draft,
+        display_name: picks[s.suggestion_id].display_name.trim() || s.draft.display_name,
+        ...(picks[s.suggestion_id].anitya && s.anitya_source ? { release_source: s.anitya_source } : {}),
+      },
     }))
   const blocked = review?.some((r) => r.preview.impacts.some((i) => i.severity === 'blocking')) ?? false
 
@@ -115,7 +120,7 @@ export function CatalogSuggestions({ found, onAdded }: { found: HelmDiscovery; o
         <TableBody>
           {found.suggestions.map((s) => {
             const p = picks[s.suggestion_id]
-            const source = s.draft.release_source ?? s.draft.lifecycle_source
+            const source = (p?.anitya && s.anitya_source) || s.draft.release_source || s.draft.lifecycle_source
             return (
               <TableRow key={s.suggestion_id}>
                 <TableCell>
@@ -141,6 +146,17 @@ export function CatalogSuggestions({ found, onAdded }: { found: HelmDiscovery; o
                   <Tip text={s.source_note}>
                     {source ? <span className="font-mono">{source}</span> : <span className="text-text-muted">None</span>}
                   </Tip>
+                  {s.anitya_source && (
+                    <label className="ml-2 inline-flex items-center gap-1 text-text-muted" title={s.anitya_note ?? undefined}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Use ${s.anitya_source} for ${p?.display_name ?? s.draft.display_name}`}
+                        checked={!!p?.anitya}
+                        onChange={(e) => set(s.suggestion_id, { anitya: e.target.checked })}
+                      />
+                      Anitya
+                    </label>
+                  )}
                 </TableCell>
                 <TableCell className="text-xs text-text-muted">{DECLARED_TEXT(s.declared)}</TableCell>
                 <TableCell className="max-w-64 truncate text-xs">

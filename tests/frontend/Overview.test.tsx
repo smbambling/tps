@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ASSESSMENT, currentLocation, inst, META, mockApi, renderApp, ROLLUP, SUMMARY } from './helpers'
@@ -21,6 +21,8 @@ function platform(id: string, over: Record<string, unknown> = {}) {
     support_ends_band: 'green',
     earliest_support_end_date: '2027-11-11',
     has_confirmed_update: false,
+    update_count: 0,
+    updates: [],
     unknown_evidence_count: 0,
     sort_key: [],
     ...over,
@@ -42,7 +44,7 @@ const view = {
   page: { page: 1, page_size: 50, total: 2 },
   rows: [
     // Backend order: deliberately not alphabetical.
-    platform('zeta-vm', { lifecycle_status: 'eol', support_ends_band: 'red', installations: [inst({ installation_id: 'os', product_display_name: 'RHEL', recorded_version: '7.9', lifecycle_status: 'eol', support_ends_band: 'red', update_to: '7.10' })] }),
+    platform('zeta-vm', { lifecycle_status: 'eol', support_ends_band: 'red', has_confirmed_update: true, update_count: 1, updates: [{ installation_id: 'os', product_display_name: 'RHEL', recorded_version: '7.9', update_to: '7.10', update_basis: 'upstream', chart_version: null, newest_stable: null }], installations: [inst({ installation_id: 'os', product_display_name: 'RHEL', recorded_version: '7.9', lifecycle_status: 'eol', support_ends_band: 'red', update_to: '7.10' })] }),
     platform('alpha-okd-cluster', { platform_model: 'integrated', expandable: false, installations: [inst({ installation_id: 'okd', product_display_name: 'OKD', recorded_version: '4.14' })] }),
   ],
 }
@@ -61,6 +63,10 @@ test('platform rows keep backend order, expand only when expandable, and show up
   // Never colour alone: each status is a shape plus a word, named for screen readers.
   expect(await within(rows[0]).findByLabelText('Lifecycle: EOL')).toHaveTextContent('EOL')
   expect(within(rows[0]).getByLabelText('Support ends: EOL').querySelector('[data-shape="octagon"]')).not.toBeNull()
+
+  // D-37: "N updates" from the backend's count, listing each one on hover or focus.
+  expect(within(rows[0]).getByRole('button', { name: '1 update for ZETA-VM: RHEL 7.9 → 7.10' })).toHaveTextContent('1 update')
+  expect(within(rows[0]).queryByText('→ update')).toBeNull()
 
   await userEvent.click(within(rows[0]).getByRole('button', { name: /expand zeta-vm/i }))
   expect(screen.getByText('RHEL')).toBeInTheDocument()
@@ -146,4 +152,104 @@ test('switching tabs carries the status filter; sorting by name is plain and rev
   await userEvent.click(screen.getByRole('tab', { name: 'Services' }))
   expect(currentLocation).toBe('/overview/services?status=red')
   expect(await screen.findByText('No matches for these filters')).toBeInTheDocument()
+})
+
+test('an Unknown lifecycle shows the backend release line marks with their facts (D-36)', async () => {
+  const likely = {
+    line: '4.2', last_release: '4.2.9', last_release_on: '2025-03-12', months_since: 21, newest_line: '4.5',
+    newest_release: '4.5.6', newest_release_on: '2026-12-14', tier: 'likely_unsupported', chip: '4.2 line: no release in 21 months',
+    note: 'Last 4.2 release 4.2.9 on 2025-03-12 (21 months); newest line 4.5 (4.5.6, 2026-12-14). Inferred, not a vendor date. Add support dates to confirm.',
+  }
+  const quiet = { ...likely, months_since: 9, tier: 'quiet', chip: '4.2 line: no release in 9 months', note: 'Quiet facts.' }
+  const unknown = { lifecycle_status: 'unknown', support_ends_band: 'gray', support_end_date: null }
+  mockApi({
+    'GET /report/overview/platforms': () => ({
+      ...view,
+      rows: [
+        platform('irrd-iad', {
+          lifecycle_status: 'unknown', support_ends_band: 'gray', earliest_support_end_date: null,
+          installations: [
+            inst({ installation_id: 'a', product_display_name: 'IRRd', recorded_version: 'v4.2.7', ...unknown, release_line_activity: likely }),
+            inst({ installation_id: 'b', product_display_name: 'Other', ...unknown, release_line_activity: quiet }),
+          ],
+        }),
+      ],
+    }),
+  })
+  renderApp('/overview/platforms')
+  const table = await screen.findByRole('table')
+  const row = within(table).getAllByRole('row')[1]
+  expect(row).toHaveTextContent('No date')
+  await userEvent.click(within(row).getByRole('button', { name: /expand irrd-iad/i }))
+  const badge = screen.getByLabelText(/^Likely unsupported: Last 4\.2 release 4\.2\.9/)
+  expect(badge).toHaveTextContent('Likely unsupported')
+  expect(badge.querySelector('[data-shape="diamond"]')).not.toBeNull()
+  expect(screen.getByLabelText('Quiet line: Quiet facts.')).toHaveTextContent('4.2 line: no release in 9 months')
+  expect(screen.getAllByLabelText('Lifecycle: Unknown').length).toBeGreaterThan(0)
+  expect(screen.getByText('4.2.7')).toBeInTheDocument() // leading v dropped (D-37)
+})
+
+test('a narrow table shrinks in order, says what it hid, and scrolls before clipping (fit to width)', async () => {
+  // jsdom has no layout: the table is 500px plus 100px for the grey tag and 100px for Installs.
+  const container = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).dataset.slot === 'table-container' ? 550 : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get() {
+      const el = this as HTMLElement
+      if (el.tagName !== 'TABLE') return 0
+      const box = el.parentElement!
+      const installs = [...el.querySelectorAll('th')].some((th) => th.textContent?.includes('Installs'))
+      return 500 + (box.hasAttribute('data-fit') ? 0 : 100) + (installs ? 100 : 0)
+    },
+  })
+  try {
+    mockApi({
+      'GET /report/overview/software': () => ({
+        meta: META,
+        summary: SUMMARY,
+        status: null,
+        installation_rollup: ROLLUP,
+        needs_attention: [],
+        page: { page: 1, page_size: 50, total: 1 },
+        rows: [
+          {
+            product_id: 'irrd',
+            display_name: 'IRRd',
+            package_type: 'software',
+            has_source: true,
+            installation_count: 1,
+            most_at_risk: inst({ product_display_name: 'IRRd', recorded_version: '4.2.7', update_to: '4.5.6', currency_band: 'amber', release_line: '4.2', latest_in_line: '4.2.9' }),
+            installations: [],
+          },
+        ],
+      }),
+    })
+    renderApp('/overview/software')
+    const table = await screen.findByRole('table')
+    const box = table.parentElement!
+    await waitFor(() => expect(within(table).queryByRole('columnheader', { name: /Installs/ })).toBeNull())
+    expect(box).toHaveAttribute('data-fit-icons')
+    expect(box.className).toContain('overflow-x-clip')
+    // The hidden tag's text stays one hover or keyboard focus away.
+    expect(screen.getByLabelText(/^4\.2\.7, update available to 4\.5\.6\. .*Newest in 4\.2: 4\.2\.9/)).toHaveAttribute('tabindex', '0')
+
+    // The settings menu says what was hidden; asking for it back scrolls instead of clipping.
+    const settings = screen.getByRole('button', { name: 'Table settings (Installs hidden to fit)' })
+    await userEvent.click(settings)
+    const item = await screen.findByRole('menuitemcheckbox', { name: /Installs/ })
+    expect(item).toHaveTextContent('Hidden to fit')
+    await userEvent.click(item)
+    await waitFor(() => expect(within(table).getByRole('columnheader', { name: /Installs/ })).toBeInTheDocument())
+    await waitFor(() => expect(box.className).toContain('overflow-x-auto'))
+  } finally {
+    if (container) Object.defineProperty(HTMLElement.prototype, 'clientWidth', container)
+    if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offset)
+  }
 })

@@ -3,11 +3,11 @@ import { Fragment } from 'react'
 import { Link } from 'react-router'
 
 import { useServiceMatrix } from '@/api/queries'
-import type { MatrixInstance, MatrixService } from '@/api/types'
+import type { MatrixService } from '@/api/types'
 import { LinkButton } from '@/components/page/LinkButton'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
-import { ColumnHeader, LifecycleBadge, RollupCounts, RunwayCell } from '@/components/report/badges'
+import { ColumnHeader, LifecycleBadge, RollupCounts, RunwayCell, UpdatesCount } from '@/components/report/badges'
 import { ExpandButton } from '@/components/report/controls'
 import { InstallationRows, type InstallationColumn } from '@/components/report/InstallationRows'
 import { TOOLTIPS } from '@/components/report/tooltips'
@@ -22,9 +22,7 @@ import {
 } from '@/components/table/toolkit'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useExpandedRows, usePreservedScroll, usePreservedViewState } from '@/hooks/usePreservedViewState'
-import { shortVersion } from '@/lib/format'
 import { serviceHref } from '@/lib/routes'
 
 const COLUMNS: ColumnDef[] = [
@@ -149,7 +147,7 @@ export function ServiceMatrixPage() {
       ) : services.length === 0 ? (
         <EmptyNoMatches onClear={clear} />
       ) : (
-        <Table aria-label="Service matrix" density={settings.density}>
+        <Table aria-label="Service matrix" density={settings.density} {...settings.fit(['host'])}>
           <TableHeader>
             <TableRow>
               <TableHead className="w-6" />
@@ -225,7 +223,12 @@ export function ServiceMatrixPage() {
                         </TableCell>
                         {show('updates') && (
                           <TableCell className="text-right font-mono text-xs tabular-nums">
-                            <UpdatesCount instance={i} name={`${s.display_name} ${i.display_name}`} />
+                            <UpdatesCount
+                              compact
+                              count={i.rollup.confirmed_update_count}
+                              items={i.updates}
+                              name={`${s.display_name} ${i.display_name}`}
+                            />
                           </TableCell>
                         )}
                         <TableCell>
@@ -247,34 +250,5 @@ export function ServiceMatrixPage() {
         </Table>
       )}
     </div>
-  )
-}
-
-/** The update count; hover or focus lists each product with its update and latest release. */
-function UpdatesCount({ instance, name }: { instance: MatrixInstance; name: string }) {
-  const count = instance.rollup.confirmed_update_count
-  const items = instance.software.filter((x) => x.update_to)
-  if (count === 0 || items.length === 0) return <span className="text-text-muted">{count}</span>
-  const line = (x: MatrixInstance['software'][number]) =>
-    `${x.product_display_name} ${x.recorded_version} → ${shortVersion(x.update_to!)}${
-      x.newest_stable && x.newest_stable !== x.update_to ? ` (Latest ${shortVersion(x.newest_stable)})` : ''
-    }`
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<button type="button" />}
-        className="cursor-help rounded-sm px-1 underline decoration-dotted underline-offset-4 hover:text-primary"
-        aria-label={`${count} updates for ${name}: ${items.map(line).join('; ')}`}
-      >
-        {count}
-      </TooltipTrigger>
-      <TooltipContent align="end" className="max-w-sm">
-        <ul className="space-y-0.5 font-mono text-xs">
-          {items.map((x) => (
-            <li key={x.installation_id}>{line(x)}</li>
-          ))}
-        </ul>
-      </TooltipContent>
-    </Tooltip>
   )
 }

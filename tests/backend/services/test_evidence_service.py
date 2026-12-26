@@ -222,3 +222,141 @@ def test_deprecated_artifacthub_chart_is_a_catalog_fact(db, catalog, monkeypatch
         "https://artifacthub.io/packages/helm/prometheus-community/kube-prometheus-stack"
     )
     assert not next(r for r in rows if r.product_id == "rhel").chart_deprecated
+
+
+KPS_KEY = "prometheus-community/kube-prometheus-stack"
+
+
+def _monitoring(save, release_source: str, **chart_fields):
+    save(
+        "software_product",
+        "prometheus",
+        {
+            "product_id": "prometheus",
+            "display_name": "Prometheus",
+            "purpose": "metrics",
+            "release_source": "github:prometheus/prometheus",
+        },
+    )
+    save(
+        "software_product",
+        "kps",
+        {
+            "product_id": "kps",
+            "display_name": "kube-prometheus-stack",
+            "purpose": "monitoring",
+            "package_type": "helm-chart",
+            "release_source": release_source,
+            **chart_fields,
+        },
+    )
+    repo = chart_fields.get("chart_repo_url", "")
+    name = chart_fields.get("chart_name", "kps")
+    save(
+        "service",
+        "mon",
+        {
+            "service_id": "mon",
+            "display_name": "Monitoring",
+            "team_id": "ops",
+            "component_profiles": [
+                {
+                    "profile_id": "p",
+                    "display_name": "p",
+                    "installations": [
+                        {
+                            "installation_id": "prom",
+                            "product_id": "prometheus",
+                            "recorded_version": "v3.17.0-distroless",
+                            "provenance": "chart-default",
+                            "evidence_validity": "valid",
+                            "owner_chart_installation_id": "mon",
+                            "chart_context": f"{repo}|{name}|96.9.5",
+                        }
+                    ],
+                }
+            ],
+            "instances": [
+                {
+                    "instance_id": "sea",
+                    "display_name": "SEA",
+                    "hosting_platform_id": "edge-vm",
+                    "component_profile_id": "p",
+                    "chart_installations": [
+                        {
+                            "chart_installation_id": "mon",
+                            "product_id": "kps",
+                            "chart_version": "96.9.5",
+                            "release_name": "mon",
+                            "namespace": "mon",
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+
+
+def _prom(db):
+    snap = snapshot_builder.load(db)
+    return next(
+        i for i in snap.services[0].instances[0].installations if i.installation_id == "prom"
+    )
+
+
+def test_refresh_reads_the_newest_chart_and_components_follow_it(db, catalog, upstream):
+    _monitoring(catalog, f"artifacthub:{KPS_KEY}")
+    run = evidence.refresh(db, get_current_user())
+    chart = next(r for r in run.results if r.kind == "chart")
+    assert chart.ok and chart.item_count == 1 and chart.source == f"artifacthub:{KPS_KEY}"
+    prom = _prom(db)
+    assert prom.update_basis == "chart" and prom.update_to == "v3.18.0-distroless"
+    assert prom.chart_version == "96.10.0" and prom.currency_band == "amber"
+    repo = next(r for r in run.results if r.source == "github:prometheus/prometheus")
+    assert "Anitya also tracks this (prometheus, anitya:6527)" in (repo.advisory or "")
+
+
+def test_helm_source_listed_on_artifacthub_gets_an_advisory(db, catalog, upstream):
+    repo = "https://prometheus-community.github.io/helm-charts"
+    _monitoring(catalog, "helm", chart_repo_url=repo, chart_name="kube-prometheus-stack")
+    upstream[f"{repo}/index.yaml"] = "helm_index.yaml"
+    run = evidence.refresh(db, get_current_user())
+    chart = next(r for r in run.results if r.kind == "chart")
+    assert f"prefer artifacthub:{KPS_KEY} over helm" in (chart.advisory or "")
+    assert _prom(db).chart_version == "96.10.0"
+
+
+def test_unlisted_chart_is_noted_and_components_get_no_chart_comparison(db, catalog, upstream):
+    _monitoring(
+        catalog,
+        "helm",
+        chart_repo_url="https://charts.internal",
+        chart_name="kube-prometheus-stack",
+    )
+    upstream["https://charts.internal/index.yaml"] = "helm_index.yaml"
+    run = evidence.refresh(db, get_current_user())
+    chart = next(r for r in run.results if r.kind == "chart")
+    assert chart.ok and chart.item_count == 0 and "doesn't list" in (chart.note or "")
+    prom = _prom(db)
+    assert prom.currency_band == "gray" and prom.update_to is None
+    assert prom.releases_url == "https://github.com/prometheus/prometheus/releases"
+
+
+def test_find_sources_ranks_and_names_unreachable_providers(monkeypatch):
+    from tps.schemas.inventory import SoftwareProductDraft
+
+    routes = dict(ROUTES)
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded(routes))
+    )
+    evidence.clear_product_list_cache()
+    draft = SoftwareProductDraft(product_id="prometheus", display_name="Prometheus", purpose="")
+    got = evidence.find_source_candidates(draft)
+    assert got.unavailable == []
+    assert [c.provider for c in got.candidates][:3] == ["endoflife", "anitya", "anitya"]
+    chart = draft.model_copy(
+        update={"package_type": "helm-chart", "display_name": "kube-prometheus-stack"}
+    )
+    got = evidence.find_source_candidates(chart)
+    assert got.candidates[0].release_source == f"artifacthub:{KPS_KEY}"
+    evidence.clear_product_list_cache()
