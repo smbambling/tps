@@ -1,0 +1,44 @@
+{
+ "packages": [
+  {
+   "name": "kube-prometheus-stack",
+   "version": "96.10.0",
+   "repository": {
+    "name": "prometheus-community",
+    "url": "https://prometheus-community.github.io/helm-charts"
+   }
+  },
+  {
+   "name": "kube-prometheus-stack",
+   "version": "96.10.0",
+   "repository": {
+    "name": "kube-prometheus-stack-oci",
+    "url": "oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack"
+   }
+  },
+  {
+   "name": "kube-prometheus-stack",
+   "version": "12.8.0",
+   "repository": {
+    "name": "prometheus-worawutchan",
+    "url": "https://worawutchan.github.io/helm-charts"
+   }
+  },
+  {
+   "name": "kube-prometheus-stack",
+   "version": "96.10.0",
+   "repository": {
+    "name": "wenerme",
+    "url": "https://charts.wener.tech"
+   }
+  },
+  {
+   "name": "kube-prometheus-stack-crds",
+   "version": "40.0.0",
+   "repository": {
+    "name": "wiremind",
+    "url": "https://wiremind.github.io/wiremind-helm-charts"
+   }
+  }
+ ]
+}

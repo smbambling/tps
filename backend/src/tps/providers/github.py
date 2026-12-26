@@ -1,13 +1,24 @@
-"""GitHub releases → release evidence (drafts skipped, pre-releases flagged)."""
+"""GitHub releases → release evidence (drafts skipped, pre-releases flagged).
 
+When the API quota is used up, `github:` sources fall back to the repository's releases
+feed (outside the API quota, D-33). The feed lists only recent releases, so the K3s/RKE2
+channel sources keep the API.
+"""
+
+import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
+from urllib.parse import unquote
 
 from tps.config import get_settings
+from tps.domain import versions
 from tps.providers.base import Http, HttpStatusError, ProviderError, parse_date
 from tps.schemas.common import EvidenceProvider, label
 from tps.schemas.evidence import ReleaseEvidence
 
 API = "https://api.github.com"
+SITE = "https://github.com"
+FEED_PROVIDER_NAME = "GitHub releases feed"
+_ATOM = "{http://www.w3.org/2005/Atom}"
 PER_PAGE = 100
 MAX_PAGES = 5
 
@@ -38,8 +49,50 @@ def _rate_limited(exc: HttpStatusError, repo: str) -> ProviderError | None:
     return ProviderError(f"GitHub {repo}: API rate limit reached{when}; {hint}.")
 
 
+async def feed_releases(
+    http: Http, product_id: str, repo: str, now: datetime
+) -> list[ReleaseEvidence]:
+    """Recent releases from `releases.atom`. The feed has no pre-release flag, so a
+    `-suffix` version counts as a pre-release."""
+    url = f"{SITE}/{repo}/releases.atom"
+    try:
+        root = ET.fromstring(await http.text(url))
+    except ET.ParseError as exc:
+        raise ProviderError(f"{url}: not an Atom feed") from exc
+    marker = f"/{repo}/releases/tag/".casefold()
+    out: list[ReleaseEvidence] = []
+    for entry in root.iter(f"{_ATOM}entry"):
+        link = entry.find(f"{_ATOM}link")
+        href = link.get("href", "") if link is not None else ""
+        at = href.casefold().find(marker)
+        if at < 0:
+            continue
+        tag = unquote(href[at + len(marker) :])
+        if not tag:
+            continue
+        parsed = versions.parse(tag)
+        out.append(
+            ReleaseEvidence(
+                product_id=product_id,
+                version=tag,
+                released_on=parse_date(entry.findtext(f"{_ATOM}updated")),
+                prerelease=bool(parsed and parsed.prerelease),
+                provider_name=FEED_PROVIDER_NAME,
+                source_url=href,
+                retrieved_at=now,
+            )
+        )
+    return out
+
+
 async def releases(
-    http: Http, product_id: str, repo: str, now: datetime, *, provider: str | None = None
+    http: Http,
+    product_id: str,
+    repo: str,
+    now: datetime,
+    *,
+    provider: str | None = None,
+    feed_fallback: bool = False,
 ) -> list[ReleaseEvidence]:
     out: list[ReleaseEvidence] = []
     for page in range(1, MAX_PAGES + 1):
@@ -48,7 +101,15 @@ async def releases(
                 f"{API}/repos/{repo}/releases?per_page={PER_PAGE}&page={page}", _headers()
             )
         except HttpStatusError as exc:
-            raise (_rate_limited(exc, repo) or exc) from exc
+            limited = _rate_limited(exc, repo)
+            if limited is None:
+                raise
+            if not feed_fallback:
+                raise limited from exc
+            try:
+                return await feed_releases(http, product_id, repo, now)
+            except ProviderError as feed_exc:
+                raise ProviderError(f"{limited} The releases feed failed too: {feed_exc}") from exc
         if not isinstance(data, list):
             raise ProviderError(f"GitHub {repo}: unexpected response")
         for rel in data:

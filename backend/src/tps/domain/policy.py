@@ -163,11 +163,9 @@ def installation_sort_key(
 
 def platform_sort_key(installation_keys: Iterable[SortKey], *, name: str) -> SortKey:
     """A platform ranks by its most urgent installation (its own layers only)."""
-    head = min(
-        (k[:4] for k in installation_keys),
-        default=(LIFECYCLE_URGENCY[LifecycleStatus.UNKNOWN], 1, date.max, 1),
-    )
-    return (*head, name.casefold())
+    heads = [(k[0], k[1], k[2], k[3]) for k in installation_keys]
+    a, b, c, d = min(heads, default=(LIFECYCLE_URGENCY[LifecycleStatus.UNKNOWN], 1, date.max, 1))
+    return (a, b, c, d, name.casefold())
 
 
 # --- Rollups ---

@@ -211,6 +211,11 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
     - `GITHUB_TOKEN` (already supported, D-25) stays the main fix: 5,000 requests an hour instead of 60. The UI says so when the quota runs out.
     - Fallback for `github:<owner>/<repo>`: when the API quota is exhausted, read `https://github.com/<owner>/<repo>/releases.atom` (outside the API quota). It lists only recent releases: enough for currency (newer release and its date), not for the K3s/RKE2 N−2 rule, so `*-channels` sources keep the API and channels. The refresh run notes which sources used the feed.
     - endoflife.date stays preferred wherever it lists the product (D-25 convention).
+  - **Built in M12 (2026-12-26):**
+    - `providers/artifacthub.py`: package versions (date from `ts`, prerelease), the deprecated flag on each release (`ReleaseEvidence.chart_deprecated`), and per-version declared images. A chart without an `artifacthub:` source is looked up by its repository URL and name (search API). The deprecated fact reaches the catalog list, Software rows and the product page as a "Deprecated chart" tag linking to the Artifact Hub page; it never changes a band.
+    - Suggestions are `domain/helm_catalog.py`, one per distinct unmatched name; the root chart's own appVersion is left out. When Artifact Hub doesn't list the chart, nothing starts ticked. A suggestion that looks like an existing product (contained name or similarity ≥ 0.8) starts unticked with "did you mean …?".
+    - Add N to catalog previews every product first; any warning or blocking issue opens a compact review, else it saves directly.
+    - The releases-feed fallback applies to `github:` sources only; a run result carries `note` and the evidence drawer lists it under "Read another way".
 
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.

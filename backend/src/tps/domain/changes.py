@@ -7,7 +7,7 @@ decides what the change does and whether it may be saved.
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, assert_never, cast
 
 from tps.domain import helm, policy, sources
 from tps.domain.ids import unique_id
@@ -61,17 +61,21 @@ class ChangeContext:
     product_ids: frozenset[str] = frozenset()
     platform_ids: frozenset[str] = frozenset()
     # kind (CHILD_KINDS) -> IDs owned by records other than the target
-    foreign_child_ids: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    foreign_child_ids: Mapping[str, frozenset[str]] = field(
+        default_factory=dict[str, frozenset[str]]
+    )
     # platform_id -> instance IDs hosted on it (all services)
-    hosted_instances: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    hosted_instances: Mapping[str, Sequence[str]] = field(default_factory=dict[str, Sequence[str]])
     # product_id -> platform/service IDs that install it
-    product_usage: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    product_usage: Mapping[str, Sequence[str]] = field(default_factory=dict[str, Sequence[str]])
     # team_id -> platform/service IDs assigned to it
-    team_usage: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    team_usage: Mapping[str, Sequence[str]] = field(default_factory=dict[str, Sequence[str]])
     # a record with the target ID already exists (only meaningful for a create)
     target_exists: bool = False
     # helm-chart product_id -> catalog repository and chart name (chart context, D-27)
-    chart_sources: Mapping[str, helm.ChartSource] = field(default_factory=dict)
+    chart_sources: Mapping[str, helm.ChartSource] = field(
+        default_factory=dict[str, helm.ChartSource]
+    )
 
 
 @dataclass(frozen=True)
@@ -98,8 +102,10 @@ def _item_key(items: list[Any]) -> str | None:
 
 def diff(old: Any, new: Any, path: str = "") -> list[FieldDiff]:
     """Recursive field diff of plain JSON values (dicts from `model_dump(mode="json")`)."""
+    out: list[FieldDiff] = []
     if isinstance(old, dict) and isinstance(new, dict):
-        out: list[FieldDiff] = []
+        old = cast(dict[str, Any], old)
+        new = cast(dict[str, Any], new)
         for key in list(old) + [k for k in new if k not in old]:
             sub = f"{path}.{key}" if path else key
             if key not in new:
@@ -112,11 +118,12 @@ def diff(old: Any, new: Any, path: str = "") -> list[FieldDiff]:
                 out.extend(diff(old[key], new[key], sub))
         return out
     if isinstance(old, list) and isinstance(new, list):
-        key = _item_key(old + new)
+        old = cast(list[dict[str, Any]], old)
+        new = cast(list[dict[str, Any]], new)
+        key = _item_key([*old, *new])
         if key is not None:
             old_by = {i[key]: i for i in old}
             new_by = {i[key]: i for i in new}
-            out = []
             for item_id in list(old_by) + [k for k in new_by if k not in old_by]:
                 sub = f"{path}[{item_id}]"
                 if item_id not in new_by:
@@ -369,7 +376,7 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
 
 def _stale_impacts(newly: Mapping[str, list[str]], draft: ServiceDraft) -> list[ImpactWarning]:
     charts = helm.service_charts(draft)
-    out = []
+    out: list[ImpactWarning] = []
     for chart_id, installation_ids in sorted(newly.items()):
         chart = charts.get(chart_id)
         what = f"{chart.release_name} {chart.chart_version}" if chart else chart_id
@@ -498,21 +505,26 @@ def _removal_impacts(
                     message=f"Its instances are removed; {_KEPT}",
                 )
             ]
+        case _:
+            assert_never(target_type)
 
 
 def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> Evaluation:
     """Build the preview for a change. Raises `pydantic.ValidationError` on a bad payload."""
-    base = {
-        "target_type": req.target_type,
-        "target_id": req.target_id,
-        "operation": req.operation,
-        "base_revision": req.base_revision,
-    }
+
+    def preview_of(diffs: list[FieldDiff], impacts: list[ImpactWarning]) -> ChangePreview:
+        return ChangePreview(
+            target_type=req.target_type,
+            target_id=req.target_id,
+            operation=req.operation,
+            base_revision=req.base_revision,
+            diffs=diffs,
+            impacts=impacts,
+        )
+
     if req.operation == "remove":
-        preview = ChangePreview(
-            **base,
-            diffs=diff(_dump(current), {}),
-            impacts=_removal_impacts(req.target_type, req.target_id, ctx),
+        preview = preview_of(
+            diff(_dump(current), {}), _removal_impacts(req.target_type, req.target_id, ctx)
         )
         return Evaluation(preview=preview, effective=None)
 
@@ -554,5 +566,5 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
     if isinstance(current, SoftwareProductDraft) and isinstance(effective, SoftwareProductDraft):
         impacts.extend(_catalog_impacts(current, effective, ctx))
 
-    preview = ChangePreview(**base, diffs=diff(_dump(current), _dump(effective)), impacts=impacts)
+    preview = preview_of(diff(_dump(current), _dump(effective)), impacts)
     return Evaluation(preview=preview, effective=effective)

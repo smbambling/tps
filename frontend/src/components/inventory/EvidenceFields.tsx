@@ -225,14 +225,17 @@ function CheckSource({ draft, kind, source }: { draft: SoftwareProductDraft; kin
               </ul>
             </>
           ) : (
-            <p>
-              Found {result.release_count} release{result.release_count === 1 ? '' : 's'}
-              {result.newest_releases.length > 0 && (
-                <>
-                  ; newest: <span className="font-mono">{result.newest_releases.join(', ')}</span>
-                </>
-              )}
-            </p>
+            <>
+              <p>
+                Found {result.release_count} release{result.release_count === 1 ? '' : 's'}
+                {result.newest_releases.length > 0 && (
+                  <>
+                    ; newest: <span className="font-mono">{result.newest_releases.join(', ')}</span>
+                  </>
+                )}
+              </p>
+              {result.message && <p className="mt-1 text-warning">{result.message}</p>}
+            </>
           )}
         </div>
       )}

@@ -15,6 +15,7 @@ from tps.providers.base import Http
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "evidence"
 NOW = datetime(2026, 6, 1, 12, tzinfo=UTC)
 
+_AH = "https://artifacthub.io/api/v1/packages"
 ROUTES: dict[str, str] = {
     "https://endoflife.date/api/v1/products": "endoflife_products.json",
     "https://endoflife.date/api/v1/products/rhel": "endoflife_rhel.json",
@@ -28,6 +29,16 @@ ROUTES: dict[str, str] = {
         "gitlab_releases.json"
     ),
     "https://charts.example.test/index.yaml": "helm_index.yaml",
+    f"{_AH}/helm/prometheus-community/kube-prometheus-stack": (
+        "artifacthub_kube_prometheus_stack.json"
+    ),
+    f"{_AH}/helm/prometheus-community/kube-prometheus-stack/96.9.5": (
+        "artifacthub_kube_prometheus_stack_96.9.5.json"
+    ),
+    f"{_AH}/search?ts_query_web=kube-prometheus-stack&kind=0&limit=60": (
+        "artifacthub_search_kube_prometheus_stack.json"
+    ),
+    "https://github.com/prometheus/prometheus/releases.atom": "github_prometheus_releases.atom",
 }
 
 

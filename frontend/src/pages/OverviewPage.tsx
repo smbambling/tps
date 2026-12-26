@@ -7,7 +7,7 @@ import type { EvaluatedInstallation, SnapshotMeta, SummaryCard, SummaryStatus } 
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonCards, SkeletonTable } from '@/components/page/States'
-import { ColumnHeader, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
+import { ColumnHeader, DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
 import { ExpandButton, NeedsAttention, Pager } from '@/components/report/controls'
 import { InstallationRows } from '@/components/report/InstallationRows'
 import { SummaryCards } from '@/components/report/SummaryCards'
@@ -622,6 +622,7 @@ function SoftwareTab() {
                           <Link to={productHref(r.product_id)} className="hover:underline">
                             {r.display_name}
                           </Link>
+                          {r.chart_deprecated && <DeprecatedChartTag pageUrl={r.chart_page_url} />}
                         </TableCell>
                         {show('installs') && <TableCell className="font-mono text-xs">{r.installation_count}</TableCell>}
                         {show('version') && (

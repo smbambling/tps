@@ -41,7 +41,7 @@ class FocusInput:
     display_name: str
     assessment: OperationalAssessment
     sort_key: SortKey
-    findings: list[Finding] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list[Finding])
     work: JiraWorkSummary | None = None
 
 
@@ -82,7 +82,7 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
 
     # 2. High+ criticality with a single point of failure or thin observability.
     if high:
-        facts = []
+        facts: list[FocusFact] = []
         if a.single_point_of_failure == SinglePointOfFailure.YES:
             facts.append(
                 _fact(FocusFactCode.SINGLE_POINT_OF_FAILURE, label(a.single_point_of_failure))
@@ -137,7 +137,7 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
     return out
 
 
-def _order(x: FocusInput, found: list[FocusSuggestion]) -> tuple:
+def _order(x: FocusInput, found: list[FocusSuggestion]) -> tuple[int, int, SortKey]:
     c = x.assessment.business_criticality
     return (
         RULE_ORDER.index(found[0].rule),

@@ -14,6 +14,7 @@ from tps.db.models import JiraImportRow, JiraTicketRow, SettingRow
 from tps.domain import evaluate, jira
 from tps.importers import jira_csv
 from tps.schemas.changesets import ChangePreview, SaveResult
+from tps.schemas.common import JiraWorkType
 from tps.schemas.evidence import JiraTicket
 from tps.schemas.jira import (
     JiraDrivers,
@@ -55,7 +56,7 @@ def _ticket(row: JiraTicketRow) -> JiraTicket:
         components=row.components,
         assignee=row.assignee,
         implementors=row.implementors,
-        work_type=row.work_type,
+        work_type=JiraWorkType(row.work_type) if row.work_type else None,
         drivers=row.drivers,
     )
 
@@ -144,8 +145,7 @@ def run_import(session: Session, upload: JiraUpload, user: CurrentUser) -> JiraI
         now = datetime.now(UTC)
         for t in tickets:
             row = session.get(JiraTicketRow, t.key)
-            created = row is None
-            if created:
+            if row is None:
                 row = JiraTicketRow(key=t.key, revision=1, created_by=user.id, created_at=now)
                 session.add(row)
             elif _ticket(row).model_dump() == t.model_dump():

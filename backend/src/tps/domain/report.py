@@ -1,7 +1,7 @@
 """Report views over a snapshot (pure): team filter, rollups, Needs attention,
 Software rows, Service matrix, Completed work, pagination."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
 from tps.domain import focus, policy
@@ -142,7 +142,7 @@ def summary_cards(records: Sequence[StatusRecord]) -> list[SummaryCard]:
     A record with an update also counts under its band, so cards can overlap; each
     card's share is of all records.
     """
-    cards = []
+    cards: list[SummaryCard] = []
     for status in (
         SummaryStatus.RED,
         SummaryStatus.AMBER,
@@ -210,7 +210,7 @@ def _finding(inst: EvaluatedInstallation, code: FindingCode, **extra: Any) -> Fi
 
 
 def platform_attention(platforms: Iterable[EvaluatedPlatform]) -> list[AttentionItem]:
-    out = []
+    out: list[AttentionItem] = []
     for p in sorted(platforms, key=lambda p: p.sort_key):
         findings = [
             _finding(i, code)
@@ -231,9 +231,9 @@ def platform_attention(platforms: Iterable[EvaluatedPlatform]) -> list[Attention
 
 def service_attention(services: Iterable[EvaluatedService]) -> list[AttentionItem]:
     """One entry per service; a shared-profile finding is listed once with its instances."""
-    out = []
+    out: list[AttentionItem] = []
     for s in sorted(services, key=lambda s: s.sort_key):
-        grouped: dict[tuple, tuple[EvaluatedInstallation, FindingCode, list[str]]] = {}
+        grouped: dict[tuple[str, ...], tuple[EvaluatedInstallation, FindingCode, list[str]]] = {}
         for inst in s.instances:
             for i in inst.installations:
                 code = finding_code(i)
@@ -264,7 +264,7 @@ def service_attention(services: Iterable[EvaluatedService]) -> list[AttentionIte
 
 def software_attention(rows: Iterable[SoftwareRow]) -> list[AttentionItem]:
     """One entry per product; one finding per affected version with its installation count."""
-    out = []
+    out: list[AttentionItem] = []
     for row in rows:
         by_version: dict[str | None, tuple[EvaluatedInstallation, FindingCode, int]] = {}
         for usage in row.installations:  # already most-at-risk first
@@ -383,7 +383,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                 )
 
     products = {p.product_id: p for p in snap.products}
-    rows = []
+    rows: list[SoftwareRow] = []
     for product_id, items in usages.items():
         items.sort(key=lambda u: (u.installation.sort_key, u.owner_display_name.casefold()))
         product = products.get(product_id)
@@ -394,6 +394,8 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                 display_name=name,
                 package_type=product.package_type if product else "software",
                 has_source=bool(product and product.has_source),
+                chart_deprecated=bool(product and product.chart_deprecated),
+                chart_page_url=product.chart_page_url if product else None,
                 installation_count=len(items),
                 most_at_risk=items[0].installation,
                 installations=items,
@@ -433,11 +435,11 @@ def software_view(
 def service_matrix(snap: ReportSnapshot, *, team_id: str | None) -> ServiceMatrix:
     """Services × status: each instance's own status, its software rollup, and the
     most-at-risk installation of each product (no product columns, M11)."""
-    services = []
+    services: list[MatrixService] = []
     for s in sorted(snap.services, key=lambda s: s.display_name.casefold()):
         if not _team_ok(s.team_id, team_id):
             continue
-        instances = []
+        instances: list[MatrixInstance] = []
         for inst in s.instances:
             software: dict[str, EvaluatedInstallation] = {}
             for i in sorted(inst.installations, key=lambda i: i.sort_key):
@@ -496,7 +498,7 @@ def record_statuses(snap: ReportSnapshot) -> RecordStatuses:
 def work_mix(summary: JiraWorkSummary | None) -> list[WorkMixEntry]:
     """Counts with integer percentages of the ticket total (facts only, D-14)."""
     s = summary
-    counts = [
+    counts: list[tuple[JiraWorkType | Literal["unspecified"], int]] = [
         (JiraWorkType.FEATURE, s.feature_count if s else 0),
         (JiraWorkType.MAINTENANCE, s.maintenance_count if s else 0),
         (JiraWorkType.UNPLANNED, s.unplanned_count if s else 0),
@@ -510,7 +512,7 @@ def work_mix(summary: JiraWorkSummary | None) -> list[WorkMixEntry]:
 
 
 def _work_row(
-    record_type: str,
+    record_type: Literal["service", "instance", "platform"],
     record_id: str,
     name: str,
     team_id: str,
@@ -542,7 +544,7 @@ def _matches(row: CompletedWorkRow, q: str) -> bool:
     return any(needle in h.casefold() for h in hay)
 
 
-_SORTS = {
+_SORTS: dict[CompletedWorkSort, Callable[[CompletedWorkRow], tuple[Any, ...]]] = {
     "most_tickets": lambda r: (-r.ticket_count, r.display_name.casefold()),
     "fewest_tickets": lambda r: (r.ticket_count, r.display_name.casefold()),
     "name": lambda r: (r.display_name.casefold(), r.record_id),
@@ -560,7 +562,7 @@ def completed_work(
     summaries = {
         (s.boundary_type, s.boundary_id): s for s in snap.work_summaries.get(work_type, [])
     }
-    rows = []
+    rows: list[CompletedWorkRow] = []
     for s in snap.services:
         if not _team_ok(s.team_id, team_id):
             continue

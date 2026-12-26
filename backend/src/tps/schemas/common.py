@@ -158,6 +158,7 @@ class EvidenceProvider(StrEnum):
     GITHUB = "github"
     GITLAB = "gitlab"
     HELM = "helm"
+    ARTIFACTHUB = "artifacthub"
     KUBERNETES_FALLBACK = "kubernetes-fallback"
 
 
@@ -264,6 +265,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "github": "GitHub releases",
         "gitlab": "GitLab releases",
         "helm": "Helm repository index",
+        "artifacthub": "Artifact Hub",
         "kubernetes-fallback": "Kubernetes upstream (fallback)",
     },
     VersionProvenance: {

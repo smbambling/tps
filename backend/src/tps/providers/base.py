@@ -69,6 +69,8 @@ class Http:
                     raise ProviderError(f"{url}: {type(exc).__name__}") from exc
                 except httpx.HTTPError as exc:
                     raise ProviderError(f"{url}: {type(exc).__name__}") from exc
+            else:  # only when retries < 0: no attempt was made
+                raise ProviderError(f"{url}: not fetched")
         if resp.status_code >= 400:
             raise HttpStatusError(url, resp)
         return resp

@@ -104,6 +104,9 @@ class SnapshotProduct(StrictModel):
     display_name: str
     package_type: str
     has_source: bool = False  # the catalog names a lifecycle or release source
+    # Artifact Hub marks the chart deprecated (D-33); a fact, never a band.
+    chart_deprecated: bool = False
+    chart_page_url: str | None = None
 
 
 class ReportRollup(StrictModel):

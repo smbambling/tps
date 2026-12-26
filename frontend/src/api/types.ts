@@ -418,6 +418,9 @@ export interface SoftwareRow {
   display_name: string
   package_type: string
   has_source: boolean
+  /** Artifact Hub marks the chart deprecated (D-33); a fact, never a band. */
+  chart_deprecated: boolean
+  chart_page_url: string | null
   installation_count: number
   most_at_risk: EvaluatedInstallation
   installations: SoftwareUsage[]
@@ -514,6 +517,8 @@ export interface SourceResult {
   item_count: number
   message: string | null
   advisory: string | null
+  /** How the source was read, e.g. the GitHub releases feed when the API quota ran out (D-33). */
+  note: string | null
 }
 
 export interface RefreshRun {
@@ -570,6 +575,8 @@ export interface CatalogEntry {
   usage_count: number
   refresh: CatalogRefresh
   refresh_message: string | null
+  chart_deprecated: boolean
+  chart_page_url: string | null
 }
 
 // --- Jira (schemas/jira.py) ---
@@ -648,6 +655,32 @@ export interface HelmCandidate {
   note: string | null
   existing_installation_id: string | null
   existing_version: string | null
+  repository: string | null
+}
+
+/** D-33: what Artifact Hub declares for one chart version. Never an installed version. */
+export interface ArtifactHubChart {
+  key: string
+  version: string
+  page_url: string
+  deprecated: boolean
+  images: string[]
+  source_links: string[]
+}
+
+/** D-32: a catalog product suggested for components that match no product. */
+export interface CatalogSuggestion {
+  suggestion_id: string
+  candidate_ids: string[]
+  found: string
+  draft: SoftwareProductDraft
+  source: 'endoflife' | 'chart-links' | 'image-path' | 'none'
+  source_note: string
+  declared: boolean | null
+  selected: boolean
+  selection_note: string | null
+  similar_product_ids: string[]
+  similar_note: string | null
 }
 
 export interface HelmDiscovery {
@@ -659,6 +692,9 @@ export interface HelmDiscovery {
   chart_context: string
   candidates: HelmCandidate[]
   warnings: string[]
+  artifacthub: ArtifactHubChart | null
+  artifacthub_note: string | null
+  suggestions: CatalogSuggestion[]
 }
 
 export interface AdoptSelection {

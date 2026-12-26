@@ -99,6 +99,15 @@ SPECS: dict[P, ProviderSpec] = {
         "Chart versions from the chart repository's index (uses the chart repository URL and "
         "name).",
     ),
+    P.ARTIFACTHUB: ProviderSpec(
+        P.ARTIFACTHUB,
+        ("release",),
+        _GITHUB,
+        "repository/chart, e.g. prometheus-community/kube-prometheus-stack",
+        "Chart versions with dates from Artifact Hub, including charts hosted in OCI "
+        "registries. Also flags a chart its publisher has deprecated.",
+        "Artifact Hub package (repository/chart)",
+    ),
 }
 
 # Fixed upstream repositories behind the K3s/RKE2 channel sources (repository fallback).
@@ -162,13 +171,17 @@ def problems(product: SoftwareProductDraft) -> tuple[list[str], list[str]]:
     if lc and lc.provider == P.MANUAL and not product.manual_lifecycle:
         advisory.append("Lifecycle source is Manual but no manual entries are recorded.")
     rel = refs.get("release")
+    if rel and rel.provider == P.ARTIFACTHUB and product.package_type != PackageType.HELM_CHART:
+        blocking.append("Artifact Hub needs package type Helm chart.")
     if rel and rel.provider == P.HELM:
         if product.package_type != PackageType.HELM_CHART:
             blocking.append("Helm repository index needs package type Helm chart.")
         elif not (product.chart_repo_url and product.chart_name):
             blocking.append("Helm repository index needs the chart repository URL and name.")
         elif not product.chart_repo_url.startswith(("https://", "http://")):
-            advisory.append("Only HTTP(S) chart repositories can be refreshed (not OCI).")
+            advisory.append(
+                "Only HTTP(S) chart repositories can be refreshed; use Artifact Hub for OCI charts."
+            )
     if product.extended_support_purchased and not (lc and lc.provider == P.ENDOFLIFE):
         advisory.append("Extended support dates come only from endoflife.date.")
     return blocking, advisory
@@ -301,10 +314,12 @@ def check_summary(
         )
     stable = [r for r in release_items if not r.prerelease]
     stable.sort(key=lambda r: (r.released_on is not None, r.released_on), reverse=True)
+    deprecated = any(r.chart_deprecated for r in release_items)
     return SourceCheck(
         ok=True,
         source=source,
         kind=kind,
         release_count=len(release_items),
         newest_releases=[r.version for r in stable[:CHECK_LINES]],
+        message="Artifact Hub marks this chart deprecated." if deprecated else None,
     )

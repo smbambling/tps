@@ -310,10 +310,21 @@ def _chart(
         path=path,
         version=_scalar(meta.get("version")),
         app_version=_scalar(meta.get("appVersion")),
+        source_links=_links(meta),
         images=values_images(own_values, VersionProvenance.CHART_DEFAULT),
         subcharts=subcharts,
     )
     return chart, values
+
+
+def _links(meta: Mapping[Any, Any]) -> list[str]:
+    """Chart.yaml `sources` and `home`: hints for catalog source suggestions (D-32)."""
+    raw = meta.get("sources")
+    links = [s for s in raw if isinstance(s, str)] if isinstance(raw, list) else []
+    home = meta.get("home")
+    if isinstance(home, str):
+        links.append(home)
+    return [x.strip() for x in links if x.strip()]
 
 
 def _subchart_keys(subcharts: list[DiscoveredChart]) -> set[str]:

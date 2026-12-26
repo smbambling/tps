@@ -142,6 +142,10 @@ class SoftwareRow(StrictModel):
     display_name: str
     package_type: str
     has_source: bool = Field(description="The catalog names a lifecycle or release source.")
+    chart_deprecated: bool = Field(
+        default=False, description="Artifact Hub marks the chart deprecated (D-33)."
+    )
+    chart_page_url: str | None = None
     installation_count: int
     most_at_risk: EvaluatedInstallation
     installations: list[SoftwareUsage]

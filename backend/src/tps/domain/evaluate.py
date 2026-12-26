@@ -7,6 +7,7 @@ only its own installations; service installations are evaluated per instance.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from typing import Any
 
 from tps.domain import currency, helm, jira, lifecycle, policy
 from tps.schemas.common import (
@@ -19,7 +20,7 @@ from tps.schemas.common import (
     SupportEndsBand,
     WorkFilter,
 )
-from tps.schemas.evidence import JiraTicket, LifecycleEvidence, ReleaseEvidence
+from tps.schemas.evidence import JiraTicket, JiraWorkSummary, LifecycleEvidence, ReleaseEvidence
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     ChartInstallation,
@@ -50,9 +51,15 @@ class EvidenceIndex:
     `minor_release_dates` overrides the dates derived from `releases` (tests only).
     """
 
-    lifecycle: Mapping[str, Sequence[LifecycleEvidence]] = field(default_factory=dict)
-    releases: Mapping[str, Sequence[ReleaseEvidence]] = field(default_factory=dict)
-    minor_release_dates: Mapping[str, Mapping[tuple[int, int], date]] = field(default_factory=dict)
+    lifecycle: Mapping[str, Sequence[LifecycleEvidence]] = field(
+        default_factory=dict[str, Sequence[LifecycleEvidence]]
+    )
+    releases: Mapping[str, Sequence[ReleaseEvidence]] = field(
+        default_factory=dict[str, Sequence[ReleaseEvidence]]
+    )
+    minor_release_dates: Mapping[str, Mapping[tuple[int, int], date]] = field(
+        default_factory=dict[str, Mapping[tuple[int, int], date]]
+    )
 
     def minor_dates(self, product_id: str) -> Mapping[tuple[int, int], date]:
         if product_id in self.minor_release_dates:
@@ -197,7 +204,7 @@ def evaluate_installation(
     )
 
 
-def summarize_risk(installations: Sequence[EvaluatedInstallation], *, name: str) -> dict:
+def summarize_risk(installations: Sequence[EvaluatedInstallation], *, name: str) -> dict[str, Any]:
     """RiskSummary fields for an owner from its own installations only."""
     dates = [i.support_end_date for i in installations if i.support_end_date is not None]
     return {
@@ -317,7 +324,7 @@ def evaluate_service(
     for i in s.instances:
         users.setdefault(i.component_profile_id, []).append(i.instance_id)
 
-    instances = []
+    instances: list[EvaluatedInstance] = []
     for i in s.instances:
         profile = profiles.get(i.component_profile_id)
         installations = ctx.installations(
@@ -393,9 +400,11 @@ def component_map(platforms: Sequence[Platform], services: Sequence[Service]) ->
     )
 
 
-def work_summaries(tickets: Sequence[JiraTicket], cmap: jira.ComponentMap) -> dict:
+def work_summaries(
+    tickets: Sequence[JiraTicket], cmap: jira.ComponentMap
+) -> dict[WorkFilter, list[JiraWorkSummary]]:
     deduped = jira.dedupe_tickets(tickets)
-    out = {}
+    out: dict[WorkFilter, list[JiraWorkSummary]] = {}
     for wf, types in _WORK_FILTERS.items():
         subset = deduped if types is None else [t for t in deduped if t.work_type in types]
         summaries = jira.summarize(subset, cmap)
@@ -404,6 +413,15 @@ def work_summaries(tickets: Sequence[JiraTicket], cmap: jira.ComponentMap) -> di
 
 
 # --- Snapshot ---
+
+
+def _chart_facts(releases: Sequence[ReleaseEvidence]) -> dict[str, Any]:
+    """D-33: a chart its publisher deprecated on Artifact Hub, with a link to its page."""
+    deprecated = next((r for r in releases if r.chart_deprecated), None)
+    return {
+        "chart_deprecated": deprecated is not None,
+        "chart_page_url": deprecated.source_url if deprecated else None,
+    }
 
 
 def build_snapshot(
@@ -444,6 +462,7 @@ def build_snapshot(
                 display_name=p.display_name,
                 package_type=p.package_type,
                 has_source=bool(p.lifecycle_source or p.release_source),
+                **_chart_facts(ctx.evidence.releases.get(p.product_id, ())),
             )
             for p in products
         ],

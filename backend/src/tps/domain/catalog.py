@@ -29,9 +29,11 @@ def summary(
     products: Sequence[SoftwareProduct], snap: ReportSnapshot, run: RefreshRun | None
 ) -> list[CatalogEntry]:
     usage = {r.product_id: r.installation_count for r in report.software_rows(snap, team_id=None)}
-    out = []
+    facts = {p.product_id: p for p in snap.products}
+    out: list[CatalogEntry] = []
     for p in sorted(products, key=lambda p: p.display_name.casefold()):
         refresh, message = _refresh(p, run)
+        fact = facts.get(p.product_id)
         out.append(
             CatalogEntry(
                 product_id=p.product_id,
@@ -42,6 +44,8 @@ def summary(
                 usage_count=usage.get(p.product_id, 0),
                 refresh=refresh,  # type: ignore[arg-type]
                 refresh_message=message,
+                chart_deprecated=bool(fact and fact.chart_deprecated),
+                chart_page_url=fact.chart_page_url if fact else None,
             )
         )
     return out

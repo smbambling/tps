@@ -7,6 +7,7 @@ import { CATALOG_VIEW, filterCatalog, REFRESH_FILTERS, sortCatalog } from '@/com
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
+import { DeprecatedChartTag } from '@/components/report/badges'
 import { StatusBadge } from '@/components/report/Status'
 import { REFRESH_TONE } from '@/components/report/statusTone'
 import {
@@ -188,6 +189,7 @@ function CatalogTable({
               <Link to={catalogEditHref(e.product_id)} className="hover:underline">
                 {e.display_name}
               </Link>
+              {e.chart_deprecated && <DeprecatedChartTag pageUrl={e.chart_page_url} />}
             </TableCell>
             {show('type') && <TableCell className="text-text-muted">{label('PackageType', e.package_type)}</TableCell>}
             {show('lifecycle') && (

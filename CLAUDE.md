@@ -24,6 +24,7 @@
 - Start: `docker compose up`
 - Backend tests (targeted): `docker compose exec backend pytest -q -x --tb=short <path>`
 - Frontend tests: `docker compose exec frontend npm test -- <path>`
+- Backend typecheck: `docker compose exec backend pyright` (strict on `domain/`)
 - Migrations: `docker compose exec backend alembic upgrade head`
 - Dev data: `scripts/db_restore.sh` loads `data/dev_seed.sql`; `scripts/db_dump.sh` regenerates it.
 

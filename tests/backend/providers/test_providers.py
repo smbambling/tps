@@ -4,10 +4,10 @@ from datetime import date
 import httpx
 import pytest
 
-from evidence_recorded import NOW, run_with
+from evidence_recorded import FIXTURES, NOW, run_with
 from tps.config import Settings
 from tps.domain.sources import SourceRef
-from tps.providers import endoflife, github, gitlab, helm, k3s_rke2, registry, rgs
+from tps.providers import artifacthub, endoflife, github, gitlab, helm, k3s_rke2, registry, rgs
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.inventory import SoftwareProductDraft
@@ -224,3 +224,76 @@ def test_at_most_two_requests_per_host_at_once():
     urls = [f"https://{h}/{n}" for h in ("a.test", "b.test") for n in range(6)]
     _get(httpx.MockTransport(handler), urls, per_host=2)
     assert peak == {"a.test": 2, "b.test": 2}
+
+
+AH_KEY = "prometheus-community/kube-prometheus-stack"
+
+
+def test_artifacthub_versions_dates_prerelease_and_deprecated(fetch):
+    rels = fetch(lambda h: artifacthub.releases(h, "kps", AH_KEY, NOW))
+    assert [r.version for r in rels] == ["96.10.0", "96.9.6", "96.9.5", "96.9.4", "97.0.0-rc.1"]
+    assert rels[0].released_on == date(2026, 12, 25)
+    assert rels[-1].prerelease and not rels[0].prerelease
+    assert rels[0].source_url == f"https://artifacthub.io/packages/helm/{AH_KEY}"
+    assert not any(r.chart_deprecated for r in rels)
+    with pytest.raises(ProviderError, match="Artifact Hub lists no Helm chart x/y"):
+        fetch(lambda h: artifacthub.releases(h, "x", "x/y", NOW))
+
+
+def test_artifacthub_deprecated_chart_is_flagged():
+    body = {"deprecated": True, "available_versions": [{"version": "1.0.0", "ts": 1700000000}]}
+    transport = httpx.MockTransport(lambda _r: httpx.Response(200, json=body))
+    [rel] = run_with(transport, lambda h: artifacthub.releases(h, "p", "a/b", NOW))
+    assert rel.chart_deprecated and rel.released_on == date(2023, 11, 14)
+
+
+def test_artifacthub_declared_images_and_lookup_by_repository(fetch):
+    chart = fetch(lambda h: artifacthub.chart(h, AH_KEY, "96.9.5"))
+    assert "quay.io/prometheus/prometheus:v3.17.0-distroless" in chart.images
+    assert "https://github.com/prometheus-community/helm-charts" in chart.source_links
+    repo = "https://prometheus-community.github.io/helm-charts/"
+    assert fetch(lambda h: artifacthub.find(h, repo, "kube-prometheus-stack")) == AH_KEY
+    oci = "oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack"
+    found = fetch(lambda h: artifacthub.find(h, oci, "kube-prometheus-stack"))
+    assert found == "kube-prometheus-stack-oci/kube-prometheus-stack"
+    assert (
+        fetch(lambda h: artifacthub.find(h, "https://other.test", "kube-prometheus-stack")) is None
+    )
+
+
+def test_registry_reads_artifacthub_sources(fetch):
+    product = SoftwareProductDraft(
+        product_id="kps", display_name="KPS", purpose="", package_type="helm-chart"
+    )
+    ref = SourceRef(P.ARTIFACTHUB, AH_KEY)
+    rels = fetch(lambda h: registry.fetch_releases(h, product, ref, NOW))
+    assert rels[0].provider_name == "Artifact Hub"
+
+
+def _limited_then_feed(request: httpx.Request) -> httpx.Response:
+    if request.url.host == "api.github.com":
+        return _rate_limited(request)
+    return httpx.Response(200, content=(FIXTURES / "github_prometheus_releases.atom").read_bytes())
+
+
+def test_github_falls_back_to_the_releases_feed_when_the_quota_runs_out(fetch):
+    transport = httpx.MockTransport(_limited_then_feed)
+    rels = run_with(
+        transport,
+        lambda h: github.releases(h, "p", "prometheus/prometheus", NOW, feed_fallback=True),
+    )
+    assert rels[0].version == "v3.17.0" and rels[0].released_on == date(2026, 12, 11)
+    assert {r.provider_name for r in rels} == {github.FEED_PROVIDER_NAME}
+    rc = next(r for r in rels if r.version == "v3.17.0-rc.1")
+    assert rc.prerelease and not rels[0].prerelease
+    # Channel sources (K3s/RKE2) keep the API: no fallback, the rate-limit error stands.
+    with pytest.raises(ProviderError, match="rate limit"):
+        run_with(transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW))
+
+
+def test_github_feed_failure_keeps_the_rate_limit_message():
+    with pytest.raises(ProviderError, match="rate limit reached.*feed failed too"):
+        run_with(
+            httpx.MockTransport(_rate_limited),
+            lambda h: github.releases(h, "p", "a/b", NOW, feed_fallback=True),
+        )

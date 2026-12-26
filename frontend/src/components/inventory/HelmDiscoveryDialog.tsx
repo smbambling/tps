@@ -25,10 +25,12 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
+import { CatalogSuggestions, DeclaredImages } from './CatalogSuggestions'
+
 const STATUS_TEXT: Record<HelmCandidate['status'], string> = {
   matched: 'Matched',
   ambiguous: 'Ambiguous',
-  unmatched: 'No catalog match',
+  unmatched: 'Not in catalog',
   'manual-override': 'Manual override kept',
 }
 
@@ -104,29 +106,34 @@ export function HelmDiscoveryDialog({
     }
   }
 
-  const discover = () =>
-    run(async () => {
-      const r = await discoverChart({
-        draft,
-        instance_id: instanceId,
-        chart_installation_id: chart.chart_installation_id,
-        values_yaml: values?.text ?? null,
-        manifest_yaml: manifest?.text ?? null,
-      })
-      setFound(r)
-      setChoices(
-        Object.fromEntries(
-          r.candidates.map((c) => [
+  const rediscover = async () => {
+    const r = await discoverChart({
+      draft,
+      instance_id: instanceId,
+      chart_installation_id: chart.chart_installation_id,
+      values_yaml: values?.text ?? null,
+      manifest_yaml: manifest?.text ?? null,
+    })
+    setFound(r)
+    // Keep what the user already chose; a newly matched candidate gets its product.
+    setChoices((prev) =>
+      Object.fromEntries(
+        r.candidates.map((c) => {
+          const was = prev[c.candidate_id]
+          const matched = c.product_ids.length === 1 ? c.product_ids[0] : ''
+          return [
             c.candidate_id,
             {
-              checked: false,
-              product_id: c.product_ids.length === 1 ? c.product_ids[0] : '',
-              version: c.version ?? '',
+              checked: was?.checked ?? false,
+              product_id: was?.product_id || matched,
+              version: was?.version ?? c.version ?? '',
             },
-          ]),
-        ),
-      )
-    })
+          ]
+        }),
+      ),
+    )
+  }
+  const discover = () => run(rediscover)
 
   const selections: AdoptSelection[] = (found?.candidates ?? []).flatMap((c) => {
     const ch = choices[c.candidate_id]
@@ -278,7 +285,7 @@ export function HelmDiscoveryDialog({
                             {c.existing_version && (
                               <span className="ml-1 font-mono text-text-muted">now {c.existing_version}</span>
                             )}
-                            {c.note && <span className="ml-1 text-text-muted">· {c.note}</span>}
+                            {c.note && <span className="text-text-muted">: {c.note}</span>}
                           </TableCell>
                         </TableRow>
                       )
@@ -290,6 +297,12 @@ export function HelmDiscoveryDialog({
                 A typed version that differs from the discovered one is recorded as a manual override.
               </p>
             </section>
+            <DeclaredImages found={found} />
+            <CatalogSuggestions
+              key={found.suggestions.map((s) => s.suggestion_id).join('|')}
+              found={found}
+              onAdded={rediscover}
+            />
           </div>
         )}
 

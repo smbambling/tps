@@ -99,6 +99,9 @@ const DISCOVERY = {
     }),
   ],
   warnings: ['Imported values do not prove what is actually running.'],
+  artifacthub: null,
+  artifacthub_note: null,
+  suggestions: [],
 }
 
 test('chart components live inside the chart; discovery needs explicit selection', async () => {
@@ -189,4 +192,103 @@ test('chart components read as text, explain Unknown versions, and unlink in bul
   await waitFor(() => expect(api.find('POST', '/changes/preview')).toHaveLength(1))
   const payload = (api.find('POST', '/changes/preview')[0].body as { payload: { component_profiles: { installations: { owner_chart_installation_id: string | null }[] }[] } }).payload
   expect(payload.component_profiles[0].installations.every((i) => i.owner_chart_installation_id === null)).toBe(true)
+})
+
+const suggestion = (over: Record<string, unknown>) => ({
+  suggestion_id: 'prometheus',
+  candidate_ids: ['image:server.image'],
+  found: 'quay.io/prometheus/prometheus',
+  draft: {
+    product_id: 'prometheus',
+    display_name: 'Prometheus',
+    purpose: 'Found by Discover in the irrd 2.1.0 chart.',
+    package_type: 'software',
+    comparison_scope: 'same-line',
+    lifecycle_source: 'endoflife:prometheus',
+    release_source: 'endoflife:prometheus',
+    extended_support_purchased: false,
+    manual_lifecycle: [],
+    chart_repo_url: null,
+    chart_name: null,
+    candidate_product_ids: [],
+  },
+  source: 'endoflife',
+  source_note: 'endoflife.date lists prometheus: support dates and releases.',
+  declared: true,
+  selected: true,
+  selection_note: null,
+  similar_product_ids: [],
+  similar_note: null,
+  ...over,
+})
+
+test('Not in catalog: suggestions start ticked as the backend says and add through preview → save', async () => {
+  const unmatched = candidate({
+    candidate_id: 'image:server.image',
+    source: 'image',
+    path: 'server.image',
+    name: 'prometheus',
+    product_ids: [],
+    status: 'unmatched',
+    existing_installation_id: null,
+    existing_version: null,
+  })
+  const first = {
+    ...DISCOVERY,
+    candidates: [unmatched],
+    warnings: [],
+    artifacthub: {
+      key: 'acme/irrd',
+      version: '2.1.0',
+      page_url: 'https://artifacthub.io/packages/helm/acme/irrd',
+      deprecated: false,
+      images: ['quay.io/prometheus/prometheus:v3.1.0'],
+      source_links: [],
+    },
+    artifacthub_note: null,
+    suggestions: [
+      suggestion({}),
+      suggestion({
+        suggestion_id: 'configreloader',
+        found: 'quay.io/prometheus-operator/config-reloader',
+        draft: { ...suggestion({}).draft, product_id: 'config-reloader', display_name: 'Config Reloader' },
+        selected: false,
+        selection_note: 'A helper image with nothing to track on its own.',
+      }),
+    ],
+  }
+  const second = {
+    ...first,
+    candidates: [{ ...unmatched, product_ids: ['prometheus'], status: 'matched' }],
+    suggestions: [],
+  }
+  let calls = 0
+  const api = mockApi({
+    'GET /services/irrd': () => SERVICE,
+    'GET /products': () => PRODUCTS,
+    'GET /platforms': () => [{ platform_id: 'k8s', display_name: 'K8s' }],
+    'POST /helm/discover': () => (calls++ === 0 ? first : second),
+    'POST /changes/preview': () => ({ target_type: 'software_product', target_id: 'prometheus', operation: 'upsert', base_revision: 0, diffs: [], impacts: [] }),
+    'POST /changes/save': () => ({ target_type: 'software_product', target_id: 'prometheus', operation: 'upsert', revision: 1, preview: {} }),
+  })
+  renderApp('/edit/service/irrd?tab=software')
+  const chart = await screen.findByLabelText('Chart irrd')
+  await userEvent.click(within(chart).getByRole('button', { name: /Discover components/ }))
+  await userEvent.click(screen.getByRole('button', { name: 'Discover' }))
+
+  const section = await screen.findByLabelText('Not in catalog')
+  expect(screen.getByLabelText('Declared on Artifact Hub')).toHaveTextContent('quay.io/prometheus/prometheus:v3.1.0')
+  expect(within(section).getByLabelText('Add Prometheus to the catalog')).toBeChecked()
+  expect(within(section).getByLabelText('Add Config Reloader to the catalog')).not.toBeChecked()
+  expect(within(section).getAllByText('A helper image with nothing to track on its own.').length).toBeGreaterThan(0)
+  await userEvent.clear(within(section).getByLabelText('Name for quay.io/prometheus/prometheus'))
+  await userEvent.type(within(section).getByLabelText('Name for quay.io/prometheus/prometheus'), 'Prometheus Server')
+
+  await userEvent.click(within(section).getByRole('button', { name: 'Add 1 to catalog' }))
+  await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
+  const req = api.find('POST', '/changes/preview')[0].body as { target_id: string; base_revision: number; payload: { display_name: string } }
+  expect([req.target_id, req.base_revision, req.payload.display_name]).toEqual(['prometheus', 0, 'Prometheus Server'])
+  // Discover re-matches after the save; the suggestion is gone.
+  await waitFor(() => expect(api.find('POST', '/helm/discover')).toHaveLength(2))
+  await waitFor(() => expect(screen.queryByLabelText('Not in catalog')).not.toBeInTheDocument())
 })

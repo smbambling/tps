@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
 from tps.auth import CurrentUser
@@ -21,14 +21,25 @@ from tps.db.models import (
 from tps.domain import helm, ids
 from tps.domain.changes import ChangeContext
 from tps.schemas.changesets import TargetType
-from tps.schemas.common import AuditMeta, PackageType, PlatformCategory
+from tps.schemas.common import (
+    AuditMeta,
+    ComparisonScope,
+    EvidenceValidity,
+    LifecycleStatus,
+    PackageType,
+    PlatformCategory,
+    PlatformModel,
+    VersionProvenance,
+)
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     ChartInstallation,
     ComponentProfile,
+    ManualLifecycleEntry,
     OperationalAssessment,
     Platform,
     PlatformDraft,
+    RuntimeDependency,
     Service,
     ServiceDraft,
     ServiceInstance,
@@ -76,13 +87,17 @@ def _installation(row: SoftwareInstallationRow) -> SoftwareInstallation:
         installation_id=row.installation_id,
         product_id=row.product_id,
         recorded_version=row.recorded_version,
-        provenance=row.provenance,
-        evidence_validity=row.evidence_validity,
+        provenance=VersionProvenance(row.provenance),
+        evidence_validity=EvidenceValidity(row.evidence_validity),
         owner_chart_installation_id=row.owner_chart_installation_id,
         chart_context=row.chart_context,
         is_os_layer=row.is_os_layer,
-        recorded_lifecycle_phase=row.recorded_lifecycle_phase,
-        runtime_dependencies=row.runtime_dependencies,
+        recorded_lifecycle_phase=(
+            LifecycleStatus(row.recorded_lifecycle_phase) if row.recorded_lifecycle_phase else None
+        ),
+        runtime_dependencies=[
+            RuntimeDependency.model_validate(d) for d in row.runtime_dependencies
+        ],
         assessment=OperationalAssessment.model_validate(row.assessment),
     )
 
@@ -96,12 +111,12 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         product_id=row.product_id,
         display_name=row.display_name,
         purpose=row.purpose,
-        package_type=row.package_type,
-        comparison_scope=row.comparison_scope,
+        package_type=PackageType(row.package_type),
+        comparison_scope=ComparisonScope(row.comparison_scope),
         lifecycle_source=row.lifecycle_source,
         release_source=row.release_source,
         extended_support_purchased=row.extended_support_purchased,
-        manual_lifecycle=row.manual_lifecycle,
+        manual_lifecycle=[ManualLifecycleEntry.model_validate(e) for e in row.manual_lifecycle],
         chart_repo_url=row.chart_repo_url,
         chart_name=row.chart_name,
         candidate_product_ids=row.candidate_product_ids,
@@ -113,8 +128,8 @@ def platform_schema(row: PlatformRow) -> Platform:
     return Platform(
         platform_id=row.platform_id,
         display_name=row.display_name,
-        category=row.category,
-        platform_model=row.platform_model,
+        category=PlatformCategory(row.category),
+        platform_model=PlatformModel(row.platform_model),
         team_id=row.team_id or UNASSIGNED_TEAM_ID,
         jira_component=row.jira_component,
         installations=[_installation(i) for i in row.installations],
@@ -207,7 +222,7 @@ def build_context(
     """Everything the domain rules need to know about records other than the target."""
     other_service = target_id if target_type == "service" else None
 
-    def foreign(stmt: Any) -> frozenset[str]:
+    def foreign(stmt: Select[str, str]) -> frozenset[str]:
         return frozenset(r[0] for r in session.execute(stmt) if r[1] != other_service)
 
     hosted: dict[str, list[str]] = {}
@@ -243,6 +258,8 @@ def build_context(
         for team_id, record_id in session.execute(
             select(model.team_id, pk).where(model.team_id.is_not(None)).order_by(pk)
         ):
+            if team_id is None:
+                continue
             team_usage.setdefault(team_id, []).append(record_id)
 
     return ChangeContext(
@@ -383,14 +400,14 @@ def _team(team_id: str) -> str | None:
 
 
 def write_draft(row: Root, draft: Any) -> None:
-    match draft:
-        case TeamDraft():
+    match (row, draft):
+        case (TeamRow(), TeamDraft()):
             row.team_id = draft.team_id
             row.display_name = draft.display_name
-        case SoftwareProductDraft():
+        case (SoftwareProductRow(), SoftwareProductDraft()):
             for field, value in draft.model_dump(mode="json").items():
                 setattr(row, field, value)
-        case PlatformDraft():
+        case (PlatformRow(), PlatformDraft()):
             row.platform_id = draft.platform_id
             row.display_name = draft.display_name
             row.category = draft.category.value
@@ -399,7 +416,7 @@ def write_draft(row: Root, draft: Any) -> None:
             row.jira_component = draft.jira_component
             row.assessment = draft.assessment.model_dump(mode="json")
             row.installations = _sync_installations(list(row.installations), draft.installations)
-        case ServiceDraft():
+        case (ServiceRow(), ServiceDraft()):
             row.service_id = draft.service_id
             row.display_name = draft.display_name
             row.team_id = _team(draft.team_id)
@@ -419,6 +436,8 @@ def write_draft(row: Root, draft: Any) -> None:
                 ServiceInstanceRow,
                 _fill_instance,
             )
+        case _:
+            raise TypeError(f"{type(draft).__name__} does not fit {type(row).__name__}")
 
 
 def stamp(row: Root, user: CurrentUser, *, created: bool) -> None:

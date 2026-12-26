@@ -27,4 +27,6 @@ export const TOOLTIPS = {
   drivers: 'Ticket counts by Jira driver.',
   installCount: 'Number of installations of this product across platforms and service instances.',
   mostAtRisk: 'Only the most-at-risk installation of the product is shown here; expand for every installation.',
+  deprecatedChart:
+    'Artifact Hub lists this chart as deprecated by its publisher. A fact only: it does not change Lifecycle or Support ends. Opens the chart\'s Artifact Hub page.',
 } as const

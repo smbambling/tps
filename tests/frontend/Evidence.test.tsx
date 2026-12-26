@@ -25,7 +25,17 @@ const RUN = {
   failed_count: 1,
   advisory_count: 1,
   results: [
-    { source: 'endoflife:rhel', kind: 'lifecycle', product_ids: ['rhel'], ok: true, item_count: 4, message: null, advisory: null },
+    { source: 'endoflife:rhel', kind: 'lifecycle', product_ids: ['rhel'], ok: true, item_count: 4, message: null, advisory: null, note: null },
+    {
+      source: 'github:acme/exporter',
+      kind: 'release',
+      product_ids: ['exporter'],
+      ok: true,
+      item_count: 10,
+      message: null,
+      advisory: null,
+      note: 'Read from the GitHub releases feed because the API quota ran out; it lists only recent releases.',
+    },
     {
       source: 'github:prometheus/prometheus',
       kind: 'release',
@@ -77,4 +87,8 @@ test('refresh evidence posts, refetches the report, keeps the view, and lists fa
   expect(failed).not.toHaveTextContent('prometheus')
   // Each affected product links to its catalog sources.
   expect(within(failed).getByRole('link', { name: 'Fix k3s' })).toHaveAttribute('href', '/catalog/k3s?tab=sources')
+  // D-33: a source read from the GitHub releases feed is noted, not counted as a problem.
+  const other = within(dialog).getByRole('region', { name: 'Read another way' })
+  expect(within(other).getByText('github:acme/exporter')).toBeInTheDocument()
+  expect(within(other).getByText(/releases feed/)).toBeInTheDocument()
 })

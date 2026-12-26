@@ -40,7 +40,8 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 4. Nothing is linked automatically. Discovered candidates are shown for explicit selection. Linking an existing independent installation is a separate action that targets one specific installation.
 5. Provenance is tracked: chart-default, helm-values, helm-manifest, or manual. Imported configuration does not prove what is actually running.
 6. When the chart context changes, earlier derived evidence becomes stale. Ambiguous discoveries remain Unknown. Manual overrides persist.
-7. Out of scope: executing templates or hooks, deploying, and live cluster verification.
+7. Components that match no catalog product are listed as **Not in catalog** with a suggested product (name, source, Artifact Hub declaration, default tick, name check). **Add N to catalog** creates the confirmed ones through preview → save; Discover then re-matches. The catalog never changes on its own (D-32).
+8. Out of scope: executing templates or hooks, deploying, and live cluster verification.
 
 ## 4. Report views
 - **Overview** has three tabs: **Platforms**, **Services**, and **Software**.
@@ -118,9 +119,9 @@ Sort platforms by these keys in order:
   - a clearly labelled Kubernetes-upstream fallback
 - **Update/release** data comes from:
   - K3s/RKE2 release channels, falling back to the repository
-  - GitHub/GitLab releases
+  - GitHub/GitLab releases; when the GitHub API quota runs out, the repository's releases feed (recent releases only, noted in the refresh run; not for K3s/RKE2 channels) (D-33)
   - GitHub releases plus community support policies for Longhorn and Harvester
-  - the repository index for Helm charts
+  - the repository index for Helm charts, or Artifact Hub (`artifacthub:<repository>/<chart>`, also for OCI-hosted charts); a chart Artifact Hub marks deprecated shows that as a fact on the product (D-33)
 - Refreshing evidence updates the stored evidence, only when the user clicks **Refresh evidence** (O-2). A source that fails keeps its previous evidence (D-25).
 - Extended support counts only for products marked "Extended support purchased" (D-25).
 

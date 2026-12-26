@@ -102,7 +102,7 @@ def _summary(
 ) -> JiraWorkSummary:
     work = Counter(t.work_type for t in tickets)
     drivers = Counter(d.strip() for t in tickets for d in set(t.drivers) if d.strip())
-    people = set().union(*(participants(t) for t in tickets)) if tickets else set()
+    people: set[str] = set[str]().union(*(participants(t) for t in tickets))
     return JiraWorkSummary(
         boundary_type=boundary[0],  # type: ignore[arg-type]
         boundary_id=boundary[1],
@@ -164,7 +164,7 @@ def normalize_drivers(values: Iterable[str]) -> list[str]:
 def unattributed(tickets: Iterable[JiraTicket], cmap: ComponentMap) -> list[UnattributedTicket]:
     """Tickets no service or platform component matches; they stay stored (an inventory
     change can attribute them later) but count nowhere."""
-    out = []
+    out: list[UnattributedTicket] = []
     for t in dedupe_tickets(tickets):
         if attribute(t, cmap).is_attributed:
             continue

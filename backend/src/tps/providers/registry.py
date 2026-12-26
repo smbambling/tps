@@ -3,7 +3,7 @@
 from datetime import datetime
 
 from tps.domain.sources import KUBERNETES_FALLBACK_KEY, SourceRef
-from tps.providers import endoflife, github, gitlab, helm, k3s_rke2, rgs
+from tps.providers import artifacthub, endoflife, github, gitlab, helm, k3s_rke2, rgs
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.evidence import LifecycleEvidence, ReleaseEvidence
@@ -35,9 +35,11 @@ async def fetch_releases(
         case P.K3S_CHANNELS | P.RKE2_CHANNELS:
             return await k3s_rke2.releases(http, pid, ref.provider, now)
         case P.GITHUB:
-            return await github.releases(http, pid, ref.key or "", now)
+            return await github.releases(http, pid, ref.key or "", now, feed_fallback=True)
         case P.GITLAB:
             return await gitlab.releases(http, pid, ref.key or "", now)
+        case P.ARTIFACTHUB:
+            return await artifacthub.releases(http, pid, ref.key or "", now)
         case P.HELM:
             if not (product.chart_repo_url and product.chart_name):
                 raise ProviderError("The chart repository URL and name are required")

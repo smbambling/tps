@@ -170,3 +170,18 @@ def test_check_summary():
     rels.append(rel("1.2", date(2025, 3, 1)))
     out = s.check_summary("release", "github:a/b", release_items=rels)
     assert out.release_count == 4 and out.newest_releases == ["1.2", "1.0", "1.1"]
+
+
+def test_artifacthub_source_needs_a_helm_chart():
+    ref = s.parse("artifacthub:prometheus-community/kube-prometheus-stack", "release")
+    assert ref.key == "prometheus-community/kube-prometheus-stack"
+    with pytest.raises(s.InvalidSource):
+        s.parse("artifacthub:just-a-chart", "release")
+    with pytest.raises(s.InvalidSource):
+        s.parse("artifacthub:a/b", "lifecycle")
+    blocking, _ = s.problems(draft(release_source="artifacthub:a/b"))
+    assert blocking == ["Artifact Hub needs package type Helm chart."]
+    assert s.problems(draft(release_source="artifacthub:a/b", package_type="helm-chart")) == (
+        [],
+        [],
+    )

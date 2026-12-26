@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import { useLabels, useProductDetail } from '@/api/queries'
 import { MetaLine, PageHeader, Section } from '@/components/page/Page'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
-import { LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
+import { DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
 import { FindingList } from '@/components/report/detail'
 import { LinkButton } from '@/components/page/LinkButton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -25,7 +25,7 @@ export function ProductDetailPage() {
         <BackLink to={`/overview/software${preservedSearch('overview:software')}`}>Overview</BackLink>
         <PageHeader
           title={p.display_name}
-          description={<MetaLine items={[label('PackageType', p.package_type), `Used in ${p.installation_count} place${p.installation_count === 1 ? '' : 's'}`]} />}
+          description={<MetaLine items={[label('PackageType', p.package_type), `Used in ${p.installation_count} place${p.installation_count === 1 ? '' : 's'}`, p.chart_deprecated && <DeprecatedChartTag key="dep" pageUrl={p.chart_page_url} />]} />}
           actions={
             <LinkButton size="sm" variant="outline" to={catalogEditHref(p.product_id)}>
               <PencilIcon /> Edit in catalog

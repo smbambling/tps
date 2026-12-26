@@ -56,6 +56,8 @@ const ENTRY = {
   usage_count: 3,
   refresh: 'failed',
   refresh_message: 'endoflife.date rhel: HTTP 500',
+  chart_deprecated: false,
+  chart_page_url: null,
 }
 
 test('list shows sources, usage and refresh status; chips and search filter; Clear all resets', async () => {
@@ -63,10 +65,22 @@ test('list shows sources, usage and refresh status; chips and search filter; Cle
     'GET /catalog/summary': () => [
       ENTRY,
       { ...ENTRY, product_id: 'nginx', display_name: 'nginx', lifecycle_source: null, usage_count: 0, refresh: 'no_sources' },
+      {
+        ...ENTRY,
+        product_id: 'old-chart',
+        display_name: 'Old chart',
+        package_type: 'helm-chart',
+        chart_deprecated: true,
+        chart_page_url: 'https://artifacthub.io/packages/helm/a/old',
+      },
     ],
   })
   renderApp('/catalog')
   const table = await screen.findByRole('table', { name: 'Products' })
+  // D-33: a deprecated chart is a fact on the product, linked to its Artifact Hub page.
+  const deprecated = await within(table).findByRole('link', { name: /^Deprecated chart:/ })
+  expect(deprecated).toHaveAttribute('href', 'https://artifacthub.io/packages/helm/a/old')
+  expect(within(table).getAllByText('Deprecated chart')).toHaveLength(1)
   const row = (await within(table).findByRole('link', { name: 'RHEL' })).closest('tr')!
   expect(within(table).getByRole('link', { name: 'RHEL' })).toHaveAttribute('href', '/catalog/rhel')
   expect(row).toHaveTextContent('endoflife.date (rhel)')

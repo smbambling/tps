@@ -5,17 +5,32 @@ returns an unsaved draft that the editor saves through preview → save (D-27).
 """
 
 import asyncio
+import logging
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from tps.domain import helm
+from tps.domain import helm, helm_catalog
+from tps.domain import sources as source_refs
 from tps.importers import helm_chart
+from tps.providers import artifacthub, endoflife
 from tps.providers import helm as helm_provider
-from tps.providers.base import ProviderError
-from tps.schemas.common import PackageType
-from tps.schemas.helm import HelmAdoptRequest, HelmAdoptResult, HelmDiscoverRequest, HelmDiscovery
-from tps.schemas.inventory import ChartInstallation, ServiceDraft, ServiceInstance
+from tps.providers.base import Http, ProviderError
+from tps.schemas.common import EvidenceProvider, PackageType
+from tps.schemas.helm import (
+    ArtifactHubChart,
+    HelmAdoptRequest,
+    HelmAdoptResult,
+    HelmDiscoverRequest,
+    HelmDiscovery,
+)
+from tps.schemas.inventory import (
+    ChartInstallation,
+    ServiceDraft,
+    ServiceInstance,
+    SoftwareProductDraft,
+)
 from tps.services import evidence, inventory
 from tps.services.errors import InvalidPayload, ServiceError
 
@@ -49,10 +64,60 @@ def _locate(
     return inst, chart
 
 
-async def _fetch(repo: str, name: str, version: str) -> tuple[str, bytes]:
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class _Fetched:
+    archive_url: str
+    archive: bytes
+    artifacthub: ArtifactHubChart | None
+    artifacthub_note: str | None
+    endoflife_names: dict[str, str]
+
+
+async def _artifacthub(
+    http: Http, product: SoftwareProductDraft, repo: str, version: str
+) -> tuple[ArtifactHubChart | None, str | None]:
+    """Artifact Hub's declared images for the exact chart version (D-33). Uses the
+    product's `artifacthub:` source, else looks the chart up by repository URL."""
+    ref = source_refs.configured(product, "release")
+    try:
+        if ref is not None and ref.provider == EvidenceProvider.ARTIFACTHUB and ref.key:
+            key: str | None = ref.key
+        else:
+            key = await artifacthub.find(http, repo, product.chart_name or product.product_id)
+        if key is None:
+            return (
+                None,
+                "Artifact Hub doesn't list this chart; suggestions use Discover's findings alone.",
+            )
+        return await artifacthub.chart(http, key, version), None
+    except ProviderError as exc:
+        log.warning("Artifact Hub unavailable for discovery: %s", exc)
+        return (
+            None,
+            f"Artifact Hub could not be read ({exc}); suggestions use Discover's findings alone.",
+        )
+
+
+async def _names(http: Http) -> dict[str, str]:
+    try:
+        return await endoflife.product_names(http)
+    except ProviderError as exc:
+        log.warning("endoflife.date product list unavailable: %s", exc)
+        return {}
+
+
+async def _fetch(product: SoftwareProductDraft, repo: str, version: str) -> _Fetched:
     async with evidence.make_client() as client:
         http = evidence.make_http(client)
-        return await helm_provider.fetch_chart_archive(http, repo, name, version)
+        (url, data), (ah, note), names = await asyncio.gather(
+            helm_provider.fetch_chart_archive(http, repo, product.chart_name or "", version),
+            _artifacthub(http, product, repo, version),
+            _names(http),
+        )
+        return _Fetched(url, data, ah, note, names)
 
 
 def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
@@ -77,11 +142,11 @@ def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
     except helm_chart.ChartReadError as exc:
         raise BadRequest(str(exc)) from exc
     try:
-        archive_url, data = asyncio.run(_fetch(repo, chart_product.chart_name, chart.chart_version))
+        fetched = asyncio.run(_fetch(chart_product, repo, chart.chart_version))
     except ProviderError as exc:
         raise DiscoveryFailed(str(exc)) from exc
     try:
-        tree = helm_chart.read_chart(data, override)
+        tree = helm_chart.read_chart(fetched.archive, override)
     except helm_chart.ChartReadError as exc:
         raise DiscoveryFailed(str(exc)) from exc
 
@@ -93,28 +158,40 @@ def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
         for i in (profile.installations if profile else [])
         if i.owner_chart_installation_id == chart.chart_installation_id
     ]
-    warnings = []
+    warnings: list[str] = []
     if tree.version and tree.version != chart.chart_version:
         warnings.append(f"The archive says version {tree.version}, not {chart.chart_version}.")
     if req.values_yaml:
         warnings.append("Imported values do not prove what is actually running.")
     if req.manifest_yaml:
         warnings.append("An imported manifest does not prove what is actually running.")
+    candidates = helm.candidates(
+        chart=tree,
+        chart_product=chart_product,
+        products=products,
+        owned=owned,
+        manifest=manifest,
+    )
     return HelmDiscovery(
         chart_installation_id=chart.chart_installation_id,
         chart_name=tree.name,
         chart_version=chart.chart_version,
         app_version=tree.app_version,
-        archive_url=archive_url,
+        archive_url=fetched.archive_url,
         chart_context=helm.chart_context(chart, sources),
-        candidates=helm.candidates(
-            chart=tree,
-            chart_product=chart_product,
-            products=products,
-            owned=owned,
-            manifest=manifest,
-        ),
+        candidates=candidates,
         warnings=warnings,
+        artifacthub=fetched.artifacthub,
+        artifacthub_note=fetched.artifacthub_note,
+        suggestions=helm_catalog.suggestions(
+            candidates=candidates,
+            chart_name=tree.name,
+            chart_version=chart.chart_version,
+            products=products,
+            chart_links=helm.chart_links(tree),
+            artifacthub=fetched.artifacthub,
+            endoflife_names=fetched.endoflife_names,
+        ),
     )
 
 

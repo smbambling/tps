@@ -22,7 +22,7 @@ from tps.db.models import EvidenceRecordRow, EvidenceRefreshRunRow
 from tps.domain import lifecycle, policy, sources
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
-from tps.providers import endoflife, registry
+from tps.providers import endoflife, github, registry
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider
 from tps.schemas.evidence import (
@@ -145,6 +145,21 @@ def _advisory(items: Sequence[Outcome], names: dict[str, str]) -> str | None:
     return " ".join(msgs) or None
 
 
+def _feed_note(items: Sequence[Outcome]) -> str | None:
+    """D-33: say when a GitHub source was read from its releases feed."""
+    if not any(r.provider_name == github.FEED_PROVIDER_NAME for o in items for r in o.items or ()):
+        return None
+    fix = (
+        "the configured GITHUB_TOKEN had no requests left"
+        if get_settings().github_token
+        else "set GITHUB_TOKEN to raise the limit from 60 to 5,000 requests an hour"
+    )
+    return (
+        "Read from the GitHub releases feed because the API quota ran out; it lists only "
+        f"recent releases ({fix})."
+    )
+
+
 def _results(outcomes: Sequence[Outcome], names: dict[str, str]) -> list[SourceResult]:
     groups: dict[tuple[SourceKind, str], list[Outcome]] = defaultdict(list)
     for o in outcomes:
@@ -161,6 +176,7 @@ def _results(outcomes: Sequence[Outcome], names: dict[str, str]) -> list[SourceR
                 item_count=sum(len(o.items or ()) for o in items),
                 message=failed[0].message if failed else None,
                 advisory=_advisory(items, names),
+                note=_feed_note(items),
             )
         )
     return out

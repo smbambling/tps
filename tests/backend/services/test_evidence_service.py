@@ -159,3 +159,66 @@ def test_no_product_list_fetch_without_repository_sources(db, catalog, upstream)
     del upstream["https://endoflife.date/api/v1/products"]  # would 404 if fetched
     run = evidence.refresh(db, get_current_user())
     assert run.advisory_count == 0 and run.failed_count == 0
+
+
+def test_github_quota_out_reads_the_feed_and_notes_it(db, catalog, monkeypatch):
+    catalog(
+        "software_product",
+        "exporter",
+        {
+            "product_id": "exporter",
+            "display_name": "Exporter",
+            "purpose": "metrics",
+            "release_source": "github:prometheus/prometheus",
+        },
+    )
+    inner = recorded()
+    limited = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1798120800"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/repos/prometheus/"):
+            return httpx.Response(403, headers=limited)
+        return inner.handle_request(request)
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=transport))
+    run = evidence.refresh(db, get_current_user())
+    [res] = [r for r in run.results if r.source == "github:prometheus/prometheus"]
+    assert res.ok and res.item_count > 0
+    assert res.note and "releases feed" in res.note and "GITHUB_TOKEN" in res.note
+    assert all(r.note is None for r in run.results if r is not res)
+
+
+def test_deprecated_artifacthub_chart_is_a_catalog_fact(db, catalog, monkeypatch):
+    from tps.domain import catalog as catalog_domain
+
+    catalog(
+        "software_product",
+        "kps",
+        {
+            "product_id": "kps",
+            "display_name": "kube-prometheus-stack",
+            "purpose": "monitoring",
+            "package_type": "helm-chart",
+            "release_source": "artifacthub:prometheus-community/kube-prometheus-stack",
+        },
+    )
+    inner = recorded()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "artifacthub.io":
+            body = {"deprecated": True, "available_versions": [{"version": "1.0.0", "ts": 1}]}
+            return httpx.Response(200, json=body)
+        return inner.handle_request(request)
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=transport))
+    run = evidence.refresh(db, get_current_user())
+    products = evidence.inventory.list_records(db, "software_product")
+    rows = catalog_domain.summary(products, snapshot_builder.load(db), run)
+    kps = next(r for r in rows if r.product_id == "kps")
+    assert kps.chart_deprecated
+    assert kps.chart_page_url == (
+        "https://artifacthub.io/packages/helm/prometheus-community/kube-prometheus-stack"
+    )
+    assert not next(r for r in rows if r.product_id == "rhel").chart_deprecated

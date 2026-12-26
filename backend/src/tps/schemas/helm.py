@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from .common import StrictModel, VersionProvenance
+from .inventory import SoftwareProductDraft
 
 MAX_DOC_CHARS = 5_000_000
 
@@ -29,6 +30,7 @@ class DiscoveredChart(StrictModel):
     app_version: str | None = None
     condition: str | None = None
     enabled: bool = True
+    source_links: list[str] = Field(default_factory=list)  # Chart.yaml sources and home
     images: list[ChartImage] = Field(default_factory=list)
     subcharts: list[DiscoveredChart] = Field(default_factory=list)
 
@@ -50,6 +52,7 @@ class HelmCandidate(StrictModel):
     note: str | None = None
     existing_installation_id: str | None = None  # already owned by this chart
     existing_version: str | None = None
+    repository: str | None = None  # the image repository, for image and manifest candidates
 
 
 class HelmDiscoverRequest(StrictModel):
@@ -58,6 +61,37 @@ class HelmDiscoverRequest(StrictModel):
     chart_installation_id: str
     values_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
     manifest_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
+
+
+SuggestedSource = Literal["endoflife", "chart-links", "image-path", "none"]
+
+
+class CatalogSuggestion(StrictModel):
+    """A catalog product suggested for candidates that match no product (D-32). Nothing is
+    created until the user confirms it through preview → save."""
+
+    suggestion_id: str
+    candidate_ids: list[str]
+    found: str  # what Discover found, e.g. quay.io/prometheus/prometheus
+    draft: SoftwareProductDraft
+    source: SuggestedSource
+    source_note: str
+    declared: bool | None  # Artifact Hub declares this image; None when it doesn't list the chart
+    selected: bool  # the default tick
+    selection_note: str | None = None  # why it starts unticked
+    similar_product_ids: list[str] = Field(default_factory=list)
+    similar_note: str | None = None  # e.g. "Did you mean Prometheus Operator?"
+
+
+class ArtifactHubChart(StrictModel):
+    """What Artifact Hub declares for one chart version (D-33). Never an installed version."""
+
+    key: str  # repository/chart
+    version: str
+    page_url: str
+    deprecated: bool = False
+    images: list[str] = Field(default_factory=list)  # e.g. quay.io/prometheus/prometheus:v3.1
+    source_links: list[str] = Field(default_factory=list)
 
 
 class HelmDiscovery(StrictModel):
@@ -69,6 +103,9 @@ class HelmDiscovery(StrictModel):
     chart_context: str
     candidates: list[HelmCandidate]
     warnings: list[str] = Field(default_factory=list)
+    artifacthub: ArtifactHubChart | None = None
+    artifacthub_note: str | None = None  # why there is no Artifact Hub data
+    suggestions: list[CatalogSuggestion] = Field(default_factory=list)
 
 
 class AdoptSelection(StrictModel):

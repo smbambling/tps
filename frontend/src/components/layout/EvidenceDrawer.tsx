@@ -86,6 +86,7 @@ function EvidenceDrawer({
 }) {
   const failed = run?.results.filter((r) => !r.ok) ?? []
   const advised = run?.results.filter((r) => r.advisory) ?? []
+  const noted = run?.results.filter((r) => r.ok && r.note) ?? []
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -94,7 +95,7 @@ function EvidenceDrawer({
         description={run ? `Evidence refreshed ${formatDateTime(run.finished_at)}` : 'Evidence never refreshed'}
       >
         <div className="space-y-6 p-4">
-          {run && failed.length === 0 && advised.length === 0 && (
+          {run && failed.length === 0 && advised.length === 0 && noted.length === 0 && (
             <p className="text-sm text-text-muted">Every source answered. No suggestions.</p>
           )}
           {failed.length > 0 && (
@@ -114,6 +115,15 @@ function EvidenceDrawer({
               </h3>
               <p className="text-xs text-text-muted">endoflife.date is preferred where it lists the product.</p>
               <SourceList results={advised} text={(r) => r.advisory} />
+            </section>
+          )}
+          {noted.length > 0 && (
+            <section aria-label="Read another way" className="space-y-2">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <StatusIcon tone="warning" /> Read another way{' '}
+                <span className="font-mono text-text-muted">{noted.length}</span>
+              </h3>
+              <SourceList results={noted} text={(r) => r.note} />
             </section>
           )}
           <ReportStatus />

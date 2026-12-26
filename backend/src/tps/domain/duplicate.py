@@ -5,7 +5,7 @@ names and IDs that need review are listed as diff-style paths
 (`instances[irrd-sea-2-instance].display_name`). Assessment notes are never copied.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Literal
 
 from tps.domain import ids
@@ -63,7 +63,7 @@ class _Allocator:
 def _charts(
     items: list[ChartInstallation], alloc: _Allocator, mapping: dict[str, str]
 ) -> list[ChartInstallation]:
-    out = []
+    out: list[ChartInstallation] = []
     for c in items:
         new_id = alloc(c.chart_installation_id)
         mapping[c.chart_installation_id] = new_id
@@ -93,7 +93,7 @@ def duplicate_platform(
 
 def duplicate_service(
     src: ServiceDraft,
-    existing: dict[str, Collection[str]],
+    existing: Mapping[str, Collection[str]],
     jira: JiraChoice,
 ) -> tuple[ServiceDraft, list[str]]:
     """`existing` maps "service", "profile", "instance", "chart_installation" to IDs in use."""
@@ -156,7 +156,7 @@ def duplicate_service(
 def duplicate_instance(
     src: ServiceDraft,
     instance_id: str,
-    existing: dict[str, Collection[str]],
+    existing: Mapping[str, Collection[str]],
 ) -> tuple[ServiceDraft, list[str]]:
     """Add a copy of one instance to its service. The copy shares the source's profile;
     editing it later goes through the D-12 shared-profile choice. Jira attribution of an

@@ -8,17 +8,21 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from tps.domain.ids import unique_id
 from tps.schemas.common import EvidenceValidity, PackageType, VersionProvenance
 from tps.schemas.helm import (
     AdoptSelection,
+    CandidateSource,
+    CandidateStatus,
     ChartImage,
     DiscoveredChart,
     HelmCandidate,
 )
 from tps.schemas.inventory import (
     ChartInstallation,
+    ComponentProfile,
     ServiceDraft,
     SoftwareInstallation,
     SoftwareProductDraft,
@@ -92,9 +96,9 @@ def apply_staleness(
     became stale in this draft."""
     charts = service_charts(draft)
     newly: dict[str, list[str]] = defaultdict(list)
-    profiles = []
+    profiles: list[ComponentProfile] = []
     for p in draft.component_profiles:
-        items = []
+        items: list[SoftwareInstallation] = []
         for inst in p.installations:
             v = effective_validity(inst, charts, sources)
             if v == EvidenceValidity.STALE_CHART_CONTEXT != inst.evidence_validity:
@@ -153,15 +157,18 @@ def match_products(
 @dataclass(frozen=True)
 class _Raw:
     candidate_id: str
-    source: str
+    source: CandidateSource
     path: str
     name: str
     version: str | None
     provenance: VersionProvenance
     note: str | None
+    repository: str | None = None
 
 
-def _image_raw(img: ChartImage, source: str, chart_path: str, app: str | None, off: str | None):
+def _image_raw(
+    img: ChartImage, source: CandidateSource, chart_path: str, app: str | None, off: str | None
+) -> _Raw:
     note = off
     if img.tag is None:
         note = "No image tag" + (f"; charts usually default it to appVersion {app}" if app else "")
@@ -177,7 +184,13 @@ def _image_raw(img: ChartImage, source: str, chart_path: str, app: str | None, o
         version=img.tag,
         provenance=img.provenance,
         note=note,
+        repository=img.repository,
     )
+
+
+def chart_links(chart: DiscoveredChart) -> list[str]:
+    """Chart.yaml source and home links of the chart and every packaged subchart."""
+    return [*chart.source_links, *(x for s in chart.subcharts for x in chart_links(s))]
 
 
 def _walk(chart: DiscoveredChart, out: list[_Raw], disabled: str | None = None) -> None:
@@ -243,10 +256,10 @@ def candidates(
             versions[m[0]].add(r.version)
     owned_by_product = {i.product_id: i for i in owned}
 
-    out = []
+    out: list[HelmCandidate] = []
     for r in raws:
         m = matches[r.candidate_id]
-        status = "matched"
+        status: CandidateStatus = "matched"
         note = r.note
         version = r.version
         existing = owned_by_product.get(m[0]) if len(m) == 1 else None
@@ -265,17 +278,18 @@ def candidates(
         out.append(
             HelmCandidate(
                 candidate_id=r.candidate_id,
-                source=r.source,  # type: ignore[arg-type]
+                source=r.source,
                 path=r.path,
                 name=r.name,
                 discovered_version=r.version,
                 version=version,
                 provenance=r.provenance,
                 product_ids=m,
-                status=status,  # type: ignore[arg-type]
+                status=status,
                 note=note,
                 existing_installation_id=existing.installation_id if existing else None,
                 existing_version=existing.recorded_version if existing else None,
+                repository=r.repository,
             )
         )
     return out
@@ -356,7 +370,7 @@ def adopt(
             ),
             None,
         )
-        fields = {
+        fields: dict[str, Any] = {
             "recorded_version": version,
             "provenance": provenance,
             "chart_context": None if manual else chart_context,

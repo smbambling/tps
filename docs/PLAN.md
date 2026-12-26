@@ -17,6 +17,7 @@ Rules for working through this plan:
    docker compose exec backend pytest
    docker compose exec backend ruff check src ../tests/backend
    docker compose exec backend ruff format --check src ../tests/backend
+   docker compose exec backend pyright
    docker compose exec frontend npm test
    docker compose exec frontend npx tsc -b
    docker compose exec frontend npm run lint
@@ -109,9 +110,9 @@ Rules for working through this plan:
 - [x] Jira: import page only (drivers move to Settings), proper file picker, plainer wording
 
 ## M12: Review, type safety & Helm catalog help
-- [ ] Review checklist (DESIGN.md §10) on every page in a browser with light-theme screenshots (carried from M10), including the M11 pages, the Version column tags (D-31) and the favicon
-- [ ] Python static type checking in compose (pyright, ty or pyrefly), strict on `backend/src/tps/domain/` first, `assert_never` for exhaustive `match`; add the command to the wrap-up list
-- [ ] Artifact Hub release source `artifacthub:<repo>/<chart>` (D-33): versions, dates, deprecated flag, OCI charts; works in Check source and Refresh evidence
-- [ ] Add to catalog from Discover (D-32): Not in catalog group, suggestions from Artifact Hub declared images, endoflife.date / GitHub source guesses, default selection, duplicate name check, Add N to catalog via preview → save
-- [ ] GitHub releases-feed fallback when the API quota is exhausted (D-33), noted in the refresh run
-- [ ] Copy: remove the middle-dot separator from the Discover status notes
+- [ ] Review checklist (DESIGN.md §10) on every page in a browser with light-theme screenshots (carried from M10), including the M11 pages, the Version column tags (D-31) and the favicon (still open after M12: no browser tools in the session; also cover the Not in catalog section and the Deprecated chart tag)
+- [x] Python static type checking in compose (pyright, ty or pyrefly), strict on `backend/src/tps/domain/` first, `assert_never` for exhaustive `match`; add the command to the wrap-up list
+- [x] Artifact Hub release source `artifacthub:<repo>/<chart>` (D-33): versions, dates, deprecated flag, OCI charts; works in Check source and Refresh evidence
+- [x] Add to catalog from Discover (D-32): Not in catalog group, suggestions from Artifact Hub declared images, endoflife.date / GitHub source guesses, default selection, duplicate name check, Add N to catalog via preview → save
+- [x] GitHub releases-feed fallback when the API quota is exhausted (D-33), noted in the refresh run
+- [x] Copy: remove the middle-dot separator from the Discover status notes

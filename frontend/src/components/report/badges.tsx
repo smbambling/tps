@@ -8,6 +8,7 @@ import { shortVersion } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { StatusBadge, StatusIcon, StatusText } from './Status'
+import { TOOLTIPS } from './tooltips'
 import { BAND_TONE, LIFECYCLE_TONE } from './statusTone'
 
 /** The support-ends shape for a band, named by the backend's band label. */
@@ -172,6 +173,24 @@ export function ColumnHeader({ children, tip }: { children: ReactNode; tip: stri
       >
         {children}
         <InfoIcon aria-hidden className="size-3 text-text-muted" />
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm">{tip}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** D-33: the chart's publisher marked it deprecated on Artifact Hub. A fact, never a band. */
+export function DeprecatedChartTag({ pageUrl }: { pageUrl: string | null }) {
+  const tip = TOOLTIPS.deprecatedChart
+  const chip = 'ml-2 inline-flex items-center rounded-[6px] border px-1 text-[11px] font-normal text-text-muted'
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={pageUrl ? <a href={pageUrl} target="_blank" rel="noreferrer" /> : <span tabIndex={0} />}
+        className={cn(chip, pageUrl && 'hover:underline')}
+        aria-label={`Deprecated chart: ${tip}`}
+      >
+        Deprecated chart
       </TooltipTrigger>
       <TooltipContent className="max-w-sm">{tip}</TooltipContent>
     </Tooltip>

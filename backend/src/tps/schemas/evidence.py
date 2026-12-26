@@ -35,6 +35,8 @@ class ReleaseEvidence(StrictModel):
     provider_name: str
     source_url: str | None = None
     retrieved_at: datetime
+    # Artifact Hub: the publisher marks the whole chart deprecated (a fact, D-33).
+    chart_deprecated: bool = False
 
 
 class SourceResult(StrictModel):
@@ -47,6 +49,7 @@ class SourceResult(StrictModel):
     item_count: int = Field(ge=0, default=0)
     message: str | None = None
     advisory: str | None = None  # e.g. endoflife.date also lists this product
+    note: str | None = None  # how it was read, e.g. the GitHub releases feed (D-33)
 
 
 class RefreshRun(StrictModel):
@@ -145,3 +148,5 @@ class CatalogEntry(StrictModel):
     usage_count: int
     refresh: Literal["ok", "failed", "advisory", "not_refreshed", "no_sources"]
     refresh_message: str | None = None
+    chart_deprecated: bool = False  # Artifact Hub marks the chart deprecated (D-33)
+    chart_page_url: str | None = None

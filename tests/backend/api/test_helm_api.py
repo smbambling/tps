@@ -150,3 +150,124 @@ def test_discover_errors(client, seeded, service_payload, monkeypatch):
     assert resp.status_code == 502 and "9.9.9" in resp.json()["detail"]
     wrong = {**base, "chart_installation_id": "nope"}
     assert client.post("/api/v1/helm/discover", json=wrong).status_code == 422
+
+
+MON = "https://charts.example.test/mon"
+MON_INDEX = yaml.safe_dump(
+    {"entries": {"mon": [{"name": "mon", "version": "1.0.0", "urls": ["mon-1.0.0.tgz"]}]}}
+)
+AH = "https://artifacthub.io/api/v1/packages"
+
+
+def _mon_transport():
+    from helm_archive import chart
+
+    archive = chart(
+        "mon",
+        "1.0.0",
+        "1.0.0",
+        {
+            "server": {"image": {"repository": "quay.io/prometheus/prometheus", "tag": "v3.1.0"}},
+            "reloader": {
+                "image": {"repository": "quay.io/prometheus-operator/config-reloader", "tag": "1"}
+            },
+            "extra": {"image": {"repository": "ghcr.io/acme/exporter", "tag": "0.4.0"}},
+        },
+    )
+    search = {"packages": [{"name": "mon", "repository": {"name": "acme", "url": MON}}]}
+    declared = {
+        "containers_images": [
+            {"image": "quay.io/prometheus/prometheus:v3.1.0"},
+            {"image": "quay.io/prometheus-operator/config-reloader:1"},
+        ],
+        "links": [],
+    }
+    eol = {"result": [{"name": "prometheus", "label": "Prometheus", "aliases": []}]}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url == f"{MON}/index.yaml":
+            return httpx.Response(200, text=MON_INDEX)
+        if url == f"{MON}/mon-1.0.0.tgz":
+            return httpx.Response(200, content=archive)
+        if url.startswith(f"{AH}/search?ts_query_web=mon&"):
+            return httpx.Response(200, json=search)
+        if url == f"{AH}/helm/acme/mon/1.0.0":
+            return httpx.Response(200, json=declared)
+        if url == "https://endoflife.date/api/v1/products":
+            return httpx.Response(200, json=eol)
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+def test_discover_suggests_catalog_products_then_rematches(
+    client, seeded, service_payload, monkeypatch
+):
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=_mon_transport())
+    )
+    chart_product = {
+        "product_id": "mon-chart",
+        "display_name": "Mon chart",
+        "purpose": "",
+        "package_type": "helm-chart",
+        "chart_repo_url": MON,
+        "chart_name": "mon",
+    }
+    seeded("software_product", "mon-chart", chart_product)
+    draft = service_payload
+    draft["instances"][0]["chart_installations"] = [
+        {
+            "chart_installation_id": "mon",
+            "product_id": "mon-chart",
+            "chart_version": "1.0.0",
+            "release_name": "mon",
+            "namespace": "mon",
+        }
+    ]
+    req = {"draft": draft, "instance_id": "irrd-sea-instance", "chart_installation_id": "mon"}
+    resp = client.post("/api/v1/helm/discover", json=req)
+    assert resp.status_code == 200, resp.text
+    found = resp.json()
+    assert found["artifacthub"]["key"] == "acme/mon"
+    by = {s["suggestion_id"]: s for s in found["suggestions"]}
+    assert set(by) == {"prometheus", "configreloader", "exporter"}
+    prom = by["prometheus"]
+    assert prom["selected"] and prom["declared"] and prom["source"] == "endoflife"
+    assert prom["draft"]["lifecycle_source"] == "endoflife:prometheus"
+    assert not by["configreloader"]["selected"]  # helper
+    exporter = by["exporter"]
+    assert exporter["declared"] is False and not exporter["selected"]
+    assert exporter["draft"]["release_source"] == "github:acme/exporter"
+
+    # Add to catalog goes through the normal preview → save, one product at a time.
+    body = {
+        "target_type": "software_product",
+        "target_id": "prometheus",
+        "base_revision": 0,
+        "payload": prom["draft"],
+    }
+    preview = client.post("/api/v1/changes/preview", json=body).json()
+    assert not [i for i in preview["impacts"] if i["severity"] == "blocking"]
+    client.post("/api/v1/changes/save", json=body).raise_for_status()
+
+    again = client.post("/api/v1/helm/discover", json=req).json()
+    server = next(c for c in again["candidates"] if c["name"] == "prometheus")
+    assert server["status"] == "matched" and server["product_ids"] == ["prometheus"]
+    assert "prometheus" not in {s["suggestion_id"] for s in again["suggestions"]}
+
+
+def test_discover_without_artifacthub_says_so(client, seeded, service_payload, monkeypatch):
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=_transport([]))
+    )
+    draft = _setup(seeded, service_payload)
+    req = {
+        "draft": draft,
+        "instance_id": "irrd-sea-instance",
+        "chart_installation_id": "irrd-release",
+    }
+    found = client.post("/api/v1/helm/discover", json=req).json()
+    assert found["artifacthub"] is None and "Artifact Hub" in found["artifacthub_note"]
+    assert all(not s["selected"] for s in found["suggestions"])
