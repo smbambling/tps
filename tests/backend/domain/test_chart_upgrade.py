@@ -221,3 +221,29 @@ def test_stale_chart_context_stays_gray_without_a_note():
     prom, _ = _evaluate(provenance="chart-default", chart_context="old|ctx|1")
     assert prom.evidence_validity == "stale-chart-context" and prom.currency_band == "gray"
     assert prom.currency_note is None
+
+
+def test_instance_rows_list_each_chart_followed_by_its_components():
+    """M23: independent software (with its runtimes) first, then each chart and the
+    components it owns, so the report can nest them under the chart."""
+    custom = product("rrdp", "RRDP", "helm-chart", chart_name="rrdp")
+    chart = {
+        "chart_installation_id": "rrdp-rel",
+        "product_id": "rrdp",
+        "chart_version": "1.0.3",
+        "release_name": "rrdp",
+        "namespace": "rrdp",
+    }
+    owned = inst("nginx", "nginx", "1.27.3", owner_chart_installation_id="rrdp-rel")
+    lone = inst("pg", "postgresql", "15.2")
+    s = snap(
+        [platform("sea")],
+        [service("rrdp", {"p": [owned, lone]}, [("sea-i", "sea", "p", [chart])])],
+        products=[custom, product("nginx", "nginx"), product("postgresql", "PostgreSQL")],
+    )
+    rows = s.services[0].instances[0].installations
+    assert [(i.installation_id, i.kind, i.owner_chart_installation_id) for i in rows] == [
+        ("pg", "software", None),
+        ("rrdp-rel", "chart", None),
+        ("nginx", "software", "rrdp-rel"),
+    ]

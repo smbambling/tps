@@ -520,10 +520,16 @@ def evaluate_service(
     instances: list[EvaluatedInstance] = []
     for i in s.instances:
         profile = profiles.get(i.component_profile_id)
+        charts = profile.chart_installations if profile else []
+        items = profile.installations if profile else []
+        chart_ids = {c.chart_installation_id for c in charts}
+        # Display order: independent software first (each followed by its runtime
+        # dependencies), then each chart followed by the components it owns (M23).
         installations = ctx.installations(
-            profile.installations if profile else (), helm.service_charts(s)
+            [x for x in items if x.owner_chart_installation_id not in chart_ids],
+            helm.service_charts(s),
         )
-        for chart in profile.chart_installations if profile else ():
+        for chart in charts:
             installations.append(
                 evaluate_installation(
                     installation_id=chart.chart_installation_id,
@@ -539,6 +545,16 @@ def evaluate_service(
                     config=ctx.config(chart.product_id),
                     kind="chart",
                     currency_note=ctx.chart_note(chart.product_id),
+                )
+            )
+            installations.extend(
+                ctx.installations(
+                    [
+                        x
+                        for x in items
+                        if x.owner_chart_installation_id == chart.chart_installation_id
+                    ],
+                    helm.service_charts(s),
                 )
             )
         instances.append(

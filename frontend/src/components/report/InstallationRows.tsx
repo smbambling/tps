@@ -1,12 +1,14 @@
 import type { EvaluatedInstallation } from '@/api/types'
 import { TableCell, TableRow } from '@/components/ui/table'
+import { installationDepths } from '@/lib/installations'
 
 import { LifecycleBadge, RunwayCell, VersionCell } from './badges'
 
 /** Cells after the name, in table order; any other key renders an empty cell. */
 export type InstallationColumn = 'version' | 'lifecycle' | 'support' | (string & {})
 
-/** Child rows for an owner's installations, in the backend's order. */
+/** Child rows for an owner's installations, in the backend's order; a chart's components and a
+ * runtime dependency nest one level under the row they belong to. */
 export function InstallationRows({
   installations,
   indent = 1,
@@ -16,15 +18,17 @@ export function InstallationRows({
   indent?: number
   columns: InstallationColumn[]
 }) {
+  const depths = installationDepths(installations)
   return (
     <>
-      {installations.map((inst) => (
+      {installations.map((inst, n) => (
         <TableRow key={`${inst.parent_installation_id ?? ''}/${inst.installation_id}`} className="bg-surface-muted">
           <TableCell />
-          <TableCell style={{ paddingLeft: `${indent * 1.25 + (inst.kind === 'runtime_dependency' ? 1.25 : 0)}rem` }}>
+          <TableCell style={{ paddingLeft: `${(indent + depths[n]) * 1.25}rem` }}>
             <span>{inst.product_display_name}</span>
             {inst.is_os_layer && <span className="ml-1 text-xs text-text-muted">OS</span>}
             {inst.kind === 'runtime_dependency' && <span className="ml-1 text-xs text-text-muted">runtime</span>}
+            {inst.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
           </TableCell>
           {columns.map((c) =>
             c === 'version' ? (

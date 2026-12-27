@@ -12,6 +12,7 @@ import type {
 } from '@/api/types'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { displayVersion, findingWhere } from '@/lib/format'
+import { installationDepths } from '@/lib/installations'
 import { productHref } from '@/lib/routes'
 
 import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, UpdatesCount, VersionCell } from './badges'
@@ -119,6 +120,7 @@ export function InstallationTable({
   caption: string
 }) {
   if (installations.length === 0) return <p className="text-sm text-text-muted">No software recorded.</p>
+  const depths = installationDepths(installations)
   return (
     <Table aria-label={caption}>
       <TableHeader>
@@ -136,9 +138,9 @@ export function InstallationTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {installations.map((i) => (
+        {installations.map((i, n) => (
           <TableRow key={`${i.parent_installation_id ?? ''}/${i.installation_id}`}>
-            <TableCell className={i.parent_installation_id || i.kind === 'runtime_dependency' ? 'pl-6' : undefined}>
+            <TableCell style={depths[n] ? { paddingLeft: `${0.75 + depths[n] * 1.25}rem` } : undefined}>
               <Link className="hover:underline" to={productHref(i.product_id)}>
                 {i.product_display_name}
               </Link>

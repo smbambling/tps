@@ -238,3 +238,10 @@ The M10–M15 checklists were never run in a browser. M16–M20 reworked most of
 - [x] Frontend tests for each fix; backend test for `instance_names`; DESIGN updated
 - [x] Notes on O-6 (summary cards on Home and Overview) from the screenshots; the decision stays open. With 8 platforms and 3 services, Home and Overview Platforms open with the same four cards and nearly the same names (Home 9 EOL across both kinds, Platforms 7); at 768 the cards wrap to 2 × 2 and take about 220 px before the first content. On Home the cards are the only overview before two long lists; on Overview they double as the status filter, which "+ Filter" could carry. Home's Ends soon and Unknown cards each name one record. The screenshots don't settle it: keep D-41 until there is more dev data
 - [x] Check off the M10, M12, M13, M14 and M15 review items
+
+## M23: Chart components nested under their chart
+Requested after M22: show a chart's components indented under the chart row, as runtime dependencies sit under their software.
+- [x] Domain: instance rows in `domain/evaluate.py` list independent software (with runtimes), then each chart followed by the components it owns; an owner not in the set stays independent; test
+- [x] Report rows: one nesting rule (`lib/installations.ts`) for Overview, Service matrix and the service detail table; chart rows tagged "chart" on Overview too; frontend tests
+- [x] DESIGN updated; screenshots at 768 and 1440 (PROM1 IAD, RRDP IAD)
+
