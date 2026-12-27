@@ -9,9 +9,11 @@ import { makeQueryClient } from '@/lib/queryClient'
 import { CatalogPage } from '@/pages/CatalogPage'
 import { CompletedWorkPage } from '@/pages/CompletedWorkPage'
 import { InventoryPage } from '@/pages/InventoryPage'
-import { HomePage } from '@/pages/HomePage'
 import { JiraPage } from '@/pages/JiraPage'
 import { OverviewPage } from '@/pages/OverviewPage'
+import { PlatformsPage } from '@/pages/PlatformsPage'
+import { ServicesPage } from '@/pages/ServicesPage'
+import { SoftwarePage } from '@/pages/SoftwarePage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { PlatformDetailPage } from '@/pages/detail/PlatformDetailPage'
 import { ProductDetailPage } from '@/pages/detail/ProductDetailPage'
@@ -24,11 +26,11 @@ import { NotFoundPage } from '@/pages/ResultPage'
 /** Route table; a data router so editors can guard unsaved changes (useBlocker). */
 export const routes = createRoutesFromElements(
   <Route element={<AppShell />}>
-    <Route index element={<HomePage />} />
-    <Route path="overview" element={<Navigate to="/overview/platforms" replace />} />
-    <Route path="overview/:tab" element={<OverviewPage />} />
-    {/* D-45: the Service matrix moved into Overview Services. */}
-    <Route path="matrix" element={<Navigate to="/overview/services" replace />} />
+    <Route index element={<OverviewPage />} />
+    {/* D-47: the list pages; each record's page sits under its list. */}
+    <Route path="platforms" element={<PlatformsPage />} />
+    <Route path="services" element={<ServicesPage />} />
+    <Route path="software" element={<SoftwarePage />} />
     <Route path="work" element={<CompletedWorkPage />} />
     <Route path="inventory" element={<InventoryPage />} />
     <Route path="settings" element={<SettingsPage />} />

@@ -13,14 +13,20 @@ export const findSourcesHref = (id: string) => `${catalogEditHref(id, 'sources')
 export const platformEditHref = (id: string) => `/edit/platform/${encodeURIComponent(id)}`
 export const serviceEditHref = (id: string) => `/edit/service/${encodeURIComponent(id)}`
 
-/** Home's view for a team (D-46); empty values clear what Home had stored. */
-export function homeHref(team_id: string): string {
-  // focus_all is reset too: the count on Overview is of the default suggestions (D-41).
+/** Overview's view for a team (D-46, D-47); empty values clear what Overview had stored. */
+export function overviewHref(team_id: string): string {
+  // focus_all is reset too: the count on the list pages is of the default suggestions (D-41).
   return `/?${new URLSearchParams({ team_id, focus_all: '', focus_page: '' })}`
 }
 
-/** An Overview tab filtered to a status and team (Home's summary line, D-46). */
-export function overviewHref(tab: 'platforms' | 'services' | 'software', params: Record<string, string> = {}): string {
-  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v))
-  return `/overview/${tab}${q.size ? `?${q}` : ''}`
+export type ListPage = 'platforms' | 'services' | 'software'
+
+/**
+ * A list page (D-47) filtered to a status (none: all) and team, from Overview. The search and
+ * page are cleared so the list holds what Overview counted; the team is the list pages' shared one.
+ */
+export function listHref(page: ListPage, params: { status?: string; team_id?: string } = {}): string {
+  // Empty values clear what the page had stored (usePreservedViewState).
+  const q = new URLSearchParams({ status: params.status ?? '', team_id: params.team_id ?? '', q: '', page: '' })
+  return `/${page}?${q}`
 }

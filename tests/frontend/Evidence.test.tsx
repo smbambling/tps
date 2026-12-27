@@ -61,7 +61,7 @@ test('refresh evidence posts, refetches the report, keeps the view, and lists fa
     'GET /report/overview/platforms': () => empty,
     'POST /evidence/refresh': () => RUN,
   })
-  renderApp('/overview/platforms?team_id=ops')
+  renderApp('/platforms?team_id=ops')
   await screen.findByText('No matches for these filters')
   expect(screen.getByLabelText('Evidence status')).toHaveTextContent('Evidence never refreshed')
   const before = api.find('GET', '/report/overview/platforms').length
@@ -70,7 +70,7 @@ test('refresh evidence posts, refetches the report, keeps the view, and lists fa
 
   await waitFor(() => expect(api.find('POST', '/evidence/refresh')).toHaveLength(1))
   await waitFor(() => expect(api.find('GET', '/report/overview/platforms').length).toBeGreaterThan(before))
-  expect(currentLocation).toBe('/overview/platforms?team_id=ops')
+  expect(currentLocation).toBe('/platforms?team_id=ops')
   expect(screen.getByLabelText('Evidence status')).not.toHaveTextContent('never')
 
   // Footer: the status shows how many results to review and opens the drawer.

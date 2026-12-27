@@ -69,13 +69,13 @@ function home(params: URLSearchParams) {
   })
 }
 
-test('Home asks the backend for other rules and focus pages; both are kept in view state', async () => {
+test('Overview asks the backend for other rules and focus pages; both are kept in view state', async () => {
   const api = mockApi({ 'GET /report/home': (c) => home(c.params) })
   renderApp('/')
   const section = await screen.findByRole('region', { name: /where to focus/i })
   expect(await within(section).findByText('Critical with lifecycle risk')).toBeInTheDocument()
   expect(within(section).queryByText('Heavy Jira activity')).toBeNull()
-  // D-46: Needs attention left Home, so each suggestion shows its findings.
+  // D-46: Needs attention left Overview, so each suggestion shows its findings.
   expect(within(section).getByText(/PostgreSQL 10\.4/)).toBeInTheDocument()
   expect(within(section).queryByText(/in Needs attention/)).toBeNull()
   expect(screen.getByRole('heading', { name: /Where to focus/ })).toHaveTextContent('1 suggestion')
@@ -89,11 +89,11 @@ test('Home asks the backend for other rules and focus pages; both are kept in vi
 
   await userEvent.click(within(section).getByRole('button', { name: 'Next' }))
   expect(api.find('GET', '/report/home').at(-1)!.params.get('focus_page')).toBe('2')
-  expect(JSON.parse(sessionStorage.getItem('tps:view:home')!)).toMatchObject({ focus_all: '1', focus_page: '2' })
+  expect(JSON.parse(sessionStorage.getItem('tps:view:overview')!)).toMatchObject({ focus_all: '1', focus_page: '2' })
 })
 
-test('Home filters by team only; changing it returns to the first focus page (D-46)', async () => {
-  sessionStorage.setItem('tps:view:home', JSON.stringify({ focus_page: '2' }))
+test('Overview filters by team only; changing it returns to the first focus page (D-46)', async () => {
+  sessionStorage.setItem('tps:view:overview', JSON.stringify({ focus_page: '2' }))
   const api = mockApi({ 'GET /report/home': (c) => home(c.params) })
   renderApp('/')
   await screen.findByRole('region', { name: /where to focus/i })
@@ -105,8 +105,8 @@ test('Home filters by team only; changing it returns to the first focus page (D-
   expect(screen.getByLabelText('Active filters')).toHaveTextContent('Team: Ops')
 })
 
-test('a link from Overview sets Home to its team, with the default suggestions it counted', async () => {
-  sessionStorage.setItem('tps:view:home', JSON.stringify({ focus_all: '1', focus_page: '2' }))
+test('a link from a list page sets Overview to its team, with the default suggestions it counted', async () => {
+  sessionStorage.setItem('tps:view:overview', JSON.stringify({ focus_all: '1', focus_page: '2' }))
   const api = mockApi({ 'GET /report/home': (c) => home(c.params) })
   renderApp('/?team_id=ops&focus_all=&focus_page=')
   await screen.findByRole('region', { name: /where to focus/i })

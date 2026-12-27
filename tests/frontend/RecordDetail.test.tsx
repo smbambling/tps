@@ -106,7 +106,7 @@ test('unknown record shows a not-found state', async () => {
   mockApi({ 'GET /report/platforms/nope': () => ({ status: 404, body: { detail: 'platform nope not found' } }) })
   renderApp('/platforms/nope')
   expect(await screen.findByRole('heading', { name: 'Record not found' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Back to Overview' })).toHaveAttribute('href', '/overview/platforms')
+  expect(screen.getByRole('link', { name: 'Back to Platforms' })).toHaveAttribute('href', '/platforms')
 })
 
 test('inventory search filters both lists and names open the detail page', async () => {

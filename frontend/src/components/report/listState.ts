@@ -1,0 +1,54 @@
+import type { SummaryStatus } from '@/api/types'
+import type { ColumnDef } from '@/components/table/toolkit'
+import { useExpandedRows, usePreservedViewState, type SharedViewState } from '@/hooks/usePreservedViewState'
+import type { ListPage } from '@/lib/routes'
+
+// The Platforms, Services and Software pages (D-47): their view state and columns.
+
+export const LIST_PAGES: readonly ListPage[] = ['platforms', 'services', 'software']
+
+/** D-47: one team filter for the three list pages; changing it sends each back to page 1. */
+export const LIST_TEAM: SharedViewState = { key: 'lists', fields: ['team_id'], pages: LIST_PAGES, reset: ['page'] }
+
+export const LIST_DEFAULTS = { q: '', team_id: '', status: '', page: '1', open: '', sort: '' }
+export const LIST_CLEARED = { q: '', team_id: '', status: '', page: '1' }
+export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray']
+
+/** A list page's view state: its own status, search, page, sort and open rows, and the shared team. */
+export function useListState(page: ListPage) {
+  const [state, update] = usePreservedViewState(page, LIST_DEFAULTS, LIST_TEAM)
+  const [open, toggle] = useExpandedRows(state, update)
+  const status = STATUSES.includes(state.status as SummaryStatus) ? (state.status as SummaryStatus) : undefined
+  const params = { team_id: state.team_id || undefined, page: Number(state.page) || 1, status, q: state.q.trim() || undefined }
+  return { state, update, open, toggle, params, status }
+}
+
+export type ListState = ReturnType<typeof useListState>
+
+/** Column sorting only when every row is on one page, so it never sorts a partial list. */
+export function useSort(t: ListState, total: number, pageSize: number) {
+  const enabled = total <= pageSize
+  return { sort: enabled ? t.state.sort : '', enabled, onSort: (s: string) => t.update({ sort: s }) }
+}
+
+export type ListSort = ReturnType<typeof useSort>
+
+export const OWNER_COLUMNS: ColumnDef[] = [
+  { key: 'name', label: 'Name', hideable: false },
+  { key: 'team', label: 'Team' },
+  { key: 'version', label: 'Version' },
+  { key: 'lifecycle', label: 'Lifecycle' },
+  { key: 'support', label: 'Support ends', hideable: false },
+]
+
+/** Columns after the name, for child rows (empty cells under Team and Software). */
+export function childColumns(show: (c: string) => boolean, software = false): string[] {
+  return [
+    ...(show('team') ? ['team'] : []),
+    ...(show('version') ? ['version'] : []),
+    ...(show('lifecycle') ? ['lifecycle'] : []),
+    'support',
+    ...(software && show('software') ? ['software'] : []),
+    'actions',
+  ]
+}

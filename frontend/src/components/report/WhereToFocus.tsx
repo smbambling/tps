@@ -12,7 +12,7 @@ import { TOOLTIPS } from './tooltips'
 /**
  * Renders one page of the backend's "Where to focus" suggestions (D-18, D-41). The rules,
  * their facts, their order, the "Show other rules" filter and the paging all come from
- * domain/; this only draws them. Home is the only page with it (D-41, D-46: five records a page,
+ * domain/; this only draws them. Overview is the only page with it (D-41, D-46: five records a page,
  * each suggestion with its findings).
  */
 export function WhereToFocus({

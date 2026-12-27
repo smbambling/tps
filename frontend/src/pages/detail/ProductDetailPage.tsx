@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 
 import { useLabels, useProductDetail } from '@/api/queries'
 import { MetaLine, PageHeader, Section } from '@/components/page/Page'
+import { LIST_TEAM } from '@/components/report/listState'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
 import { DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
 import { FindingList } from '@/components/report/detail'
@@ -32,12 +33,12 @@ export function ProductDetailPage() {
   const q = useProductDetail(id)
   const { label } = useLabels()
   const d = q.data
-  if (!d) return <DetailState error={q.error} back={`/overview/software${preservedSearch('overview:software')}`} backLabel="Back to Overview" onRetry={() => void q.refetch()} />
+  if (!d) return <DetailState error={q.error} back={`/software${preservedSearch('software', LIST_TEAM)}`} backLabel="Back to Software" onRetry={() => void q.refetch()} />
   const p = d.product
   return (
     <div className="max-w-6xl space-y-6">
       <div className="space-y-2">
-        <BackLink to={`/overview/software${preservedSearch('overview:software')}`}>Overview</BackLink>
+        <BackLink to={`/software${preservedSearch('software', LIST_TEAM)}`}>Software</BackLink>
         <PageHeader
           title={p.display_name}
           description={<MetaLine items={[label('PackageType', p.package_type), `Used in ${p.installation_count} place${p.installation_count === 1 ? '' : 's'}`, p.chart_deprecated && <DeprecatedChartTag key="dep" pageUrl={p.chart_page_url} />, p.newest_line_policy_url && <NewestLinePolicyLink key="policy" url={p.newest_line_policy_url} />]} />}

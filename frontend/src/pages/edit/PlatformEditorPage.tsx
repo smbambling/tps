@@ -344,7 +344,7 @@ function PlatformForm({
               <h3 className="text-sm font-semibold">Suite software</h3>
               <p className="text-xs text-text-muted">
                 Record the suite product (e.g. OpenShift) and its version here. An integrated suite shows as a single
-                row in the Overview, with this version inline.
+                row on Platforms, with this version inline.
               </p>
               <InstallationsEditor
                 value={draft.installations}

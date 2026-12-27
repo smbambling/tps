@@ -1,10 +1,11 @@
 import { SearchIcon, SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { LinkButton } from '@/components/page/LinkButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { preservedSearch } from '@/hooks/usePreservedViewState'
+import { LIST_TEAM } from '@/components/report/listState'
+import { preservedSearch, type SharedViewState } from '@/hooks/usePreservedViewState'
 import { areaOf, lastPage, rememberPage, type Area } from '@/lib/areas'
 import { AppMark } from '@/components/brand/AppMark'
 import { cn } from '@/lib/utils'
@@ -13,13 +14,16 @@ import { CommandMenu } from './CommandMenu'
 import { useCommandShortcut } from './useCommandShortcut'
 import { EvidenceFooter } from './EvidenceDrawer'
 
-type NavItem = { to: string; label: string; key: string | null }
+/** `also`: other paths under the item, such as a list page's record pages. */
+type NavItem = { to: string; label: string; key: string | null; shared?: SharedViewState; also?: string[] }
 
-// D-30: the sidebar lists only the current area's pages.
+// D-30: the sidebar lists only the current area's pages; D-47 names the Report pages.
 const NAV: Record<Area, NavItem[]> = {
   report: [
-    { to: '/', label: 'Home', key: 'home' },
-    { to: '/overview', label: 'Overview', key: 'overview' },
+    { to: '/', label: 'Overview', key: 'overview' },
+    { to: '/platforms', label: 'Platforms', key: 'platforms', shared: LIST_TEAM },
+    { to: '/services', label: 'Services', key: 'services', shared: LIST_TEAM },
+    { to: '/software', label: 'Software', key: 'software', shared: LIST_TEAM, also: ['/products'] },
     { to: '/work', label: 'Completed work', key: 'work' },
   ],
   manage: [
@@ -29,15 +33,14 @@ const NAV: Record<Area, NavItem[]> = {
   ],
 }
 
-function overviewHref(): string {
-  const tab = sessionStorage.getItem('tps:overview:tab') ?? 'platforms'
-  return `/overview/${tab}${preservedSearch(`overview:${tab}`)}`
+function hrefOf(n: NavItem): string {
+  return n.key ? `${n.to}${preservedSearch(n.key, n.shared)}` : n.to
 }
 
-function hrefOf(n: NavItem): string {
-  if (n.key === 'overview') return overviewHref()
-  if (n.key === 'home') return `/${preservedSearch('home')}`
-  return n.key ? `${n.to}${preservedSearch(n.key)}` : n.to
+/** The item for this page: its own path, or a page under it (a record's page under its list). */
+function isCurrent(n: NavItem, pathname: string): boolean {
+  if (n.to === '/') return pathname === '/'
+  return [n.to, ...(n.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
 /** Report | Manage switch: a segmented control; each side returns to its last page. */
@@ -97,21 +100,19 @@ export function AppShell() {
         </div>
         <nav className="flex flex-col gap-0.5 px-3" aria-label={area === 'report' ? 'Report' : 'Manage'}>
           {NAV[area].map((n) => (
-            <NavLink
+            <Link
               key={n.to}
-              end={n.to === '/'}
               to={hrefOf(n)}
-              className={({ isActive }) =>
-                cn(
-                  'flex h-8 items-center rounded-md px-2 text-sm transition-colors',
-                  isActive || location.pathname.startsWith(`${n.to}/`)
-                    ? 'bg-surface font-medium text-text shadow-raised'
-                    : 'text-text-muted hover:text-text',
-                )
-              }
+              aria-current={isCurrent(n, location.pathname) ? 'page' : undefined}
+              className={cn(
+                'flex h-8 items-center rounded-md px-2 text-sm transition-colors',
+                isCurrent(n, location.pathname)
+                  ? 'bg-surface font-medium text-text shadow-raised'
+                  : 'text-text-muted hover:text-text',
+              )}
             >
               {n.label}
-            </NavLink>
+            </Link>
           ))}
         </nav>
         <div className="mt-auto flex items-end gap-1 border-t p-3">

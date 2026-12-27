@@ -9,7 +9,7 @@ test('the sidebar shows one area at a time and switching returns to its last pag
   mockApi({ 'GET /report/home': () => ({ status: 500, body: { detail: 'x' } }) })
   renderApp('/')
   const report = screen.getByRole('navigation', { name: 'Report' })
-  expect(report).toHaveTextContent(/Home.*Overview.*Completed work/)
+  expect(report).toHaveTextContent(/^Overview.*Platforms.*Services.*Software.*Completed work$/)
   // D-45: no Service matrix page.
   expect(within(report).queryByText('Service matrix')).not.toBeInTheDocument()
   expect(within(report).queryByText('Catalog')).not.toBeInTheDocument()
@@ -27,5 +27,5 @@ test('unknown paths show Record not found with a way back', async () => {
   mockApi({})
   renderApp('/nope')
   expect(await screen.findByRole('heading', { name: 'Record not found' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/')
+  expect(screen.getByRole('link', { name: 'Back to Overview' })).toHaveAttribute('href', '/')
 })

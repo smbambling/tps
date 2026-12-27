@@ -21,7 +21,7 @@ test('rebuild calls the API and keeps the section and filters', async () => {
     'GET /report/overview/services': () => ({ ...empty, service_rollup: ROLLUP }),
     'POST /report/rebuild': () => META,
   })
-  renderApp('/overview/services?team_id=ops')
+  renderApp('/services?team_id=ops')
   await screen.findByText('No matches for these filters')
   const before = api.find('GET', '/report/overview/services').length
 
@@ -30,13 +30,13 @@ test('rebuild calls the API and keeps the section and filters', async () => {
 
   await waitFor(() => expect(api.find('POST', '/report/rebuild')).toHaveLength(1))
   await waitFor(() => expect(api.find('GET', '/report/overview/services').length).toBeGreaterThan(before))
-  expect(currentLocation).toBe('/overview/services?team_id=ops')
+  expect(currentLocation).toBe('/services?team_id=ops')
   expect(api.find('GET', '/report/overview/services').at(-1)!.params.get('team_id')).toBe('ops')
   expect(screen.getByLabelText('Active filters')).toHaveTextContent('Team: Ops')
 })
 
 test('the sidebar spells out what TPS stands for', async () => {
   mockApi({ 'GET /report/overview/services': () => ({ ...empty, service_rollup: ROLLUP }) })
-  renderApp('/overview/services')
+  renderApp('/services')
   expect(await screen.findByText('Technology Portfolio & Strategy')).toBeInTheDocument()
 })

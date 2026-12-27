@@ -15,7 +15,7 @@ import type {
 } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { formatDate, formatMonth, formatMonthRange } from '@/lib/format'
-import { itemHref, overviewHref } from '@/lib/routes'
+import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { BandIcon, ColumnHeader } from './badges'
@@ -24,12 +24,12 @@ import { BAND_TONE, WORK_FILL } from './statusTone'
 import { UpdateIcon } from './SummaryCards'
 import { TOOLTIPS } from './tooltips'
 
-// Home, the leadership view (D-46). Every number is the backend's (domain/home.py); this
+// Overview, the leadership view (D-46, D-47). Every number is the backend's (domain/home.py); this
 // file only lays them out. Bars always have their counts written beside them.
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** A Home panel: one heading, an optional muted line or link at the right. */
+/** An Overview panel: one heading, an optional muted line or link at the right. */
 export function Panel({
   id,
   title,
@@ -66,7 +66,7 @@ const STATUS_TONE: Record<Exclude<SummaryStatus, 'update'>, 'error' | 'warning' 
   gray: 'neutral',
 }
 
-/** Records by status, each number a link to the Overview tab holding them, filtered. */
+/** Records by status, each number a link to the list page holding them, filtered (D-47). */
 export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_id: string }) {
   const { label } = useLabels()
   return (
@@ -77,7 +77,7 @@ export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_i
         return (
           <Link
             key={s.status}
-            to={overviewHref(tab, { status: s.status, team_id })}
+            to={listHref(tab, { status: s.status, team_id })}
             className="inline-flex items-center gap-1.5 hover:underline"
             aria-label={`${s.count} ${word}: ${plural(s.platform_count, 'platform')}, ${plural(s.service_count, 'service')}`}
           >
@@ -327,8 +327,8 @@ function SoftwareBar({ rollup }: { rollup: ReportRollup }) {
   )
 }
 
-function topLink(shown: number, total: number) {
-  return total > shown ? `Top ${shown} of ${total}, all on Overview` : `All ${total} shown`
+function topLink(shown: number, total: number, page: string) {
+  return total > shown ? `Top ${shown} of ${total}, all on ${page}` : `All ${total} shown`
 }
 
 export function ServicesPanel({ rows, total, team_id }: { rows: HomeRecordRow[]; total: number; team_id: string }) {
@@ -339,8 +339,8 @@ export function ServicesPanel({ rows, total, team_id }: { rows: HomeRecordRow[];
       tip={TOOLTIPS.homeServices}
       aside={
         total > 0 && (
-          <Link className="text-primary hover:underline" to={overviewHref('services', { team_id })}>
-            {topLink(rows.length, total)}
+          <Link className="text-primary hover:underline" to={listHref('services', { team_id })}>
+            {topLink(rows.length, total, 'Services')}
           </Link>
         )
       }
@@ -391,8 +391,8 @@ export function PlatformsPanel({ rows, total, team_id }: { rows: HomeRecordRow[]
       className="p-0 pt-4 [&>div:first-child]:px-4"
       aside={
         total > 0 && (
-          <Link className="text-primary hover:underline" to={overviewHref('platforms', { team_id })}>
-            {topLink(rows.length, total)}
+          <Link className="text-primary hover:underline" to={listHref('platforms', { team_id })}>
+            {topLink(rows.length, total, 'Platforms')}
           </Link>
         )
       }

@@ -11,7 +11,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 ## 2. Inventory editing
 1. Add or edit a platform or service: select its software products, record each installation's version and assessments, then save. Save shows a review only when there are warnings or blocking issues (D-4).
 2. **Multi-instance services:** pick the instance before editing its software. Each instance's versions are edited independently (e.g. SEA on PostgreSQL 10.4, IAD on 15.2). A product definition never holds a version shared across instances.
-3. When "Edit service" is opened from an instance row (Overview Services), the instance being viewed is already selected.
+3. When "Edit service" is opened from an instance row (the Services page), the instance being viewed is already selected.
 4. **Duplicate** a platform, service, or instance:
    - Highlight names and IDs that need review.
    - Let the user choose a shared or separate Jira component.
@@ -23,7 +23,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 6. **Removal:**
    - Lives under *More actions*, next to *Review changes*.
    - Shows a preview and asks for confirmation.
-   - On success: clear the preview, return to the inventory, and remove the record from Overview.
+   - On success: clear the preview, return to the inventory, and remove the record from the report.
    - *(legacy)* A platform still referenced by a service cannot be removed.
    - *(legacy)* Removal keeps historical Jira metrics and catalog products.
 7. **Environments (D-43):**
@@ -53,16 +53,18 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 13. **Release line activity for charts (D-44):** a chart row with no lifecycle evidence gets Quiet line and Likely unsupported from its own chart versions (major.minor lines), and a chart-owned component whose product has no lifecycle evidence gets them from its product's releases. The chart upgrade stays the component's update arrow (D-34); the tiers are facts beside it. Where to focus cites the chart, or the component with its chart.
 
 ## 4. Report views
-- **Home** (D-46) is the leadership view, for the team filter (kept in Home's view state). Counts and dates only, every one computed in `domain/home.py`:
-  - **Summary line:** platforms and services by status (EOL, Ends soon, Updates available, Unknown; an update also counts under its band) of N records, and "N of M installations have support dates" (each installation once; a shared software set once). Each number links to the Overview tab holding its records, filtered to its status.
+- **Report pages (D-47):** the sidebar lists **Overview** (`/`), **Platforms** (`/platforms`), **Services** (`/services`), **Software** (`/software`) and **Completed work**. A record's page sits under its list (`/platforms/<id>`, `/services/<id>`; a product's stays `/products/<id>`), and its back link returns to that list's view.
+- **Overview** (D-46, D-47) is the leadership view, for the team filter (kept in Overview's view state). Counts and dates only, every one computed in `domain/home.py`:
+  - **Summary line:** platforms and services by status (EOL, Ends soon, Updates available, Unknown; an update also counts under its band) of N records, and "N of M installations have support dates" (each installation once; a shared software set once). Each number links to the list page holding its records (Platforms, else Services), filtered to its status and team, with the search and page cleared.
   - **Support ends:** each product version (major.minor, else as recorded) past its end of support, with where it runs (one record by name, else "N platforms"), its end date and full calendar months past end, oldest first; then versions ending in the next 12 months, and versions with no support date.
   - **Completed work by month:** the 12 calendar months up to the assessment date, tickets by work type, each ticket once however many records it is attributed to (no matching component or no resolved date: left out); the unplanned share of each three-month group (count and %).
   - **Status by service** and **Platforms most at risk:** the first 5 in the report's risk order (`sort_key`), with the total: software by support-ends band (each product once at its most-at-risk installation), the EOL versions by name, the oldest end date (services) or the record's support ends (platforms), products and instances, tickets and unplanned tickets in the last 12 months.
   - **Where to focus:** the default suggestions, 5 records a page, with the total and "Show other rules"; each suggestion shows its findings.
-  - Home has no summary cards, no Needs attention list and no record-kind filter.
-- **Overview** has three tabs: **Platforms**, **Services**, and **Software**. Each is tables only: summary cards (the status filter), toolbar, table, with its own pagination.
-  - Each tab can be filtered by team.
-  - One line above the table gives Home's default focus suggestions for the same team and links there: "2 focus suggestions on Home". Hidden when 0. Computed by the backend with Home's rules, so it matches Home.
+  - "Top 5 of 8, all on Platforms" (or Services) links to the list page for the same team.
+  - Overview has no summary cards, no Needs attention list and no record-kind filter.
+- **Platforms, Services and Software** are list pages (D-47), each tables only: summary cards (the status filter), toolbar (search, "+ Filter", Expand all / Collapse all, table settings), table, with its own pagination. No tab bar.
+  - The **team filter is shared** by the three: choosing a team on one shows it on the others and sends them back to their first page. Status, search, page, sort and open rows belong to each page. Overview and Completed work keep their own team filter.
+  - One line above the table gives Overview's default focus suggestions for the same team and links there: "2 focus suggestions on Overview". Hidden when 0. Computed by the backend with Overview's rules, so it matches Overview.
 - **Services** keep their nesting. Each service and instance row also counts its software by support-ends band, each product once at its most-at-risk installation (D-45).
 - **Software** lists every installation of a product, including all OpenShift installations, and shows only the most-at-risk version, with no "+2".
 - **Platform rows:**
@@ -85,7 +87,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
   - Don't repeat the same finding.
 - **Update indicators** live in the Version column (e.g. `15.2 → 15.20`), not in a separate column.
 - **Assessment labels** use the editor's dropdown values. For documentation these are: Not assessed, None, Basic, Operational, Complete and current.
-- **Where to focus:** a small section on Home of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28; placement and paging in D-46.
+- **Where to focus:** a small section on Overview of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28; placement and paging in D-46.
 - No offline, Markdown, or print export in v1 (D-6).
 
 ## 5. Business rules

@@ -14,6 +14,7 @@ import {
   StatusSummary,
   WorkFacts,
 } from '@/components/report/detail'
+import { LIST_TEAM } from '@/components/report/listState'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
 import { serviceHref } from '@/lib/routes'
 import { LinkButton } from '@/components/page/LinkButton'
@@ -25,12 +26,12 @@ export function PlatformDetailPage() {
   const q = usePlatformDetail(id)
   const { label } = useLabels()
   const d = q.data
-  if (!d) return <DetailState error={q.error} back={`/overview/platforms${preservedSearch('overview:platforms')}`} backLabel="Back to Overview" onRetry={() => void q.refetch()} />
+  if (!d) return <DetailState error={q.error} back={`/platforms${preservedSearch('platforms', LIST_TEAM)}`} backLabel="Back to Platforms" onRetry={() => void q.refetch()} />
   const p = d.platform
   return (
     <div className="max-w-6xl space-y-6">
       <div className="space-y-2">
-        <BackLink to={`/overview/platforms${preservedSearch('overview:platforms')}`}>Overview</BackLink>
+        <BackLink to={`/platforms${preservedSearch('platforms', LIST_TEAM)}`}>Platforms</BackLink>
         <PageHeader
           title={p.display_name}
           description={<MetaLine items={[label('PlatformCategory', p.category), label('PlatformModel', p.platform_model), p.team_name]} />}

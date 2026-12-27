@@ -23,31 +23,69 @@ function writeStored(key: string, state: ViewState) {
   sessionStorage.setItem(storageKey(key), JSON.stringify(state))
 }
 
-/** `?a=1&b=2` for links into a section, restoring its last stored state. */
-export function preservedSearch(key: string): string {
+/**
+ * View state some sections hold in common (D-47: the team filter of Platforms, Services
+ * and Software): `fields` are stored once under `key`; when one changes, each of `pages`
+ * forgets its `reset` fields (e.g. back to page 1), so none opens on a page of another filter.
+ */
+export interface SharedViewState {
+  key: string
+  fields: readonly string[]
+  pages: readonly string[]
+  reset: readonly string[]
+}
+
+/** `?a=1&b=2` for links into a section, restoring its last stored state (and any shared state). */
+export function preservedSearch(key: string, shared?: SharedViewState): string {
   const params = new URLSearchParams()
-  for (const [k, v] of Object.entries(readStored(key))) if (v) params.set(k, v)
+  const stored = { ...readStored(key), ...(shared ? pick(readStored(shared.key), shared.fields) : {}) }
+  for (const [k, v] of Object.entries(stored)) if (v) params.set(k, v)
   const qs = params.toString()
   return qs ? `?${qs}` : ''
 }
 
-export function usePreservedViewState<T extends ViewState>(key: string, defaults: T): [T, (patch: Partial<T>) => void] {
+function pick(state: ViewState, fields: readonly string[]): ViewState {
+  return Object.fromEntries(Object.entries(state).filter(([k]) => fields.includes(k)))
+}
+
+/** Writes a section's state, splitting off the shared fields (D-47). */
+function writeState(key: string, state: ViewState, shared?: SharedViewState) {
+  if (!shared) return writeStored(key, state)
+  writeStored(key, Object.fromEntries(Object.entries(state).filter(([k]) => !shared.fields.includes(k))))
+  const before = readStored(shared.key)
+  const after = { ...before, ...pick(state, shared.fields) }
+  if (shared.fields.some((f) => (before[f] ?? '') !== (after[f] ?? ''))) {
+    for (const page of shared.pages) {
+      if (page === key) continue
+      const stored = readStored(page)
+      for (const f of shared.reset) delete stored[f]
+      writeStored(page, stored)
+    }
+  }
+  writeStored(shared.key, after)
+}
+
+export function usePreservedViewState<T extends ViewState>(
+  key: string,
+  defaults: T,
+  shared?: SharedViewState,
+): [T, (patch: Partial<T>) => void] {
   const [params, setParams] = useSearchParams()
   const defaultsKey = JSON.stringify(defaults)
   const stable = useMemo(() => JSON.parse(defaultsKey) as T, [defaultsKey])
 
   const state = useMemo(() => {
-    const out = { ...stable, ...readStored(key) } as ViewState
+    const out = { ...stable, ...readStored(key), ...(shared ? pick(readStored(shared.key), shared.fields) : {}) } as ViewState
     for (const k of Object.keys(stable)) {
       const v = params.get(k)
       if (v !== null) out[k] = v
     }
     return out as T
-  }, [key, params, stable])
+  }, [key, params, stable, shared])
 
   // Keep URL and storage in step with the resolved state (e.g. restored from storage).
   useEffect(() => {
-    writeStored(key, state)
+    writeState(key, state, shared)
     const next = new URLSearchParams(params)
     let changed = false
     for (const [k, v] of Object.entries(state)) {
@@ -59,14 +97,14 @@ export function usePreservedViewState<T extends ViewState>(key: string, defaults
       }
     }
     if (changed) setParams(next, { replace: true })
-  }, [key, state, params, setParams, stable])
+  }, [key, state, params, setParams, stable, shared])
 
   const update = useCallback(
     (patch: Partial<T>) => {
       setParams(
         (prev) => {
           const merged = { ...state, ...patch } as ViewState
-          writeStored(key, merged)
+          writeState(key, merged, shared)
           const next = new URLSearchParams(prev)
           for (const [k, v] of Object.entries(merged)) {
             if (v && v !== stable[k]) next.set(k, v)
@@ -77,7 +115,7 @@ export function usePreservedViewState<T extends ViewState>(key: string, defaults
         { replace: true },
       )
     },
-    [key, setParams, state, stable],
+    [key, setParams, state, stable, shared],
   )
 
   return [state, update]

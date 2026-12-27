@@ -1,6 +1,6 @@
 import { ChevronLeftIcon, SearchIcon } from 'lucide-react'
 import { Link } from 'react-router'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -20,6 +20,15 @@ export function PageHeader({
   actions?: ReactNode
   className?: string
 }) {
+  // The browser tab names the page (D-47: "Overview | TPS").
+  useEffect(() => {
+    if (typeof title !== 'string') return
+    const before = document.title
+    document.title = `${title} | TPS`
+    return () => {
+      document.title = before
+    }
+  }, [title])
   return (
     <header className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
       <div className="min-w-0">

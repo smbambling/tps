@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { useServiceDetail } from '@/api/queries'
 import type { EvaluatedInstance } from '@/api/types'
 import { MetaLine, PageHeader, Section } from '@/components/page/Page'
+import { LIST_TEAM } from '@/components/report/listState'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
 import {
   AssessmentFacts,
@@ -28,8 +29,8 @@ export function ServiceDetailPage() {
     return (
       <DetailState
         error={q.error}
-        back={`/overview/services${preservedSearch('overview:services')}`}
-        backLabel="Back to Overview"
+        back={`/services${preservedSearch('services', LIST_TEAM)}`}
+        backLabel="Back to Services"
         onRetry={() => void q.refetch()}
       />
     )
@@ -38,7 +39,7 @@ export function ServiceDetailPage() {
   return (
     <div className="max-w-6xl space-y-6">
       <div className="space-y-2">
-        <BackLink to={`/overview/services${preservedSearch('overview:services')}`}>Overview</BackLink>
+        <BackLink to={`/services${preservedSearch('services', LIST_TEAM)}`}>Services</BackLink>
         <PageHeader
           title={s.display_name}
           description={

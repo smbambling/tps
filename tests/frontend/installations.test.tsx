@@ -61,7 +61,7 @@ test('Overview Services shows a chart\'s components indented under it, with a ch
       ],
     }),
   })
-  renderApp('/overview/services')
+  renderApp('/services')
   const table = await screen.findByRole('table')
   await userEvent.click(within(table).getByRole('button', { name: /expand PROM1$/i }))
   await userEvent.click(within(table).getByRole('button', { name: /expand PROM1 I/i }))

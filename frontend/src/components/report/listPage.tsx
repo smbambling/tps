@@ -1,0 +1,227 @@
+import { ChevronsDownUpIcon, ChevronsUpDownIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+
+import { useLabels } from '@/api/queries'
+import type { EvaluatedInstallation, SnapshotMeta, SummaryCard } from '@/api/types'
+import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
+import { EmptyNoMatches, SkeletonCards } from '@/components/page/States'
+import { ColumnHeader, VersionCell } from '@/components/report/badges'
+import { SummaryCards } from '@/components/report/SummaryCards'
+import { TOOLTIPS } from '@/components/report/tooltips'
+import {
+  ActiveFilters,
+  AddFilter,
+  SortableHead,
+  TableSettings,
+  type ActiveFilter,
+  type ColumnDef,
+} from '@/components/table/toolkit'
+import type { useTableSettings } from '@/components/table/tableState'
+import { Button } from '@/components/ui/button'
+import { TableHead } from '@/components/ui/table'
+import { LIST_CLEARED, STATUSES, type ListSort, type ListState } from '@/components/report/listState'
+
+// The Platforms, Services and Software pages (D-47): the pieces their tables share.
+
+/** The page's frame: its title and, below, its cards, toolbar and table. */
+export function ListPageFrame({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-4">
+      <PageHeader title={title} />
+      {children}
+    </div>
+  )
+}
+
+/** Search box that waits for a pause in typing before it narrows the list (the
+ *  backend searches every page). Follows outside changes such as Clear all. */
+function ListSearch({ t, label, placeholder }: { t: ListState; label: string; placeholder: string }) {
+  const [text, setText] = useState(t.state.q)
+  const [seen, setSeen] = useState(t.state.q)
+  if (seen !== t.state.q) {
+    setSeen(t.state.q)
+    setText(t.state.q)
+  }
+  const { q } = t.state
+  const { update } = t
+  useEffect(() => {
+    if (text === q) return
+    const timer = setTimeout(() => update({ q: text, page: '1' }), 300)
+    return () => clearTimeout(timer)
+  }, [text, q, update])
+  return <SearchInput label={label} placeholder={placeholder} value={text} onChange={setText} className="w-72" />
+}
+
+/** Expand all / Collapse all for the rows on this page; each row's own chevron
+ *  still opens just that row. */
+function ExpandAll({ t, keys }: { t: ListState; keys: string[] }) {
+  const allOpen = keys.length > 0 && keys.every((k) => t.open.has(k))
+  const onClick = () => {
+    const next = new Set(t.open)
+    for (const k of keys) {
+      if (allOpen) next.delete(k)
+      else next.add(k)
+    }
+    t.update({ open: [...next].join(',') })
+  }
+  return (
+    <Button size="sm" variant="outline" disabled={keys.length === 0} onClick={onClick}>
+      {allOpen ? <ChevronsDownUpIcon /> : <ChevronsUpDownIcon />}
+      {allOpen ? 'Collapse all' : 'Expand all'}
+    </Button>
+  )
+}
+
+/** Cards, then search, "+ Filter" (Team, Status), active filters with Clear all,
+ *  Expand all and table settings. */
+export function ListToolbar({
+  t,
+  meta,
+  summary,
+  of,
+  columns,
+  settings,
+  search,
+  expandKeys,
+}: {
+  t: ListState
+  meta: SnapshotMeta | undefined
+  summary: SummaryCard[] | undefined
+  of: string
+  columns: ColumnDef[]
+  settings: ReturnType<typeof useTableSettings>
+  search: { label: string; placeholder: string }
+  expandKeys: string[]
+}) {
+  const { label } = useLabels()
+  const teams = meta?.teams ?? []
+  const filters: ActiveFilter[] = []
+  if (t.state.q.trim())
+    filters.push({ key: 'q', label: `Search: ${t.state.q.trim()}`, onRemove: () => t.update({ q: '', page: '1' }) })
+  if (t.state.team_id)
+    filters.push({
+      key: 'team',
+      label: `Team: ${teams.find((x) => x.team_id === t.state.team_id)?.display_name ?? t.state.team_id}`,
+      onRemove: () => t.update({ team_id: '', page: '1' }),
+    })
+  if (t.status)
+    filters.push({
+      key: 'status',
+      label: `Status: ${label('SummaryStatus', t.status)}`,
+      onRemove: () => t.update({ status: '', page: '1' }),
+    })
+  return (
+    <>
+      {summary ? (
+        <SummaryCards
+          cards={summary}
+          of={of}
+          active={t.status ?? null}
+          onSelect={(s) => t.update({ status: s ?? '', page: '1' })}
+        />
+      ) : (
+        <SkeletonCards />
+      )}
+      <Toolbar>
+        <ListSearch t={t} {...search} />
+        <AddFilter
+          groups={[
+            {
+              key: 'team',
+              label: 'Team',
+              value: t.state.team_id,
+              onChange: (v) => t.update({ team_id: v, page: '1' }),
+              options: [{ value: '', label: 'All teams' }, ...teams.map((x) => ({ value: x.team_id, label: x.display_name }))],
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              value: t.state.status,
+              onChange: (v) => t.update({ status: v, page: '1' }),
+              options: [{ value: '', label: 'Any status' }, ...STATUSES.map((s) => ({ value: s, label: label('SummaryStatus', s) }))],
+            },
+          ]}
+        />
+        <ActiveFilters filters={filters} onClearAll={() => t.update(LIST_CLEARED)} />
+        <span className="ml-auto flex items-center gap-2">
+          <ExpandAll t={t} keys={expandKeys} />
+          <TableSettings columns={columns} settings={settings} />
+        </span>
+      </Toolbar>
+    </>
+  )
+}
+
+/** Nothing yet vs no matches (DESIGN.md §7). */
+export function ListEmpty({ t, nothing }: { t: ListState; nothing: ReactNode }) {
+  if (t.state.q.trim() || t.state.team_id || t.status) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
+  return <>{nothing}</>
+}
+
+
+export function NameHead({ label, s }: { label: string; s: ListSort }) {
+  return s.enabled ? (
+    <SortableHead column="name" sort={s.sort} onSort={s.onSort}>
+      {label}
+    </SortableHead>
+  ) : (
+    <TableHead>{label}</TableHead>
+  )
+}
+
+export function TeamHead({ s }: { s: ListSort }) {
+  const content = <ColumnHeader tip={TOOLTIPS.team}>Team</ColumnHeader>
+  return s.enabled ? (
+    <SortableHead column="team" sort={s.sort} onSort={s.onSort}>
+      {content}
+    </SortableHead>
+  ) : (
+    <TableHead>{content}</TableHead>
+  )
+}
+
+export function StatusHeads({ show, software = false }: { show: (c: string) => boolean; software?: boolean }) {
+  return (
+    <>
+      {show('version') && (
+        <TableHead>
+          <ColumnHeader tip={TOOLTIPS.version}>Version</ColumnHeader>
+        </TableHead>
+      )}
+      {show('lifecycle') && (
+        <TableHead>
+          <ColumnHeader tip={TOOLTIPS.lifecycle}>Lifecycle</ColumnHeader>
+        </TableHead>
+      )}
+      <TableHead>
+        <ColumnHeader tip={TOOLTIPS.supportEnds}>Support ends</ColumnHeader>
+      </TableHead>
+      {software && show('software') && (
+        <TableHead>
+          <ColumnHeader tip={TOOLTIPS.software}>Software</ColumnHeader>
+        </TableHead>
+      )}
+      <TableHead className="w-10">
+        <span className="sr-only">Actions</span>
+      </TableHead>
+    </>
+  )
+}
+
+/** Integrated suites show their software inline instead of expanding into duplicate rows. */
+export function InlineVersions({ installations }: { installations: EvaluatedInstallation[] }) {
+  const items = installations.filter((i) => i.kind === 'software')
+  // D-39: a suite with a single product shows its version alone; the row already names it.
+  const named = items.length > 1
+  return (
+    <span className="inline-flex flex-wrap gap-x-3">
+      {items.map((i) => (
+        <span key={i.installation_id} className="inline-flex items-center gap-1 text-xs">
+          {named && <span className="text-text-muted">{i.product_display_name}</span>}
+          <VersionCell inst={i} />
+        </span>
+      ))}
+    </span>
+  )
+}
+

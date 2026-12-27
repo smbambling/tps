@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CellTip } from '@/components/page/CellTip'
-import { homeHref } from '@/lib/routes'
+import { overviewHref } from '@/lib/routes'
 
 import { TOOLTIPS } from './tooltips'
 
@@ -77,27 +77,27 @@ export function SharedSetTag({ count, text }: { count: number; text: string }) {
 }
 
 /**
- * D-46: Overview's way back to Home's Where to focus, with the default suggestions the
- * backend counted for the same team. Hidden when 0.
+ * D-46, D-47: a list page's way back to Overview's Where to focus, with the default
+ * suggestions the backend counted for the same team. Hidden when 0.
  */
-export function HomeCounts({ focus, team_id }: { focus: number; team_id: string }) {
+export function FocusCounts({ focus, team_id }: { focus: number; team_id: string }) {
   if (focus === 0) return null
   return (
     <p className="flex items-center gap-1 text-xs">
-      <Link className="hover:underline" to={homeHref(team_id)}>
+      <Link className="hover:underline" to={overviewHref(team_id)}>
         <span className="font-mono tabular-nums">{focus}</span> {focus === 1 ? 'focus suggestion' : 'focus suggestions'} on
-        Home
+        Overview
       </Link>
       <Tooltip>
         <TooltipTrigger
           render={<span />}
           className="inline-flex cursor-help"
-          aria-label={`About these counts: ${TOOLTIPS.homeCounts}`}
+          aria-label={`About these counts: ${TOOLTIPS.focusCounts}`}
           tabIndex={0}
         >
           <InfoIcon aria-hidden className="size-3 text-text-muted" />
         </TooltipTrigger>
-        <TooltipContent className="max-w-sm">{TOOLTIPS.homeCounts}</TooltipContent>
+        <TooltipContent className="max-w-sm">{TOOLTIPS.focusCounts}</TooltipContent>
       </Tooltip>
     </p>
   )
