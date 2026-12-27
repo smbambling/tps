@@ -174,4 +174,4 @@ Rules for working through this plan:
 - [x] Settings: Environments editor (add, rename, reorder, remove), "In use" table with Add to list and Replace with…, preview → save
 - [x] Editor: Environment dropdown on the Instances step (Not set, list values, an unlisted current value marked), link to Settings; detail page shows the one environment
 - [x] Tooltips, SPEC, GLOSSARY and DESIGN updated; frontend tests
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440, before and after on the same data. Fixes: Settings Environments list columns follow the content width (inputs were 41 px at 768); In use table fits without scrolling (Instances truncates with a focusable tooltip, Add to list is an icon action, "not on the list" turns to an icon at fit step 3, Replace with… no longer collapses to its chevron); editor Instances step inputs and selects keep a minimum width and Software/Duplicate turn to icons at fit step 3 (at 768 the table then scrolls, §4 step 5); Jira drivers list uses the same columns

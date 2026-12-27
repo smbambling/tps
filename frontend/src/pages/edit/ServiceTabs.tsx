@@ -34,6 +34,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 export interface ServiceEditorState {
@@ -149,7 +150,9 @@ export function InstancesTab({
                 <TableHead>Name</TableHead>
                 <TableHead>Runs on</TableHead>
                 <TableHead>Environment</TableHead>
-                <TableHead className="w-72" />
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -166,7 +169,7 @@ export function InstancesTab({
                       <Input
                         aria-label={`Name of instance ${n + 1}`}
                         className={cn(
-                          'h-8',
+                          'h-8 min-w-24',
                           marks.has(`instances[${i.instance_id}].display_name`) && 'ring-2 ring-warning',
                         )}
                         value={i.display_name}
@@ -177,8 +180,10 @@ export function InstancesTab({
                       />
                     </TableCell>
                     <TableCell>
+                      {/* min-w-28: a percentage-width select adds nothing to the cell's minimum, so it collapsed. */}
                       <NativeSelect
                         size="sm"
+                        className="w-full min-w-28"
                         aria-label={`Platform for ${i.display_name}`}
                         value={i.hosting_platform_id}
                         onChange={(e) => setInstance(n, { hosting_platform_id: e.target.value })}
@@ -193,6 +198,7 @@ export function InstancesTab({
                     <TableCell>
                       <NativeSelect
                         size="sm"
+                        className="w-full min-w-28"
                         aria-label={`Environment for ${i.display_name}`}
                         value={i.environment ?? ''}
                         onChange={(e) => setInstance(n, { environment: e.target.value || null })}
@@ -209,17 +215,28 @@ export function InstancesTab({
                       </NativeSelect>
                     </TableCell>
                     <TableCell className="text-right whitespace-nowrap">
-                      <Button size="sm" variant="ghost" onClick={() => onOpenSoftware(n)}>
-                        <PackageIcon /> Software
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Duplicate ${i.display_name}`}
-                        onClick={() => state.onDuplicateInstance(n)}
-                      >
-                        <CopyIcon /> Duplicate
-                      </Button>
+                      {/* Fit to width step 3: the words hide; they stay in the hover and the accessible name. */}
+                      <Tooltip>
+                        <TooltipTrigger render={<Button size="sm" variant="ghost" onClick={() => onOpenSoftware(n)} />}>
+                          <PackageIcon /> <span className="group-data-[fit-icons]/table:sr-only">Software</span>
+                        </TooltipTrigger>
+                        <TooltipContent>Software for {i.display_name}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Duplicate ${i.display_name}`}
+                              onClick={() => state.onDuplicateInstance(n)}
+                            />
+                          }
+                        >
+                          <CopyIcon /> <span className="group-data-[fit-icons]/table:sr-only">Duplicate</span>
+                        </TooltipTrigger>
+                        <TooltipContent>Duplicate {i.display_name}</TooltipContent>
+                      </Tooltip>
                       <Button
                         size="sm"
                         variant="ghost"

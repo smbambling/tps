@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 
 import {
@@ -13,10 +13,12 @@ import {
 import type { EnvironmentUse, Environments } from '@/api/types'
 import { ConflictBanner, ErrorNote, ReviewPanel } from '@/components/inventory/editFlow'
 import { useSaveFlow } from '@/components/inventory/useEditFlow'
+import { IconAction } from '@/components/table/toolkit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
  * The Environments list (D-43): instances pick one value from it. Saved with the D-4 save
@@ -47,8 +49,8 @@ export function EnvironmentsEditor({ saved }: { saved: Environments }) {
 
   return (
     <section id="environments" aria-label="Environments" className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="text-base font-semibold">Environments</h2>
           <p className="text-xs text-text-muted">
             Each instance picks one environment from this list, so the same environment is never spelled two ways.
@@ -60,12 +62,13 @@ export function EnvironmentsEditor({ saved }: { saved: Environments }) {
       </div>
       {flow.conflict && <ConflictBanner onReload={() => void qc.invalidateQueries({ queryKey: keys.inventory })} />}
       <ErrorNote error={flow.error} />
-      <ul className="grid grid-cols-2 gap-2 md:grid-cols-3">
+      {/* Columns follow the content width, not the viewport: the sidebar keeps 240 px at every width. */}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2">
         {values.map((v, n) => (
           <li key={n} className="flex items-center gap-1">
             <Input
               aria-label={`Environment ${n + 1}`}
-              className="h-7 text-sm"
+              className="h-7 min-w-0 text-sm"
               value={v}
               onChange={(e) => setValues(values.map((x, i) => (i === n ? e.target.value : x)))}
             />
@@ -103,8 +106,10 @@ export function EnvironmentsEditor({ saved }: { saved: Environments }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Value</TableHead>
-                <TableHead>Instances</TableHead>
-                <TableHead className="w-96" />
+                <TableHead className="w-full">Instances</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -147,21 +152,42 @@ function UseRow({ use, saved, onAdd }: { use: EnvironmentUse; saved: Environment
       <TableRow>
         <TableCell className="font-mono text-xs">
           {use.value}
-          {!use.on_list && <span className="ml-2 font-sans text-warning">not on the list</span>}
+          {!use.on_list && (
+            // Fit to width step 3: the word becomes an icon; it stays in the hover and the accessible name.
+            <Tooltip>
+              <TooltipTrigger
+                render={<span tabIndex={0} />}
+                className="ml-2 inline-flex cursor-help items-center gap-1 font-sans text-warning"
+                aria-label="not on the list"
+              >
+                <TriangleAlertIcon aria-hidden className="hidden size-3.5 group-data-[fit-icons]/table:inline" />
+                <span className="group-data-[fit-icons]/table:sr-only">not on the list</span>
+              </TooltipTrigger>
+              <TooltipContent>Not on the Environments list. Add it to the list, or replace it.</TooltipContent>
+            </Tooltip>
+          )}
         </TableCell>
-        <TableCell className="max-w-64 truncate" title={names}>
-          <span className="tabular-nums">{use.instances.length}</span>: {names}
+        {/* w-full with max-w-0: Instances takes the room left and truncates, so the table fits without clipping. */}
+        <TableCell className="max-w-0 min-w-16">
+          <Tooltip>
+            <TooltipTrigger render={<span tabIndex={0} />} className="block truncate">
+              <span className="tabular-nums">{use.instances.length}</span>: {names}
+            </TooltipTrigger>
+            <TooltipContent className="max-w-sm">{names}</TooltipContent>
+          </Tooltip>
         </TableCell>
-        <TableCell className="text-right whitespace-nowrap">
+        <TableCell className="text-right">
           {onAdd && (
-            <Button size="sm" variant="ghost" onClick={onAdd}>
-              <PlusIcon /> Add to list
-            </Button>
+            <IconAction label={`Add ${use.value} to list`} onClick={onAdd}>
+              <PlusIcon />
+            </IconAction>
           )}
           {targets.length > 0 && (
             <span className="inline-flex items-center gap-1">
+              {/* w-auto: a percentage-width select adds nothing to the cell's minimum, so it collapsed to its chevron. */}
               <NativeSelect
                 size="sm"
+                className="[&_select]:w-auto"
                 aria-label={`Replace ${use.value} with`}
                 value={to}
                 onChange={(e) => {

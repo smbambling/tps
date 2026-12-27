@@ -53,9 +53,9 @@ test('Settings lists environments, saves edits and replaces an unlisted value af
 
   // In use: prod is not on the list; Replace with production asks first, then saves.
   const table = within(section).getByRole('table', { name: 'Environments in use' })
-  expect(within(table).getByText('not on the list')).toBeInTheDocument()
+  expect(within(table).getByLabelText('not on the list')).toBeInTheDocument()
   expect(within(table).getByText(/IRRd SEA, IRRd IAD/)).toBeInTheDocument()
-  expect(within(table).getByRole('button', { name: 'Add to list' })).toBeInTheDocument()
+  expect(within(table).getByRole('button', { name: 'Add prod to list' })).toBeInTheDocument()
   await userEvent.selectOptions(within(table).getByLabelText('Replace prod with'), 'production')
   await userEvent.click(within(table).getByRole('button', { name: 'Replace' }))
   expect(await within(table).findByText(/2 instances in IRRd move/)).toBeInTheDocument()

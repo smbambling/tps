@@ -44,7 +44,7 @@ export function DriversEditor({ saved, unknown }: { saved: JiraDrivers; unknown:
       </div>
       {flow.conflict && <ConflictBanner onReload={() => void qc.invalidateQueries({ queryKey: keys.jira })} />}
       <ErrorNote error={flow.error} />
-      <ul className="grid grid-cols-2 gap-2 md:grid-cols-3">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2">
         {values.map((v, n) => (
           <li key={n} className="flex items-center gap-1">
             <Input
