@@ -112,11 +112,13 @@ test('Home filters by record kind beside Team; changing it returns to the first 
   expect(api.find('GET', '/report/home').at(-1)!.params.get('kind')).toBeNull()
 })
 
-test('a link from Overview sets Home to its team and kind', async () => {
-  sessionStorage.setItem('tps:view:home', JSON.stringify({ kind: 'service', focus_page: '2' }))
+test('a link from Overview sets Home to its team and kind, with the default suggestions it counted', async () => {
+  sessionStorage.setItem('tps:view:home', JSON.stringify({ kind: 'service', focus_all: '1', focus_page: '2' }))
   const api = mockApi({ 'GET /report/home': (c) => home(c.params) })
-  renderApp('/?team_id=ops&kind=platform&focus_page=')
+  renderApp('/?team_id=ops&kind=platform&focus_all=&focus_page=')
   await screen.findByRole('region', { name: /where to focus/i })
   const last = api.find('GET', '/report/home').at(-1)!.params
   expect([last.get('team_id'), last.get('kind'), last.get('focus_page')]).toEqual(['ops', 'platform', '1'])
+  expect(last.get('focus_all')).toBeNull()
+  expect(screen.getByRole('checkbox', { name: 'Show other rules' })).not.toBeChecked()
 })

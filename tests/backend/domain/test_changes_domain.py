@@ -255,6 +255,20 @@ def test_unchanged_shared_profile_needs_no_choice():
     assert not p.is_blocked
 
 
+def test_edit_then_split_leaves_one_instance_on_the_set_and_needs_no_choice():
+    """Editing a shared set, then splitting one instance off in the same draft, changes the
+    set for the one instance left on it: no all/only-one choice is due (it was a dead end)."""
+    proposed = service(pg_version="15.20")
+    split = proposed.component_profiles[0].model_copy(
+        update={"profile_id": "irrd-sea-software", "display_name": "IRRD SEA software"}
+    )
+    proposed.component_profiles.append(split)
+    proposed.instances[0].component_profile_id = "irrd-sea-software"
+    p = evaluate(req("service", "irrd", proposed), service(), CTX).preview
+    assert "shared_profile_choice_required" not in codes(p)
+    assert not p.is_blocked
+
+
 def test_all_instances_choice_updates_shared_profile():
     choice = SharedProfileChoice(profile_id="shared", scope="all_instances")
     ev = evaluate(

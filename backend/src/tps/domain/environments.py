@@ -37,6 +37,23 @@ def in_use(
     return sorted(out, key=lambda u: (not u.on_list, order.get(u.value, 0), u.value.casefold()))
 
 
+def case_renames(current: Sequence[str], proposed: Sequence[str]) -> dict[str, str]:
+    """Saved values the edit only re-capitalises (`production` → `Production`): old → new.
+
+    Such a value can't be renamed with Replace, since the list can't hold both spellings,
+    so the list save renames it on the instances that use it as well. Any other rename of a
+    value in use is a removal plus an addition: blocked, done with Replace (D-43).
+    """
+    values = normalize(proposed)
+    added = [v for v in values if v not in current]
+    out: dict[str, str] = {}
+    for old in (v for v in current if v not in values):
+        matches = [v for v in added if v.casefold() == old.casefold()]
+        if len(matches) == 1:
+            out[old] = matches[0]
+    return out
+
+
 def list_preview(
     *,
     current: Sequence[str],
@@ -59,7 +76,24 @@ def list_preview(
             )
         )
     keep = set(values)
-    for removed in [v for v in current if v not in keep]:
+    renames = case_renames(current, values)
+    for old, new in renames.items():
+        users = uses.get(old, ())
+        if users:
+            services = sorted({i.service_name for i in users}, key=str.casefold)
+            impacts.append(
+                ImpactWarning(
+                    code="environment_renamed",
+                    # Changes the services that use it too: the user confirms it (D-4).
+                    severity="warning",
+                    message=(
+                        f"{len(users)} instance{'s' if len(users) != 1 else ''} in "
+                        f"{', '.join(services)} move from “{old}” to “{new}”."
+                    ),
+                    affected_ids=[i.instance_id for i in users],
+                )
+            )
+    for removed in [v for v in current if v not in keep and v not in renames]:
         users = uses.get(removed, ())
         if users:
             impacts.append(
@@ -83,6 +117,16 @@ def list_preview(
         if values != list(current)
         else []
     )
+    diffs += [
+        FieldDiff(
+            path=f"services[{i.service_id}].instances[{i.instance_id}].environment",
+            change_type="modified",
+            old_value=old,
+            new_value=new,
+        )
+        for old, new in renames.items()
+        for i in uses.get(old, ())
+    ]
     return ChangePreview(
         target_type="environments",
         target_id=TARGET_ID,

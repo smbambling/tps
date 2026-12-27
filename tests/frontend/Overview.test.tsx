@@ -266,7 +266,7 @@ test('Overview has no attention panels; one line links to Home with the tab\'s c
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
   expect(screen.queryByRole('region', { name: /where to focus/i })).toBeNull()
   const link = screen.getByRole('link', { name: '1 finding, 2 focus suggestions on Home' })
-  expect(link).toHaveAttribute('href', '/?team_id=ops&kind=platform&focus_page=')
+  expect(link).toHaveAttribute('href', '/?team_id=ops&kind=platform&focus_all=&focus_page=')
   expect(screen.getByLabelText(/^About these counts:/)).toBeInTheDocument()
 })
 
@@ -287,7 +287,7 @@ test('the Home line links with kind All from Software and is hidden when both co
   })
   renderApp('/overview/software')
   const link = await screen.findByRole('link', { name: '3 findings, 1 focus suggestion on Home' })
-  expect(link).toHaveAttribute('href', '/?team_id=&kind=&focus_page=')
+  expect(link).toHaveAttribute('href', '/?team_id=&kind=&focus_all=&focus_page=')
   await userEvent.click(screen.getByRole('tab', { name: 'Platforms' }))
   await screen.findByRole('table')
   expect(screen.queryByRole('link', { name: /on Home$/ })).toBeNull()

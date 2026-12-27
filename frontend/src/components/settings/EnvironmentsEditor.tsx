@@ -25,13 +25,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 export function EnvironmentsEditor({ saved }: { saved: Environments }) {
   const qc = useQueryClient()
   const [values, setValues] = useState(saved.values)
-  const body = useMemo(() => ({ base_revision: saved.revision, values }), [saved.revision, values])
+  // service_revisions: a capitalisation-only change renames the value on its instances too.
+  const body = useMemo(
+    () => ({ base_revision: saved.revision, values, service_revisions: saved.service_revisions }),
+    [saved.revision, saved.service_revisions, values],
+  )
   const dirty = JSON.stringify(values) !== JSON.stringify(saved.values)
   const flow = useSaveFlow({
     requestKey: JSON.stringify(body),
     preview: useCallback(() => previewEnvironments(body), [body]),
     commit: useCallback(() => saveEnvironments(body), [body]),
-    onSaved: useCallback(() => qc.invalidateQueries({ queryKey: keys.inventory }), [qc]),
+    onSaved: useCallback(async () => {
+      await invalidateAfterWrite(qc)
+    }, [qc]),
   })
   const move = (n: number, by: number) => {
     const next = [...values]
@@ -91,7 +97,7 @@ export function EnvironmentsEditor({ saved }: { saved: Environments }) {
           <h3 className="text-sm font-semibold">In use</h3>
           <p className="text-xs text-text-muted">
             Values instances use now. Replace with… moves every instance to a value on the list in one save; Add to
-            list keeps a value that isn't on it.
+            list keeps a value that isn't on it. Changing only a value's capitals renames it on its instances too.
           </p>
           <Table aria-label="Environments in use">
             <TableHeader>

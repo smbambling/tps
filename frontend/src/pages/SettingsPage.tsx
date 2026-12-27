@@ -22,9 +22,9 @@ export function SettingsPage() {
     <div className="max-w-5xl space-y-6">
       <PageHeader title="Settings" />
       <TeamsEditor />
-      {environments.data && <EnvironmentsEditor key={environments.data.revision} saved={environments.data} />}
+      {environments.data && <EnvironmentsEditor key={`environments-${environments.data.revision}`} saved={environments.data} />}
       {drivers.data && (
-        <DriversEditor key={drivers.data.revision} saved={drivers.data} unknown={status.data?.unknown_drivers ?? []} />
+        <DriversEditor key={`drivers-${drivers.data.revision}`} saved={drivers.data} unknown={status.data?.unknown_drivers ?? []} />
       )}
     </div>
   )

@@ -288,9 +288,10 @@ export function useJiraImport() {
 // Under the inventory key: service saves change which values are in use.
 export const useEnvironments = () =>
   useQuery({ queryKey: [...keys.inventory, 'environments'], queryFn: () => api<Environments>('/settings/environments') })
-export const previewEnvironments = (body: { base_revision: number; values: string[] }) =>
+type EnvironmentsChange = { base_revision: number; values: string[]; service_revisions: Record<string, number> }
+export const previewEnvironments = (body: EnvironmentsChange) =>
   api<ChangePreview>('/settings/environments/preview', { method: 'POST', body })
-export const saveEnvironments = (body: { base_revision: number; values: string[] }) =>
+export const saveEnvironments = (body: EnvironmentsChange) =>
   api<SaveResult>('/settings/environments/save', { method: 'POST', body })
 export const previewReplaceEnvironment = (body: EnvironmentReplace) =>
   api<ChangePreview>('/settings/environments/replace/preview', { method: 'POST', body })

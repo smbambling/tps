@@ -61,3 +61,34 @@ def test_replace_moves_unlisted_values_in_one_save(client, seeded, db):
     assert {i["environment"] for i in svc["instances"]} == {"production"}
     assert svc["meta"]["revision"] == got["service_revisions"]["irrd"] + 1
     assert client.get(BASE).json()["in_use"][0]["on_list"] is True
+
+
+def test_a_capitalisation_change_renames_the_value_on_its_instances(
+    client, seeded, service_payload
+):
+    service_payload["instances"][0]["environment"] = "production"
+    body = {
+        "target_type": "service",
+        "target_id": "irrd",
+        "base_revision": 1,
+        "payload": service_payload,
+    }
+    client.post("/api/v1/changes/save", json=body).raise_for_status()
+    got = client.get(BASE).json()
+    change = {
+        "base_revision": 0,
+        "values": ["Production", "staging", "development", "test"],
+        "service_revisions": {"irrd": got["service_revisions"]["irrd"] - 1},
+    }
+    assert client.post(f"{BASE}/save", json=change).status_code == 409
+    change["service_revisions"] = got["service_revisions"]
+    preview = client.post(f"{BASE}/preview", json=change).json()
+    assert [(i["code"], i["severity"]) for i in preview["impacts"]] == [
+        ("environment_renamed", "warning")
+    ]
+    client.post(f"{BASE}/save", json=change).raise_for_status()
+    svc = client.get("/api/v1/services/irrd").json()
+    assert svc["instances"][0]["environment"] == "Production"
+    assert svc["meta"]["revision"] == got["service_revisions"]["irrd"] + 1
+    after = client.get(BASE).json()
+    assert after["values"][0] == "Production" and after["in_use"][0]["on_list"] is True

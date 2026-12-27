@@ -77,3 +77,37 @@ def test_in_use_lists_list_values_first_then_the_others():
         ("staging", True),
         ("prod", False),
     ]
+
+
+def test_a_capitalisation_change_renames_a_used_value_instead_of_removing_it():
+    p = env.list_preview(
+        current=["production", "staging"],
+        proposed=["Production", "staging"],
+        base_revision=1,
+        uses={"production": [inst("sea"), inst("ams", "rrdp")]},
+    )
+    codes = {i.code: i for i in p.impacts}
+    assert set(codes) == {"environment_renamed"}
+    renamed = codes["environment_renamed"]
+    assert renamed.severity == "warning" and renamed.affected_ids == ["sea", "ams"]
+    assert "IRRD, RRDP move from “production” to “Production”" in renamed.message
+    assert [d.path for d in p.diffs][1:] == [
+        "services[irrd].instances[sea].environment",
+        "services[rrdp].instances[ams].environment",
+    ]
+
+
+def test_only_a_one_to_one_capitalisation_change_counts_as_a_rename():
+    assert env.case_renames(["production"], ["Production"]) == {"production": "Production"}
+    assert env.case_renames(["production"], ["prod"]) == {}
+    # Two new spellings of one value: a duplicate, not a rename.
+    assert env.case_renames(["production"], ["Production", "PRODUCTION"]) == {}
+    # The old spelling kept: nothing renamed.
+    assert env.case_renames(["production"], ["production", "Production"]) == {}
+    p = env.list_preview(
+        current=["production"],
+        proposed=["prod"],
+        base_revision=1,
+        uses={"production": [inst("sea")]},
+    )
+    assert {i.code for i in p.impacts} == {"environment_in_use"}

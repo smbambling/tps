@@ -158,13 +158,17 @@ def _profile_users(service: ServiceDraft) -> dict[str, list[str]]:
 
 
 def changed_shared_profiles(current: ServiceDraft, proposed: ServiceDraft) -> dict[str, list[str]]:
-    """Profiles used by 2+ instances (as saved) whose software or Helm charts the proposal
-    changes (charts belong to the set, D-42)."""
-    users = _profile_users(current)
+    """Profiles still shared by 2+ of their saved instances in the proposal whose software
+    or Helm charts the proposal changes (charts belong to the set, D-42). An instance the
+    proposal moves to another set (split off, or Same software as) no longer counts: the
+    edit reaches only the instances that keep the set, so one left needs no choice."""
+    saved_users = _profile_users(current)
+    proposed_users = _profile_users(proposed)
     new_profiles = {p.profile_id: p for p in proposed.component_profiles}
     out: dict[str, list[str]] = {}
     for prof in current.component_profiles:
-        instances = users.get(prof.profile_id, [])
+        staying = set(proposed_users.get(prof.profile_id, []))
+        instances = [i for i in saved_users.get(prof.profile_id, []) if i in staying]
         new = new_profiles.get(prof.profile_id)
         if len(instances) < 2 or new is None:
             continue

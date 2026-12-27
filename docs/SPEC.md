@@ -29,6 +29,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 7. **Environments (D-43):**
    - Each instance has one environment (or none), picked from a list managed in Settings; free text is not accepted.
    - Removing a list value that instances use is blocked. Replace with… moves every instance using a value (including values not on the list) to a list value in one preview → save.
+   - Changing only the capitals of a used value (`production` → `Production`) renames it on its instances in the same list save, after a warning to confirm.
 8. **Teams:**
    - Shared teams can be added or removed.
    - The accountable team is picked from a dropdown, not typed as free text.

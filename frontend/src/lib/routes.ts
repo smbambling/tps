@@ -15,5 +15,6 @@ export const serviceEditHref = (id: string) => `/edit/service/${encodeURICompone
 
 /** Home's view for a team and record kind (D-41); empty values clear what Home had stored. */
 export function homeHref(team_id: string, kind: 'platform' | 'service' | ''): string {
-  return `/?${new URLSearchParams({ team_id, kind, focus_page: '' })}`
+  // focus_all is reset too: the counts on Overview are of the default suggestions (D-41).
+  return `/?${new URLSearchParams({ team_id, kind, focus_all: '', focus_page: '' })}`
 }

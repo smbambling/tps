@@ -35,6 +35,9 @@ class Environments(StrictModel):
 class EnvironmentsChange(StrictModel):
     base_revision: int = Field(ge=0)
     values: list[str]
+    # service_id -> revision the user saw, for a value whose capitalisation changes: the
+    # save renames it on those services' instances too, and a changed service returns 409
+    service_revisions: dict[str, int] = Field(default_factory=dict)
 
 
 class EnvironmentReplace(StrictModel):

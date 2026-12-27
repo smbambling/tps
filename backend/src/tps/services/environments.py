@@ -79,19 +79,26 @@ def get(session: Session) -> Environments:
 
 def _list_eval(
     session: Session, change: EnvironmentsChange, *, for_update: bool
-) -> tuple[ChangePreview, SettingRow | None]:
+) -> tuple[ChangePreview, SettingRow | None, dict[str, str], list[ServiceRow]]:
     row = _row(session, for_update=for_update)
     current_revision = row.revision if row else 0
     if change.base_revision != current_revision:
         raise StaleRevision(current_revision)
     current = list(row.value) if row else list(env.DEFAULT_ENVIRONMENTS)
+    renames = env.case_renames(current, change.values)
+    rows = _services(session, for_update=for_update and bool(renames))
+    uses = _uses(rows)
+    affected = {i.service_id for old in renames for i in uses.get(old, [])}
+    for s in rows:
+        if s.service_id in affected and change.service_revisions.get(s.service_id) != s.revision:
+            raise StaleRevision(s.revision)
     preview = env.list_preview(
         current=current,
         proposed=change.values,
         base_revision=change.base_revision,
-        uses=_uses(_services(session)),
+        uses=uses,
     )
-    return preview, row
+    return preview, row, renames, [s for s in rows if s.service_id in affected]
 
 
 def preview(session: Session, change: EnvironmentsChange) -> ChangePreview:
@@ -102,11 +109,19 @@ def preview(session: Session, change: EnvironmentsChange) -> ChangePreview:
 
 
 def save(session: Session, change: EnvironmentsChange, user: CurrentUser) -> SaveResult:
+    renamed_services: list[ServiceRow] = []
     try:
-        result, row = _list_eval(session, change, for_update=True)
+        result, row, renames, renamed_services = _list_eval(session, change, for_update=True)
         if result.is_blocked:
             raise Blocked(result)
         now = datetime.now(UTC)
+        for s in renamed_services:
+            for i in s.instances:
+                if i.environment in renames:
+                    i.environment = renames[i.environment]
+            s.revision += 1
+            s.updated_by = user.id
+            s.updated_at = now
         if row is None:
             row = SettingRow(key=KEY, revision=0, created_by=user.id, created_at=now)
             session.add(row)
@@ -122,6 +137,11 @@ def save(session: Session, change: EnvironmentsChange, user: CurrentUser) -> Sav
     except BaseException:
         session.rollback()
         raise
+    if renamed_services:
+        try:
+            snapshot_hook.rebuild_after_save(session, user)
+        except Exception:
+            log.exception("snapshot rebuild failed after renaming an environment")
     return SaveResult(
         target_type="environments",
         target_id=env.TARGET_ID,

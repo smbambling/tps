@@ -58,6 +58,7 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 - **D-12 Shared profile edit:**
   - The user explicitly chooses "update all instances" or "only this instance".
   - The preview shows which instances each choice affects.
+  - **Counted on the draft (2026-12-27, M17 review):** the choice is asked only for a set still used by 2+ of its saved instances in the proposal. An instance split off or moved with "Same software as" in the same draft no longer counts, so editing a shared set and then splitting one instance off doesn't block the save; the editor and the backend now count the same way.
 - **D-14 No staffing numbers:**
   - Show facts only, e.g. "42 tickets, 70% maintenance, 2 participants".
   - Never derive headcount, capacity, or effort.
@@ -325,6 +326,7 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **Managed list in Settings,** stored like the Jira Drivers list (setting `environments`, D-26 save flow with revision, audit and preview). Default: `production`, `staging`, `development`, `test`. Values are data, not code. Each value appears once, case-insensitive.
   - **Instances pick from the list:** the editor shows a dropdown (with "Not set"); a service save whose instance names a value not on the list is blocked (`unknown_environment`), naming the instance.
   - **Removing a value instances use is blocked,** listing them. Renaming one is done with Replace.
+  - **Capitalisation-only rename (2026-12-27, M18 review):** Replace can't change `production` to `Production`, since the list can't hold both spellings. A list edit that only changes a used value's capitals (one old value, one new spelling) is a rename: the preview warns `environment_renamed` with the instances, and the save renames the value on them too (service revisions checked, 409 when stale; each service gets a new revision; one snapshot rebuild). Any other rename of a used value stays blocked.
   - **Saved values from before the list** only warn on a service save (`unlisted_environment`); a new or changed unlisted value blocks. Replace changes several records, so its preview is a warning to confirm.
   - **Built in M18 (2026-12-27):** migrations `80d89d5b82f0` and `163ecd38942e` with `python -m tps.maintenance.environments_to_one` between; the dev seed (all `production`) was converted and regenerated. A stored snapshot in an older format is rebuilt instead of failing to load.
   - **Replace with…:** Settings lists every value instances use with its instances, including values not on the list. "Replace with" moves all of them to a list value in one preview → save: each affected service gets a new revision and audit fields, a stale service revision returns 409, and the snapshot rebuilds once. "Add to list" keeps a value that isn't on it.

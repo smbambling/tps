@@ -156,7 +156,7 @@ Rules for working through this plan:
 - [x] Overview: remove the Needs attention and Where to focus panels from all three tabs; summary cards stay as the status filter
 - [x] Overview: one line above the table, "N findings, M focus suggestions on Home", linking with the same team and kind; hidden when both are 0
 - [x] Tooltips, SPEC, DESIGN (§5 and page layouts) and GLOSSARY updated; frontend tests for both pages
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots, before and after on the same data (needs browser tools)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots, before and after on the same data (needs browser tools)
 
 ## M17: Helm charts belong to the software set (D-42)
 - [x] Schema and database: `ComponentProfile.chart_installations` replaces the instance's; `chart_installations.profile_id` (cascade with the set); migrations by autogenerate in two steps with the data conversion between
@@ -165,7 +165,7 @@ Rules for working through this plan:
 - [x] Helm discovery and adoption by `profile_id`; API tests
 - [x] Editor: one Helm charts section per software block; split copies charts with new IDs, Same software as takes the target's charts (the chart dialog goes); review paths under `component_profiles[…]`
 - [x] Tooltips, SPEC §3, GLOSSARY and DESIGN updated; frontend tests
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
 
 ## M18: Environments from a managed list, one per instance (D-43)
 - [x] Schema and database: `ServiceInstance.environment` replaces `environments` (snapshot and report views too); migrations by autogenerate in two steps with the conversion between (first value kept, others reported); dev data converted and dump regenerated
