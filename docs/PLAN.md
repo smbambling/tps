@@ -175,3 +175,24 @@ Rules for working through this plan:
 - [x] Editor: Environment dropdown on the Instances step (Not set, list values, an unlisted current value marked), link to Settings; detail page shows the one environment
 - [x] Tooltips, SPEC, GLOSSARY and DESIGN updated; frontend tests
 - [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440, before and after on the same data. Fixes: Settings Environments list columns follow the content width (inputs were 41 px at 768); In use table fits without scrolling (Instances truncates with a focusable tooltip, Add to list is an icon action, "not on the list" turns to an icon at fit step 3, Replace with… no longer collapses to its chevron); editor Instances step inputs and selects keep a minimum width and Software/Duplicate turn to icons at fit step 3 (at 768 the table then scrolls, §4 step 5); Jira drivers list uses the same columns
+
+## M19: Support evidence without a vendor calendar (D-44 points 6–8)
+- [ ] Schema and database: product support policy "newest release line only" with its policy link (migration by autogenerate); D-35 preview drops it with a lifecycle source or without a release source
+- [ ] Domain: lifecycle from the newest-line policy in `domain/` (a line ends on its successor's first dated stable release; order manual → policy → provider → fallback; feeds D-39 step 1 and D-40, removes the D-36 tiers); tests for dated, undated and single-line histories
+- [ ] Domain: D-36 tiers for a chart's own release line and for chart-owned components without lifecycle evidence (chart-owned guard removed; chart arrow unchanged, D-34); Where to focus rule cites the chart or component; tests
+- [ ] Catalog editor: the policy checkbox and link on the Sources tab (only with a release source and no lifecycle source); product page and hovers name the policy
+- [ ] Report: chart rows and chart-owned rows show Quiet line / Likely unsupported; tooltips worded from the backend
+- [ ] Tooltips, SPEC (§3 and lifecycle), GLOSSARY and DESIGN updated; backend and frontend tests
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (PROM1 IAD with kube-prometheus-stack 82.2.0 adopted; Alertmanager with the policy set)
+
+## M20: Components of custom charts, chart upload, kept chart reads (D-44 points 1–5, 9)
+O-7, O-8 and O-9 are decided in D-44: upstream comparison, custom charts inferred, Confirm save.
+- [ ] Domain: `chart_as_software` (block new, warn stored) for chart products as software or runtime dependencies; Add component rules (software products only, not already owned by the chart, provenance `manual`); tests
+- [ ] Domain: `chart_manual_components` on a chart version change, naming each component entered by hand (a warning that needs Confirm save); tests
+- [ ] Domain: components of custom charts (chart product with no release source) or charts Artifact Hub doesn't list compare with upstream (D-39, D-40) in the independent-software Version format, hover names the reason; D-34 releases link removed for them; tests that a listed chart, including one that declares no single image for a component, keeps D-34
+- [ ] Schema and database: kept chart reads keyed by repository + chart + version (digest, origin download | upload, read at, parsed result), migration by autogenerate; values and manifests never stored
+- [ ] Helm discovery: upload of a chart archive (same reader and 20 MB limit, discarded after parsing); stored read used before downloading, replaced when the index digest differs, Read again bypasses it; Use discovered version for components entered by hand; API tests
+- [ ] Editor: Add component on each chart installation (catalog picker with a link to add a product); Add software and Runtime dependency without Helm charts; Discover dialog: archive upload, "kept copy" line, Read again, Use discovered version, components offered for a version already read
+- [ ] Discover dialog results table fits at 768 (the Status column is clipped today; DESIGN §4 fit to width)
+- [ ] Tooltips, GLOSSARY and DESIGN updated (SPEC §3 and the chart comparison lines were updated with D-44); backend and frontend tests
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP with an uploaded chart; nginx entered by hand, then Use discovered version)

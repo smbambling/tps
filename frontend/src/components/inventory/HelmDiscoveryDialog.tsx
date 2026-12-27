@@ -11,6 +11,7 @@ import type {
   ServiceDraft,
   SoftwareInstallation,
 } from '@/api/types'
+import { Advanced } from '@/components/page/Advanced'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -91,6 +92,9 @@ export function HelmDiscoveryDialog({
 
   const software = (products.data ?? []).filter((p) => p.package_type !== 'helm-chart')
   const name = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
+  // Where Discover downloads the chart: the installation's override, else the catalog's repository.
+  const repo =
+    chart.repo_url_override || products.data?.find((p) => p.product_id === chart.product_id)?.chart_repo_url || null
 
   const read = async (file: File | undefined, set: (v: { name: string; text: string } | null) => void) =>
     set(file ? { name: file.name, text: await file.text() } : null)
@@ -172,31 +176,53 @@ export function HelmDiscoveryDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-end gap-3 text-sm">
-          <label className="space-y-1">
-            <span className="block text-xs text-text-muted">Values file (optional)</span>
-            <Input
-              type="file"
-              accept=".yaml,.yml"
-              aria-label="Values file"
-              className="h-8 w-64"
-              onChange={(e) => void read(e.target.files?.[0], setValues)}
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="block text-xs text-text-muted">Manifest (optional)</span>
-            <Input
-              type="file"
-              accept=".yaml,.yml"
-              aria-label="Manifest file"
-              className="h-8 w-64"
-              onChange={(e) => void read(e.target.files?.[0], setManifest)}
-            />
-          </label>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
           <Button size="sm" disabled={busy} onClick={discover}>
             {busy && !found ? 'Discovering…' : 'Discover'}
           </Button>
+          <p className="min-w-0 text-xs text-text-muted">
+            {found ? (
+              <>
+                Read from <span className="font-mono break-all">{found.archive_url}</span>
+              </>
+            ) : repo ? (
+              <>
+                Downloads {chart.chart_version} from <span className="font-mono break-all">{repo}</span>. Nothing to
+                upload.
+              </>
+            ) : (
+              <>Downloads {chart.chart_version} from the chart repository Artifact Hub lists. Nothing to upload.</>
+            )}
+          </p>
         </div>
+        <Advanced title="Add your deployed values (optional)" defaultOpen={Boolean(values || manifest)}>
+          <p className="text-xs text-text-muted">
+            Without these, versions are the chart's defaults. Add the values you deploy with (for example from{' '}
+            <code className="font-mono">helm get values</code>) when they pin image tags, then select Discover again.
+          </p>
+          <div className="flex flex-wrap items-end gap-3 text-sm">
+            <label className="space-y-1">
+              <span className="block text-xs text-text-muted">Values file (optional)</span>
+              <Input
+                type="file"
+                accept=".yaml,.yml"
+                aria-label="Values file"
+                className="h-8 w-64"
+                onChange={(e) => void read(e.target.files?.[0], setValues)}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-xs text-text-muted">Manifest (optional)</span>
+              <Input
+                type="file"
+                accept=".yaml,.yml"
+                aria-label="Manifest file"
+                className="h-8 w-64"
+                onChange={(e) => void read(e.target.files?.[0], setManifest)}
+              />
+            </label>
+          </div>
+        </Advanced>
         {error && (
           <p role="alert" className="text-sm text-error">
             {error}
