@@ -31,6 +31,7 @@ TeamQ = Annotated[str | None, Query()]
 PageQ = Annotated[int, Query(ge=1)]
 PageSizeQ = Annotated[int, Query(ge=1, le=200)]
 StatusQ = Annotated[SummaryStatus | None, Query()]
+SearchQ = Annotated[str | None, Query(max_length=200)]
 
 
 def _snapshot(session: SessionDep, user: UserDep) -> ReportSnapshot:
@@ -59,9 +60,10 @@ def overview_platforms(
     page: PageQ = 1,
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
     status: StatusQ = None,
+    q: SearchQ = None,
 ) -> PlatformsView:
     return report.platforms_view(
-        snap, team_id=team_id, page=page, page_size=page_size, status=status
+        snap, team_id=team_id, page=page, page_size=page_size, status=status, q=q
     )
 
 
@@ -72,9 +74,10 @@ def overview_services(
     page: PageQ = 1,
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
     status: StatusQ = None,
+    q: SearchQ = None,
 ) -> ServicesView:
     return report.services_view(
-        snap, team_id=team_id, page=page, page_size=page_size, status=status
+        snap, team_id=team_id, page=page, page_size=page_size, status=status, q=q
     )
 
 
@@ -85,9 +88,10 @@ def overview_software(
     page: PageQ = 1,
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
     status: StatusQ = None,
+    q: SearchQ = None,
 ) -> SoftwareView:
     return report.software_view(
-        snap, team_id=team_id, page=page, page_size=page_size, status=status
+        snap, team_id=team_id, page=page, page_size=page_size, status=status, q=q
     )
 
 

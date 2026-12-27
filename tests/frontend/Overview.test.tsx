@@ -345,3 +345,57 @@ test('a long record name truncates in its cell and becomes a tooltip trigger onc
     if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw)
   }
 })
+
+test('search waits for typing to pause, asks the backend, shows as a filter and clears (M24)', async () => {
+  const api = mockApi({ 'GET /report/overview/platforms': () => view })
+  renderApp('/overview/platforms')
+  await screen.findByRole('table')
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search platforms' }), 'zeta')
+  await waitFor(() => expect(api.find('GET', '/report/overview/platforms').at(-1)!.params.get('q')).toBe('zeta'))
+  // One request for the whole word, not one per key.
+  expect(api.find('GET', '/report/overview/platforms').filter((c) => c.params.get('q')).length).toBe(1)
+  expect(screen.getByLabelText('Active filters')).toHaveTextContent('Search: zeta')
+  await userEvent.click(screen.getByRole('button', { name: 'Remove filter Search: zeta' }))
+  expect(screen.getByRole('searchbox', { name: 'Search platforms' })).toHaveValue('')
+  expect(api.find('GET', '/report/overview/platforms').at(-1)!.params.get('q')).toBeNull()
+})
+
+test('Expand all opens every expandable row on the page, Collapse all closes them; one row still opens alone (M24)', async () => {
+  mockApi({ 'GET /report/overview/platforms': () => view })
+  renderApp('/overview/platforms')
+  await screen.findByRole('table')
+  await userEvent.click(screen.getByRole('button', { name: /expand zeta-vm/i }))
+  expect(screen.getByRole('button', { name: 'Collapse all' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }))
+  expect(screen.getByRole('button', { name: /expand zeta-vm/i })).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+  expect(screen.getByRole('button', { name: /collapse zeta-vm/i })).toHaveAttribute('aria-expanded', 'true')
+  expect(JSON.parse(sessionStorage.getItem('tps:view:overview:platforms')!)).toMatchObject({ open: 'zeta-vm' })
+})
+
+test('on Services, Expand all opens services and their instances (M24)', async () => {
+  const instance = (id: string) => ({
+    instance_id: id,
+    display_name: id.toUpperCase(),
+    hosting_platform_id: 'vm',
+    hosting_platform_name: 'VM',
+    environment: null,
+    component_profile_id: 'p',
+    profile_shared_with: [],
+    installations: [inst({ installation_id: `${id}-pg`, product_display_name: 'PostgreSQL' })],
+    lifecycle_status: 'supported',
+    support_ends_band: 'green',
+    earliest_support_end_date: null,
+    has_confirmed_update: false,
+    update_count: 0,
+    updates: [],
+    unknown_evidence_count: 0,
+  })
+  const svc = { ...platform('irrd'), service_id: 'irrd', display_name: 'IRRD', instances: [instance('sea'), instance('iad')] }
+  mockApi({ 'GET /report/overview/services': () => ({ ...view, service_rollup: ROLLUP, rows: [svc], page: { page: 1, page_size: 50, total: 1 } }) })
+  renderApp('/overview/services')
+  await screen.findByRole('table')
+  await userEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+  expect(screen.getAllByText('PostgreSQL')).toHaveLength(2)
+  expect(JSON.parse(sessionStorage.getItem('tps:view:overview:services')!).open.split(',')).toEqual(['irrd', 'irrd/sea', 'irrd/iad'])
+})

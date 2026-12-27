@@ -244,3 +244,22 @@ def test_completed_work_search_by_staff_name_and_filters():
     assert not report.completed_work(_work_snap(), q="cy", work_type=WorkFilter.MAINTENANCE).rows
     net = report.completed_work(_work_snap(), team_id="net")
     assert [r.record_id for r in net.rows] == ["dns"]
+
+
+def test_search_narrows_rows_not_cards_or_attention():
+    s = fixture()
+    pv = report.platforms_view(s, team_id=None, page=1, page_size=50, q="SOON")
+    assert [p.platform_id for p in pv.rows] == ["soon-vm"] and pv.page.total == 1
+    assert pv.summary[0].total == 3 and pv.needs_attention_count == 2
+    # By installed software, team, instance and host.
+    assert len(report.platforms_view(s, team_id=None, page=1, page_size=50, q="rhel").rows) == 3
+    for q in ("nginx", "irrd-ams", "ok-vm"):
+        sv = report.services_view(s, team_id=None, page=1, page_size=50, q=q)
+        assert [r.service_id for r in sv.rows] == ["irrd"], q
+    assert report.services_view(s, team_id=None, page=1, page_size=50, q="nope").rows == []
+    sw = report.software_view(s, team_id=None, page=1, page_size=50, q="irrd-iad")
+    assert {r.product_id for r in sw.rows} == {"postgresql", "nginx"}
+    blank = report.software_view(s, team_id=None, page=1, page_size=50, q="  ")
+    assert (
+        blank.page.total == report.software_view(s, team_id=None, page=1, page_size=50).page.total
+    )

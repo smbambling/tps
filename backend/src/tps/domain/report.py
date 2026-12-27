@@ -72,6 +72,35 @@ def _team_ok(team_id: str, team_filter: str | None) -> bool:
     return team_filter is None or team_id == team_filter
 
 
+def matches(q: str | None, *texts: str) -> bool:
+    """Overview search: case-insensitive substring on names and IDs (no ranking)."""
+    needle = (q or "").strip().casefold()
+    return not needle or any(needle in t.casefold() for t in texts)
+
+
+def _installation_texts(installations: Iterable[EvaluatedInstallation]) -> list[str]:
+    return [t for i in installations for t in (i.product_display_name, i.product_id)]
+
+
+def platform_texts(p: EvaluatedPlatform) -> list[str]:
+    return [p.display_name, p.platform_id, p.team_name, *_installation_texts(p.installations)]
+
+
+def service_texts(s: EvaluatedService) -> list[str]:
+    texts = [s.display_name, s.service_id, s.team_name]
+    for i in s.instances:
+        texts += [i.display_name, i.instance_id, i.hosting_platform_name]
+        texts += _installation_texts(i.installations)
+    return texts
+
+
+def software_texts(r: SoftwareRow) -> list[str]:
+    texts = [r.display_name, r.product_id]
+    for u in r.installations:
+        texts += [u.owner_display_name, u.owner_id, u.service_display_name or ""]
+    return texts
+
+
 def paginate[T](rows: Sequence[T], page: int, page_size: int) -> tuple[Page, list[T]]:
     start = (page - 1) * page_size
     return Page(page=page, page_size=page_size, total=len(rows)), list(
@@ -308,10 +337,12 @@ def platforms_view(
     page: int,
     page_size: int,
     status: SummaryStatus | None = None,
+    q: str | None = None,
 ) -> PlatformsView:
     platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
     records = [platform_record(p) for p in platforms]
-    pg, rows = paginate(filter_status(platforms, records, status), page, page_size)
+    shown = [p for p in filter_status(platforms, records, status) if matches(q, *platform_texts(p))]
+    pg, rows = paginate(shown, page, page_size)
     lists = attention_lists(snap, team_id=team_id, kind="platform")
     return PlatformsView(
         meta=meta(snap),
@@ -333,10 +364,12 @@ def services_view(
     page: int,
     page_size: int,
     status: SummaryStatus | None = None,
+    q: str | None = None,
 ) -> ServicesView:
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     records = [service_record(s) for s in services]
-    pg, rows = paginate(filter_status(services, records, status), page, page_size)
+    shown = [s for s in filter_status(services, records, status) if matches(q, *service_texts(s))]
+    pg, rows = paginate(shown, page, page_size)
     lists = attention_lists(snap, team_id=team_id, kind="service")
     return ServicesView(
         meta=meta(snap),
@@ -417,10 +450,12 @@ def software_view(
     page: int,
     page_size: int,
     status: SummaryStatus | None = None,
+    q: str | None = None,
 ) -> SoftwareView:
     rows = software_rows(snap, team_id=team_id)
     records = [software_record(r) for r in rows]
-    pg, page_rows = paginate(filter_status(rows, records, status), page, page_size)
+    shown = [r for r in filter_status(rows, records, status) if matches(q, *software_texts(r))]
+    pg, page_rows = paginate(shown, page, page_size)
     # D-41: the way back links to Home with kind All, so the counts are Home's for all kinds.
     lists = attention_lists(snap, team_id=team_id, kind=None)
     return SoftwareView(

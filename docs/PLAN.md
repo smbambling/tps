@@ -245,3 +245,9 @@ Requested after M22: show a chart's components indented under the chart row, as 
 - [x] Report rows: one nesting rule (`lib/installations.ts`) for Overview, Service matrix and the service detail table; chart rows tagged "chart" on Overview too; frontend tests
 - [x] DESIGN updated; screenshots at 768 and 1440 (PROM1 IAD, RRDP IAD)
 
+## M24: Overview search and Expand all
+Requested after M23: search beside the filter on each Overview tab, and Expand all / Collapse all; a single row still opens on its own chevron.
+- [x] Backend: `q` on `/report/overview/{platforms,services,software}` (`domain/report.py matches` + per-tab texts); narrows rows before paging, never the cards or the Home counts; domain and API tests
+- [x] Frontend: debounced search box (300 ms) with a "Search: …" chip, Clear all and no-matches state, carried across tabs; Expand all / Collapse all for the page's expandable rows (Services: services and instances); tests
+- [x] DESIGN updated
+- [ ] Screenshots at 768 and 1440 (toolbar wrap with a search chip, Services expanded)

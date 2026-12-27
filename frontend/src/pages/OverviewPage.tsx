@@ -1,12 +1,12 @@
-import { LinkIcon, PencilIcon, PlusIcon } from 'lucide-react'
-import { Fragment, useEffect, type ReactNode } from 'react'
+import { ChevronsDownUpIcon, ChevronsUpDownIcon, LinkIcon, PencilIcon, PlusIcon } from 'lucide-react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { useLabels, usePlatformsView, useServicesView, useSoftwareView } from '@/api/queries'
 import type { EvaluatedInstallation, SnapshotMeta, SummaryCard, SummaryStatus } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
-import { PageHeader, Toolbar } from '@/components/page/Page'
+import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonCards, SkeletonTable } from '@/components/page/States'
 import {
   ColumnHeader,
@@ -30,6 +30,7 @@ import {
   type ColumnDef,
 } from '@/components/table/toolkit'
 import { sortRows, useTableSettings } from '@/components/table/tableState'
+import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -55,22 +56,25 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['value']
 
-const DEFAULTS = { team_id: '', status: '', page: '1', open: '', sort: '' }
+const DEFAULTS = { q: '', team_id: '', status: '', page: '1', open: '', sort: '' }
+const CLEARED = { q: '', team_id: '', status: '', page: '1' }
 const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray']
 
 function useTabState(tab: Tab) {
   const [state, update] = usePreservedViewState(`overview:${tab}`, DEFAULTS)
   const [open, toggle] = useExpandedRows(state, update)
   const status = STATUSES.includes(state.status as SummaryStatus) ? (state.status as SummaryStatus) : undefined
-  const params = { team_id: state.team_id || undefined, page: Number(state.page) || 1, status }
+  const params = { team_id: state.team_id || undefined, page: Number(state.page) || 1, status, q: state.q.trim() || undefined }
   return { state, update, open, toggle, params, status }
 }
 
-/** Switching tabs restores the target tab's view but carries the team and status filters. */
-function tabHref(tab: Tab, from: { team_id: string; status: string }): string {
+type Carried = { q: string; team_id: string; status: string }
+
+/** Switching tabs restores the target tab's view but carries the search, team and status filters. */
+function tabHref(tab: Tab, from: Carried): string {
   const params = new URLSearchParams(preservedSearch(`overview:${tab}`))
   const stored = readStored(`overview:${tab}`)
-  for (const k of ['team_id', 'status'] as const) {
+  for (const k of ['q', 'team_id', 'status'] as const) {
     if (from[k]) params.set(k, from[k])
     else params.delete(k)
     if ((stored[k] ?? '') !== from[k]) params.delete('page')
@@ -93,7 +97,7 @@ export function OverviewPage() {
         value={active}
         onValueChange={(v) => {
           const cur = readStored(`overview:${active}`)
-          navigate(tabHref(v as Tab, { team_id: cur.team_id ?? '', status: cur.status ?? '' }))
+          navigate(tabHref(v as Tab, { q: cur.q ?? '', team_id: cur.team_id ?? '', status: cur.status ?? '' }))
         }}
       >
         <TabsList>
@@ -113,7 +117,47 @@ export function OverviewPage() {
 
 type TabState = ReturnType<typeof useTabState>
 
-/** Cards, then "+ Filter" (Team), active filters with Clear all, and table settings. */
+/** Search box that waits for a pause in typing before it narrows the list (the
+ *  backend searches every page). Follows outside changes such as Clear all. */
+function OverviewSearch({ t, label, placeholder }: { t: TabState; label: string; placeholder: string }) {
+  const [text, setText] = useState(t.state.q)
+  const [seen, setSeen] = useState(t.state.q)
+  if (seen !== t.state.q) {
+    setSeen(t.state.q)
+    setText(t.state.q)
+  }
+  const { q } = t.state
+  const { update } = t
+  useEffect(() => {
+    if (text === q) return
+    const timer = setTimeout(() => update({ q: text, page: '1' }), 300)
+    return () => clearTimeout(timer)
+  }, [text, q, update])
+  return <SearchInput label={label} placeholder={placeholder} value={text} onChange={setText} className="w-72" />
+}
+
+/** Expand all / Collapse all for the rows on this page; each row's own chevron
+ *  still opens just that row. */
+function ExpandAll({ t, keys }: { t: TabState; keys: string[] }) {
+  const allOpen = keys.length > 0 && keys.every((k) => t.open.has(k))
+  const onClick = () => {
+    const next = new Set(t.open)
+    for (const k of keys) {
+      if (allOpen) next.delete(k)
+      else next.add(k)
+    }
+    t.update({ open: [...next].join(',') })
+  }
+  return (
+    <Button size="sm" variant="outline" disabled={keys.length === 0} onClick={onClick}>
+      {allOpen ? <ChevronsDownUpIcon /> : <ChevronsUpDownIcon />}
+      {allOpen ? 'Collapse all' : 'Expand all'}
+    </Button>
+  )
+}
+
+/** Cards, then search, "+ Filter" (Team, Status), active filters with Clear all,
+ *  Expand all and table settings. */
 function TabToolbar({
   t,
   meta,
@@ -121,6 +165,8 @@ function TabToolbar({
   of,
   columns,
   settings,
+  search,
+  expandKeys,
 }: {
   t: TabState
   meta: SnapshotMeta | undefined
@@ -128,10 +174,14 @@ function TabToolbar({
   of: string
   columns: ColumnDef[]
   settings: ReturnType<typeof useTableSettings>
+  search: { label: string; placeholder: string }
+  expandKeys: string[]
 }) {
   const { label } = useLabels()
   const teams = meta?.teams ?? []
   const filters: ActiveFilter[] = []
+  if (t.state.q.trim())
+    filters.push({ key: 'q', label: `Search: ${t.state.q.trim()}`, onRemove: () => t.update({ q: '', page: '1' }) })
   if (t.state.team_id)
     filters.push({
       key: 'team',
@@ -157,6 +207,7 @@ function TabToolbar({
         <SkeletonCards />
       )}
       <Toolbar>
+        <OverviewSearch t={t} {...search} />
         <AddFilter
           groups={[
             {
@@ -175,8 +226,9 @@ function TabToolbar({
             },
           ]}
         />
-        <ActiveFilters filters={filters} onClearAll={() => t.update({ team_id: '', status: '', page: '1' })} />
-        <span className="ml-auto">
+        <ActiveFilters filters={filters} onClearAll={() => t.update(CLEARED)} />
+        <span className="ml-auto flex items-center gap-2">
+          <ExpandAll t={t} keys={expandKeys} />
           <TableSettings columns={columns} settings={settings} />
         </span>
       </Toolbar>
@@ -186,7 +238,7 @@ function TabToolbar({
 
 /** Nothing yet vs no matches (DESIGN.md §7). */
 function Empty({ t, nothing }: { t: TabState; nothing: ReactNode }) {
-  if (t.state.team_id || t.status) return <EmptyNoMatches onClear={() => t.update({ team_id: '', status: '', page: '1' })} />
+  if (t.state.q.trim() || t.state.team_id || t.status) return <EmptyNoMatches onClear={() => t.update(CLEARED)} />
   return <>{nothing}</>
 }
 
@@ -281,7 +333,16 @@ function PlatformsTab() {
   const rows = data ? sortRows(data.rows, s.sort, (p, c) => (c === 'team' ? p.team_name : p.display_name)) : []
   return (
     <div className="space-y-4">
-      <TabToolbar t={t} meta={data?.meta} summary={data?.summary} of="platforms" columns={OWNER_COLUMNS} settings={settings} />
+      <TabToolbar
+        t={t}
+        meta={data?.meta}
+        summary={data?.summary}
+        of="platforms"
+        columns={OWNER_COLUMNS}
+        settings={settings}
+        search={{ label: 'Search platforms', placeholder: 'Search by platform, team or software' }}
+        expandKeys={rows.filter((p) => p.expandable && p.installations.length > 0).map((p) => p.platform_id)}
+      />
       {!data ? (
         q.error ? (
           <LoadFailed what="platforms" error={q.error} onRetry={() => void q.refetch()} />
@@ -380,7 +441,23 @@ function ServicesTab() {
   const rows = data ? sortRows(data.rows, s.sort, (r, c) => (c === 'team' ? r.team_name : r.display_name)) : []
   return (
     <div className="space-y-4">
-      <TabToolbar t={t} meta={data?.meta} summary={data?.summary} of="services" columns={OWNER_COLUMNS} settings={settings} />
+      <TabToolbar
+        t={t}
+        meta={data?.meta}
+        summary={data?.summary}
+        of="services"
+        columns={OWNER_COLUMNS}
+        settings={settings}
+        search={{ label: 'Search services', placeholder: 'Search by service, instance, host or software' }}
+        expandKeys={rows.flatMap((sv) =>
+          sv.instances.length === 0
+            ? []
+            : [
+                sv.service_id,
+                ...sv.instances.filter((i) => i.installations.length > 0).map((i) => `${sv.service_id}/${i.instance_id}`),
+              ],
+        )}
+      />
       {!data ? (
         q.error ? (
           <LoadFailed what="services" error={q.error} onRetry={() => void q.refetch()} />
@@ -538,7 +615,16 @@ function SoftwareTab() {
     : []
   return (
     <div className="space-y-4">
-      <TabToolbar t={t} meta={data?.meta} summary={data?.summary} of="products" columns={SOFTWARE_COLUMNS} settings={settings} />
+      <TabToolbar
+        t={t}
+        meta={data?.meta}
+        summary={data?.summary}
+        of="products"
+        columns={SOFTWARE_COLUMNS}
+        settings={settings}
+        search={{ label: 'Search software', placeholder: 'Search by product or where it runs' }}
+        expandKeys={rows.map((r) => r.product_id)}
+      />
       {!data ? (
         q.error ? (
           <LoadFailed what="software" error={q.error} onRetry={() => void q.refetch()} />

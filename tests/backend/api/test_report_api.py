@@ -26,6 +26,10 @@ def test_overview_tabs_matrix_and_completed_work(client, seeded):
     (svc,) = services["rows"]
     assert isinstance(services["focus_count"], int)
     assert svc["service_id"] == "irrd" and len(svc["instances"]) == 2
+    found = client.get("/api/v1/report/overview/services", params={"q": "IRR"}).json()
+    assert [r["service_id"] for r in found["rows"]] == ["irrd"]
+    none = client.get("/api/v1/report/overview/services", params={"q": "zzz"}).json()
+    assert none["rows"] == [] and len(none["summary"]) == 4
 
     software = client.get("/api/v1/report/overview/software", params={"page_size": 1}).json()
     assert software["page"]["total"] == 2 and len(software["rows"]) == 1

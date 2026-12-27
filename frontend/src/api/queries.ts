@@ -67,6 +67,7 @@ export interface PageParams {
   team_id?: string
   page?: number
   status?: SummaryStatus
+  q?: string
 }
 
 const keep = { placeholderData: keepPreviousData }
