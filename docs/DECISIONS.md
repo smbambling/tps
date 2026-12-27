@@ -368,6 +368,11 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 - **D-45 The Service matrix is retired; Overview Services carries its Software counts (2026-12-27, user; refines M11, D-29, D-30):** after M24 grouped shared software sets and added search and Expand all to Overview, the two pages showed nearly the same thing: services, their instances, each instance's lifecycle, support-ends band and updates. The matrix's only unique fact was its Software column.
   - Overview Services gains a **Software** column: the support-ends bands of the software, each product once at its most-at-risk installation, for each instance row and for the service row (across its instances). The backend sends it with the page (`ServicesView.software_counts`, `domain/report.py software_counts`). It hides to fit after Team.
   - The Service matrix page, `GET /report/service-matrix` and its schemas are removed. `/matrix` redirects to `/overview/services`. Edit from an instance row opens the service editor on that instance (SPEC §1.3).
+- **D-46 Home becomes the leadership view (2026-12-27, user; replaces D-41's Home, resolves O-6):** Home and Overview opened with the same four cards, and Home's lists repeated what the Overview tables show. Home is rebuilt for a CTO or operations director (mockup: https://claude.ai/artifact/7vMjDBzUrduRJ9utRNZpCa).
+  - **Home, top to bottom:** a one-line summary in place of the four cards; Support ends (ended product versions by months past end, the next 12 months, versions with no date); Completed work by month (last 12 months, by work type, unplanned share per quarter); Status by service (top 5: software by support-ends band, EOL versions named, oldest end date, tickets); Platforms most at risk (top 5, the same facts per platform); Where to focus (first 5, link to the rest).
+  - **Removed from Home:** the summary cards (Overview keeps them as its status filter), Needs attention (its ended versions are in Support ends and the two lists) and the record-kind filter. The team filter stays.
+  - **Kept as they are:** Overview Services (it already ranks services by risk with the Software counts, D-45), the focus rules and findings in the domain, the rule that every number is computed by the backend and is a count or date (CLAUDE.md: no scores, effort or staffing).
+  - Built in M25.
 
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.
@@ -377,4 +382,4 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 
 ## Open
 
-- **O-6 Summary cards on Home and Overview (2026-12-26, user):** after D-41 both pages still open with the same four cards, so with few records the tops look alike. Options: drop them from Home (one summary line instead), drop them from Overview (status moves to "+ Filter"), or make Home's a compact line. Revisit once more records are in the dev data; until then D-41 stands.
+- **O-6 Summary cards on Home and Overview:** resolved by D-46 (2026-12-27): the cards leave Home; Overview keeps them.
