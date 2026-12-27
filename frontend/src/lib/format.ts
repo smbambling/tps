@@ -72,3 +72,6 @@ export function formatMonthRange(first: string, last: string): string {
     ? `${formatMonth(first)}–${formatMonth(last, { year: true })}`
     : `${formatMonth(first, { year: true })}–${formatMonth(last, { year: true })}`
 }
+
+/** "1 platform", "3 platforms". */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

@@ -20,7 +20,11 @@ def test_summary_line_counts_records_by_status_and_installations_with_dates():
     assert [s.status for s in h.summary.statuses] == ["red", "amber", "update", "gray"]
     assert _summary_of(h)["red"] == (2, 1, 1)  # old-vm and IRRD
     assert _summary_of(h)["amber"] == (1, 1, 0)  # soon-vm
-    assert (h.summary.record_count, h.summary.platform_count, h.summary.service_count) == (4, 3, 1)
+    assert (
+        h.summary.record_count,
+        h.summary.platform_count,
+        h.summary.service_count,
+    ) == (4, 3, 1)
     # 3 OS layers; IRRD: the shared set (db + its runtime) once for two instances, iad (db, web).
     assert h.summary.installation_count == 7
     assert h.summary.dated_installation_count == 6  # nginx 1.20 is EOL with no date
@@ -96,7 +100,13 @@ def test_completed_work_by_month_counts_each_ticket_once_in_the_last_12_months()
     assert may == {"feature": 0, "maintenance": 1, "unplanned": 0, "unspecified": 0}
     assert {e.work_type: e.count for e in cw.months[6].work_mix}["unspecified"] == 1
     assert [
-        (q.first_month, q.last_month, q.unplanned_count, q.ticket_count, q.unplanned_percent)
+        (
+            q.first_month,
+            q.last_month,
+            q.unplanned_count,
+            q.ticket_count,
+            q.unplanned_percent,
+        )
         for q in cw.quarters
     ] == [
         (date(2025, 7, 1), date(2025, 9, 1), 1, 1, 100),
@@ -109,12 +119,22 @@ def test_completed_work_by_month_counts_each_ticket_once_in_the_last_12_months()
 def test_records_carry_software_counts_eol_versions_and_last_12_months_tickets():
     h = home.home_view(_work_snap(), team_id=None)
     [irrd] = h.services
-    assert (irrd.eol_versions, irrd.oldest_end_date) == (["PostgreSQL 10.4"], date(2022, 11, 10))
-    assert (irrd.software.red_count, irrd.product_count, irrd.instance_count) == (1, 1, 1)
+    assert (irrd.eol_versions, irrd.oldest_end_date) == (
+        ["PostgreSQL 10.4"],
+        date(2022, 11, 10),
+    )
+    assert (irrd.software.red_count, irrd.product_count, irrd.instance_count) == (
+        1,
+        1,
+        1,
+    )
     assert (irrd.ticket_count, irrd.unplanned_count) == (2, 1)  # A-1, A-2
     old = next(p for p in h.platforms if p.record_id == "old-vm")
     assert (old.ticket_count, old.unplanned_count) == (3, 0)  # A-2, A-3, A-4
-    assert (old.support_ends_band, old.earliest_support_end_date) == ("red", date(2024, 6, 30))
+    assert (old.support_ends_band, old.earliest_support_end_date) == (
+        "red",
+        date(2024, 6, 30),
+    )
     assert old.eol_versions == ["RHEL 7.9"] and old.instance_count == 0
 
 

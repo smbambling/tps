@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from .common import (
+    BusinessCriticality,
     FindingCode,
     FocusFactCode,
     FocusRule,
@@ -298,11 +299,24 @@ class HomeRecordRow(StrictModel):
     unplanned_count: int
 
 
+class HomeHeadline(StrictModel):
+    """Overview's headline (D-48): records with a default Where to focus suggestion,
+    worded by the top rule, e.g. "5 critical records have lifecycle risk"."""
+
+    record_count: int
+    rule: FocusRule = Field(description="The first rule in rule order among those records.")
+    rule_count: int = Field(description="Of those records, how many the top rule fires for.")
+    text: str
+
+
 class HomeView(StrictModel):
     """Home (D-46): summary line, Support ends, Completed work by month, Status by
     service, Platforms most at risk, Where to focus (first records, paged)."""
 
     meta: SnapshotMeta
+    headline: HomeHeadline | None = Field(
+        description="None when no record has a default suggestion."
+    )
     summary: HomeSummary
     support_ends: HomeSupportEnds
     completed_work: HomeCompletedWork
@@ -373,3 +387,64 @@ class CompletedWorkView(StrictModel):
     work_type: WorkFilter
     sort: CompletedWorkSort
     rows: list[CompletedWorkRow]
+
+
+# --- Missing data (D-48): what is missing, each item linking to where it is fixed. ---
+
+
+class MissingDatesVersion(StrictModel):
+    """One product version (as Support ends groups it) whose installations have no
+    support end date, and the records it runs on."""
+
+    product_id: str
+    product_display_name: str
+    version: str | None
+    has_source: bool = Field(description="The catalog names a lifecycle or release source.")
+    installation_count: int  # each installation once (a shared software set once)
+    records: list[RecordRef]
+
+
+class MissingAssessment(StrictModel):
+    kind: Literal["platform", "service"]
+    record_id: str
+    display_name: str
+    team_name: str
+    business_criticality: BusinessCriticality
+    not_assessed: list[str] = Field(description='Dimension names, e.g. "Observability".')
+
+
+class MissingJira(StrictModel):
+    kind: Literal["platform", "service"]
+    record_id: str
+    display_name: str
+    team_name: str
+
+
+class MissingGroupCount(StrictModel):
+    count: int = Field(description="Items shown (after the search).")
+    total: int = Field(description="Items missing before the search.")
+
+
+class MissingSupportDates(MissingGroupCount):
+    installation_count: int = Field(description="Installations shown with no support date.")
+    installation_total: int = Field(description='All installations: "M" in "N of M".')
+    versions: list[MissingDatesVersion]
+
+
+class MissingAssessments(MissingGroupCount):
+    records: list[MissingAssessment]
+
+
+class MissingJiraComponents(MissingGroupCount):
+    records: list[MissingJira]
+
+
+class MissingDataView(StrictModel):
+    meta: SnapshotMeta
+    q: str | None = None
+    support_dates: MissingSupportDates
+    criticality: MissingAssessments = Field(description="Business criticality Not assessed.")
+    other_dimensions: MissingAssessments = Field(
+        description="High or Critical records with other dimensions Not assessed."
+    )
+    jira_component: MissingJiraComponents

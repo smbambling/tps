@@ -13,6 +13,11 @@ export const findSourcesHref = (id: string) => `${catalogEditHref(id, 'sources')
 export const platformEditHref = (id: string) => `/edit/platform/${encodeURIComponent(id)}`
 export const serviceEditHref = (id: string) => `/edit/service/${encodeURIComponent(id)}`
 
+/** A record's editor at one tab (D-48: Missing data's fixes). */
+export const recordEditHref = (kind: 'platform' | 'service', id: string, tab?: 'assessment') =>
+  `${kind === 'platform' ? platformEditHref(id) : serviceEditHref(id)}${tab ? `?tab=${tab}` : ''}`
+export const MISSING_DATA = '/missing-data'
+
 /** Overview's view for a team (D-46, D-47); empty values clear what Overview had stored. */
 export function overviewHref(team_id: string): string {
   // focus_all is reset too: the count on the list pages is of the default suggestions (D-41).

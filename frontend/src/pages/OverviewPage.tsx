@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useHome } from '@/api/queries'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
-import { CompletedWorkPanel, PlatformsPanel, ServicesPanel, SummaryLine, SupportEndsPanel } from '@/components/report/home'
+import { CompletedWorkPanel, Headline, PlatformsPanel, ServicesPanel, SummaryLine, SupportEndsPanel } from '@/components/report/home'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
@@ -90,6 +90,7 @@ export function OverviewPage() {
         )
       ) : (
         <>
+          <Headline headline={data.headline} />
           <SummaryLine summary={data.summary} team_id={state.team_id} />
           <SupportEndsPanel data={data.support_ends} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

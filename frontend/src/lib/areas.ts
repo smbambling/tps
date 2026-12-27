@@ -2,7 +2,7 @@
 // (later) simply don't see Manage.
 export type Area = 'report' | 'manage'
 
-const MANAGE = [/^\/inventory/, /^\/catalog/, /^\/jira/, /^\/edit\//, /^\/settings/, /^\/teams/]
+const MANAGE = [/^\/inventory/, /^\/catalog/, /^\/jira/, /^\/missing-data/, /^\/edit\//, /^\/settings/, /^\/teams/]
 
 export function areaOf(pathname: string): Area {
   return MANAGE.some((re) => re.test(pathname)) ? 'manage' : 'report'

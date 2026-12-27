@@ -889,8 +889,17 @@ export interface HomeRecordRow {
   unplanned_count: number
 }
 
+/** Overview's headline (D-48): records with a default Where to focus suggestion. */
+export interface HomeHeadline {
+  record_count: number
+  rule: FocusRule
+  rule_count: number
+  text: string
+}
+
 export interface HomeView {
   meta: SnapshotMeta
+  headline: HomeHeadline | null
   summary: HomeSummary
   support_ends: HomeSupportEnds
   completed_work: HomeCompletedWork
@@ -972,4 +981,50 @@ export interface EnvironmentReplace {
   from_value: string
   to_value: string
   service_revisions: Record<string, number>
+}
+
+// --- Missing data (D-48) ---
+
+export interface MissingDatesVersion {
+  product_id: string
+  product_display_name: string
+  version: string | null
+  has_source: boolean
+  installation_count: number
+  records: RecordRef[]
+}
+
+export interface MissingAssessment {
+  kind: RecordKind
+  record_id: string
+  display_name: string
+  team_name: string
+  business_criticality: string
+  not_assessed: string[]
+}
+
+export interface MissingJira {
+  kind: RecordKind
+  record_id: string
+  display_name: string
+  team_name: string
+}
+
+/** count: items shown after the search; total: before it. */
+export interface MissingGroupCount {
+  count: number
+  total: number
+}
+
+export interface MissingDataView {
+  meta: SnapshotMeta
+  q: string | null
+  support_dates: MissingGroupCount & {
+    installation_count: number
+    installation_total: number
+    versions: MissingDatesVersion[]
+  }
+  criticality: MissingGroupCount & { records: MissingAssessment[] }
+  other_dimensions: MissingGroupCount & { records: MissingAssessment[] }
+  jira_component: MissingGroupCount & { records: MissingJira[] }
 }

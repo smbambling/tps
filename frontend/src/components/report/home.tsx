@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
 import type {
+  HomeHeadline,
   HomeCompletedWork,
   HomeRecordRow,
   HomeSummary,
@@ -14,8 +15,8 @@ import type {
   WorkMixEntry,
 } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
-import { formatDate, formatMonth, formatMonthRange } from '@/lib/format'
-import { itemHref, listHref } from '@/lib/routes'
+import { formatDate, formatMonth, formatMonthRange, plural } from '@/lib/format'
+import { itemHref, listHref, MISSING_DATA } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { BandIcon, ColumnHeader } from './badges'
@@ -27,12 +28,12 @@ import { TOOLTIPS } from './tooltips'
 // Overview, the leadership view (D-46, D-47). Every number is the backend's (domain/home.py); this
 // file only lays them out. Bars always have their counts written beside them.
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** An Overview panel: one heading, an optional muted line or link at the right. */
 export function Panel({
   id,
   title,
+  count,
   tip,
   aside,
   children,
@@ -40,6 +41,8 @@ export function Panel({
 }: {
   id: string
   title: string
+  /** Shown in the heading after the title (Missing data's counts, D-48). */
+  count?: number
   tip?: string
   aside?: ReactNode
   children: ReactNode
@@ -50,6 +53,7 @@ export function Panel({
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 id={id} className="text-base font-semibold">
           {tip ? <ColumnHeader tip={tip}>{title}</ColumnHeader> : title}
+          {count !== undefined && <span className="ml-2 font-mono text-text-muted tabular-nums">{count}</span>}
         </h2>
         {aside && <div className="text-xs text-text-muted">{aside}</div>}
       </div>
@@ -67,6 +71,18 @@ const STATUS_TONE: Record<Exclude<SummaryStatus, 'update'>, 'error' | 'warning' 
 }
 
 /** Records by status, each number a link to the list page holding them, filtered (D-47). */
+/** D-48: one line above the summary line, the backend's wording; a link to Where to focus. */
+export function Headline({ headline }: { headline: HomeHeadline | null }) {
+  if (!headline) return null
+  return (
+    <p className="text-base font-semibold">
+      <a href="#where-to-focus" className="hover:underline">
+        {headline.text}
+      </a>
+    </p>
+  )
+}
+
 export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_id: string }) {
   const { label } = useLabels()
   return (
@@ -90,10 +106,11 @@ export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_i
         of <span className="font-mono tabular-nums">{summary.record_count}</span> records (
         {plural(summary.platform_count, 'platform')}, {plural(summary.service_count, 'service')})
       </span>
-      <span className="text-xs text-text-muted sm:ml-auto">
+      {/* D-48: the installations without a date are listed on Missing data. */}
+      <Link to={MISSING_DATA} className="text-xs text-text-muted hover:underline sm:ml-auto">
         <span className="font-mono tabular-nums">{summary.dated_installation_count}</span> of{' '}
         <span className="font-mono tabular-nums">{summary.installation_count}</span> installations have support dates
-      </span>
+      </Link>
     </div>
   )
 }

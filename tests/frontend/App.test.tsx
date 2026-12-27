@@ -8,7 +8,7 @@ beforeEach(() => sessionStorage.clear())
 test('the sidebar shows one area at a time and switching returns to its last page', async () => {
   mockApi({ 'GET /report/home': () => ({ status: 500, body: { detail: 'x' } }) })
   renderApp('/')
-  const report = screen.getByRole('navigation', { name: 'Report' })
+  const report = screen.getByRole('navigation', { name: 'Reports' })
   expect(report).toHaveTextContent(/^Overview.*Platforms.*Services.*Software.*Completed work$/)
   // D-45: no Service matrix page.
   expect(within(report).queryByText('Service matrix')).not.toBeInTheDocument()
@@ -19,7 +19,7 @@ test('the sidebar shows one area at a time and switching returns to its last pag
   await userEvent.click(screen.getByRole('button', { name: 'Manage' }))
   expect(currentLocation).toBe('/inventory')
   expect(screen.getByRole('navigation', { name: 'Manage' })).toHaveTextContent(/Inventory.*Catalog.*Jira import/)
-  await userEvent.click(screen.getByRole('button', { name: 'Report' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Reports' }))
   expect(currentLocation).toBe('/')
 })
 

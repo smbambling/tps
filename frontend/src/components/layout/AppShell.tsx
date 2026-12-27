@@ -30,6 +30,7 @@ const NAV: Record<Area, NavItem[]> = {
     { to: '/inventory', label: 'Inventory', key: null },
     { to: '/catalog', label: 'Catalog', key: 'catalog' },
     { to: '/jira', label: 'Jira import', key: null },
+    { to: '/missing-data', label: 'Missing data', key: 'missing-data' },
   ],
 }
 
@@ -43,7 +44,7 @@ function isCurrent(n: NavItem, pathname: string): boolean {
   return [n.to, ...(n.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
-/** Report | Manage switch: a segmented control; each side returns to its last page. */
+/** Reports | Manage switch: a segmented control; each side returns to its last page. */
 function AreaSwitch({ area }: { area: Area }) {
   const navigate = useNavigate()
   return (
@@ -59,7 +60,7 @@ function AreaSwitch({ area }: { area: Area }) {
             area === a ? 'bg-surface text-text shadow-raised' : 'text-text-muted hover:text-text',
           )}
         >
-          {a === 'report' ? 'Report' : 'Manage'}
+          {a === 'report' ? 'Reports' : 'Manage'}
         </button>
       ))}
     </div>
@@ -98,7 +99,7 @@ export function AppShell() {
             <kbd className="ml-auto font-mono text-xs">⌘K</kbd>
           </button>
         </div>
-        <nav className="flex flex-col gap-0.5 px-3" aria-label={area === 'report' ? 'Report' : 'Manage'}>
+        <nav className="flex flex-col gap-0.5 px-3" aria-label={area === 'report' ? 'Reports' : 'Manage'}>
           {NAV[area].map((n) => (
             <Link
               key={n.to}

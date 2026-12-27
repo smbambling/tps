@@ -10,6 +10,7 @@ import { CatalogPage } from '@/pages/CatalogPage'
 import { CompletedWorkPage } from '@/pages/CompletedWorkPage'
 import { InventoryPage } from '@/pages/InventoryPage'
 import { JiraPage } from '@/pages/JiraPage'
+import { MissingDataPage } from '@/pages/MissingDataPage'
 import { OverviewPage } from '@/pages/OverviewPage'
 import { PlatformsPage } from '@/pages/PlatformsPage'
 import { ServicesPage } from '@/pages/ServicesPage'
@@ -38,6 +39,7 @@ export const routes = createRoutesFromElements(
     <Route path="catalog" element={<CatalogPage />} />
     <Route path="catalog/:id" element={<CatalogEditorPage />} />
     <Route path="jira" element={<JiraPage />} />
+    <Route path="missing-data" element={<MissingDataPage />} />
     <Route path="platforms/:id" element={<PlatformDetailPage />} />
     <Route path="services/:id" element={<ServiceDetailPage />} />
     <Route path="products/:id" element={<ProductDetailPage />} />

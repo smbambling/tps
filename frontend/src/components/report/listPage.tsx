@@ -1,5 +1,5 @@
 import { ChevronsDownUpIcon, ChevronsUpDownIcon } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { useLabels } from '@/api/queries'
 import type { EvaluatedInstallation, SnapshotMeta, SummaryCard } from '@/api/types'
@@ -33,23 +33,37 @@ export function ListPageFrame({ title, children }: { title: string; children: Re
   )
 }
 
-/** Search box that waits for a pause in typing before it narrows the list (the
- *  backend searches every page). Follows outside changes such as Clear all. */
-function ListSearch({ t, label, placeholder }: { t: ListState; label: string; placeholder: string }) {
-  const [text, setText] = useState(t.state.q)
-  const [seen, setSeen] = useState(t.state.q)
-  if (seen !== t.state.q) {
-    setSeen(t.state.q)
-    setText(t.state.q)
+/** Search box that waits for a pause in typing before it commits (the backend searches
+ *  every page). Follows outside changes such as Clear all. */
+export function DebouncedSearch({
+  value,
+  onCommit,
+  label,
+  placeholder,
+}: {
+  value: string
+  onCommit: (q: string) => void
+  label: string
+  placeholder: string
+}) {
+  const [text, setText] = useState(value)
+  const [seen, setSeen] = useState(value)
+  if (seen !== value) {
+    setSeen(value)
+    setText(value)
   }
-  const { q } = t.state
-  const { update } = t
   useEffect(() => {
-    if (text === q) return
-    const timer = setTimeout(() => update({ q: text, page: '1' }), 300)
+    if (text === value) return
+    const timer = setTimeout(() => onCommit(text), 300)
     return () => clearTimeout(timer)
-  }, [text, q, update])
+  }, [text, value, onCommit])
   return <SearchInput label={label} placeholder={placeholder} value={text} onChange={setText} className="w-72" />
+}
+
+function ListSearch({ t, label, placeholder }: { t: ListState; label: string; placeholder: string }) {
+  const { update } = t
+  const commit = useCallback((q: string) => update({ q, page: '1' }), [update])
+  return <DebouncedSearch value={t.state.q} onCommit={commit} label={label} placeholder={placeholder} />
 }
 
 /** Expand all / Collapse all for the rows on this page; each row's own chevron

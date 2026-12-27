@@ -109,7 +109,7 @@ def likely_unsupported(
     return out
 
 
-def _not_assessed(a: OperationalAssessment) -> list[str]:
+def not_assessed(a: OperationalAssessment) -> list[str]:
     dims = [
         (a.business_criticality, "Business criticality"),
         (a.observability_coverage, "Observability"),
@@ -187,7 +187,7 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
 
     # 4. Assessment gaps that matter: unknown criticality on a record with findings
     #    or tickets, or High+ criticality with other dimensions not assessed.
-    missing = _not_assessed(a)
+    missing = not_assessed(a)
     trigger: list[FocusFact] = []
     if a.business_criticality == BusinessCriticality.NOT_ASSESSED:
         if x.findings:

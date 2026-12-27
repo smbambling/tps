@@ -18,7 +18,7 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
   - hover transforms or bounce, sliding-pill tabs (use an underline), floating labels;
   - middle dots or em dashes as separators in new UI copy.
 - **Navigation:**
-  - A Report | Manage switch at the top of the sidebar; the sidebar shows only the current area's pages.
+  - A Reports | Manage switch at the top of the sidebar; the sidebar shows only the current area's pages.
   - The sidebar footer holds the evidence status, Refresh evidence and Settings.
   - ⌘K searches records and offers create actions.
 - **Tables:**
@@ -35,7 +35,8 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
 - **Version column:** shows the update indicator inline (`15.2 → 15.20`). There is no separate update column.
 - **Software rows:** show only the most-at-risk version, with no "+N" count.
 - **Report pages (D-47):** sidebar Overview, Platforms, Services, Software, Completed work; no tab bars. The team filter is shared by the three list pages; everything else is per page.
-- **Overview (D-46):** summary line, Support ends, Completed work by month, Status by service, Platforms most at risk, Where to focus (5 records a page, with its findings); team filter only. Charts show real data only, with the count written beside every bar. The list pages show one line with the focus count linking to Overview.
+- **Overview (D-46, D-48):** headline (default focus records, a link to Where to focus, hidden at 0), summary line (its installations count links to Missing data), Support ends, Completed work by month, Status by service, Platforms most at risk, Where to focus (5 records a page, with its findings); team filter only. Charts show real data only, with the count written beside every bar. The list pages show one line with the focus count linking to Overview.
+- **Missing data (D-48, Manage):** search, then one panel per gap with its count in the heading, a name link and the fix as an icon action per row; "Nothing missing" when a panel is empty.
 - **States:**
   - Skeleton loading that keeps dimensions.
   - Three distinct empty states: nothing yet + next step; no matches + Clear filters; failed + Retry.

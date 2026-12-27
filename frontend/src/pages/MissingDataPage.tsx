@@ -1,0 +1,241 @@
+import { ClipboardCheckIcon, LinkIcon, SearchIcon, TagIcon } from 'lucide-react'
+import { Fragment, useCallback, type ReactNode } from 'react'
+import { Link } from 'react-router'
+
+import { useLabels, useMissingData } from '@/api/queries'
+import type { MissingAssessment, MissingDatesVersion, MissingGroupCount, MissingJira, RecordRef } from '@/api/types'
+import { NameLink } from '@/components/page/CellTip'
+import { PageHeader, Toolbar } from '@/components/page/Page'
+import { EmptyNoMatches, LoadFailed, SkeletonBlock } from '@/components/page/States'
+import { Panel } from '@/components/report/home'
+import { DebouncedSearch } from '@/components/report/listPage'
+import { TOOLTIPS } from '@/components/report/tooltips'
+import { ActiveFilters, IconAction } from '@/components/table/toolkit'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { usePreservedViewState } from '@/hooks/usePreservedViewState'
+import { plural } from '@/lib/format'
+import { catalogEditHref, findSourcesHref, itemHref, productHref, recordEditHref } from '@/lib/routes'
+
+const KIND = { platform: 'Platform', service: 'Service' } as const
+
+/** Where the version runs: each record a link, separated by commas. */
+function Where({ records }: { records: RecordRef[] }) {
+  return (
+    <span className="text-text-muted">
+      {records.map((r, i) => (
+        <Fragment key={`${r.kind}:${r.record_id}`}>
+          {i > 0 && ', '}
+          <Link className="hover:underline" to={itemHref(r.kind, r.record_id)}>
+            {r.display_name}
+          </Link>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+/** A section's body: its rows, or one muted line when it has none (DESIGN §7). */
+function Rows({ group, searching, children }: { group: MissingGroupCount; searching: boolean; children: ReactNode }) {
+  if (group.count > 0) return <>{children}</>
+  return (
+    <p className="text-sm text-text-muted">
+      {group.total === 0 || !searching ? 'Nothing missing' : 'No matches in this section'}
+    </p>
+  )
+}
+
+const versionName = (v: MissingDatesVersion) => (v.version ? `${v.product_display_name} ${v.version}` : v.product_display_name)
+
+function DatesTable({ rows }: { rows: MissingDatesVersion[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Version</TableHead>
+          <TableHead>Runs on</TableHead>
+          <TableHead className="w-28">Installations</TableHead>
+          <TableHead className="w-12">
+            <span className="sr-only">Fix</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((v) => (
+          <TableRow key={`${v.product_id}:${v.version ?? ''}`}>
+            <TableCell>
+              <NameLink to={productHref(v.product_id)}>{versionName(v)}</NameLink>
+            </TableCell>
+            <TableCell>
+              <Where records={v.records} />
+            </TableCell>
+            <TableCell className="font-mono text-xs tabular-nums">{v.installation_count}</TableCell>
+            <TableCell className="text-right">
+              {v.has_source ? (
+                <IconAction label={`Open the sources of ${v.product_display_name}`} to={catalogEditHref(v.product_id, 'sources')}>
+                  <LinkIcon />
+                </IconAction>
+              ) : (
+                <IconAction label={`Find sources for ${v.product_display_name}`} to={findSourcesHref(v.product_id)}>
+                  <SearchIcon />
+                </IconAction>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+function AssessmentTable({ rows, criticality }: { rows: MissingAssessment[]; criticality: boolean }) {
+  const { label } = useLabels()
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Record</TableHead>
+          <TableHead className="w-24">Kind</TableHead>
+          <TableHead className="w-32">Team</TableHead>
+          {!criticality && <TableHead className="w-28">Criticality</TableHead>}
+          <TableHead>{criticality ? 'Also Not assessed' : 'Not assessed'}</TableHead>
+          <TableHead className="w-12">
+            <span className="sr-only">Fix</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={`${r.kind}:${r.record_id}`}>
+            <TableCell>
+              <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
+            </TableCell>
+            <TableCell>{KIND[r.kind]}</TableCell>
+            <TableCell className="text-text-muted">{r.team_name}</TableCell>
+            {!criticality && <TableCell>{label('BusinessCriticality', r.business_criticality)}</TableCell>}
+            <TableCell className="text-text-muted">{r.not_assessed.join(', ') || 'Nothing else'}</TableCell>
+            <TableCell className="text-right">
+              <IconAction label={`Assess ${r.display_name}`} to={recordEditHref(r.kind, r.record_id, 'assessment')}>
+                <ClipboardCheckIcon />
+              </IconAction>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+function JiraTable({ rows }: { rows: MissingJira[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Record</TableHead>
+          <TableHead className="w-24">Kind</TableHead>
+          <TableHead className="w-32">Team</TableHead>
+          <TableHead className="w-12">
+            <span className="sr-only">Fix</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={`${r.kind}:${r.record_id}`}>
+            <TableCell>
+              <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
+            </TableCell>
+            <TableCell>{KIND[r.kind]}</TableCell>
+            <TableCell className="text-text-muted">{r.team_name}</TableCell>
+            <TableCell className="text-right">
+              <IconAction label={`Set the Jira component of ${r.display_name}`} to={recordEditHref(r.kind, r.record_id)}>
+                <TagIcon />
+              </IconAction>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+/**
+ * Missing data (D-48, Manage): what the report lacks, each item linking to where it is fixed.
+ * Every group and count comes from `GET /report/missing-data` (domain/gaps.py), built from
+ * the report snapshot so the numbers match the report; this page only lays it out.
+ */
+export function MissingDataPage() {
+  const [state, update] = usePreservedViewState('missing-data', { q: '' })
+  const q = useMissingData(state.q.trim())
+  const data = q.data
+  const commit = useCallback((v: string) => update({ q: v }), [update])
+  const searching = Boolean(state.q.trim())
+  const nothingMatches =
+    data &&
+    searching &&
+    data.support_dates.count + data.criticality.count + data.other_dimensions.count + data.jira_component.count === 0
+  return (
+    <div className="max-w-6xl space-y-4">
+      <PageHeader title="Missing data" />
+      <Toolbar>
+        <DebouncedSearch value={state.q} onCommit={commit} label="Search missing data" placeholder="Search by name" />
+        <ActiveFilters
+          filters={searching ? [{ key: 'q', label: `Search: ${state.q.trim()}`, onRemove: () => update({ q: '' }) }] : []}
+          onClearAll={() => update({ q: '' })}
+        />
+      </Toolbar>
+      {!data ? (
+        q.error ? (
+          <LoadFailed what="Missing data" error={q.error} onRetry={() => void q.refetch()} />
+        ) : (
+          <div aria-busy className="space-y-4">
+            <SkeletonBlock lines={6} />
+            <SkeletonBlock lines={4} />
+            <SkeletonBlock lines={6} />
+            <SkeletonBlock lines={4} />
+          </div>
+        )
+      ) : nothingMatches ? (
+        <EmptyNoMatches onClear={() => update({ q: '' })} />
+      ) : (
+        <>
+          <Panel
+            id="missing-dates"
+            title="No support dates"
+            count={data.support_dates.installation_count}
+            tip={TOOLTIPS.missingDates}
+            aside={`${plural(data.support_dates.installation_count, 'installation')} of ${data.support_dates.installation_total}, ${plural(data.support_dates.count, 'version')}`}
+          >
+            <Rows group={data.support_dates} searching={searching}>
+              <DatesTable rows={data.support_dates.versions} />
+            </Rows>
+          </Panel>
+          <Panel
+            id="missing-criticality"
+            title="Business criticality Not assessed"
+            count={data.criticality.count}
+            tip={TOOLTIPS.missingCriticality}
+          >
+            <Rows group={data.criticality} searching={searching}>
+              <AssessmentTable rows={data.criticality.records} criticality />
+            </Rows>
+          </Panel>
+          <Panel
+            id="missing-dimensions"
+            title="High or Critical, other dimensions Not assessed"
+            count={data.other_dimensions.count}
+            tip={TOOLTIPS.missingDimensions}
+          >
+            <Rows group={data.other_dimensions} searching={searching}>
+              <AssessmentTable rows={data.other_dimensions.records} criticality={false} />
+            </Rows>
+          </Panel>
+          <Panel id="missing-jira" title="No Jira component" count={data.jira_component.count} tip={TOOLTIPS.missingJira}>
+            <Rows group={data.jira_component} searching={searching}>
+              <JiraTable rows={data.jira_component.records} />
+            </Rows>
+          </Panel>
+        </>
+      )}
+    </div>
+  )
+}

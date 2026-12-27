@@ -309,7 +309,7 @@ test('the Overview line names one suggestion from Software and is hidden when th
   renderApp('/software')
   const link = await screen.findByRole('link', { name: '1 focus suggestion on Overview' })
   expect(link).toHaveAttribute('href', '/?team_id=&focus_all=&focus_page=')
-  await userEvent.click(within(screen.getByRole('navigation', { name: 'Report' })).getByRole('link', { name: 'Platforms' }))
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Reports' })).getByRole('link', { name: 'Platforms' }))
   await screen.findByRole('table')
   expect(screen.queryByRole('link', { name: /on Overview$/ })).toBeNull()
 })
@@ -471,7 +471,7 @@ const listApi = () =>
     'GET /report/overview/software': () => software,
     'GET /report/home': () => homeView(),
   })
-const nav = () => within(screen.getByRole('navigation', { name: 'Report' }))
+const nav = () => within(screen.getByRole('navigation', { name: 'Reports' }))
 
 test('each list page has its own sidebar item, title and tab name, with no tab bar; old paths are gone', async () => {
   listApi()

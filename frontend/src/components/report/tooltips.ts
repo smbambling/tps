@@ -16,6 +16,14 @@ export const TOOLTIPS = {
     'Rule-based suggestions; each cites the facts that triggered it. Shown by default: Critical with lifecycle risk (High or Critical business criticality and a finding: support ended, EOL, support ends within 6 months or Extended), and Support unknown, release line likely unsupported when criticality is High or Critical (no lifecycle evidence and the installed line has had no stable release for 12 months while a newer line exists; shown under Show other rules for other criticality). Other rules: High/Critical with a single point of failure or Observability None/Basic; 5+ tickets with 50%+ unplanned, a single participant, or Documentation None/Basic; and assessment gaps (criticality Not assessed on a record with findings or 5+ tickets, or High/Critical with other dimensions Not assessed). Facts only, never effort or staffing. Overview only, five records a page; the count is of suggestions shown.',
   focusCounts:
     'Default Where to focus suggestions on Overview for this team, across platforms and services, whatever the status filter or search.',
+  missingDates:
+    'Installations with no support end date, by product version, each installation once (a shared software set once): the installations Overview counts as without support dates. Fix in the product\'s Sources: Find sources when it has none, else check the source it names.',
+  missingCriticality:
+    'Business criticality is Not assessed, so Where to focus cannot tell whether a finding matters. Set it on the record\'s Assessment tab.',
+  missingDimensions:
+    'High or Critical records with other dimensions Not assessed (Observability, Documentation, Staff proficiency, Single point of failure), as Where to focus\'s Assessment incomplete rule names them.',
+  missingJira:
+    'No Jira component, so no ticket is attributed to the record and its completed work reads as none. Set it on the record\'s Details tab.',
   homeSupportEnds:
     'Each product version (major.minor) past its end of support, by full calendar months since the end date, oldest first; then versions whose support ends in the next 12 months, and versions with no support date. Bars are scaled to 36 months; a longer run is drawn full, its months written beside it.',
   homeWork:

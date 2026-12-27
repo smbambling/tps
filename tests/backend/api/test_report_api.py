@@ -14,7 +14,12 @@ def test_overview_tabs_and_completed_work(client, seeded):
     assert platforms["focus_count"] == 0 and "needs_attention_count" not in platforms
     assert "needs_attention" not in platforms and "where_to_focus" not in platforms
     assert platforms["platform_rollup"]["gray_count"] == 2
-    assert [c["status"] for c in platforms["summary"]] == ["red", "amber", "update", "gray"]
+    assert [c["status"] for c in platforms["summary"]] == [
+        "red",
+        "amber",
+        "update",
+        "gray",
+    ]
     gray = client.get(
         "/api/v1/report/overview/platforms", params={"team_id": "ops", "status": "gray"}
     ).json()
@@ -37,7 +42,11 @@ def test_overview_tabs_and_completed_work(client, seeded):
 
     counts = services["software_counts"]["irrd"]
     assert set(counts["instances"]) == {i["instance_id"] for i in svc["instances"]}
-    assert set(counts["service"]) >= {"red_count", "gray_count", "confirmed_update_count"}
+    assert set(counts["service"]) >= {
+        "red_count",
+        "gray_count",
+        "confirmed_update_count",
+    }
     assert client.get("/api/v1/report/service-matrix").status_code == 404
 
     inv = client.get("/api/v1/report/inventory-status").json()
@@ -91,6 +100,7 @@ def test_home(client, seeded):
     h = client.get("/api/v1/report/home", params={"team_id": "ops"}).json()
     assert set(h) == {
         "meta",
+        "headline",
         "summary",
         "support_ends",
         "completed_work",
@@ -103,7 +113,13 @@ def test_home(client, seeded):
         "focus_page",
         "where_to_focus",
     }
-    assert [s["status"] for s in h["summary"]["statuses"]] == ["red", "amber", "update", "gray"]
+    assert h["headline"] is None  # nothing assessed: no default suggestion
+    assert [s["status"] for s in h["summary"]["statuses"]] == [
+        "red",
+        "amber",
+        "update",
+        "gray",
+    ]
     assert set(h["support_ends"]) == {
         "ended",
         "upcoming",
@@ -114,8 +130,31 @@ def test_home(client, seeded):
     assert len(h["completed_work"]["months"]) == 12 and len(h["completed_work"]["quarters"]) == 4
     assert h["focus_page"]["page_size"] == 5
     k = client.get(
-        "/api/v1/report/home", params={"team_id": "ops", "focus_page": 2, "focus_all": "true"}
+        "/api/v1/report/home",
+        params={"team_id": "ops", "focus_page": 2, "focus_all": "true"},
     ).json()
     assert k["focus_all"] is True
     # The record-kind filter left Home (D-46): the parameter is ignored.
     assert client.get("/api/v1/report/home", params={"kind": "software"}).status_code == 200
+
+
+def test_missing_data(client, seeded):
+    d = client.get("/api/v1/report/missing-data").json()
+    h = client.get("/api/v1/report/home").json()["summary"]
+    # No evidence: every installation lacks a date; the shared set counts once.
+    assert d["support_dates"]["installation_total"] == h["installation_count"] == 2
+    assert d["support_dates"]["installation_count"] == 2
+    assert [v["product_id"] for v in d["support_dates"]["versions"]] == [
+        "nginx",
+        "postgresql",
+    ]
+    assert {r["record_id"] for r in d["criticality"]["records"]} == {
+        "sea-vm",
+        "iad-vm",
+        "irrd",
+    }
+    assert d["jira_component"]["total"] == 3
+    found = client.get("/api/v1/report/missing-data", params={"q": "sea"}).json()
+    assert [r["record_id"] for r in found["criticality"]["records"]] == ["sea-vm"]
+    assert found["criticality"]["total"] == 3
+    assert client.get("/api/v1/report/missing-data", params={"q": "x" * 201}).status_code == 422

@@ -5,13 +5,14 @@ from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
-from tps.domain import home, report
+from tps.domain import gaps, home, report
 from tps.reporting import snapshot_builder
 from tps.schemas.common import LABELS, SummaryStatus, WorkFilter
 from tps.schemas.report import (
     CompletedWorkSort,
     CompletedWorkView,
     HomeView,
+    MissingDataView,
     PlatformDetail,
     PlatformsView,
     ProductDetail,
@@ -139,6 +140,12 @@ def completed_work(
     team_id: TeamQ = None,
 ) -> CompletedWorkView:
     return report.completed_work(snap, q=q, sort=sort, work_type=work_type, team_id=team_id)
+
+
+@router.get("/report/missing-data", response_model=MissingDataView)
+def missing_data(snap: SnapshotDep, q: SearchQ = None) -> MissingDataView:
+    """D-48: what the report lacks, from the snapshot so the counts match the report."""
+    return gaps.missing_data_view(snap, q=q)
 
 
 @router.get("/labels")

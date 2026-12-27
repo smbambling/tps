@@ -22,7 +22,7 @@ export const LABELS = {
   },
   JiraWorkType: { feature: 'Feature', maintenance: 'Maintenance', unplanned: 'Unplanned' },
   FindingCode: { support_ended: 'Support ended', eol: 'EOL', support_ends_soon: 'Support ends within 6 months', extended: 'Extended support' },
-  BusinessCriticality: { not_assessed: 'Not assessed', low: 'Low' },
+  BusinessCriticality: { not_assessed: 'Not assessed', low: 'Low', high: 'High', critical: 'Critical' },
   ObservabilityCoverage: { not_assessed: 'Not assessed' },
   DocumentationCoverage: { not_assessed: 'Not assessed' },
   StaffProficiency: { not_assessed: 'Not assessed' },
@@ -294,6 +294,7 @@ export function homeView(over: Record<string, unknown> = {}) {
   months[9] = month(10, [0, 6, 4, 0])
   return {
     meta: META,
+    headline: null,
     summary: {
       statuses: [
         { status: 'red', count: 9, platform_count: 7, service_count: 2 },

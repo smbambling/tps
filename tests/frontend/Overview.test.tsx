@@ -113,3 +113,31 @@ test('empty states: nothing yet, no matches for a team, failed with Retry', asyn
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not load Overview')
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
 })
+
+test('the headline sits above the summary line, links to Where to focus and is hidden at 0 (D-48)', async () => {
+  mockApi({
+    'GET /report/home': () =>
+      homeView({
+        headline: { record_count: 5, rule: 'critical_lifecycle', rule_count: 5, text: '5 critical records have lifecycle risk' },
+      }),
+  })
+  const { unmount } = renderApp('/')
+  const link = await screen.findByRole('link', { name: '5 critical records have lifecycle risk' })
+  expect(link).toHaveAttribute('href', '#where-to-focus')
+  expect(document.getElementById('where-to-focus')).toBeInTheDocument()
+  // Above the summary line.
+  const eol = await ready()
+  expect(link.compareDocumentPosition(eol) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  unmount()
+  mockApi({ 'GET /report/home': () => homeView({ headline: null }) })
+  renderApp('/')
+  await ready()
+  expect(screen.queryByRole('link', { name: /critical record/ })).toBeNull()
+})
+
+test('"N of M installations have support dates" links to Missing data (D-48)', async () => {
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  expect(screen.getByRole('link', { name: '16 of 20 installations have support dates' })).toHaveAttribute('href', '/missing-data')
+})

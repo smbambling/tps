@@ -12,9 +12,11 @@ from typing import Literal, NamedTuple
 
 from tps.domain import focus, policy, report
 from tps.domain.currency import months_between
-from tps.schemas.common import JiraWorkType, SummaryStatus, SupportEndsBand
+from tps.schemas.common import FocusRule, JiraWorkType, SummaryStatus, SupportEndsBand, label
 from tps.schemas.report import (
+    FocusItem,
     HomeCompletedWork,
+    HomeHeadline,
     HomeRecordRow,
     HomeStatusCount,
     HomeSummary,
@@ -314,6 +316,48 @@ def platform_row(snap: ReportSnapshot, p: EvaluatedPlatform) -> HomeRecordRow:
     )
 
 
+# --- Headline (D-48) ---
+
+# What the top rule says about a record; both default rules fire only for High+ records
+# (D-28, D-36), so the headline says "critical" as the rule's label does.
+_RULE_WORDS: dict[FocusRule, tuple[str, str]] = {
+    FocusRule.CRITICAL_LIFECYCLE: ("has lifecycle risk", "have lifecycle risk"),
+    FocusRule.LIKELY_UNSUPPORTED: (
+        "may run an unsupported release line",
+        "may run an unsupported release line",
+    ),
+}
+_RULE_SHORT: dict[FocusRule, str] = {
+    FocusRule.CRITICAL_LIFECYCLE: "lifecycle risk",
+    FocusRule.LIKELY_UNSUPPORTED: "a likely unsupported release line",
+}
+
+
+def _records_phrase(n: int) -> str:
+    return f"{n} critical record" if n == 1 else f"{n} critical records"
+
+
+def headline(items: Sequence[FocusItem]) -> HomeHeadline | None:
+    """Records with a default suggestion, worded by the first rule (rule order) among
+    them: "5 critical records have lifecycle risk"; when not all share it, "6 critical
+    records need attention, 5 with lifecycle risk". None when no record has one."""
+    shown = focus.shown(items, show_all=False)
+    if not shown:
+        return None
+    rules = {s.rule for i in shown for s in i.suggestions}
+    top = min(rules, key=focus.RULE_ORDER.index)
+    with_top = sum(1 for i in shown if any(s.rule == top for s in i.suggestions))
+    n = len(shown)
+    one, many = _RULE_WORDS.get(top, ("needs attention", "need attention"))
+    if with_top == n:
+        text = f"{_records_phrase(n)} {one if n == 1 else many}"
+    else:
+        short = _RULE_SHORT.get(top, label(top).lower())
+        verb = "needs" if n == 1 else "need"
+        text = f"{_records_phrase(n)} {verb} attention, {with_top} with {short}"
+    return HomeHeadline(record_count=n, rule=top, rule_count=with_top, text=text)
+
+
 # --- The view ---
 
 
@@ -338,11 +382,13 @@ def home_view(
         service_ids={s.service_id for s in services},
         platform_ids={p.platform_id for p in platforms},
     )
-    shown = focus.shown(report.focus_items(snap, team_id=team_id), show_all=focus_all)
+    items = report.focus_items(snap, team_id=team_id)
+    shown = focus.shown(items, show_all=focus_all)
     last = max(1, -(-len(shown) // FOCUS_PAGE_SIZE))
     pg, focus_rows = report.paginate(shown, min(focus_page, last), FOCUS_PAGE_SIZE)
     return HomeView(
         meta=report.meta(snap),
+        headline=headline(items),
         summary=summary(platforms, services, where),
         support_ends=support_ends(where, snap.assessment_date),
         completed_work=completed_work(tickets, snap.assessment_date),

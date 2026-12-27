@@ -41,6 +41,7 @@ import type {
   Service,
   HomeParams,
   HomeView,
+  MissingDataView,
   PlatformDetail,
   ProductDetail,
   ServiceDetail,
@@ -102,6 +103,14 @@ export const useRecordStatuses = () =>
   useQuery({
     queryKey: [...keys.report, 'inventory-status'],
     queryFn: () => api<RecordStatuses>('/report/inventory-status'),
+    ...keep,
+  })
+
+/** D-48: what the report lacks, from the snapshot (the backend searches). */
+export const useMissingData = (q: string) =>
+  useQuery({
+    queryKey: [...keys.report, 'missing-data', q],
+    queryFn: () => api<MissingDataView>('/report/missing-data', { query: { q: q || undefined } }),
     ...keep,
   })
 
