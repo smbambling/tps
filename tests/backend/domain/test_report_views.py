@@ -1,5 +1,6 @@
 from datetime import date
 
+import pytest
 from report_fixtures import inst, lifecycle, platform, service, snap, ticket
 
 from tps.domain import report
@@ -103,11 +104,11 @@ def test_team_filter_recomputes_most_at_risk_and_rollups():
     assert report.services_view(s, team_id="net", page=1, page_size=50).rows == []
 
 
-def test_pagination_keeps_needs_attention_whole():
+def test_pagination_keeps_attention_count_whole():
     view = report.platforms_view(fixture(), team_id=None, page=2, page_size=1)
     # D-20: Maintenance (ok-vm) ranks above Supported-but-amber (soon-vm).
     assert view.page.total == 3 and [p.platform_id for p in view.rows] == ["ok-vm"]
-    assert len(view.needs_attention) == 2
+    assert view.needs_attention_count == 2
 
 
 def test_summary_cards_one_per_status_with_names_and_share():
@@ -130,7 +131,7 @@ def test_status_filter_narrows_rows_not_cards_or_attention():
     view = report.platforms_view(s, team_id=None, page=1, page_size=50, status=SummaryStatus.AMBER)
     assert [p.platform_id for p in view.rows] == ["soon-vm"] and view.page.total == 1
     assert view.status == "amber" and view.summary[0].count == 1
-    assert len(view.needs_attention) == 2
+    assert view.needs_attention_count == 2
     sw = report.software_view(s, team_id=None, page=1, page_size=50, status=SummaryStatus.RED)
     assert {r.product_id for r in sw.rows} == {"rhel", "postgresql"}
 
@@ -140,6 +141,39 @@ def test_home_summary_mixes_platforms_and_services():
     red = h.summary[0]
     assert red.names == ["OLD-VM", "IRRD"]
     assert [(p.kind, p.count) for p in red.parts] == [("platform", 1), ("service", 1)]
+
+
+@pytest.mark.parametrize("team_id", [None, "ops", "net"])
+def test_overview_counts_match_home_lists(team_id):
+    """D-41: each tab's way-back counts are Home's lists for the same team and kind."""
+    s = fixture()
+
+    def home(kind):
+        h = report.home_view(s, team_id=team_id, kind=kind)
+        return (
+            sum(len(a.findings) for a in h.needs_attention),
+            sum(len(i.suggestions) for i in h.where_to_focus),
+        )
+
+    pv = report.platforms_view(s, team_id=team_id, page=1, page_size=1)
+    sv = report.services_view(s, team_id=team_id, page=1, page_size=1)
+    sw = report.software_view(s, team_id=team_id, page=1, page_size=1)
+    assert (pv.needs_attention_count, pv.focus_count) == home("platform")
+    assert (sv.needs_attention_count, sv.focus_count) == home("service")
+    assert (sw.needs_attention_count, sw.focus_count) == home(None)
+
+
+def test_home_kind_narrows_the_whole_page():
+    s = fixture()
+    p = report.home_view(s, team_id=None, kind="platform")
+    assert p.kind == "platform"
+    assert {a.item_type for a in p.needs_attention} == {"platform"}
+    assert all(c.parts == [] or {x.kind for x in c.parts} == {"platform"} for c in p.summary)
+    assert p.service_rollup.red_count == 0
+    sv = report.home_view(s, team_id="ops", kind="service")
+    assert [a.item_id for a in sv.needs_attention] == ["irrd"]
+    assert report.home_view(s, team_id="net", kind="service").needs_attention == []
+    assert sv.needs_attention_count == sum(len(a.findings) for a in sv.needs_attention)
 
 
 def test_service_matrix_software_and_rollup():

@@ -154,7 +154,7 @@ export function CatalogSuggestions({ found, onAdded }: { found: HelmDiscovery; o
                         checked={!!p?.anitya}
                         onChange={(e) => set(s.suggestion_id, { anitya: e.target.checked })}
                       />
-                      Anitya
+                      release-monitoring.org
                     </label>
                   )}
                 </TableCell>

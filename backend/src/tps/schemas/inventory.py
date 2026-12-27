@@ -127,9 +127,12 @@ class Platform(PlatformDraft):
 
 
 class ComponentProfile(StrictModel):
+    """A software set: the software and Helm charts its instances run (D-42)."""
+
     profile_id: str
     display_name: str
     installations: list[SoftwareInstallation] = Field(default_factory=list)
+    chart_installations: list[ChartInstallation] = Field(default_factory=list)
 
 
 class ServiceInstance(StrictModel):
@@ -139,8 +142,8 @@ class ServiceInstance(StrictModel):
     display_name: str
     hosting_platform_id: str
     component_profile_id: str
-    environments: list[str] = Field(default_factory=list)
-    chart_installations: list[ChartInstallation] = Field(default_factory=list)
+    # D-43: one value from the managed Environments list, or none.
+    environment: str | None = None
 
 
 class ServiceDraft(StrictModel):

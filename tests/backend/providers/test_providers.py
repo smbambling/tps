@@ -314,9 +314,9 @@ def test_anitya_versions_dates_and_prereleases(fetch):
     assert [r.version for r in rels][:2] == ["4.5.6", "4.5.5"]
     assert rels[0].released_on == date(2026, 12, 14) and not rels[0].prerelease
     assert rels[-1].version == "4.0.0rc1" and rels[-1].prerelease
-    assert rels[0].provider_name == "Anitya"
+    assert rels[0].provider_name == "release-monitoring.org"
     assert rels[0].source_url == "https://release-monitoring.org/project/22896/"
-    with pytest.raises(ProviderError, match="Anitya has no project 1"):
+    with pytest.raises(ProviderError, match="release-monitoring.org has no project 1"):
         fetch(lambda h: anitya.releases(h, "x", "1", NOW))
 
 

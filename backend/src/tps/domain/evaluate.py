@@ -495,7 +495,7 @@ def evaluate_service(
         installations = ctx.installations(
             profile.installations if profile else (), helm.service_charts(s)
         )
-        for chart in i.chart_installations:
+        for chart in profile.chart_installations if profile else ():
             installations.append(
                 evaluate_installation(
                     installation_id=chart.chart_installation_id,
@@ -520,7 +520,7 @@ def evaluate_service(
                 hosting_platform_name=platform_names.get(
                     i.hosting_platform_id, i.hosting_platform_id
                 ),
-                environments=i.environments,
+                environment=i.environment,
                 component_profile_id=i.component_profile_id,
                 profile_shared_with=[
                     x for x in users[i.component_profile_id] if x != i.instance_id

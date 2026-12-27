@@ -24,6 +24,8 @@ import type {
   HelmAdoptRequest,
   HelmAdoptResult,
   HelmDiscovery,
+  EnvironmentReplace,
+  Environments,
   JiraDrivers,
   JiraImport,
   JiraImportReport,
@@ -36,6 +38,7 @@ import type {
   RefreshRun,
   SaveResult,
   Service,
+  HomeParams,
   HomeView,
   PlatformDetail,
   ProductDetail,
@@ -108,10 +111,11 @@ export const useServiceMatrix = (team_id?: string) =>
     ...keep,
   })
 
-export const useHome = (team_id?: string) =>
+export const useHome = (p: HomeParams) =>
   useQuery({
-    queryKey: [...keys.report, 'home', team_id],
-    queryFn: () => api<HomeView>('/report/home', { query: { team_id } }),
+    queryKey: [...keys.report, 'home', p],
+    queryFn: () =>
+      api<HomeView>('/report/home', { query: { ...p, focus_all: p.focus_all ? 'true' : undefined } }),
     ...keep,
   })
 
@@ -281,6 +285,18 @@ export function useJiraImport() {
   })
 }
 
+// Under the inventory key: service saves change which values are in use.
+export const useEnvironments = () =>
+  useQuery({ queryKey: [...keys.inventory, 'environments'], queryFn: () => api<Environments>('/settings/environments') })
+export const previewEnvironments = (body: { base_revision: number; values: string[] }) =>
+  api<ChangePreview>('/settings/environments/preview', { method: 'POST', body })
+export const saveEnvironments = (body: { base_revision: number; values: string[] }) =>
+  api<SaveResult>('/settings/environments/save', { method: 'POST', body })
+export const previewReplaceEnvironment = (body: EnvironmentReplace) =>
+  api<ChangePreview>('/settings/environments/replace/preview', { method: 'POST', body })
+export const saveReplaceEnvironment = (body: EnvironmentReplace) =>
+  api<SaveResult>('/settings/environments/replace/save', { method: 'POST', body })
+
 export const previewDrivers = (body: { base_revision: number; values: string[] }) =>
   api<ChangePreview>('/jira/drivers/preview', { method: 'POST', body })
 export const saveDrivers = (body: { base_revision: number; values: string[] }) =>
@@ -290,7 +306,7 @@ export const saveDrivers = (body: { base_revision: number; values: string[] }) =
 
 export const discoverChart = (body: {
   draft: object
-  instance_id: string
+  profile_id: string
   chart_installation_id: string
   values_yaml?: string | null
   manifest_yaml?: string | null

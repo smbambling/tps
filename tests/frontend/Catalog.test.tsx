@@ -282,13 +282,13 @@ test('Find sources from the catalog list runs by itself and fills both sources (
           fills: {},
         },
       ],
-      unavailable: ['Anitya'],
+      unavailable: ['release-monitoring.org'],
     }),
     'POST /evidence/check': () => ({ ok: false, source: '', kind: 'lifecycle', message: 'x', line_count: 0, lines: [], release_count: 0, newest_releases: [], fills: {} }),
   })
   renderApp('/catalog/rhel?tab=sources&find=1')
   const found = await screen.findByRole('status', { name: 'Found sources' }, { timeout: 2000 })
-  expect(found).toHaveTextContent("Couldn't search Anitya right now.")
+  expect(found).toHaveTextContent("Couldn't search release-monitoring.org right now.")
   expect(api.find('POST', '/evidence/find-sources')[0].body).toMatchObject({ draft: { product_id: 'rhel' } })
   // No support-dates source yet: extended support and overrides aren't offered.
   expect(screen.queryByText('Extended support purchased')).not.toBeInTheDocument()
@@ -324,4 +324,38 @@ test('no opt-out without a release source', async () => {
   renderApp('/catalog/rhel?tab=sources')
   await screen.findByRole('heading', { name: 'RHEL' })
   expect(screen.queryByRole('checkbox', { name: /Old release lines stay maintained/ })).toBeNull()
+})
+
+test('a release-monitoring.org candidate links to its entry there and to its homepage', async () => {
+  mockApi({
+    'GET /products': () => [{ ...PRODUCT, lifecycle_source: null, manual_lifecycle: [] }],
+    'GET /catalog/summary': () => [ENTRY],
+    'POST /evidence/find-sources': () => ({
+      candidates: [
+        {
+          ...AH_CANDIDATE,
+          provider: 'anitya',
+          provider_label: 'release-monitoring.org',
+          key: '18355',
+          lifecycle_source: null,
+          release_source: 'anitya:18355',
+          title: 'alertmanager (GitHub)',
+          homepage: 'https://github.com/prometheus/alertmanager',
+          source_url: 'https://release-monitoring.org/project/18355/',
+          fills: {},
+        },
+      ],
+      unavailable: [],
+    }),
+  })
+  renderApp('/catalog/rhel?tab=sources&find=1')
+  const found = await screen.findByRole('status', { name: 'Found sources' }, { timeout: 2000 })
+  expect(within(found).getByRole('link', { name: 'alertmanager (GitHub) on release-monitoring.org' })).toHaveAttribute(
+    'href',
+    'https://release-monitoring.org/project/18355/',
+  )
+  expect(within(found).getByRole('link', { name: 'alertmanager (GitHub) homepage' })).toHaveAttribute(
+    'href',
+    'https://github.com/prometheus/alertmanager',
+  )
 })

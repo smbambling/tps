@@ -67,11 +67,14 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
   - Report: Home, Overview, Service matrix, Completed work.
   - Manage: Inventory, Catalog, Jira import.
   - Read-only roles (later) simply don't see Manage.
-- **Sidebar:** fixed 240 px, solid `sidebar` background, 1 px right border, no floating shell. Inactive items in `text-muted`; the current item on `surface` with a raised shadow. No nav badges unless they carry real data.
-- **Sidebar footer (both areas):** evidence status (dot plus "Evidence 2026-12-24 21:09"), Refresh evidence, and a Settings icon button.
+- **Sidebar:** fixed 240 px, solid `sidebar` background, 1 px right border, no floating shell. At the top: the mark, "TPS" and a muted second line "Technology Portfolio & Strategy" (the browser tab reads "TPS: Technology Portfolio & Strategy"). Inactive items in `text-muted`; the current item on `surface` with a raised shadow. No nav badges unless they carry real data.
+- **Sidebar footer (both areas):** evidence status (dot plus "Evidence 2026-12-24 21:09"), Refresh evidence, and a Settings icon button. Settings holds Teams, Environments (the list instances pick from, with In use and Replace with…, D-43) and Jira drivers.
 - **⌘K** searches platforms, services and products, and offers create actions ("New product").
 - **Crossing areas:** detail pages have **Edit** (opens Manage); editors have **View in report**. A report row with no source gets **Add source**, which opens the product at its sources step.
 - **Page template:** back link (sub-pages), title, one optional line only when it adds information (for example the assessment date), primary action at top right, then toolbar, then content. No hero sections.
+- **Report page layouts (D-41):** each block lives in one place.
+  - **Home:** title and assessment date; toolbar ("+ Filter" with Team and Kind: All / Platforms / Services, active filter chips, Clear all); summary cards; Where to focus (count, "Show other rules", 10 records a page); Needs attention (count, 10 records a page). Focus suggestions cite "Findings: N (in Needs attention)", never the findings themselves.
+  - **Overview tabs:** summary cards (status filter, rows only); toolbar; one muted line "N findings, M focus suggestions on Home" linking to Home with the same team and kind (Software: kind All), with an info hover, hidden when both are 0; then the table. No attention panels, no per-row icons.
 
 ## 4. Data tables
 - Plain `<table>`, full width, sticky header, subtle row hover, no zebra stripes, no horizontal scrolling where avoidable.
@@ -84,7 +87,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
 
 ## 5. Summary cards
 - At most one row of up to four, only on Home and Overview. Each holds a real backend number, a status icon, a short line naming what's behind it ("RHEL, K3s, OpenShift"), and an optional thin bar showing its share of the total.
-- Each card is a link that applies the matching filter to the table below. Never a grid of cards as the default page layout.
+- On Overview each card is a link that applies the matching filter to the table below (rows only; the Home line's counts don't change). On Home a card opens the Overview tab that holds its records, filtered to its status. Never a grid of cards as the default page layout.
 
 ## 6. Create, edit, delete
 - **Everything opens in the main section.** No side panels for editing.
@@ -92,6 +95,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
   - Catalog product: What is it → Where facts come from → Review and save. After saving: Details and Sources tabs.
   - Platform: Details → Software → Assessment (optional) → Review.
   - Service: Details → Instances → Software → Assessment (optional) → Review.
+    - Software is one block per software set, headed by its instances, with its software and its Helm charts (D-42); split an instance off ("Runs different versions") or put it back ("Same software as"). The words "software set" appear only under Advanced (D-24).
 - **Step behaviour:**
   - Step 1 runs the lookups early: the endoflife.date match, and "already in your catalog" with a link to the existing record.
   - Check source runs automatically once a source is chosen.

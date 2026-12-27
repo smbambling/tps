@@ -7,7 +7,6 @@ import type {
   ComponentProfile,
   HelmAdoptResult,
   ServiceDraft,
-  ServiceInstance,
   SoftwareInstallation,
 } from '@/api/types'
 import { Button } from '@/components/ui/button'
@@ -22,13 +21,13 @@ import { HelmDiscoveryDialog, ProvenanceBadge } from './HelmDiscoveryDialog'
 import type { ReviewMarks } from './marks'
 
 /**
- * Chart installations of one instance (SPEC §3). Components are configured inside each
- * chart: the installations it owns live in the instance's profile with
- * `owner_chart_installation_id` set. Adding a chart creates and links nothing.
+ * Helm charts of one software set (SPEC §3, D-42): every instance using the set runs
+ * them. Components are configured inside each chart: the installations it owns live in
+ * the same set with `owner_chart_installation_id` set. Adding a chart creates and links
+ * nothing.
  */
 export function ChartInstallations({
   draft,
-  instance,
   profile,
   savedChartIds,
   marks,
@@ -37,8 +36,7 @@ export function ChartInstallations({
   onAdopted,
 }: {
   draft: ServiceDraft
-  instance: ServiceInstance
-  profile: ComponentProfile | undefined
+  profile: ComponentProfile
   savedChartIds: Set<string>
   marks: ReviewMarks
   /** Chart installation IDs, installation IDs and repository overrides (Advanced). */
@@ -53,40 +51,40 @@ export function ChartInstallations({
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const charts = (products.data ?? []).filter((p) => p.package_type === 'helm-chart')
   const name = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
-  const installations = profile?.installations ?? []
-  const ipath = `instances[${instance.instance_id}].chart_installations`
+  const installations = profile.installations
+  const setCharts = profile.chart_installations
+  const ipath = `component_profiles[${profile.profile_id}].chart_installations`
 
   const update = (patch: { charts?: ChartInstallation[]; installations?: SoftwareInstallation[] }) =>
     onChange({
       ...draft,
-      instances: draft.instances.map((i) =>
-        i.instance_id === instance.instance_id
-          ? { ...i, chart_installations: patch.charts ?? i.chart_installations }
-          : i,
-      ),
       component_profiles: draft.component_profiles.map((p) =>
-        profile && p.profile_id === profile.profile_id
-          ? { ...p, installations: patch.installations ?? p.installations }
+        p.profile_id === profile.profile_id
+          ? {
+              ...p,
+              installations: patch.installations ?? p.installations,
+              chart_installations: patch.charts ?? p.chart_installations,
+            }
           : p,
       ),
     })
 
   const setChart = (idx: number, patch: Partial<ChartInstallation>) =>
-    update({ charts: instance.chart_installations.map((c, n) => (n === idx ? { ...c, ...patch } : c)) })
+    update({ charts: setCharts.map((c, n) => (n === idx ? { ...c, ...patch } : c)) })
 
   const setInstallation = (iid: string, patch: Partial<SoftwareInstallation>) =>
     update({ installations: installations.map((i) => (i.installation_id === iid ? { ...i, ...patch } : i)) })
 
   const addChart = async () => {
     const product = charts[0]
-    const base = `${instance.instance_id} ${product?.chart_name ?? 'chart'}`
+    const base = `${draft.service_id || draft.display_name} ${product?.chart_name ?? 'chart'}`
     const id = await suggestId('chart_installation', base).then(
       (r) => r.id,
       () => '',
     )
     update({
       charts: [
-        ...instance.chart_installations,
+        ...setCharts,
         {
           chart_installation_id: id,
           product_id: product?.product_id ?? '',
@@ -101,9 +99,9 @@ export function ChartInstallations({
 
   /** Removing a chart leaves its components as independent installations. */
   const removeChart = (idx: number) => {
-    const id = instance.chart_installations[idx].chart_installation_id
+    const id = setCharts[idx].chart_installation_id
     update({
-      charts: instance.chart_installations.filter((_, n) => n !== idx),
+      charts: setCharts.filter((_, n) => n !== idx),
       installations: installations.map((i) =>
         i.owner_chart_installation_id === id ? { ...i, owner_chart_installation_id: null } : i,
       ),
@@ -111,22 +109,22 @@ export function ChartInstallations({
   }
 
   const chartOptions = charts.map((p) => ({ value: p.product_id, label: p.display_name }))
-  const discoveringChart = instance.chart_installations.find((c) => c.chart_installation_id === discovering)
+  const discoveringChart = setCharts.find((c) => c.chart_installation_id === discovering)
 
   return (
     <section aria-label="Chart installations" className="space-y-2">
       <div className="flex items-center gap-2">
         <h4 className="text-sm font-semibold">Helm charts</h4>
-        <Button size="sm" variant="ghost" onClick={addChart} disabled={!profile}>
+        <Button size="sm" variant="ghost" onClick={addChart}>
           <PlusIcon /> Add chart
         </Button>
       </div>
-      {products.isSuccess && charts.length === 0 && instance.chart_installations.length === 0 && (
+      {products.isSuccess && charts.length === 0 && setCharts.length === 0 && (
         <p className="text-xs text-text-muted">
           Add a product with package type “Helm chart” in the Catalog to track charts.
         </p>
       )}
-      {instance.chart_installations.map((c, idx) => {
+      {setCharts.map((c, idx) => {
         const owned = installations.filter((i) => i.owner_chart_installation_id === c.chart_installation_id)
         const options = chartOptions.some((o) => o.value === c.product_id)
           ? chartOptions
@@ -169,24 +167,11 @@ export function ChartInstallations({
                   hint={savedChartIds.has(c.chart_installation_id) ? 'Locked after the first save.' : undefined}
                   onChange={(v) => {
                     const old = c.chart_installation_id
-                    onChange({
-                      ...draft,
-                      instances: draft.instances.map((i) =>
-                        i.instance_id === instance.instance_id
-                          ? {
-                              ...i,
-                              chart_installations: i.chart_installations.map((x, n) =>
-                                n === idx ? { ...x, chart_installation_id: v } : x,
-                              ),
-                            }
-                          : i,
+                    update({
+                      charts: setCharts.map((x, n) => (n === idx ? { ...x, chart_installation_id: v } : x)),
+                      installations: installations.map((i) =>
+                        i.owner_chart_installation_id === old ? { ...i, owner_chart_installation_id: v } : i,
                       ),
-                      component_profiles: draft.component_profiles.map((p) => ({
-                        ...p,
-                        installations: p.installations.map((i) =>
-                          i.owner_chart_installation_id === old ? { ...i, owner_chart_installation_id: v } : i,
-                        ),
-                      })),
                     })
                   }}
                 />
@@ -332,7 +317,7 @@ export function ChartInstallations({
                   </tbody>
                 </table>
                 <p className="text-xs text-text-muted">
-                  Unlinked components stay as independent software of this instance.
+                  Unlinked components stay as independent software of this set.
                 </p>
               </div>
             )}
@@ -344,7 +329,7 @@ export function ChartInstallations({
           open
           onOpenChange={(o) => !o && setDiscovering(null)}
           draft={draft}
-          instanceId={instance.instance_id}
+          profileId={profile.profile_id}
           chart={discoveringChart}
           independent={installations.filter((i) => i.owner_chart_installation_id === null)}
           onApplied={onAdopted}

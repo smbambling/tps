@@ -397,7 +397,7 @@ def find_source_candidates(draft: SoftwareProductDraft) -> FindSourcesResult:
                 return_exceptions=True,
             )
             if any(isinstance(f, BaseException) for f in projects):
-                unavailable.append("Anitya")
+                unavailable.append("release-monitoring.org")
             return [p for f in projects if isinstance(f, list) for p in f], []
 
     projects, packages = asyncio.run(fetch())

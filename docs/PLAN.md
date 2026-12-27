@@ -150,11 +150,28 @@ Rules for working through this plan:
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
 
 ## M16: Home holds the attention lists, Overview holds the tables (D-41)
-- [ ] Backend: `GET /report/home` takes `kind` (platform | service) besides `team_id` and pages Where to focus at 10; tests for each kind and the team filter together
-- [ ] Backend: Overview views drop `needs_attention` / `where_to_focus` and carry `needs_attention_count` / `focus_count` from `domain/report.py`; tests prove the counts match Home's lists for the same team and kind
-- [ ] Home: record-kind filter (All / Platforms / Services) beside Team, kept in view state; Where to focus paged, Show other rules kept
-- [ ] Overview: remove the Needs attention and Where to focus panels from all three tabs; summary cards stay as the status filter
-- [ ] Overview: one line above the table, "N findings, M focus suggestions on Home", linking with the same team and kind; hidden when both are 0
-- [ ] Tooltips, SPEC, DESIGN (§5 and page layouts) and GLOSSARY updated; frontend tests for both pages
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots, before and after on the same data
+- [x] Backend: `GET /report/home` takes `kind` (platform | service) besides `team_id` and pages Where to focus at 10; tests for each kind and the team filter together
+- [x] Backend: Overview views drop `needs_attention` / `where_to_focus` and carry `needs_attention_count` / `focus_count` from `domain/report.py`; tests prove the counts match Home's lists for the same team and kind
+- [x] Home: record-kind filter (All / Platforms / Services) beside Team, kept in view state; Where to focus paged, Show other rules kept
+- [x] Overview: remove the Needs attention and Where to focus panels from all three tabs; summary cards stay as the status filter
+- [x] Overview: one line above the table, "N findings, M focus suggestions on Home", linking with the same team and kind; hidden when both are 0
+- [x] Tooltips, SPEC, DESIGN (§5 and page layouts) and GLOSSARY updated; frontend tests for both pages
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots, before and after on the same data (needs browser tools)
 
+## M17: Helm charts belong to the software set (D-42)
+- [x] Schema and database: `ComponentProfile.chart_installations` replaces the instance's; `chart_installations.profile_id` (cascade with the set); migrations by autogenerate in two steps with the data conversion between
+- [x] Data conversion `tps.maintenance.charts_to_sets`: charts move to their instance's set, sets split where sharing instances had different charts; tests for shared, split and chart-owned software; dev data converted and dump regenerated
+- [x] Domain: chart ownership within the set, references and unique chart IDs, evaluation and staleness with the set's charts, duplicate (service copies set charts; instance copy shares them), D-24 "only this instance" forks charts with new IDs; tests
+- [x] Helm discovery and adoption by `profile_id`; API tests
+- [x] Editor: one Helm charts section per software block; split copies charts with new IDs, Same software as takes the target's charts (the chart dialog goes); review paths under `component_profiles[…]`
+- [x] Tooltips, SPEC §3, GLOSSARY and DESIGN updated; frontend tests
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
+
+## M18: Environments from a managed list, one per instance (D-43)
+- [x] Schema and database: `ServiceInstance.environment` replaces `environments` (snapshot and report views too); migrations by autogenerate in two steps with the conversion between (first value kept, others reported); dev data converted and dump regenerated
+- [x] Domain: environments list rules (normalize, case-insensitive duplicates, removing a used value blocked), `unknown_environment` on service saves, Replace plan; tests
+- [x] API: `GET /settings/environments` (list, revision, values in use with their instances and service revisions), list preview/save, Replace preview/save with per-service revision checks (409) and one snapshot rebuild; tests
+- [x] Settings: Environments editor (add, rename, reorder, remove), "In use" table with Add to list and Replace with…, preview → save
+- [x] Editor: Environment dropdown on the Instances step (Not set, list values, an unlisted current value marked), link to Settings; detail page shows the one environment
+- [x] Tooltips, SPEC, GLOSSARY and DESIGN updated; frontend tests
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)

@@ -34,6 +34,9 @@ const SERVICE = {
         install({}),
         install({ installation_id: 'irrd', product_id: 'irrd', recorded_version: '4.4.0', provenance: 'chart-default', evidence_validity: 'stale-chart-context', owner_chart_installation_id: 'irrd-release' }),
       ],
+      chart_installations: [
+        { chart_installation_id: 'irrd-release', product_id: 'irrd-chart', chart_version: '2.1.0', release_name: 'irrd', namespace: 'irrd', repo_url_override: null },
+      ],
     },
   ],
   instances: [
@@ -42,10 +45,7 @@ const SERVICE = {
       display_name: 'SEA',
       hosting_platform_id: 'k8s',
       component_profile_id: 'p',
-      environments: [],
-      chart_installations: [
-        { chart_installation_id: 'irrd-release', product_id: 'irrd-chart', chart_version: '2.1.0', release_name: 'irrd', namespace: 'irrd', repo_url_override: null },
-      ],
+      environment: null,
     },
   ],
   meta: { revision: 3, created_by: 'u', created_at: '', updated_by: 'u', updated_at: '' },
@@ -147,7 +147,11 @@ test('chart components live inside the chart; discovery needs explicit selection
     chart_context: string
     selections: { product_id: string; version_override: string | null }[]
     link_installation_ids: string[]
+    profile_id: string
   }
+  // Discovery and adoption address the chart's software set (D-42).
+  expect(body.profile_id).toBe('p')
+  expect(api.find('POST', '/helm/discover')[0].body).toMatchObject({ profile_id: 'p', chart_installation_id: 'irrd-release' })
   expect(body.chart_context).toBe('https://charts.test|irrd|2.1.0')
   expect(body.selections.map((s) => [s.product_id, s.version_override])).toEqual([
     ['irrd', '4.4.2'],
@@ -250,7 +254,7 @@ test('Not in catalog: suggestions start ticked as the backend says and add throu
         source: 'chart-links',
         draft: { ...suggestion({}).draft, lifecycle_source: null, release_source: 'github:prometheus/prometheus' },
         anitya_source: 'anitya:6527',
-        anitya_note: 'Anitya tracks prometheus/prometheus (prometheus), outside the GitHub quota.',
+        anitya_note: 'release-monitoring.org tracks prometheus/prometheus (prometheus), outside the GitHub quota.',
       }),
       suggestion({
         suggestion_id: 'configreloader',

@@ -1,8 +1,7 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
-import type { FocusItem } from '@/api/types'
+import type { FocusItem, Page } from '@/api/types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { itemHref } from '@/lib/routes'
 
@@ -10,59 +9,52 @@ import { ColumnHeader, BandIcon } from './badges'
 import { Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
-const FOCUS_PAGE = 10
-
 /**
- * Renders the backend's "Where to focus" suggestions (D-18, D-28). The rules, their
- * facts and their order all come from domain/focus.py; "Show other rules" only filters
- * on the backend's `default_visible` flag.
+ * Renders one page of the backend's "Where to focus" suggestions (D-18, D-41). The rules,
+ * their facts, their order, the "Show other rules" filter and the paging all come from
+ * domain/; this only draws them. Home is the only page with it (D-41).
  */
 export function WhereToFocus({
   items,
+  count,
+  page,
+  onPage,
   showAll,
   onShowAll,
   inlineFindings = true,
 }: {
   items: FocusItem[]
+  /** Suggestions on view across every page. */
+  count: number
+  page: Page
+  onPage: (n: number) => void
   showAll: boolean
   onShowAll: (v: boolean) => void
   /** Off on Home, where Needs attention below lists the findings (never shown twice). */
   inlineFindings?: boolean
 }) {
   const { label } = useLabels()
-  const [pageNo, setPageNo] = useState(1)
-  const visible = items
-    .map((item) => ({
-      ...item,
-      suggestions: item.suggestions.filter((s) => showAll || s.default_visible),
-    }))
-    .filter((item) => item.suggestions.length > 0)
-  const page = Math.min(pageNo, Math.max(1, Math.ceil(visible.length / FOCUS_PAGE)))
-  const shown = visible.slice((page - 1) * FOCUS_PAGE, page * FOCUS_PAGE)
   return (
     <section aria-labelledby="where-to-focus" className="rounded-lg border p-3">
       <div className="mb-2 flex items-center gap-3">
         <h2 id="where-to-focus" className="text-sm font-semibold">
           <ColumnHeader tip={TOOLTIPS.whereToFocus}>Where to focus</ColumnHeader>
-          <span className="ml-2 text-xs font-normal text-text-muted">{visible.length}</span>
+          <span className="ml-2 font-mono text-xs font-normal text-text-muted tabular-nums">{count}</span>
         </h2>
         <label className="ml-auto inline-flex items-center gap-1.5 text-xs">
           <Checkbox
             aria-label="Show other rules"
             checked={showAll}
-            onCheckedChange={(c) => {
-              setPageNo(1)
-              onShowAll(c === true)
-            }}
+            onCheckedChange={(c) => onShowAll(c === true)}
           />
           Show other rules
         </label>
       </div>
-      {visible.length === 0 ? (
+      {items.length === 0 ? (
         <p className="text-xs text-text-muted">Nothing to focus on.</p>
       ) : (
         <ul className="space-y-2 text-sm">
-          {shown.map((item) => (
+          {items.map((item) => (
             <li key={`${item.item_type}:${item.item_id}`}>
               <Link className="font-medium hover:underline" to={itemHref(item.item_type, item.item_id)}>
                 {item.display_name}
@@ -100,7 +92,7 @@ export function WhereToFocus({
           ))}
         </ul>
       )}
-      <Pager page={{ page, page_size: FOCUS_PAGE, total: visible.length }} onPage={setPageNo} />
+      <Pager page={page} onPage={onPage} />
     </section>
   )
 }

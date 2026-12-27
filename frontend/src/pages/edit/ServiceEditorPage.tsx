@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
 
-import { usePlatforms, useService, useServices, useTeams } from '@/api/queries'
+import { duplicateDraft, usePlatforms, useService, useServices, useTeams } from '@/api/queries'
 import type { ServiceDraft, SharedProfileChoice } from '@/api/types'
 import { findDuplicates, REVIEW_STEP, useSessionDraft } from '@/components/create/stepState'
 import { DuplicateNote, ReviewStep, StepBar, StepFooter } from '@/components/create/steps'
@@ -15,6 +16,7 @@ import { useInventoryRows } from '@/components/inventory/inventoryRows'
 import { EMPTY_ASSESSMENT } from '@/components/inventory/marks'
 import { RecordPager } from '@/components/inventory/RecordPager'
 import { SharedSetChoice } from '@/components/inventory/SharedSetChoice'
+import { syncSetNames } from '@/components/inventory/softwareSets'
 import { useEditFlow } from '@/components/inventory/useEditFlow'
 import { Advanced } from '@/components/page/Advanced'
 import { LinkButton } from '@/components/page/LinkButton'
@@ -105,6 +107,7 @@ function ServiceForm({
   const nav = useEditorNav()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
   const base = initial.base
   const creating = base === 0
   const sessionDraft = creating && !fromDuplicate
@@ -117,7 +120,7 @@ function ServiceForm({
   const marks = useReviewMarks(initial.review)
   const [choices, setChoices] = useState<SharedProfileChoice[]>([])
   const [removing, setRemoving] = useState(false)
-  const [duplicating, setDuplicating] = useState<null | 'service' | 'instance'>(null)
+  const [duplicating, setDuplicating] = useState(false)
   const [selected, setSelected] = useState(() =>
     Math.max(
       0,
@@ -138,14 +141,17 @@ function ServiceForm({
   )
 
   const idLocked = base > 0
+  // A duplicate keeps its backend ID until renamed; then the ID follows the name again.
+  const renamed = draft.display_name !== initial.draft.display_name
   const suggest = useSuggestedId({
-    enabled: !idLocked && initial.review.length === 0,
+    enabled: !idLocked && (initial.review.length === 0 || renamed),
     kind: 'service',
     name: draft.display_name,
     onSuggest: (service_id) => set({ service_id }),
   })
   const suggestJira = useSuggestedId({
-    enabled: !idLocked && initial.review.length === 0,
+    // A duplicate with a separate component starts empty; one sharing it keeps it.
+    enabled: !idLocked && (initial.review.length === 0 || (renamed && !initial.draft.jira_component)),
     kind: 'jira_component',
     name: draft.display_name,
     onSuggest: (jira_component) => set({ jira_component }),
@@ -163,7 +169,12 @@ function ServiceForm({
         .filter((x) => x.users.length > 1 && x.before && !same(x.before, x.profile)),
     [draft, saved],
   )
-  const activeChoices = choices.filter((c) => sharedChanged.some((x) => x.profile.profile_id === c.profile_id))
+  // Memoized: a new array each render would change the request each render, and the
+  // Review step re-previews whenever the request changes.
+  const activeChoices = useMemo(
+    () => choices.filter((c) => sharedChanged.some((x) => x.profile.profile_id === c.profile_id)),
+    [choices, sharedChanged],
+  )
 
   const flow = useEditFlow({
     targetType: 'service',
@@ -190,13 +201,15 @@ function ServiceForm({
     },
   })
 
-  const select = (idx: number) => {
+  /** Select an instance, optionally switching tab in the same URL update (two separate
+   *  updates would each start from the old params and the second would undo the first). */
+  const select = (idx: number, toTab?: string, iid = draft.instances[idx]?.instance_id) => {
     setSelected(idx)
     const next = new URLSearchParams(params)
-    const iid = draft.instances[idx]?.instance_id
     if (iid) next.set('instance', iid)
     else next.delete('instance')
-    setParams(next, { replace: true })
+    if (toTab) next.set('tab', toTab)
+    setParams(next, { replace: true, state: location.state })
   }
 
   const state: ServiceEditorState = {
@@ -209,9 +222,28 @@ function ServiceForm({
     selected,
     select,
     platforms: platforms.data ?? [],
+    // D-24: the backend copies the instance from this draft (saved or not); the copy
+    // joins the draft unsaved, sharing the source's software set.
     onDuplicateInstance: (idx) => {
-      select(idx)
-      setDuplicating('instance')
+      const source = draft.instances[idx]
+      if (!source) return
+      duplicateDraft({
+        kind: 'instance',
+        source_id: draft.service_id,
+        instance_id: source.instance_id,
+        jira_component: 'shared',
+        draft,
+      }).then(
+        (d) => {
+          const next = syncSetNames(draft, d.draft as ServiceDraft)
+          setDraft(next)
+          marks.reset(d.review_paths)
+          // The new instance isn't in `draft` yet, so pass its ID.
+          select(next.instances.length - 1, undefined, next.instances.at(-1)?.instance_id)
+        },
+        (e: unknown) =>
+          toast.error(`Couldn't duplicate ${source.display_name}: ${e instanceof Error ? e.message : String(e)}`),
+      )
     },
   }
 
@@ -221,8 +253,9 @@ function ServiceForm({
   ]
   const pick = <K extends keyof ServiceDraft>(d: ServiceDraft, keys: K[]) => keys.map((k) => d[k])
   const DETAIL_KEYS: (keyof ServiceDraft)[] = ['display_name', 'service_id', 'team_id', 'jira_component']
-  const instanceShape = (d: ServiceDraft) => d.instances.map(({ chart_installations: _c, ...rest }) => rest)
-  const softwareShape = (d: ServiceDraft) => [d.component_profiles, d.instances.map((i) => i.chart_installations)]
+  // Which set an instance uses is software (the Software step changes it), not instance details.
+  const instanceShape = (d: ServiceDraft) => d.instances.map(({ component_profile_id: _p, ...rest }) => rest)
+  const softwareShape = (d: ServiceDraft) => [d.component_profiles, d.instances.map((i) => i.component_profile_id)]
   const tabs = [
     {
       ...TABS[0],
@@ -235,8 +268,7 @@ function ServiceForm({
       ...TABS[2],
       changed:
         !same(softwareShape(draft), softwareShape(initial.draft)) ||
-        marks.any(['component_profiles[']) ||
-        draft.instances.some((i) => marks.any([`instances[${i.instance_id}].chart_installations`])),
+        marks.any(['component_profiles[']),
     },
     { ...TABS[3], changed: !same(draft.assessment, initial.draft.assessment) || marks.any(['assessment']) },
   ]
@@ -301,7 +333,7 @@ function ServiceForm({
           }}
           canRemove={base > 0}
           onRemove={() => setRemoving(true)}
-          onDuplicate={base > 0 ? () => setDuplicating('service') : undefined}
+          onDuplicate={base > 0 ? () => setDuplicating(true) : undefined}
           onReload={async () => {
             await reload()
             guard.allowNext()
@@ -371,7 +403,7 @@ function ServiceForm({
         </div>
       )}
       {tab === 'instances' && (
-        <InstancesTab state={state} onOpenSoftware={(idx) => (select(idx), setTab('software'))} />
+        <InstancesTab state={state} onOpenSoftware={(idx) => select(idx, 'software')} />
       )}
       {tab === 'software' && <SoftwareTab state={state} />}
       {tab === 'assessment' && (
@@ -404,22 +436,12 @@ function ServiceForm({
             }}
           />
           <DuplicateDialog
-            open={duplicating !== null}
-            onOpenChange={(o) => !o && setDuplicating(null)}
-            kind={duplicating ?? 'service'}
+            open={duplicating}
+            onOpenChange={setDuplicating}
+            kind="service"
             sourceId={saved.service_id}
-            instanceId={duplicating === 'instance' ? draft.instances[selected]?.instance_id : undefined}
-            name={duplicating === 'instance' ? (draft.instances[selected]?.display_name ?? '') : saved.display_name}
-            onReady={(d) => {
-              const added =
-                d.target_id === saved.service_id ? (d.draft as ServiceDraft).instances.at(-1)?.instance_id : undefined
-              nav.open(
-                d.target_id === saved.service_id
-                  ? `/edit/service/${encodeURIComponent(saved.service_id)}?tab=instances&instance=${encodeURIComponent(added ?? '')}`
-                  : '/edit/service/new',
-                { duplicate: d },
-              )
-            }}
+            name={saved.display_name}
+            onReady={(d) => nav.open('/edit/service/new', { duplicate: d })}
           />
         </>
       )}

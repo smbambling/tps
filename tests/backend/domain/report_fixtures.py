@@ -43,14 +43,24 @@ def inst(iid: str, pid: str, version: str | None, **kw) -> dict:
 
 
 def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", jira=None, **kw):
-    """profiles: {profile_id: [installations]}; instances: (id, platform, profile[, charts])."""
+    """profiles: {profile_id: [installations]}; instances: (id, platform, profile[, charts]).
+    An instance's charts are recorded on its profile (D-42)."""
+    charts: dict[str, list] = {}
+    for i in instances:
+        charts.setdefault(i[2], []).extend(i[3] if len(i) > 3 else [])
     return Service(
         service_id=sid,
         display_name=sid.upper(),
         team_id=team_id,
         jira_component=jira,
         component_profiles=[
-            {"profile_id": p, "display_name": p, "installations": i} for p, i in profiles.items()
+            {
+                "profile_id": p,
+                "display_name": p,
+                "installations": i,
+                "chart_installations": charts.get(p, []),
+            }
+            for p, i in profiles.items()
         ],
         instances=[
             {
@@ -58,7 +68,6 @@ def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", 
                 "display_name": i[0].upper(),
                 "hosting_platform_id": i[1],
                 "component_profile_id": i[2],
-                "chart_installations": i[3] if len(i) > 3 else [],
             }
             for i in instances
         ],

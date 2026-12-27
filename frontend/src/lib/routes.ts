@@ -12,3 +12,8 @@ export const catalogEditHref = (id: string, tab?: 'details' | 'sources' | 'advan
 export const findSourcesHref = (id: string) => `${catalogEditHref(id, 'sources')}&find=1`
 export const platformEditHref = (id: string) => `/edit/platform/${encodeURIComponent(id)}`
 export const serviceEditHref = (id: string) => `/edit/service/${encodeURIComponent(id)}`
+
+/** Home's view for a team and record kind (D-41); empty values clear what Home had stored. */
+export function homeHref(team_id: string, kind: 'platform' | 'service' | ''): string {
+  return `/?${new URLSearchParams({ team_id, kind, focus_page: '' })}`
+}

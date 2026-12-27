@@ -110,23 +110,20 @@ def duplicate_service(
     instances: list[ServiceInstance] = []
     for inst in src.instances:
         new_id = instance_alloc(inst.instance_id)
-        charts = _charts(inst.chart_installations, chart_alloc, chart_map)
-        instances.append(
-            inst.model_copy(
-                update={"instance_id": new_id, "chart_installations": charts}, deep=True
-            )
-        )
+        instances.append(inst.model_copy(update={"instance_id": new_id}, deep=True))
         review += [f"instances[{new_id}].instance_id", f"instances[{new_id}].display_name"]
 
     profiles: list[ComponentProfile] = []
     for prof in src.component_profiles:
         new_id = profile_alloc(prof.profile_id)
         profile_map[prof.profile_id] = new_id
+        charts = _charts(prof.chart_installations, chart_alloc, chart_map)
         profiles.append(
             ComponentProfile(
                 profile_id=new_id,
                 display_name=prof.display_name,
                 installations=_installations(prof.installations, chart_map),
+                chart_installations=charts,
             )
         )
         review.append(f"component_profiles[{new_id}].profile_id")
@@ -158,24 +155,17 @@ def duplicate_instance(
     instance_id: str,
     existing: Mapping[str, Collection[str]],
 ) -> tuple[ServiceDraft, list[str]]:
-    """Add a copy of one instance to its service. The copy shares the source's profile;
-    editing it later goes through the D-12 shared-profile choice. Jira attribution of an
+    """Add a copy of one instance to its service. The copy shares the source's profile,
+    and with it the profile's Helm charts (D-42); editing it later goes through the D-12
+    shared-profile choice. Jira attribution of an
     instance comes from the service + host platform components, so there is no Jira choice."""
     source = next((i for i in src.instances if i.instance_id == instance_id), None)
     if source is None:
         raise KeyError(instance_id)
     taken = set(existing.get("instance", ())) | {i.instance_id for i in src.instances}
     new_id = ids.instance_id(source.display_name, taken)
-    chart_alloc = _Allocator(
-        set(existing.get("chart_installation", ()))
-        | {c.chart_installation_id for i in src.instances for c in i.chart_installations}
-    )
     copy = source.model_copy(
-        update={
-            "instance_id": new_id,
-            "display_name": source.display_name + COPY_SUFFIX,
-            "chart_installations": _charts(source.chart_installations, chart_alloc, {}),
-        },
+        update={"instance_id": new_id, "display_name": source.display_name + COPY_SUFFIX},
         deep=True,
     )
     draft = src.model_copy(update={"instances": [*src.instances, copy]}, deep=True)

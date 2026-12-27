@@ -110,8 +110,8 @@ class PlatformsView(StrictModel):
     status: SummaryStatus | None = None
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
-    needs_attention: list[AttentionItem]
-    where_to_focus: list[FocusItem]
+    needs_attention_count: int = Field(description="Findings on Home for this team and kind.")
+    focus_count: int = Field(description="Default focus suggestions on Home (D-41).")
     page: Page
     rows: list[EvaluatedPlatform]
 
@@ -122,8 +122,8 @@ class ServicesView(StrictModel):
     status: SummaryStatus | None = None
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
-    needs_attention: list[AttentionItem]
-    where_to_focus: list[FocusItem]
+    needs_attention_count: int = Field(description="Findings on Home for this team and kind.")
+    focus_count: int = Field(description="Default focus suggestions on Home (D-41).")
     page: Page
     rows: list[EvaluatedService]
 
@@ -157,7 +157,8 @@ class SoftwareView(StrictModel):
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
     installation_rollup: ReportRollup
-    needs_attention: list[AttentionItem]
+    needs_attention_count: int = Field(description="Findings on Home for this team, all kinds.")
+    focus_count: int = Field(description="Default focus suggestions on Home, all kinds.")
     page: Page
     rows: list[SoftwareRow]
 
@@ -167,7 +168,7 @@ class MatrixInstance(StrictModel):
     display_name: str
     hosting_platform_id: str
     hosting_platform_name: str
-    environments: list[str]
+    environment: str | None = None
     component_profile_id: str
     profile_shared_with: list[str]
     lifecycle_status: LifecycleStatus
@@ -218,15 +219,21 @@ CompletedWorkSort = Literal["most_tickets", "fewest_tickets", "name"]
 
 
 class HomeView(StrictModel):
-    """Home (D-29): headline numbers, then Where to focus across platforms and services
-    (one ordering), then Needs attention as the full list of findings."""
+    """Home (D-29, D-41): headline numbers, then Where to focus across platforms and
+    services (one ordering, paged), then Needs attention as the full list of findings.
+    The only page with these two lists; `kind` narrows the whole page."""
 
     meta: SnapshotMeta
+    kind: Literal["platform", "service"] | None = None
     summary: list[SummaryCard]
     platform_rollup: ReportRollup
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
+    focus_all: bool = Field(description='"Show other rules": every rule, not only defaults.')
+    focus_count: int = Field(description="Suggestions on view across all focus pages.")
+    focus_page: Page = Field(description="Paging over records in Where to focus.")
     where_to_focus: list[FocusItem]
+    needs_attention_count: int = Field(description="Findings across all records.")
     needs_attention: list[AttentionItem]
 
 

@@ -149,6 +149,7 @@ test('an integrated platform explains where its suite version goes', async () =>
   renderApp('/edit/platform/okd?tab=software')
   expect(await screen.findByRole('heading', { name: 'Suite software' })).toBeInTheDocument()
   await userEvent.click(await screen.findByRole('button', { name: /add suite product/i }))
+  await userEvent.selectOptions(screen.getByLabelText('Product'), 'openshift')
   await userEvent.type(screen.getByLabelText('Version'), '4.14.8')
   expect(screen.getByLabelText('Product')).toHaveValue('openshift')
   expect(screen.getByLabelText('Version')).toHaveValue('4.14.8')

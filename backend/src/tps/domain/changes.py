@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, assert_never, cast
 
-from tps.domain import helm, policy, sources
+from tps.domain import environments, helm, policy, sources
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
     ChangePreview,
@@ -21,6 +21,7 @@ from tps.schemas.changesets import (
 )
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
+    ChartInstallation,
     ComponentProfile,
     PlatformDraft,
     ServiceDraft,
@@ -72,6 +73,8 @@ class ChangeContext:
     team_usage: Mapping[str, Sequence[str]] = field(default_factory=dict[str, Sequence[str]])
     # a record with the target ID already exists (only meaningful for a create)
     target_exists: bool = False
+    # the Environments list (D-43); None skips the check
+    environments: frozenset[str] | None = None
     # helm-chart product_id -> catalog repository and chart name (chart context, D-27)
     chart_sources: Mapping[str, helm.ChartSource] = field(
         default_factory=dict[str, helm.ChartSource]
@@ -155,7 +158,8 @@ def _profile_users(service: ServiceDraft) -> dict[str, list[str]]:
 
 
 def changed_shared_profiles(current: ServiceDraft, proposed: ServiceDraft) -> dict[str, list[str]]:
-    """Profiles used by 2+ instances (as saved) whose installations the proposal changes."""
+    """Profiles used by 2+ instances (as saved) whose software or Helm charts the proposal
+    changes (charts belong to the set, D-42)."""
     users = _profile_users(current)
     new_profiles = {p.profile_id: p for p in proposed.component_profiles}
     out: dict[str, list[str]] = {}
@@ -164,13 +168,19 @@ def changed_shared_profiles(current: ServiceDraft, proposed: ServiceDraft) -> di
         new = new_profiles.get(prof.profile_id)
         if len(instances) < 2 or new is None:
             continue
-        if _dump_installations(prof.installations) != _dump_installations(new.installations):
+        if _dump_installations(prof.installations) != _dump_installations(
+            new.installations
+        ) or _dump_charts(prof.chart_installations) != _dump_charts(new.chart_installations):
             out[prof.profile_id] = instances
     return out
 
 
 def _dump_installations(items: Iterable[SoftwareInstallation]) -> list[dict[str, Any]]:
     return [i.model_dump(mode="json") for i in items]
+
+
+def _dump_charts(items: Iterable[ChartInstallation]) -> list[dict[str, Any]]:
+    return [c.model_dump(mode="json") for c in items]
 
 
 def _shared_profile_impacts(
@@ -233,14 +243,19 @@ def apply_profile_choices(
     current: ServiceDraft,
     choices: Sequence[SharedProfileChoice],
     taken_profile_ids: Iterable[str] = (),
+    taken_chart_ids: Iterable[str] = (),
 ) -> ServiceDraft:
     """`this_instance`: keep the shared profile as saved, fork the edits into a new
-    profile and repoint only that instance. `all_instances`: keep the edit as is."""
+    profile and repoint only that instance. The fork's Helm charts get new IDs and its
+    chart-owned software follows them (D-42). `all_instances`: keep the edit as is."""
     shared = changed_shared_profiles(current, proposed)
     saved = {p.profile_id: p for p in current.component_profiles}
     profiles = list(proposed.component_profiles)
     instances = list(proposed.instances)
     taken = set(taken_profile_ids) | {p.profile_id for p in profiles}
+    taken_charts = set(taken_chart_ids) | {
+        c.chart_installation_id for p in profiles for c in p.chart_installations
+    }
     for choice in choices:
         if choice.scope != "this_instance" or choice.profile_id not in shared:
             continue
@@ -253,11 +268,28 @@ def apply_profile_choices(
         fork_id = unique_id(f"{choice.profile_id}-{choice.instance_id}", taken)
         taken.add(fork_id)
         profiles[idx] = saved[choice.profile_id]
+        chart_map: dict[str, str] = {}
+        charts: list[ChartInstallation] = []
+        for c in edited.chart_installations:
+            new_chart = unique_id(f"{c.chart_installation_id}-{choice.instance_id}", taken_charts)
+            taken_charts.add(new_chart)
+            chart_map[c.chart_installation_id] = new_chart
+            charts.append(c.model_copy(update={"chart_installation_id": new_chart}))
         profiles.append(
             ComponentProfile(
                 profile_id=fork_id,
                 display_name=f"{edited.display_name} ({inst.display_name})",
-                installations=edited.installations,
+                installations=[
+                    i
+                    if i.owner_chart_installation_id not in chart_map
+                    else i.model_copy(
+                        update={
+                            "owner_chart_installation_id": chart_map[i.owner_chart_installation_id]
+                        }
+                    )
+                    for i in edited.installations
+                ],
+                chart_installations=charts,
             )
         )
         instances[inst_idx] = inst.model_copy(update={"component_profile_id": fork_id})
@@ -287,7 +319,7 @@ def _product_refs(draft: Draft) -> list[str]:
         refs.append(inst.product_id)
         refs.extend(d.product_id for d in inst.runtime_dependencies)
     if isinstance(draft, ServiceDraft):
-        refs.extend(c.product_id for i in draft.instances for c in i.chart_installations)
+        refs.extend(c.product_id for p in draft.component_profiles for c in p.chart_installations)
     if isinstance(draft, SoftwareProductDraft):
         refs.extend(draft.candidate_product_ids)
     return refs
@@ -306,9 +338,14 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
         out.append(_blocking("unknown_team", f"Team {team_id} does not exist.", [team_id]))
 
     own_product = draft.product_id if isinstance(draft, SoftwareProductDraft) else None
-    unknown = sorted(
-        {p for p in _product_refs(draft) if p not in ctx.product_ids and p != own_product}
-    )
+    refs = set(_product_refs(draft))
+    if "" in refs:
+        out.append(
+            _blocking(
+                "no_product", "A software row has no product chosen. Choose one or remove it."
+            )
+        )
+    unknown = sorted({p for p in refs if p and p not in ctx.product_ids and p != own_product})
     if unknown:
         out.append(_blocking("unknown_product", "Unknown catalog products.", unknown))
 
@@ -326,7 +363,9 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
             "profile": [p.profile_id for p in draft.component_profiles],
             "instance": [i.instance_id for i in draft.instances],
             "chart_installation": [
-                c.chart_installation_id for i in draft.instances for c in i.chart_installations
+                c.chart_installation_id
+                for p in draft.component_profiles
+                for c in p.chart_installations
             ],
         }
         for kind, ids in children.items():
@@ -337,17 +376,29 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
             if dupes:
                 out.append(_blocking("duplicate_id", f"Duplicate {kind} IDs.", dupes))
 
-    owners: list[list[SoftwareInstallation]] = (
-        [list(draft.installations)]
+    owners: list[tuple[str, list[SoftwareInstallation]]] = (
+        [("This platform", list(draft.installations))]
         if isinstance(draft, PlatformDraft)
-        else [list(p.installations) for p in draft.component_profiles]
+        else [
+            (f'Software set "{p.display_name}"', list(p.installations))
+            for p in draft.component_profiles
+        ]
         if isinstance(draft, ServiceDraft)
         else []
     )
-    for installs in owners:
+    for owner, installs in owners:
         dupes = _duplicates(i.installation_id for i in installs)
         if dupes:
-            out.append(_blocking("duplicate_id", "Duplicate installation IDs.", dupes))
+            products = sorted({i.product_id for i in installs if i.installation_id in dupes})
+            out.append(
+                _blocking(
+                    "duplicate_id",
+                    f"{owner} has two software entries with the same installation ID "
+                    f"(products: {', '.join(products)}). Tick Show installation and chart IDs "
+                    "under Advanced and give one a different ID.",
+                    dupes,
+                )
+            )
         for inst in installs:
             dep_dupes = _duplicates(d.dependency_id for d in inst.runtime_dependencies)
             if dep_dupes:
@@ -367,7 +418,7 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
         out.append(
             _blocking(
                 "unknown_chart_installation",
-                "The owning chart installation is not on an instance that uses this profile.",
+                "The owning Helm chart is not in this software set.",
                 bad_owner,
             )
         )
@@ -568,9 +619,16 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
             current,
             req.shared_profile_choices,
             ctx.foreign_child_ids.get("profile", frozenset()),
+            ctx.foreign_child_ids.get("chart_installation", frozenset()),
         )
 
     impacts.extend(_reference_impacts(effective, ctx))
+    if isinstance(effective, ServiceDraft) and ctx.environments is not None:
+        impacts.extend(
+            environments.unknown_environments(
+                effective, ctx.environments, current if isinstance(current, ServiceDraft) else None
+            )
+        )
     impacts.extend(_advisory_impacts(effective))
     if isinstance(effective, SoftwareProductDraft):
         impacts.extend(_source_impacts(effective))

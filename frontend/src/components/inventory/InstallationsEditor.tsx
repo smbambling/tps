@@ -9,11 +9,12 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 import { AssessmentFields } from './fields'
-import { newInstallation } from './installation'
+import { freeId, isDefaultId, newInstallation } from './installation'
 
 /**
  * Installations of one owner (platform or component profile). Installation IDs default
- * to the product ID; the preview reports duplicates. K3s/RKE2 completeness is flagged by
+ * to the product ID (`-2`, `-3` when the product is listed twice) and follow the product
+ * while they are still that default; the preview reports any duplicates left. K3s/RKE2 completeness is flagged by
  * the preview's advisory warning, not computed here.
  */
 export function InstallationsEditor({
@@ -82,8 +83,22 @@ export function InstallationsEditor({
                       size="sm"
                       aria-label="Product"
                       value={inst.product_id}
-                      onChange={(e) => set(idx, { product_id: e.target.value })}
+                      onChange={(e) => {
+                        const product_id = e.target.value
+                        const others = value.filter((_, i) => i !== idx).map((v) => v.installation_id)
+                        set(
+                          idx,
+                          isDefaultId(inst.installation_id, inst.product_id)
+                            ? { product_id, installation_id: freeId(product_id, others) }
+                            : { product_id },
+                        )
+                      }}
                     >
+                      {!inst.product_id && (
+                        <NativeSelectOption value="" disabled>
+                          Choose a product
+                        </NativeSelectOption>
+                      )}
                       {productOptions.map((o) => (
                         <NativeSelectOption key={o.value} value={o.value}>
                           {o.label}
@@ -141,7 +156,7 @@ export function InstallationsEditor({
                     <Button
                       size="icon-sm"
                       variant="ghost"
-                      aria-label={`Remove ${productName(inst.product_id)} (${inst.installation_id})`}
+                      aria-label={inst.product_id ? `Remove ${productName(inst.product_id)} (${inst.installation_id})` : 'Remove this row'}
                       onClick={() => onChange(value.filter((_, i) => i !== idx))}
                     >
                       <Trash2Icon />
@@ -237,7 +252,9 @@ export function InstallationsEditor({
         size="sm"
         variant="outline"
         disabled={productOptions.length === 0}
-        onClick={() => onChange([...value, newInstallation(productOptions[0].value)])}
+        onClick={() =>
+          onChange([...value, newInstallation('', value.map((v) => v.installation_id))])
+        }
       >
         <PlusIcon /> {addLabel}
       </Button>

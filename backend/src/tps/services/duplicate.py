@@ -37,8 +37,14 @@ def build(session: Session, req: DuplicateRequest) -> DuplicateDraft:
             review_paths=review,
         )
 
-    service = inventory.get_record(session, "service", req.source_id)
-    src = ServiceDraft.model_validate(service.model_dump(exclude={"meta"}))
+    if req.kind == "instance" and req.draft is not None:
+        # The editor's own draft: the service may not be saved yet.
+        exists = inventory.load_row(session, "service", req.source_id) is not None
+        service = inventory.get_record(session, "service", req.source_id) if exists else None
+        src = req.draft
+    else:
+        service = inventory.get_record(session, "service", req.source_id)
+        src = ServiceDraft.model_validate(service.model_dump(exclude={"meta"}))
     existing = {
         "service": _ids(session, ServiceRow.service_id),
         "profile": _ids(session, ComponentProfileRow.profile_id),
@@ -55,7 +61,7 @@ def build(session: Session, req: DuplicateRequest) -> DuplicateDraft:
             draft, review = duplicate.duplicate_instance(src, req.instance_id, existing)
         except KeyError as exc:
             raise NotFound(f"instance {req.instance_id} not found") from exc
-        target_id, base = src.service_id, service.meta.revision
+        target_id, base = src.service_id, service.meta.revision if service else 0
     return DuplicateDraft(
         target_type="service",
         target_id=target_id,

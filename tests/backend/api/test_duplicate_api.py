@@ -34,6 +34,32 @@ def test_duplicate_instance_targets_existing_service(client, seeded):
     assert len(body["draft"]["instances"]) == 3
 
 
+def test_duplicate_instance_from_an_unsaved_draft(client, seeded):
+    """The editor sends its own draft, so an instance of a new service can be copied."""
+    src = client.get("/api/v1/services/irrd").json()
+    draft = {k: v for k, v in src.items() if k != "meta"}
+    draft["service_id"], draft["display_name"] = "irrd-new", "IRRd new"
+    draft["instances"] = [
+        {**i, "instance_id": f"new-{i['instance_id']}"} for i in draft["instances"]
+    ]
+    resp = client.post(
+        "/api/v1/changes/duplicate",
+        json={
+            "kind": "instance",
+            "source_id": "irrd-new",
+            "instance_id": "new-irrd-sea-instance",
+            "draft": draft,
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["target_id"] == "irrd-new" and body["base_revision"] == 0
+    *_, copy = body["draft"]["instances"]
+    assert copy["display_name"].endswith("(copy)") and copy["instance_id"] not in {
+        i["instance_id"] for i in draft["instances"]
+    }
+
+
 def test_duplicate_service_and_errors(client, seeded):
     ok = client.post("/api/v1/changes/duplicate", json={"kind": "service", "source_id": "irrd"})
     assert ok.status_code == 200 and ok.json()["target_id"] == "irrd-2"

@@ -124,7 +124,7 @@ class EvaluatedInstance(RiskSummary):
     display_name: str
     hosting_platform_id: str
     hosting_platform_name: str
-    environments: list[str]
+    environment: str | None = None  # D-43
     component_profile_id: str
     profile_shared_with: list[str]  # other instances using the same profile
     installations: list[EvaluatedInstallation]

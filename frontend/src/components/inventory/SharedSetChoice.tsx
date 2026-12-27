@@ -18,12 +18,11 @@ export function SharedSetChoice({
   const name = `scope-${profile.profile_id}`
   return (
     <fieldset
-      aria-label={`Shared software set ${profile.display_name}`}
+      aria-label={`Shared software of ${users.map((u) => u.display_name).join(', ')}`}
       className="rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm"
     >
       <legend className="px-1 text-xs font-medium">
-        You changed “{profile.display_name}”, which {users.map((u) => u.display_name).join(', ')} share. Apply the
-        change to:
+        You changed software that {users.map((u) => u.display_name).join(', ')} share. Apply the change to:
       </legend>
       <div className="flex flex-wrap gap-x-5 gap-y-1">
         <label className="inline-flex items-center gap-2">

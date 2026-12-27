@@ -282,7 +282,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "gitlab": "GitLab releases",
         "helm": "Helm repository index",
         "artifacthub": "Artifact Hub",
-        "anitya": "Anitya",
+        "anitya": "release-monitoring.org",
         "kubernetes-fallback": "Kubernetes upstream (fallback)",
     },
     VersionProvenance: {

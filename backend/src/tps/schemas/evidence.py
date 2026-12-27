@@ -163,6 +163,8 @@ class SourceCandidate(StrictModel):
     title: str  # what it is, e.g. "irrd (PyPI)"
     read_from: str | None = None  # where the versions are read, e.g. "PyPI"
     homepage: str | None = None
+    # The source's own page when `homepage` is the project's site (release-monitoring.org).
+    source_url: str | None = None
     latest_version: str | None = None
     note: str | None = None  # why it ranks where it does
     fills: dict[str, str] = Field(default_factory=dict)

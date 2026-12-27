@@ -34,7 +34,7 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
 - **Summary cards:** at most one row of four, Home/Overview only. Each holds a real number, what's behind it and an optional share bar, and links to the filter.
 - **Version column:** shows the update indicator inline (`15.2 → 15.20`). There is no separate update column.
 - **Software rows:** show only the most-at-risk version, with no "+N" count.
-- **Needs attention:** each tab gets its own paginated section; never repeat the same finding.
+- **Needs attention / Where to focus (D-41):** only on Home (team + kind filters, both paged at 10); never repeat the same finding. Overview tabs show one line with their counts linking to Home.
 - **States:**
   - Skeleton loading that keeps dimensions.
   - Three distinct empty states: nothing yet + next step; no matches + Clear filters; failed + Retry.

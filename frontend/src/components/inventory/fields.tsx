@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 import { useLabels } from '@/api/queries'
 import type { OperationalAssessment } from '@/api/types'
@@ -25,7 +25,8 @@ export function Field({
   hint?: ReactNode
   className?: string
 }) {
-  const id = `f-${(path ?? label).replace(/[^a-zA-Z0-9]+/g, '-')}`
+  // Unique per field: the same label can appear several times (one per chart or set).
+  const id = `f-${useId()}`
   const flagged = path ? marks.has(path) : false
   return (
     <div className={cn('flex flex-col gap-1', className)}>

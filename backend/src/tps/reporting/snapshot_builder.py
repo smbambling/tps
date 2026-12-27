@@ -8,6 +8,7 @@ import logging
 import uuid
 from datetime import UTC, date, datetime
 
+from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -45,7 +46,12 @@ def load(session: Session) -> ReportSnapshot | None:
     row = _latest(session)
     if row is None:
         return None
-    snap = ReportSnapshot.model_validate(row.payload)
+    try:
+        snap = ReportSnapshot.model_validate(row.payload)
+    except ValidationError:
+        # Stored by an older snapshot format: it is derived data, so `current` rebuilds it.
+        log.info("stored snapshot has an older format; it will be rebuilt")
+        return None
     return snap.model_copy(
         update={"build_warnings": [BuildWarning.model_validate(w) for w in row.build_warnings]}
     )

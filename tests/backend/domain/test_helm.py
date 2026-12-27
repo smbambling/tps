@@ -49,7 +49,12 @@ def draft(installations=(), chart=CHART):
             "service_id": "irrd",
             "display_name": "IRRD",
             "component_profiles": [
-                {"profile_id": "p", "display_name": "P", "installations": list(installations)}
+                {
+                    "profile_id": "p",
+                    "display_name": "P",
+                    "installations": list(installations),
+                    "chart_installations": [chart.model_dump()],
+                }
             ],
             "instances": [
                 {
@@ -57,7 +62,6 @@ def draft(installations=(), chart=CHART):
                     "display_name": "SEA",
                     "hosting_platform_id": "k8s",
                     "component_profile_id": "p",
-                    "chart_installations": [chart.model_dump()],
                 }
             ],
         }
@@ -181,7 +185,7 @@ def test_adopt_creates_updates_skips_and_links():
     )
     new, review, skipped = helm.adopt(
         d,
-        instance_id="sea",
+        profile_id="p",
         chart_installation_id="irrd-release",
         chart_context=CONTEXT,
         selections=[
@@ -207,7 +211,7 @@ def test_adopt_creates_updates_skips_and_links():
 
     linked, review, _ = helm.adopt(
         d,
-        instance_id="sea",
+        profile_id="p",
         chart_installation_id="irrd-release",
         chart_context=None,
         selections=[],
@@ -224,7 +228,7 @@ def test_adopt_rejects_unknown_targets():
     with pytest.raises(helm.AdoptError):
         helm.adopt(
             draft(),
-            instance_id="nope",
+            profile_id="nope",
             chart_installation_id="irrd-release",
             chart_context=CONTEXT,
             selections=[],
@@ -232,7 +236,7 @@ def test_adopt_rejects_unknown_targets():
     with pytest.raises(helm.AdoptError):
         helm.adopt(
             draft(),
-            instance_id="sea",
+            profile_id="p",
             chart_installation_id="irrd-release",
             chart_context=None,
             selections=[],

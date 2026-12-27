@@ -35,14 +35,6 @@ SERVICE = ServiceDraft.model_validate(
                         "assessment": ASSESS,
                     }
                 ],
-            }
-        ],
-        "instances": [
-            {
-                "instance_id": "irrd-sea-instance",
-                "display_name": "IRRD SEA",
-                "hosting_platform_id": "sea-vm",
-                "component_profile_id": "irrd-shared",
                 "chart_installations": [
                     {
                         "chart_installation_id": "irrd-chart",
@@ -52,6 +44,14 @@ SERVICE = ServiceDraft.model_validate(
                         "namespace": "irrd",
                     }
                 ],
+            }
+        ],
+        "instances": [
+            {
+                "instance_id": "irrd-sea-instance",
+                "display_name": "IRRD SEA",
+                "hosting_platform_id": "sea-vm",
+                "component_profile_id": "irrd-shared",
             }
         ],
     }
@@ -85,7 +85,9 @@ def test_service_copy_renames_children_and_remaps_refs():
     inst = draft.instances[0]
     assert inst.instance_id == "irrd-sea-instance-2"
     assert inst.component_profile_id == "irrd-shared-2"
-    assert inst.chart_installations[0].chart_installation_id == "irrd-chart-2"
+    assert draft.component_profiles[0].chart_installations[0].chart_installation_id == (
+        "irrd-chart-2"
+    )
     db = draft.component_profiles[0].installations[0]
     assert db.owner_chart_installation_id == "irrd-chart-2"
     assert db.assessment.notes is None and draft.assessment.notes is None
@@ -93,7 +95,7 @@ def test_service_copy_renames_children_and_remaps_refs():
     assert "component_profiles[irrd-shared-2].profile_id" in review
 
 
-def test_instance_copy_shares_profile():
+def test_instance_copy_shares_profile_and_its_charts():
     draft, review = duplicate_instance(SERVICE, "irrd-sea-instance", {"instance": set()})
     assert [i.instance_id for i in draft.instances] == [
         "irrd-sea-instance",
@@ -102,7 +104,8 @@ def test_instance_copy_shares_profile():
     copy = draft.instances[1]
     assert copy.display_name == "IRRD SEA (copy)"
     assert copy.component_profile_id == "irrd-shared"
-    assert copy.chart_installations[0].chart_installation_id == "irrd-chart-2"
+    # The set's charts are shared, not copied (D-42).
+    assert draft.component_profiles == SERVICE.component_profiles
     assert review == [
         "instances[irrd-sea-instance-2].instance_id",
         "instances[irrd-sea-instance-2].display_name",

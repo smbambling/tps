@@ -84,8 +84,8 @@ SPECS: dict[P, ProviderSpec] = {
         ("release",),
         _GITHUB,
         "owner/repo",
-        "Releases published on a GitHub repository. Use only when endoflife.date and Anitya "
-        "don't list the product.",
+        "Releases published on a GitHub repository. Use only when endoflife.date and "
+        "release-monitoring.org don't list the product.",
         "GitHub repository (owner/repo)",
     ),
     P.GITLAB: ProviderSpec(
@@ -93,8 +93,8 @@ SPECS: dict[P, ProviderSpec] = {
         ("release",),
         _GITLAB,
         "group/project",
-        "Releases published on a GitLab project. Use only when endoflife.date and Anitya "
-        "don't list the product.",
+        "Releases published on a GitLab project. Use only when endoflife.date and "
+        "release-monitoring.org don't list the product.",
         "GitLab project (group/project)",
     ),
     P.HELM: ProviderSpec(
@@ -123,9 +123,9 @@ SPECS: dict[P, ProviderSpec] = {
         ("release",),
         _DIGITS,
         "project ID, e.g. 22896",
-        "Release monitoring (release-monitoring.org) for projects on PyPI, npm, crates.io, "
-        "GitHub and more. Versions with dates; no support dates.",
-        "Anitya project ID",
+        "Release tracking for projects on PyPI, npm, crates.io, GitHub and more. Versions "
+        "with dates; no support dates.",
+        "release-monitoring.org project ID",
     ),
 }
 
@@ -255,6 +255,10 @@ def removed_message(fields: Sequence[str]) -> str:
     return f"No longer used by this type or its sources, so removed: {names}."
 
 
+def anitya_page(project_id: str | int) -> str:
+    return f"https://release-monitoring.org/project/{project_id}/"
+
+
 def releases_url(product: SoftwareProductDraft) -> str | None:
     """Where the product's releases are published, from its own source (D-34): a link for
     checking by hand when its chart gets no chart comparison. Information only."""
@@ -268,7 +272,7 @@ def releases_url(product: SoftwareProductDraft) -> str | None:
             case P.GITLAB:
                 return f"https://gitlab.com/{ref.key}/-/releases"
             case P.ANITYA:
-                return f"https://release-monitoring.org/project/{ref.key}/"
+                return anitya_page(ref.key)
             case P.ENDOFLIFE:
                 return f"https://endoflife.date/{ref.key}"
             case _:
@@ -378,8 +382,8 @@ def anitya_tracking(
 
 def anitya_advisory(product: SoftwareProductDraft, project: AnityaProject) -> str:
     return (
-        f"Anitya also tracks this ({project.name}, anitya:{project.project_id}), outside the "
-        f"GitHub quota. Information only."
+        f"release-monitoring.org also tracks this ({project.name}, "
+        f"anitya:{project.project_id}), outside the GitHub quota. Information only."
     )
 
 

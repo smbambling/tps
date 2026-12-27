@@ -57,7 +57,7 @@ class HelmCandidate(StrictModel):
 
 class HelmDiscoverRequest(StrictModel):
     draft: dict[str, Any]  # the editor's ServiceDraft (may be unsaved)
-    instance_id: str
+    profile_id: str  # the software set that holds the chart (D-42)
     chart_installation_id: str
     values_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
     manifest_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
@@ -119,7 +119,7 @@ class AdoptSelection(StrictModel):
 
 class HelmAdoptRequest(StrictModel):
     draft: dict[str, Any]
-    instance_id: str
+    profile_id: str  # the software set that holds the chart (D-42)
     chart_installation_id: str
     chart_context: str | None = None  # from the discovery; required with selections
     selections: list[AdoptSelection] = Field(default_factory=list)

@@ -68,7 +68,7 @@ const SERVICE = {
         display_name: 'irrd-sea',
         hosting_platform_id: 'sea-vm',
         hosting_platform_name: 'SEA VM',
-        environments: ['prod'],
+        environment: 'production',
         component_profile_id: 'p',
         profile_shared_with: [],
         installations: [inst({ recorded_version: '10.4', lifecycle_status: 'eol', support_ends_band: 'red' })],
@@ -148,6 +148,11 @@ test('home shows headline numbers, focus without repeating findings, and the ful
       platform_rollup: rollup,
       service_rollup: rollup,
       installation_rollup: rollup,
+      kind: null,
+      focus_all: false,
+      focus_count: 1,
+      focus_page: { page: 1, page_size: 10, total: 1 },
+      needs_attention_count: 1,
       where_to_focus: [
         {
           item_type: 'service',

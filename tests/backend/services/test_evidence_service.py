@@ -281,14 +281,6 @@ def _monitoring(save, release_source: str, **chart_fields):
                             "chart_context": f"{repo}|{name}|96.9.5",
                         }
                     ],
-                }
-            ],
-            "instances": [
-                {
-                    "instance_id": "sea",
-                    "display_name": "SEA",
-                    "hosting_platform_id": "edge-vm",
-                    "component_profile_id": "p",
                     "chart_installations": [
                         {
                             "chart_installation_id": "mon",
@@ -298,6 +290,14 @@ def _monitoring(save, release_source: str, **chart_fields):
                             "namespace": "mon",
                         }
                     ],
+                }
+            ],
+            "instances": [
+                {
+                    "instance_id": "sea",
+                    "display_name": "SEA",
+                    "hosting_platform_id": "edge-vm",
+                    "component_profile_id": "p",
                 }
             ],
         },
@@ -320,7 +320,9 @@ def test_refresh_reads_the_newest_chart_and_components_follow_it(db, catalog, up
     assert prom.update_basis == "chart" and prom.update_to == "v3.18.0-distroless"
     assert prom.chart_version == "96.10.0" and prom.currency_band == "amber"
     repo = next(r for r in run.results if r.source == "github:prometheus/prometheus")
-    assert "Anitya also tracks this (prometheus, anitya:6527)" in (repo.advisory or "")
+    assert "release-monitoring.org also tracks this (prometheus, anitya:6527)" in (
+        repo.advisory or ""
+    )
 
 
 def test_helm_source_listed_on_artifacthub_gets_an_advisory(db, catalog, upstream):

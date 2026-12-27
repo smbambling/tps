@@ -66,7 +66,7 @@ export function FindSources({
         <p className="text-xs text-text-muted">
           {draft.package_type === 'helm-chart'
             ? 'Searches Artifact Hub by chart name, then the chart repository.'
-            : 'Searches endoflife.date, then Anitya, then known GitHub/GitLab repositories.'}
+            : 'Searches endoflife.date, then release-monitoring.org, then known GitHub/GitLab repositories.'}
         </p>
       </div>
       {error && (
@@ -93,6 +93,18 @@ export function FindSources({
                       <span className="truncate font-mono text-xs">{c.title}</span>
                       {c.latest_version && (
                         <span className="font-mono text-xs text-text-muted">latest {c.latest_version}</span>
+                      )}
+                      {c.source_url && (
+                        <a
+                          href={c.source_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 text-xs text-text-muted hover:underline"
+                          aria-label={`${c.title} on ${c.provider_label}`}
+                        >
+                          {hostOf(c.source_url)}
+                          <ExternalLinkIcon aria-hidden className="size-3" />
+                        </a>
                       )}
                       {c.homepage && (
                         <a

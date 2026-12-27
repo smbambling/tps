@@ -137,6 +137,8 @@ export interface ComponentProfile {
   profile_id: string
   display_name: string
   installations: SoftwareInstallation[]
+  /** Helm charts of the set; every instance using it runs them (D-42). */
+  chart_installations: ChartInstallation[]
 }
 
 export interface ServiceInstance {
@@ -144,8 +146,8 @@ export interface ServiceInstance {
   display_name: string
   hosting_platform_id: string
   component_profile_id: string
-  environments: string[]
-  chart_installations: ChartInstallation[]
+  /** One value from the Environments list, or null (D-43). */
+  environment: string | null
 }
 
 export interface ServiceDraft {
@@ -165,7 +167,7 @@ export interface Service extends ServiceDraft {
 
 export type TargetType = 'platform' | 'service' | 'software_product' | 'team'
 /** Previews also cover settings edited outside the inventory pipeline (D-26). */
-export type PreviewTarget = TargetType | 'jira_drivers'
+export type PreviewTarget = TargetType | 'jira_drivers' | 'environments'
 export type Operation = 'upsert' | 'remove'
 
 export interface FieldDiff {
@@ -221,6 +223,8 @@ export interface DuplicateRequest {
   source_id: string
   instance_id?: string | null
   jira_component: 'shared' | 'separate'
+  /** kind 'instance': copy from the editor's draft instead of the saved service. */
+  draft?: ServiceDraft
 }
 
 export interface DuplicateDraft {
@@ -329,7 +333,7 @@ export interface EvaluatedInstance extends RiskSummary {
   display_name: string
   hosting_platform_id: string
   hosting_platform_name: string
-  environments: string[]
+  environment: string | null
   component_profile_id: string
   profile_shared_with: string[]
   installations: EvaluatedInstallation[]
@@ -434,8 +438,8 @@ export interface PlatformsView {
   status: SummaryStatus | null
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
-  needs_attention: AttentionItem[]
-  where_to_focus: FocusItem[]
+  needs_attention_count: number
+  focus_count: number
   page: Page
   rows: EvaluatedPlatform[]
 }
@@ -446,8 +450,8 @@ export interface ServicesView {
   status: SummaryStatus | null
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
-  needs_attention: AttentionItem[]
-  where_to_focus: FocusItem[]
+  needs_attention_count: number
+  focus_count: number
   page: Page
   rows: EvaluatedService[]
 }
@@ -480,7 +484,8 @@ export interface SoftwareView {
   summary: SummaryCard[]
   status: SummaryStatus | null
   installation_rollup: ReportRollup
-  needs_attention: AttentionItem[]
+  needs_attention_count: number
+  focus_count: number
   page: Page
   rows: SoftwareRow[]
 }
@@ -490,7 +495,7 @@ export interface MatrixInstance {
   display_name: string
   hosting_platform_id: string
   hosting_platform_name: string
-  environments: string[]
+  environment: string | null
   component_profile_id: string
   profile_shared_with: string[]
   lifecycle_status: LifecycleStatus
@@ -632,6 +637,8 @@ export interface SourceCandidate {
   title: string
   read_from: string | null
   homepage: string | null
+  /** The source's own page when `homepage` is the project's site (release-monitoring.org). */
+  source_url?: string | null
   latest_version: string | null
   note: string | null
   fills: Partial<Record<'chart_repo_url' | 'chart_name', string>>
@@ -786,7 +793,7 @@ export interface AdoptSelection {
 
 export interface HelmAdoptRequest {
   draft: ServiceDraft
-  instance_id: string
+  profile_id: string
   chart_installation_id: string
   chart_context?: string | null
   selections: AdoptSelection[]
@@ -799,14 +806,28 @@ export interface HelmAdoptResult {
   skipped: string[]
 }
 
+export type RecordKind = 'platform' | 'service'
+
 export interface HomeView {
   meta: SnapshotMeta
+  kind: RecordKind | null
   summary: SummaryCard[]
   platform_rollup: ReportRollup
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
+  focus_all: boolean
+  focus_count: number
+  focus_page: Page
   where_to_focus: FocusItem[]
+  needs_attention_count: number
   needs_attention: AttentionItem[]
+}
+
+export interface HomeParams {
+  team_id?: string
+  kind?: RecordKind
+  focus_page?: number
+  focus_all?: boolean
 }
 
 // --- Record detail pages (D-29) ---
@@ -841,4 +862,34 @@ export interface ProductDetail {
   meta: SnapshotMeta
   product: SoftwareRow
   findings: Finding[]
+}
+
+// --- Environments list (D-43) ---
+
+export interface EnvironmentInstance {
+  service_id: string
+  service_name: string
+  instance_id: string
+  instance_name: string
+}
+
+export interface EnvironmentUse {
+  value: string
+  on_list: boolean
+  instances: EnvironmentInstance[]
+}
+
+export interface Environments {
+  values: string[]
+  revision: number
+  updated_by: string | null
+  updated_at: string | null
+  in_use: EnvironmentUse[]
+  service_revisions: Record<string, number>
+}
+
+export interface EnvironmentReplace {
+  from_value: string
+  to_value: string
+  service_revisions: Record<string, number>
 }

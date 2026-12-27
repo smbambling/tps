@@ -50,17 +50,20 @@ def _setup(save, service_payload):
         {"product_id": "irrd-app", "display_name": "irrd", "purpose": ""},
     )
     draft = service_payload
-    draft["instances"][0]["chart_installations"] = [
-        {
-            "chart_installation_id": "irrd-release",
-            "product_id": "irrd-chart",
-            "chart_version": "2.1.0",
-            "release_name": "irrd",
-            "namespace": "irrd",
-        }
-    ]
+    chart = {
+        "chart_installation_id": "irrd-release",
+        "product_id": "irrd-chart",
+        "chart_version": "2.1.0",
+        "release_name": "irrd",
+        "namespace": "irrd",
+    }
     draft["component_profiles"].append(
-        {"profile_id": "sea", "display_name": "SEA", "installations": []}
+        {
+            "profile_id": "sea",
+            "display_name": "SEA",
+            "installations": [],
+            "chart_installations": [chart],
+        }
     )
     draft["instances"][0]["component_profile_id"] = "sea"
     return draft
@@ -76,7 +79,7 @@ def test_discover_adopt_save_then_version_change_goes_stale(
     draft = _setup(seeded, service_payload)
     req = {
         "draft": draft,
-        "instance_id": "irrd-sea-instance",
+        "profile_id": "sea",
         "chart_installation_id": "irrd-release",
         "values_yaml": "postgresql:\n  image:\n    tag: 16.3.0\n",
     }
@@ -96,7 +99,7 @@ def test_discover_adopt_save_then_version_change_goes_stale(
         "/api/v1/helm/adopt",
         json={
             "draft": draft,
-            "instance_id": "irrd-sea-instance",
+            "profile_id": "sea",
             "chart_installation_id": "irrd-release",
             "chart_context": found["chart_context"],
             "selections": [
@@ -114,7 +117,7 @@ def test_discover_adopt_save_then_version_change_goes_stale(
     saved = seeded("service", "irrd", new, base=1)
     assert not saved.preview.is_blocked
 
-    new["instances"][0]["chart_installations"][0]["chart_version"] = "2.0.0"
+    new["component_profiles"][1]["chart_installations"][0]["chart_version"] = "2.0.0"
     body = {"target_type": "service", "target_id": "irrd", "base_revision": 2, "payload": new}
     preview = client.post("/api/v1/changes/preview", json=body).json()
     stale = [i for i in preview["impacts"] if i["code"] == "chart_context_stale"]
@@ -139,13 +142,13 @@ def test_discover_errors(client, seeded, service_payload, monkeypatch):
     draft = _setup(seeded, service_payload)
     base = {
         "draft": draft,
-        "instance_id": "irrd-sea-instance",
+        "profile_id": "sea",
         "chart_installation_id": "irrd-release",
     }
     assert (
         client.post("/api/v1/helm/discover", json={**base, "values_yaml": "- x"}).status_code == 422
     )
-    draft["instances"][0]["chart_installations"][0]["chart_version"] = "9.9.9"
+    draft["component_profiles"][1]["chart_installations"][0]["chart_version"] = "9.9.9"
     resp = client.post("/api/v1/helm/discover", json=base)
     assert resp.status_code == 502 and "9.9.9" in resp.json()["detail"]
     wrong = {**base, "chart_installation_id": "nope"}
@@ -217,7 +220,9 @@ def test_discover_suggests_catalog_products_then_rematches(
     }
     seeded("software_product", "mon-chart", chart_product)
     draft = service_payload
-    draft["instances"][0]["chart_installations"] = [
+    pid = draft["instances"][0]["component_profile_id"]
+    profile = next(p for p in draft["component_profiles"] if p["profile_id"] == pid)
+    profile["chart_installations"] = [
         {
             "chart_installation_id": "mon",
             "product_id": "mon-chart",
@@ -226,7 +231,7 @@ def test_discover_suggests_catalog_products_then_rematches(
             "namespace": "mon",
         }
     ]
-    req = {"draft": draft, "instance_id": "irrd-sea-instance", "chart_installation_id": "mon"}
+    req = {"draft": draft, "profile_id": pid, "chart_installation_id": "mon"}
     resp = client.post("/api/v1/helm/discover", json=req)
     assert resp.status_code == 200, resp.text
     found = resp.json()
@@ -265,7 +270,7 @@ def test_discover_without_artifacthub_says_so(client, seeded, service_payload, m
     draft = _setup(seeded, service_payload)
     req = {
         "draft": draft,
-        "instance_id": "irrd-sea-instance",
+        "profile_id": "sea",
         "chart_installation_id": "irrd-release",
     }
     found = client.post("/api/v1/helm/discover", json=req).json()

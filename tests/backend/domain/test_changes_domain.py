@@ -157,10 +157,23 @@ def test_service_unknown_platform_and_profile():
     assert blocked["unknown_profile"] == ["missing"]
 
 
+def test_a_row_without_a_product_is_blocked_by_name():
+    row = SoftwareInstallation(installation_id="", product_id="")
+    p = evaluate(req("platform", "sea-vm", platform(installations=[row]), base=0), None, CTX)
+    [i] = [i for i in p.preview.impacts if i.code == "no_product"]
+    assert i.severity == "blocking" and "no product chosen" in i.message
+    assert "unknown_product" not in codes(p.preview)
+
+
 def test_duplicate_and_foreign_child_ids():
     draft = platform(installations=[pg("1", "db"), pg("2", "db")])
     p = evaluate(req("platform", "sea-vm", draft, base=0), None, CTX).preview
     assert codes(p)["duplicate_id"] == "blocking"
+    [dup] = [i for i in p.impacts if i.code == "duplicate_id"]
+    assert dup.message.startswith(
+        "This platform has two software entries with the same installation ID"
+    )
+    assert "products: postgresql" in dup.message and dup.affected_ids == ["db"]
 
     ctx = replace(CTX, foreign_child_ids={"instance": frozenset({"irrd-sea-instance"})})
     p = evaluate(req("service", "irrd", service(), base=0), None, ctx).preview
@@ -305,7 +318,7 @@ def test_new_team_is_not_an_unknown_team_reference():
 
 def _chart_service(chart_version: str) -> dict:
     s = service().model_dump(mode="json")
-    s["instances"][0]["chart_installations"] = [
+    s["component_profiles"][0]["chart_installations"] = [
         {
             "chart_installation_id": "pg-release",
             "product_id": "pg-chart",
@@ -347,7 +360,7 @@ def test_chart_version_change_marks_derived_components_stale():
     assert inst.evidence_validity == "stale-chart-context"
 
 
-def test_owner_chart_on_another_instance_is_blocked():
+def test_owner_chart_in_another_set_is_blocked():
     payload = _chart_service("15.5.0")
     payload["component_profiles"].append(
         {
@@ -367,6 +380,30 @@ def test_owner_chart_on_another_instance_is_blocked():
     ev = evaluate(req, None, replace(CTX, product_ids=CTX.product_ids | {"pg-chart"}))
     codes = {i.code: i for i in ev.preview.impacts}
     assert codes["unknown_chart_installation"].affected_ids == ["x"]
+
+
+def test_a_shared_sets_chart_change_needs_the_choice_and_only_this_instance_forks_the_chart():
+    current = ServiceDraft.model_validate(_chart_service("15.5.0"))
+    proposed = ServiceDraft.model_validate(_chart_service("15.6.0"))
+    ctx = replace(CTX, product_ids=CTX.product_ids | {"pg-chart"})
+    blocked = evaluate(req("service", "irrd", proposed), current, ctx)
+    assert "shared_profile_choice_required" in codes(blocked.preview)
+
+    choice = SharedProfileChoice(
+        profile_id="shared", scope="this_instance", instance_id="irrd-sea-instance"
+    )
+    out = apply_profile_choices(proposed, current, [choice], (), {"pg-release-irrd-sea-instance"})
+    profiles = {p.profile_id: p for p in out.component_profiles}
+    assert profiles["shared"].chart_installations[0].chart_version == "15.5.0"
+    fork = profiles["shared-irrd-sea-instance"]
+    [chart] = fork.chart_installations
+    assert (chart.chart_installation_id, chart.chart_version) == (
+        "pg-release-irrd-sea-instance-2",
+        "15.6.0",
+    )
+    assert fork.installations[0].owner_chart_installation_id == chart.chart_installation_id
+    ev = evaluate(req("service", "irrd", proposed, choices=[choice]), current, ctx)
+    assert not ev.preview.is_blocked
 
 
 def test_values_that_no_longer_apply_are_removed_in_the_preview():

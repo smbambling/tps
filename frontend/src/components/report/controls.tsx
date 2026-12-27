@@ -1,12 +1,13 @@
-import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, InfoIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
-import type { AttentionItem, Page, SnapshotTeam } from '@/api/types'
+import type { AttentionItem, Page, RecordKind, SnapshotTeam } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { itemHref } from '@/lib/routes'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { homeHref, itemHref } from '@/lib/routes'
 
 import { ColumnHeader, BandIcon } from './badges'
 import { TOOLTIPS } from './tooltips'
@@ -67,7 +68,7 @@ export function ExpandButton({ open, onToggle, label }: { open: boolean; onToggl
 /** Renders the backend's de-duplicated findings; never re-derives them. */
 const ATTENTION_PAGE = 10
 
-export function NeedsAttention({ items }: { items: AttentionItem[] }) {
+export function NeedsAttention({ items, count }: { items: AttentionItem[]; count: number }) {
   const { label } = useLabels()
   const [pageNo, setPageNo] = useState(1)
   const page = Math.min(pageNo, Math.max(1, Math.ceil(items.length / ATTENTION_PAGE)))
@@ -76,7 +77,7 @@ export function NeedsAttention({ items }: { items: AttentionItem[] }) {
     <section aria-labelledby="needs-attention" className="rounded-lg border p-3">
       <h2 id="needs-attention" className="mb-2 text-sm font-semibold">
         <ColumnHeader tip={TOOLTIPS.needsAttention}>Needs attention</ColumnHeader>
-        <span className="ml-2 text-xs font-normal text-text-muted">{items.length}</span>
+        <span className="ml-2 font-mono text-xs font-normal text-text-muted tabular-nums">{count}</span>
       </h2>
       {items.length === 0 ? (
         <p className="text-xs text-text-muted">Nothing needs attention.</p>
@@ -108,5 +109,43 @@ export function NeedsAttention({ items }: { items: AttentionItem[] }) {
       )}
       <Pager page={{ page, page_size: ATTENTION_PAGE, total: items.length }} onPage={setPageNo} />
     </section>
+  )
+}
+
+/**
+ * D-41: Overview's way back to Home's lists, with the counts the backend computed for
+ * the same team and kind. Hidden when both are 0.
+ */
+export function HomeCounts({
+  findings,
+  focus,
+  team_id,
+  kind,
+}: {
+  findings: number
+  focus: number
+  team_id: string
+  kind: RecordKind | ''
+}) {
+  if (findings === 0 && focus === 0) return null
+  return (
+    <p className="flex items-center gap-1 text-xs">
+      <Link className="hover:underline" to={homeHref(team_id, kind)}>
+        <span className="font-mono tabular-nums">{findings}</span> {findings === 1 ? 'finding' : 'findings'},{' '}
+        <span className="font-mono tabular-nums">{focus}</span> {focus === 1 ? 'focus suggestion' : 'focus suggestions'} on
+        Home
+      </Link>
+      <Tooltip>
+        <TooltipTrigger
+          render={<span />}
+          className="inline-flex cursor-help"
+          aria-label={`About these counts: ${TOOLTIPS.homeCounts}`}
+          tabIndex={0}
+        >
+          <InfoIcon aria-hidden className="size-3 text-text-muted" />
+        </TooltipTrigger>
+        <TooltipContent className="max-w-sm">{TOOLTIPS.homeCounts}</TooltipContent>
+      </Tooltip>
+    </p>
   )
 }

@@ -11,8 +11,8 @@ def test_overview_tabs_matrix_and_completed_work(client, seeded):
 
     platforms = client.get("/api/v1/report/overview/platforms", params={"team_id": "ops"}).json()
     assert platforms["page"] == {"page": 1, "page_size": 50, "total": 2}
-    assert platforms["needs_attention"] == []
-    assert platforms["where_to_focus"] == []
+    assert (platforms["needs_attention_count"], platforms["focus_count"]) == (0, 0)
+    assert "needs_attention" not in platforms and "where_to_focus" not in platforms
     assert platforms["platform_rollup"]["gray_count"] == 2
     assert [c["status"] for c in platforms["summary"]] == ["red", "amber", "update", "gray"]
     gray = client.get(
@@ -24,7 +24,7 @@ def test_overview_tabs_matrix_and_completed_work(client, seeded):
 
     services = client.get("/api/v1/report/overview/services").json()
     (svc,) = services["rows"]
-    assert isinstance(services["where_to_focus"], list)
+    assert isinstance(services["focus_count"], int)
     assert svc["service_id"] == "irrd" and len(svc["instances"]) == 2
 
     software = client.get("/api/v1/report/overview/software", params={"page_size": 1}).json()
@@ -93,4 +93,15 @@ def test_home(client, seeded):
         "service_rollup",
         "where_to_focus",
         "needs_attention",
+        "focus_page",
+        "focus_count",
+        "needs_attention_count",
     }
+    assert h["focus_page"]["page_size"] == 10
+    k = client.get(
+        "/api/v1/report/home",
+        params={"team_id": "ops", "kind": "service", "focus_page": 2, "focus_all": "true"},
+    ).json()
+    assert k["kind"] == "service" and k["focus_all"] is True
+    assert all(i["item_type"] == "service" for i in k["needs_attention"])
+    assert client.get("/api/v1/report/home", params={"kind": "software"}).status_code == 422

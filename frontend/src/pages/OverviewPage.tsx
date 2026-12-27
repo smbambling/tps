@@ -15,11 +15,10 @@ import {
   UpdatesCount,
   VersionCell,
 } from '@/components/report/badges'
-import { ExpandButton, NeedsAttention, Pager } from '@/components/report/controls'
+import { ExpandButton, HomeCounts, Pager } from '@/components/report/controls'
 import { InstallationRows } from '@/components/report/InstallationRows'
 import { SummaryCards } from '@/components/report/SummaryCards'
 import { TOOLTIPS } from '@/components/report/tooltips'
-import { WhereToFocus } from '@/components/report/WhereToFocus'
 import {
   ActiveFilters,
   AddFilter,
@@ -55,7 +54,7 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['value']
 
-const DEFAULTS = { team_id: '', status: '', page: '1', open: '', focus_all: '', sort: '' }
+const DEFAULTS = { team_id: '', status: '', page: '1', open: '', sort: '' }
 const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray']
 
 function useTabState(tab: Tab) {
@@ -290,14 +289,7 @@ function PlatformsTab() {
         )
       ) : (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <NeedsAttention items={data.needs_attention} />
-            <WhereToFocus
-              items={data.where_to_focus}
-              showAll={t.state.focus_all === '1'}
-              onShowAll={(v) => t.update({ focus_all: v ? '1' : '' })}
-            />
-          </div>
+          <HomeCounts findings={data.needs_attention_count} focus={data.focus_count} team_id={t.state.team_id} kind="platform" />
           {data.rows.length === 0 ? (
             <Empty
               t={t}
@@ -398,14 +390,7 @@ function ServicesTab() {
         )
       ) : (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <NeedsAttention items={data.needs_attention} />
-            <WhereToFocus
-              items={data.where_to_focus}
-              showAll={t.state.focus_all === '1'}
-              onShowAll={(v) => t.update({ focus_all: v ? '1' : '' })}
-            />
-          </div>
+          <HomeCounts findings={data.needs_attention_count} focus={data.focus_count} team_id={t.state.team_id} kind="service" />
           {data.rows.length === 0 ? (
             <Empty
               t={t}
@@ -565,7 +550,7 @@ function SoftwareTab() {
         )
       ) : (
         <>
-          <NeedsAttention items={data.needs_attention} />
+          <HomeCounts findings={data.needs_attention_count} focus={data.focus_count} team_id={t.state.team_id} kind="" />
           {data.rows.length === 0 ? (
             <Empty
               t={t}

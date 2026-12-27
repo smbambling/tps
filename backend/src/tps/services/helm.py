@@ -28,8 +28,8 @@ from tps.schemas.helm import (
 )
 from tps.schemas.inventory import (
     ChartInstallation,
+    ComponentProfile,
     ServiceDraft,
-    ServiceInstance,
     SoftwareProductDraft,
 )
 from tps.services import evidence, inventory
@@ -54,15 +54,17 @@ def _draft(payload: dict) -> ServiceDraft:
 
 
 def _locate(
-    draft: ServiceDraft, instance_id: str, chart_id: str
-) -> tuple[ServiceInstance, ChartInstallation]:
-    inst = next((i for i in draft.instances if i.instance_id == instance_id), None)
-    if inst is None:
-        raise BadRequest(f"Instance {instance_id} is not in the draft.")
-    chart = next((c for c in inst.chart_installations if c.chart_installation_id == chart_id), None)
+    draft: ServiceDraft, profile_id: str, chart_id: str
+) -> tuple[ComponentProfile, ChartInstallation]:
+    profile = next((p for p in draft.component_profiles if p.profile_id == profile_id), None)
+    if profile is None:
+        raise BadRequest(f"Software set {profile_id} is not in the draft.")
+    chart = next(
+        (c for c in profile.chart_installations if c.chart_installation_id == chart_id), None
+    )
     if chart is None:
-        raise BadRequest(f"Chart installation {chart_id} is not on {instance_id}.")
-    return inst, chart
+        raise BadRequest(f"Chart installation {chart_id} is not in {profile_id}.")
+    return profile, chart
 
 
 log = logging.getLogger(__name__)
@@ -139,7 +141,7 @@ async def _anitya(names: dict[str, str]) -> dict[str, list[AnityaProject]]:
 
 def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
     draft = _draft(req.draft)
-    inst, chart = _locate(draft, req.instance_id, req.chart_installation_id)
+    profile, chart = _locate(draft, req.profile_id, req.chart_installation_id)
     products = inventory.list_records(session, "software_product")
     session.rollback()
     by_id = {p.product_id: p for p in products}
@@ -167,12 +169,9 @@ def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
     except helm_chart.ChartReadError as exc:
         raise DiscoveryFailed(str(exc)) from exc
 
-    profile = next(
-        (p for p in draft.component_profiles if p.profile_id == inst.component_profile_id), None
-    )
     owned = [
         i
-        for i in (profile.installations if profile else [])
+        for i in profile.installations
         if i.owner_chart_installation_id == chart.chart_installation_id
     ]
     warnings: list[str] = []
@@ -223,7 +222,7 @@ def adopt(session: Session, req: HelmAdoptRequest) -> HelmAdoptResult:
     try:
         new, review, skipped = helm.adopt(
             draft,
-            instance_id=req.instance_id,
+            profile_id=req.profile_id,
             chart_installation_id=req.chart_installation_id,
             chart_context=req.chart_context,
             selections=req.selections,

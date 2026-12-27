@@ -113,12 +113,12 @@ export const PROVIDERS = [
   },
   {
     provider: 'anitya',
-    label: 'Anitya',
+    label: 'release-monitoring.org',
     kinds: ['release'],
     takes_key: true,
     key_hint: 'project ID, e.g. 22896',
     description: 'Release monitoring.',
-    key_label: 'Anitya project ID',
+    key_label: 'release-monitoring.org project ID',
     package_types: ['software'],
     fills: [],
     also_release: false,
@@ -157,6 +157,15 @@ export interface Call {
 type Handler = (call: Call) => { status?: number; body: unknown } | unknown
 
 /** Mock `fetch` by "METHOD /path" (path without /api/v1 or query). */
+export const ENVIRONMENTS = {
+  values: ['production', 'staging', 'development', 'test'],
+  revision: 0,
+  updated_by: null,
+  updated_at: null,
+  in_use: [],
+  service_revisions: {},
+}
+
 export function mockApi(routes: Record<string, Handler>) {
   const calls: Call[] = []
   const all: Record<string, Handler> = {
@@ -169,6 +178,7 @@ export function mockApi(routes: Record<string, Handler>) {
     'GET /evidence/status': () => null,
     'GET /evidence/providers': () => PROVIDERS,
     'GET /catalog/summary': () => [],
+    'GET /settings/environments': () => ENVIRONMENTS,
     ...routes,
   }
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

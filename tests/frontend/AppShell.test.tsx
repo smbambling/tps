@@ -11,8 +11,8 @@ const empty = {
   status: null,
   platform_rollup: ROLLUP,
   installation_rollup: ROLLUP,
-  needs_attention: [],
-  where_to_focus: [],
+  needs_attention_count: 0,
+  focus_count: 0,
   page: { page: 1, page_size: 50, total: 0 },
   rows: [],
 }
@@ -34,4 +34,10 @@ test('rebuild calls the API and keeps the section and filters', async () => {
   expect(currentLocation).toBe('/overview/services?team_id=ops')
   expect(api.find('GET', '/report/overview/services').at(-1)!.params.get('team_id')).toBe('ops')
   expect(screen.getByLabelText('Active filters')).toHaveTextContent('Team: Ops')
+})
+
+test('the sidebar spells out what TPS stands for', async () => {
+  mockApi({ 'GET /report/overview/services': () => ({ ...empty, service_rollup: ROLLUP }) })
+  renderApp('/overview/services')
+  expect(await screen.findByText('Technology Portfolio & Strategy')).toBeInTheDocument()
 })

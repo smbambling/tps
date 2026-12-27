@@ -5,10 +5,11 @@ from typing import Any, Literal
 from pydantic import Field
 
 from .common import StrictModel
+from .inventory import ServiceDraft
 
 TargetType = Literal["platform", "service", "software_product", "team"]
 # Previews also cover settings edited outside the inventory pipeline (D-26).
-PreviewTarget = TargetType | Literal["jira_drivers"]
+PreviewTarget = TargetType | Literal["jira_drivers", "environments"]
 Operation = Literal["upsert", "remove"]
 
 
@@ -74,6 +75,9 @@ class DuplicateRequest(StrictModel):
     source_id: str  # platform_id or service_id
     instance_id: str | None = None  # required for kind="instance"
     jira_component: Literal["shared", "separate"] = "shared"
+    # kind="instance": copy from the editor's draft (unsaved or with unsaved changes)
+    # instead of the saved service.
+    draft: ServiceDraft | None = None
 
 
 class DuplicateDraft(StrictModel):

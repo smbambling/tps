@@ -210,6 +210,17 @@ def focus(inputs: Iterable[FocusInput]) -> list[FocusItem]:
     ]
 
 
+def shown(items: Iterable[FocusItem], *, show_all: bool) -> list[FocusItem]:
+    """The suggestions on view: only `default_visible` ones unless "Show other rules" is
+    on; records left with none drop out."""
+    out: list[FocusItem] = []
+    for item in items:
+        kept = [s for s in item.suggestions if show_all or s.default_visible]
+        if kept:
+            out.append(item.model_copy(update={"suggestions": kept}))
+    return out
+
+
 def _findings(attention: Iterable[AttentionItem]) -> dict[str, list[Finding]]:
     return {a.item_id: a.findings for a in attention}
 

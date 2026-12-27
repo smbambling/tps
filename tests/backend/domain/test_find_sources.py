@@ -36,6 +36,8 @@ def test_software_order_and_known_repository_first():
     ]
     assert got[0].lifecycle_source == got[0].release_source == "endoflife:prometheus"
     assert got[1].release_source == "anitya:6527" and got[1].read_from == "GitHub"
+    assert got[1].source_url == "https://release-monitoring.org/project/6527/"
+    assert got[0].source_url is None  # endoflife.date's link is already its own page
     assert "homepage is this product's repository" in (got[1].note or "")
 
 

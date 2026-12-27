@@ -26,15 +26,18 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
    - On success: clear the preview, return to the inventory, and remove the record from Overview and the Service matrix.
    - *(legacy)* A platform still referenced by a service cannot be removed.
    - *(legacy)* Removal keeps historical Jira metrics and catalog products.
-7. **Teams:**
+7. **Environments (D-43):**
+   - Each instance has one environment (or none), picked from a list managed in Settings; free text is not accepted.
+   - Removing a list value that instances use is blocked. Replace with… moves every instance using a value (including values not on the list) to a list value in one preview → save.
+8. **Teams:**
    - Shared teams can be added or removed.
    - The accountable team is picked from a dropdown, not typed as free text.
    - Removing a team leaves its assignments as `unassigned`.
-8. **Shared catalog edits** (e.g. renaming nginx → Nginx) appear everywhere the product is used.
-9. **K3s/RKE2 versions:** the editor flags a version missing `+k3sN`/`+rke2rN` as advisory only; it does not block saving.
+9. **Shared catalog edits** (e.g. renaming nginx → Nginx) appear everywhere the product is used.
+10. **K3s/RKE2 versions:** the editor flags a version missing `+k3sN`/`+rke2rN` as advisory only; it does not block saving.
 
 ## 3. Helm
-1. Components are configured **inside** each chart installation.
+1. Components are configured **inside** each chart installation. A chart installation belongs to a software set, like the software it installs: every instance using the set runs it (D-42).
 2. Versions are discovered from the **exact installed chart**: the archive plus its packaged subcharts.
 3. Helm values or manifests can optionally be imported as evidence, and versions can be overridden manually.
 4. Nothing is linked automatically. Discovered candidates are shown for explicit selection. Linking an existing independent installation is a separate action that targets one specific installation.
@@ -44,9 +47,12 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 8. Out of scope: executing templates or hooks, deploying, and live cluster verification.
 
 ## 4. Report views
-- **Overview** has three tabs: **Platforms**, **Services**, and **Software**.
-  - Each tab has its own *Needs attention* section and its own pagination.
+- **Home** (D-41) is the only page with *Where to focus* and *Needs attention*, across platforms and services.
+  - Filters: team and record kind (All / Platforms / Services), kept in Home's view state; the kind narrows the whole page.
+  - Where to focus pages at 10 records and keeps "Show other rules". Findings are listed only in Needs attention; focus suggestions cite their finding counts.
+- **Overview** has three tabs: **Platforms**, **Services**, and **Software**. Each is tables only: summary cards (the status filter), toolbar, table, with its own pagination.
   - Each tab can be filtered by team.
+  - One line above the table gives the tab's counts and links to Home with the same team and kind: "1 finding, 1 focus suggestion on Home". The Software tab links with kind All. Hidden when both are 0. The counts are computed by the backend with Home's rules, so they match Home's lists.
 - **Services** keep their nesting.
 - **Software** lists every installation of a product, including all OpenShift installations, and shows only the most-at-risk version, with no "+2".
 - **Platform rows:**
@@ -70,7 +76,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
   - Don't repeat the same finding.
 - **Update indicators** live in the Version column (e.g. `15.2 → 15.20`), not in a separate column.
 - **Assessment labels** use the editor's dropdown values. For documentation these are: Not assessed, None, Basic, Operational, Complete and current.
-- **Where to focus:** a small section of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28.
+- **Where to focus:** a small section on Home of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28; placement and paging in D-41.
 - No offline, Markdown, or print export in v1 (D-6).
 
 ## 5. Business rules
@@ -126,9 +132,9 @@ Sort platforms by these keys in order:
   - GitHub/GitLab releases; when the GitHub API quota runs out, the repository's releases feed (recent releases only, noted in the refresh run; not for K3s/RKE2 channels) (D-33)
   - GitHub releases plus community support policies for Longhorn and Harvester
   - the repository index for Helm charts, or Artifact Hub (`artifacthub:<repository>/<chart>`, also for OCI-hosted charts); a chart Artifact Hub marks deprecated shows that as a fact on the product (D-33)
-  - Anitya (`anitya:<project-id>`, release-monitoring.org): versions with dates and pre-release flags, pinned by project ID (D-34)
+  - release-monitoring.org (`anitya:<project-id>`; the site runs Anitya): versions with dates and pre-release flags, pinned by project ID (D-34)
   - for each Helm chart Artifact Hub lists, the images its newest stable chart version declares (the chart upgrade signal, D-34)
-- **Source order:** software: endoflife.date → Anitya → GitHub/GitLab; Helm charts: Artifact Hub → the repository index. Find sources suggests candidates in that order; the user confirms them (D-34). The catalog editor asks only for the fields the chosen type and sources use (D-35).
+- **Source order:** software: endoflife.date → release-monitoring.org → GitHub/GitLab; Helm charts: Artifact Hub → the repository index. Find sources suggests candidates in that order; the user confirms them (D-34). The catalog editor asks only for the fields the chosen type and sources use (D-35).
 - Refreshing evidence updates the stored evidence, only when the user clicks **Refresh evidence** (O-2). A source that fails keeps its previous evidence (D-25).
 - Extended support counts only for products marked "Extended support purchased" (D-25).
 

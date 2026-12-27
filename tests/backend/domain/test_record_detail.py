@@ -42,7 +42,7 @@ def test_product_detail_and_unknown_ids():
 
 def test_home_orders_focus_across_platforms_and_services_and_lists_all_findings():
     s = views()
-    h = report.home_view(s, team_id=None)
+    h = report.home_view(s, team_id=None, focus_all=True)
     assert [(i.item_type, i.item_id) for i in h.where_to_focus] == [
         ("platform", "old-vm"),  # one ordering across both record types
         ("service", "irrd"),
@@ -53,5 +53,5 @@ def test_home_orders_focus_across_platforms_and_services_and_lists_all_findings(
         ("service", "irrd"),
     ]
     assert h.platform_rollup.red_count == 1
-    net = report.home_view(s, team_id="net")
+    net = report.home_view(s, team_id="net", focus_all=True)
     assert [i.item_id for i in net.where_to_focus] == ["net-vm"] and net.needs_attention == []

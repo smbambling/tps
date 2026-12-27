@@ -86,7 +86,9 @@ def effective_validity(
 
 
 def service_charts(draft: ServiceDraft) -> dict[str, ChartInstallation]:
-    return {c.chart_installation_id: c for i in draft.instances for c in i.chart_installations}
+    return {
+        c.chart_installation_id: c for p in draft.component_profiles for c in p.chart_installations
+    }
 
 
 def apply_staleness(
@@ -113,16 +115,14 @@ def apply_staleness(
 
 
 def owner_problems(draft: ServiceDraft) -> list[str]:
-    """Installations owned by a chart that no instance using their profile has."""
-    allowed: dict[str, set[str]] = defaultdict(set)
-    for i in draft.instances:
-        allowed[i.component_profile_id] |= {c.chart_installation_id for c in i.chart_installations}
+    """Installations owned by a chart that is not in their own software set (D-42)."""
     return sorted(
         inst.installation_id
         for p in draft.component_profiles
         for inst in p.installations
         if inst.owner_chart_installation_id is not None
-        and inst.owner_chart_installation_id not in allowed[p.profile_id]
+        and inst.owner_chart_installation_id
+        not in {c.chart_installation_id for c in p.chart_installations}
     )
 
 
@@ -305,37 +305,31 @@ class AdoptError(ValueError):
 def adopt(
     draft: ServiceDraft,
     *,
-    instance_id: str,
+    profile_id: str,
     chart_installation_id: str,
     chart_context: str | None,
     selections: Sequence[AdoptSelection],
     link_installation_ids: Sequence[str] = (),
     product_ids: Iterable[str] = (),
 ) -> tuple[ServiceDraft, list[str], list[str]]:
-    """Apply the selected candidates and links to the instance's profile.
+    """Apply the selected candidates and links to the chart's software set (D-42).
 
     Returns (draft, review paths, skipped messages). Selected candidates create or
     update an installation owned by the chart; a manual override is never replaced.
     Links set only the owner of one existing independent installation.
     """
-    instance = next((i for i in draft.instances if i.instance_id == instance_id), None)
-    if instance is None:
-        raise AdoptError(f"Instance {instance_id} is not in the draft.")
-    if chart_installation_id not in {c.chart_installation_id for c in instance.chart_installations}:
-        raise AdoptError(f"Chart installation {chart_installation_id} is not on {instance_id}.")
+    pidx = next(
+        (n for n, p in enumerate(draft.component_profiles) if p.profile_id == profile_id), None
+    )
+    if pidx is None:
+        raise AdoptError(f"Software set {profile_id} is not in the draft.")
+    if chart_installation_id not in {
+        c.chart_installation_id for c in draft.component_profiles[pidx].chart_installations
+    }:
+        raise AdoptError(f"Chart installation {chart_installation_id} is not in {profile_id}.")
     if selections and not chart_context:
         raise AdoptError("The chart context of the discovery is required.")
     known = set(product_ids)
-    pidx = next(
-        (
-            n
-            for n, p in enumerate(draft.component_profiles)
-            if p.profile_id == instance.component_profile_id
-        ),
-        None,
-    )
-    if pidx is None:
-        raise AdoptError(f"Instance {instance_id} has no component profile.")
     profile = draft.component_profiles[pidx]
     items = list(profile.installations)
     prefix = f"component_profiles[{profile.profile_id}].installations"

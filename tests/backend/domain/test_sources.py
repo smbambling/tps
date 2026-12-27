@@ -61,7 +61,9 @@ def test_problems():
     )
     assert "OCI" in advisory[0]
     blocking, _ = s.problems(draft(release_source="anitya:x"))
-    assert blocking == ["Release source: Anitya needs a key (project ID, e.g. 22896)."]
+    assert blocking == [
+        "Release source: release-monitoring.org needs a key (project ID, e.g. 22896)."
+    ]
     blocking, _ = s.problems(draft(package_type="helm-chart", release_source="github:o/r"))
     assert blocking == ["GitHub releases needs package type Software."]
     entry = ManualLifecycleEntry(version_line="1")

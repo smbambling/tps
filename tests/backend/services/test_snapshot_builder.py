@@ -65,3 +65,20 @@ def test_current_raises_when_nothing_can_be_built(db, monkeypatch):
     monkeypatch.setattr(evaluate, "build_snapshot", lambda **_: 1 / 0)
     with pytest.raises(snapshot_builder.SnapshotUnavailable):
         snapshot_builder.current(db, USER)
+
+
+def test_a_snapshot_stored_in_an_older_format_is_rebuilt(db, seeded):
+    (row,) = _rows(db)
+    payload = dict(row.payload)
+    payload["services"] = [
+        {**s, "instances": [{**i, "environments": ["prod"]} for i in s["instances"]]}
+        for s in payload["services"]
+    ]
+    row.payload = payload
+    db.commit()
+    assert snapshot_builder.load(db) is None
+    snap = snapshot_builder.current(db, USER, on=snapshot_builder.today())
+    assert [i.instance_id for i in snap.services[0].instances] == [
+        "irrd-sea-instance",
+        "irrd-iad-instance",
+    ]

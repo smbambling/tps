@@ -125,15 +125,18 @@ function PlatformForm({
   )
 
   const idLocked = base > 0
+  // A duplicate keeps its backend ID until renamed; then the ID follows the name again.
+  const renamed = draft.display_name !== initial.draft.display_name
   const suggest = useSuggestedId({
-    enabled: !idLocked && initial.review.length === 0,
+    enabled: !idLocked && (initial.review.length === 0 || renamed),
     kind: 'platform',
     name: draft.display_name,
     category: draft.category,
     onSuggest: (platform_id) => set({ platform_id }),
   })
   const suggestJira = useSuggestedId({
-    enabled: !idLocked && initial.review.length === 0,
+    // A duplicate with a separate component starts empty; one sharing it keeps it.
+    enabled: !idLocked && (initial.review.length === 0 || (renamed && !initial.draft.jira_component)),
     kind: 'jira_component',
     name: draft.display_name,
     onSuggest: (jira_component) => set({ jira_component }),

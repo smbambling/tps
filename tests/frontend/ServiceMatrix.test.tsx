@@ -10,7 +10,7 @@ const instance = (id: string, name: string, over: Record<string, unknown> = {}) 
   display_name: name,
   hosting_platform_id: `${id}-vm`,
   hosting_platform_name: `${name} VM`,
-  environments: [],
+  environment: null,
   component_profile_id: 'p',
   profile_shared_with: [],
   lifecycle_status: 'eol',

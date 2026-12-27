@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from tps.domain.sources import (
     AnityaProject,
     EndoflifeProduct,
+    anitya_page,
     anitya_tracking,
     configured,
     search_endoflife,
@@ -115,6 +116,7 @@ def _anitya(
                 title=f"{p.name} ({read_from})" if read_from else p.name,
                 read_from=read_from,
                 homepage=p.homepage,
+                source_url=anitya_page(p.project_id),
                 latest_version=p.version,
                 note=(
                     "Its homepage is this product's repository."
@@ -138,7 +140,9 @@ def _repositories(
         if m and _norm(p.name) in names:
             key = f"{m[1]}/{m[2]}"
             if all(key.casefold() != r[1].casefold() for r in repos):
-                repos.append((P.GITHUB, key, "The repository Anitya names as its homepage."))
+                repos.append(
+                    (P.GITHUB, key, "The repository release-monitoring.org names as its homepage.")
+                )
     return [
         SourceCandidate(
             provider=prov.value,

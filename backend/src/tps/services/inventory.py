@@ -48,6 +48,7 @@ from tps.schemas.inventory import (
     Team,
     TeamDraft,
 )
+from tps.services import environments
 from tps.services.errors import NotFound
 
 Root = TeamRow | SoftwareProductRow | PlatformRow | ServiceRow
@@ -63,7 +64,10 @@ _LOAD = {
     "platform": [selectinload(PlatformRow.installations)],
     "service": [
         selectinload(ServiceRow.component_profiles).selectinload(ComponentProfileRow.installations),
-        selectinload(ServiceRow.instances).selectinload(ServiceInstanceRow.chart_installations),
+        selectinload(ServiceRow.component_profiles).selectinload(
+            ComponentProfileRow.chart_installations
+        ),
+        selectinload(ServiceRow.instances),
     ],
 }
 
@@ -148,16 +152,6 @@ def service_schema(row: ServiceRow) -> Service:
                 profile_id=p.profile_id,
                 display_name=p.display_name,
                 installations=[_installation(i) for i in p.installations],
-            )
-            for p in row.component_profiles
-        ],
-        instances=[
-            ServiceInstance(
-                instance_id=i.instance_id,
-                display_name=i.display_name,
-                hosting_platform_id=i.hosting_platform_id,
-                component_profile_id=i.component_profile_id,
-                environments=i.environments,
                 chart_installations=[
                     ChartInstallation(
                         chart_installation_id=c.chart_installation_id,
@@ -167,8 +161,18 @@ def service_schema(row: ServiceRow) -> Service:
                         namespace=c.namespace,
                         repo_url_override=c.repo_url_override,
                     )
-                    for c in i.chart_installations
+                    for c in p.chart_installations
                 ],
+            )
+            for p in row.component_profiles
+        ],
+        instances=[
+            ServiceInstance(
+                instance_id=i.instance_id,
+                display_name=i.display_name,
+                hosting_platform_id=i.hosting_platform_id,
+                component_profile_id=i.component_profile_id,
+                environment=i.environment,
             )
             for i in row.instances
         ],
@@ -246,8 +250,8 @@ def build_context(
         for product_id in [row.product_id, *(d["product_id"] for d in row.runtime_dependencies)]:
             usage.setdefault(product_id, set()).add(owner)
     for product_id, service_id in session.execute(
-        select(ChartInstallationRow.product_id, ServiceInstanceRow.service_id).join(
-            ServiceInstanceRow
+        select(ChartInstallationRow.product_id, ComponentProfileRow.service_id).join(
+            ComponentProfileRow
         )
     ):
         usage.setdefault(product_id, set()).add(service_id)
@@ -274,14 +278,15 @@ def build_context(
             ),
             "chart_installation": foreign(
                 select(
-                    ChartInstallationRow.chart_installation_id, ServiceInstanceRow.service_id
-                ).join(ServiceInstanceRow)
+                    ChartInstallationRow.chart_installation_id, ComponentProfileRow.service_id
+                ).join(ComponentProfileRow)
             ),
         },
         hosted_instances=hosted,
         product_usage={k: sorted(v) for k, v in usage.items()},
         team_usage=team_usage,
         target_exists=target_exists,
+        environments=frozenset(environments.list_values(session)),
         chart_sources={
             pid: helm.ChartSource(url, name)
             for pid, url, name in session.execute(
@@ -376,15 +381,6 @@ def _fill_profile(row: ComponentProfileRow, item: ComponentProfile, pos: int) ->
     row.display_name = item.display_name
     row.position = pos
     row.installations = _sync_installations(list(row.installations), item.installations)
-
-
-def _fill_instance(row: ServiceInstanceRow, item: ServiceInstance, pos: int) -> None:
-    row.instance_id = item.instance_id
-    row.display_name = item.display_name
-    row.hosting_platform_id = item.hosting_platform_id
-    row.component_profile_id = item.component_profile_id
-    row.environments = list(item.environments)
-    row.position = pos
     row.chart_installations = _sync(
         list(row.chart_installations),
         item.chart_installations,
@@ -392,6 +388,15 @@ def _fill_instance(row: ServiceInstanceRow, item: ServiceInstance, pos: int) -> 
         ChartInstallationRow,
         _fill_chart,
     )
+
+
+def _fill_instance(row: ServiceInstanceRow, item: ServiceInstance, pos: int) -> None:
+    row.instance_id = item.instance_id
+    row.display_name = item.display_name
+    row.hosting_platform_id = item.hosting_platform_id
+    row.component_profile_id = item.component_profile_id
+    row.environment = item.environment
+    row.position = pos
 
 
 def _team(team_id: str) -> str | None:

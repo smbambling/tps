@@ -87,6 +87,6 @@ def test_find_sources_endpoint(client, monkeypatch):
     body = client.post("/api/v1/evidence/find-sources", json={"draft": draft}).json()
     assert body == {
         "candidates": [],
-        "unavailable": ["Anitya"],
+        "unavailable": ["release-monitoring.org"],
     }  # unrecorded search: 404
     evidence.clear_product_list_cache()

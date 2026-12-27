@@ -78,10 +78,13 @@ export function AppShell() {
     <div className="flex min-h-screen bg-background text-text">
       <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r bg-sidebar">
         <div className="space-y-3 p-3">
-          <p className="flex items-center gap-2 px-2 pt-1 text-sm font-semibold" title="Technology Portfolio & Strategy">
+          <div className="flex items-center gap-2 px-2 pt-1">
             <AppMark />
-            TPS
-          </p>
+            <div className="min-w-0 leading-tight">
+              <p className="text-sm font-semibold">TPS</p>
+              <p className="text-xs text-text-muted">Technology Portfolio & Strategy</p>
+            </div>
+          </div>
           <AreaSwitch area={area} />
           <button
             type="button"

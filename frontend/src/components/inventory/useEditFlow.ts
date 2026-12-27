@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ApiError, BlockedError, ConflictError } from '@/api/client'
@@ -33,6 +33,9 @@ export function useSaveFlow<R>(opts: {
   const [conflict, setConflict] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
+  // Set once a save succeeds, until the editor moves on (onSaved navigates or reloads).
+  // Previewing the same request again would now report its own record as "ID in use".
+  const savedKey = useRef<string | null>(null)
 
   const current = preview?.key === key ? preview.value : null
   const blocked = current?.impacts.some((i) => i.severity === 'blocking') ?? false
@@ -64,7 +67,10 @@ export function useSaveFlow<R>(opts: {
 
   /** "Show changes": preview without saving. */
   const review = useCallback(
-    () => run(async () => setPreview({ key, value: await runPreview() })),
+    () =>
+      savedKey.current === key
+        ? Promise.resolve()
+        : run(async () => setPreview({ key, value: await runPreview() })),
     [key, run, runPreview],
   )
 
@@ -83,6 +89,7 @@ export function useSaveFlow<R>(opts: {
           return
         }
         const result = await commit()
+        savedKey.current = key
         setPreview(null)
         const notes = p.impacts.filter((i) => i.severity === 'info').map((i) => i.message)
         toast.success(savedToast?.title ?? 'Saved', {

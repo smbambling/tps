@@ -63,6 +63,58 @@ test('new platform: step bar, Next names missing fields, Back keeps values, dupl
   await waitFor(() => expect(currentLocation).toBe('/edit/platform/edge-vm'))
 })
 
+test('a duplicate platform keeps its copied draft across steps; renaming it suggests a new ID', async () => {
+  const OS = {
+    installation_id: 'os',
+    product_id: 'centos',
+    recorded_version: '7.9',
+    provenance: 'manual',
+    evidence_validity: 'unverified',
+    owner_chart_installation_id: null,
+    is_os_layer: true,
+    recorded_lifecycle_phase: null,
+    runtime_dependencies: [],
+    assessment: ASSESSMENT,
+  }
+  const source = { ...PLATFORM, platform_id: 'irrd-iad-vm', display_name: 'irrd.iad', team_id: 'ops', jira_component: 'irrd-iad', installations: [OS] }
+  const api = mockApi({
+    'GET /teams': () => [{ team_id: 'ops', display_name: 'Ops' }],
+    'GET /platforms': () => [source],
+    'GET /platforms/irrd-iad-vm': () => source,
+    'GET /products': () => [{ product_id: 'centos', display_name: 'CentOS', package_type: 'os' }],
+    'GET /ids/suggest': (c) => ({ id: c.params.get('kind') === 'platform' ? 'irrd-sjc-vm' : 'irrd-sjc' }),
+    'POST /changes/duplicate': () => ({
+      target_type: 'platform',
+      target_id: 'irrd-iad-vm-2',
+      base_revision: 0,
+      draft: { ...source, meta: undefined, platform_id: 'irrd-iad-vm-2', display_name: 'irrd.iad (copy)', jira_component: null },
+      review_paths: ['display_name', 'platform_id', 'jira_component'],
+    }),
+  })
+  renderApp('/edit/platform/irrd-iad-vm')
+  await screen.findByDisplayValue('irrd.iad')
+  await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate…' }))
+  await userEvent.click(screen.getByLabelText(/Separate component/))
+  await userEvent.click(screen.getByRole('button', { name: 'Duplicate' }))
+  const name = await screen.findByDisplayValue('irrd.iad (copy)')
+  // The backend's ID stays until the copy is renamed.
+  expect(screen.getByLabelText(/^ID/)).toHaveValue('irrd-iad-vm-2')
+  expect(api.find('GET', '/ids/suggest')).toHaveLength(0)
+
+  await userEvent.clear(name)
+  await userEvent.type(name, 'irrd.sjc')
+  await waitFor(() => expect(screen.getByLabelText(/^ID/)).toHaveValue('irrd-sjc-vm'))
+  await waitFor(() => expect(screen.getByLabelText(/^Jira component/)).toHaveValue('irrd-sjc'))
+
+  // Moving between steps used to drop the router state and reset to a blank platform.
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+  expect(await screen.findByDisplayValue('7.9')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(screen.getByLabelText('Name')).toHaveValue('irrd.sjc')
+  expect(screen.getByLabelText(/^ID/)).toHaveValue('irrd-sjc-vm')
+})
+
 test('⌘K searches records and offers create actions', async () => {
   mockApi({ 'GET /platforms': () => [PLATFORM], 'GET /report/home': () => ({ status: 500, body: { detail: 'x' } }) })
   renderApp('/')

@@ -114,6 +114,11 @@ class ComponentProfileRow(Base):
         cascade="all, delete-orphan",
         order_by="SoftwareInstallationRow.position",
     )
+    chart_installations: Mapped[list[ChartInstallationRow]] = relationship(
+        back_populates="profile",
+        cascade="all, delete-orphan",
+        order_by="ChartInstallationRow.position",
+    )
 
 
 class ServiceInstanceRow(Base):
@@ -132,23 +137,20 @@ class ServiceInstanceRow(Base):
         ForeignKey("component_profiles.profile_id"),
         index=True,
     )
-    environments: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # D-43: one environment per instance, a value from the managed list (or none).
+    environment: Mapped[str | None] = mapped_column(String(100))
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     service: Mapped[ServiceRow] = relationship(back_populates="instances")
-    chart_installations: Mapped[list[ChartInstallationRow]] = relationship(
-        back_populates="instance",
-        cascade="all, delete-orphan",
-        order_by="ChartInstallationRow.position",
-    )
 
 
 class ChartInstallationRow(Base):
     __tablename__ = "chart_installations"
 
     chart_installation_id: Mapped[str] = mapped_column(ID, primary_key=True)
-    instance_id: Mapped[str] = mapped_column(
-        ForeignKey("service_instances.instance_id", ondelete="CASCADE"), index=True
+    # D-42: a chart belongs to the software set, like the software it installs.
+    profile_id: Mapped[str] = mapped_column(
+        ForeignKey("component_profiles.profile_id", ondelete="CASCADE"), index=True
     )
     product_id: Mapped[str] = mapped_column(
         ForeignKey("software_products.product_id", ondelete="RESTRICT"), index=True
@@ -159,7 +161,7 @@ class ChartInstallationRow(Base):
     repo_url_override: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer, default=0)
 
-    instance: Mapped[ServiceInstanceRow] = relationship(back_populates="chart_installations")
+    profile: Mapped[ComponentProfileRow] = relationship(back_populates="chart_installations")
 
 
 class SoftwareInstallationRow(Base):

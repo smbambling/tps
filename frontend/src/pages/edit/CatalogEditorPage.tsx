@@ -298,7 +298,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
           <p className="text-sm text-text-muted">
             {isChart
               ? 'TPS fetches chart versions when you refresh evidence. Prefer Artifact Hub when it lists the chart.'
-              : 'TPS fetches these when you refresh evidence. Prefer endoflife.date when it lists the product, then Anitya.'}
+              : 'TPS fetches these when you refresh evidence. Prefer endoflife.date when it lists the product, then release-monitoring.org.'}
           </p>
           <FindSources draft={draft} auto={autoFind} onUse={useCandidate} />
           {!isChart && (

@@ -92,8 +92,16 @@ def overview_software(
 
 
 @router.get("/report/home", response_model=HomeView)
-def home(snap: SnapshotDep, team_id: TeamQ = None) -> HomeView:
-    return report.home_view(snap, team_id=team_id)
+def home(
+    snap: SnapshotDep,
+    team_id: TeamQ = None,
+    kind: Annotated[report.RecordKind | None, Query()] = None,
+    focus_page: PageQ = 1,
+    focus_all: bool = False,
+) -> HomeView:
+    return report.home_view(
+        snap, team_id=team_id, kind=kind, focus_page=focus_page, focus_all=focus_all
+    )
 
 
 def _found[T](value: T | None, what: str, record_id: str) -> T:

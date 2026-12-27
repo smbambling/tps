@@ -59,7 +59,7 @@ export function ServiceDetailPage() {
                   <Link className="hover:underline" to={platformHref(i.hosting_platform_id)}>
                     {i.hosting_platform_name}
                   </Link>
-                  {i.environments.length > 0 && `, ${i.environments.join(', ')}`}
+                  {i.environment && `, ${i.environment}`}
                   {i.profile_shared_with.length > 0 && `, same software as ${i.profile_shared_with.join(', ')}`}
                 </span>
                 <Link

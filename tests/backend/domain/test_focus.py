@@ -233,7 +233,7 @@ def views():
 
 
 def test_services_view_counts_shared_profile_finding_once_and_uses_service_jira():
-    v = report.services_view(views(), team_id=None, page=1, page_size=50)
+    v = report.home_view(views(), team_id=None, kind="service", focus_all=True)
     [item] = v.where_to_focus
     assert item.item_id == "irrd"
     rules = {s.rule: s for s in item.suggestions}
@@ -246,10 +246,66 @@ def test_services_view_counts_shared_profile_finding_once_and_uses_service_jira(
 
 def test_platforms_view_uses_own_facts_and_team_filter():
     s = views()
-    v = report.platforms_view(s, team_id=None, page=1, page_size=50)
+    v = report.home_view(s, team_id=None, kind="platform", focus_all=True)
     assert [(i.item_id, [x.rule for x in i.suggestions]) for i in v.where_to_focus] == [
         ("old-vm", [R.CRITICAL_LIFECYCLE]),  # never inherits the service's Jira or findings
         ("net-vm", [R.CRITICAL_RESILIENCE]),
     ]
-    v = report.platforms_view(s, team_id="net", page=1, page_size=50)
+    v = report.home_view(s, team_id="net", kind="platform", focus_all=True)
     assert [i.item_id for i in v.where_to_focus] == ["net-vm"]
+
+
+def test_shown_filters_to_default_rules_unless_show_all():
+    v = report.home_view(views(), team_id=None, kind="service", focus_all=True)
+    assert [x.rule for x in focus.shown(v.where_to_focus, show_all=False)[0].suggestions] == [
+        R.CRITICAL_LIFECYCLE
+    ]
+    d = report.home_view(views(), team_id=None, kind="service")
+    assert not d.focus_all and d.focus_count == 1
+    assert [x.rule for x in d.where_to_focus[0].suggestions] == [R.CRITICAL_LIFECYCLE]
+
+
+def _many(n: int, team_id: str):
+    return [
+        platform(
+            f"{team_id}-vm{k:02}",
+            [inst("os", "rhel", "7.9", is_os_layer=True)],
+            team_id=team_id,
+            assessment=CRIT,
+        )
+        for k in range(n)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "team_id", "total"),
+    [("platform", None, 14), ("platform", "net", 2), ("service", None, 1), (None, "ops", 13)],
+)
+def test_home_pages_where_to_focus_at_ten_per_kind_and_team(kind, team_id, total):
+    s = snap(
+        [*_many(12, "ops"), *_many(2, "net")],
+        [
+            service(
+                "irrd",
+                {"shared": [inst("db", "postgresql", "10.4")]},
+                [("irrd-sea", "ops-vm00", "shared")],
+                assessment=CRIT,
+            )
+        ],
+        evidence=EV,
+    )
+    first = report.home_view(s, team_id=team_id, kind=kind)
+    assert first.focus_page.page_size == report.HOME_FOCUS_PAGE_SIZE == 10
+    assert first.focus_page.total == total
+    assert len(first.where_to_focus) == min(10, total)
+    rest = report.home_view(s, team_id=team_id, kind=kind, focus_page=2).where_to_focus
+    rest = rest if total > 10 else []  # a page past the end clamps to the last one
+    assert len(rest) == max(0, total - 10)
+    seen = [i.item_id for i in first.where_to_focus + rest]
+    assert len(set(seen)) == total
+    assert all(kind is None or i.item_type == kind for i in first.where_to_focus)
+    # Needs attention stays whole.
+    assert len(first.needs_attention) == total
+    assert report.home_view(s, team_id=team_id, kind=kind, focus_page=99).focus_page.page == (
+        2 if total > 10 else 1
+    )

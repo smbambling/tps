@@ -277,8 +277,8 @@ def with_anitya(
             s.model_copy(
                 update={
                     "anitya_source": f"anitya:{match.project_id}",
-                    "anitya_note": f"Anitya tracks {repo} ({match.name}), outside the GitHub "
-                    "quota.",
+                    "anitya_note": f"release-monitoring.org tracks {repo} ({match.name}), "
+                    "outside the GitHub quota.",
                 }
             )
         )

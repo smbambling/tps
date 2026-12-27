@@ -66,7 +66,7 @@ export function HelmDiscoveryDialog({
   open,
   onOpenChange,
   draft,
-  instanceId,
+  profileId,
   chart,
   independent,
   onApplied,
@@ -74,7 +74,8 @@ export function HelmDiscoveryDialog({
   open: boolean
   onOpenChange: (o: boolean) => void
   draft: ServiceDraft
-  instanceId: string
+  /** The software set that holds the chart (D-42). */
+  profileId: string
   chart: ChartInstallation
   independent: SoftwareInstallation[]
   onApplied: (r: HelmAdoptResult) => void
@@ -109,7 +110,7 @@ export function HelmDiscoveryDialog({
   const rediscover = async () => {
     const r = await discoverChart({
       draft,
-      instance_id: instanceId,
+      profile_id: profileId,
       chart_installation_id: chart.chart_installation_id,
       values_yaml: values?.text ?? null,
       manifest_yaml: manifest?.text ?? null,
@@ -145,7 +146,7 @@ export function HelmDiscoveryDialog({
     run(async () => {
       const r = await adoptChart({
         draft,
-        instance_id: instanceId,
+        profile_id: profileId,
         chart_installation_id: chart.chart_installation_id,
         chart_context: found?.chart_context ?? null,
         selections,

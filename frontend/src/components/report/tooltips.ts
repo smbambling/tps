@@ -13,13 +13,16 @@ export const TOOLTIPS = {
   updates:
     'Installations with a confirmed update, worded as the Version column ("IRRd 4.2.7 → 4.2.9 (4.5.6)"). Software a Helm chart installs counts when the newest chart brings a newer version. Hover or focus the count for each update. Platform, service and instance rows show the same as "N updates".',
   needsAttention:
-    'One entry per item; each installation contributes at most its most severe finding: Support ended → EOL → Support ends within 6 months → Extended. Updates and Unknown evidence are not findings.',
+    'Home only (Overview links here with its counts). One entry per platform or service; each installation contributes at most its most severe finding: Support ended → EOL → Support ends within 6 months → Extended. Updates and Unknown evidence are not findings.',
   whereToFocus:
-    'Rule-based suggestions; each cites the facts that triggered it. Shown by default: Critical with lifecycle risk (High or Critical business criticality and a Needs-attention finding), and Support unknown, release line likely unsupported when criticality is High or Critical (no lifecycle evidence and the installed line has had no stable release for 12 months while a newer line exists; shown under Show other rules for other criticality). Other rules: High/Critical with a single point of failure or Observability None/Basic; 5+ tickets with 50%+ unplanned, a single participant, or Documentation None/Basic; and assessment gaps (criticality Not assessed on a record with findings or 5+ tickets, or High/Critical with other dimensions Not assessed). Facts only, never effort or staffing.',
+    'Rule-based suggestions; each cites the facts that triggered it. Shown by default: Critical with lifecycle risk (High or Critical business criticality and a Needs-attention finding), and Support unknown, release line likely unsupported when criticality is High or Critical (no lifecycle evidence and the installed line has had no stable release for 12 months while a newer line exists; shown under Show other rules for other criticality). Other rules: High/Critical with a single point of failure or Observability None/Basic; 5+ tickets with 50%+ unplanned, a single participant, or Documentation None/Basic; and assessment gaps (criticality Not assessed on a record with findings or 5+ tickets, or High/Critical with other dimensions Not assessed). Facts only, never effort or staffing. Home only, ten records a page; the count is of suggestions shown.',
+  homeCounts:
+    'Findings in Needs attention and default Where to focus suggestions on Home for this team and kind, whatever the status filter. The Software tab counts platforms and services together.',
   software:
     'The instance\'s software by support-ends status: EOL, Ends soon, Supported, Unknown. Each product counts once, at its most-at-risk installation. Expand the row for each product.',
   host: 'Hosting platform of the instance. Platform risk is never inherited from services.',
-  sharedProfile: 'This instance runs the same software set as the listed instances; changing it changes theirs too.',
+  sharedProfile:
+    'This instance runs the same software set (software and Helm charts) as the listed instances; changing it changes theirs too.',
   tickets:
     'Completed Jira tickets, each counted once. Shared tickets have no instance attribution and are not multiplied across instances.',
   workMix: 'Share of tickets by work type (Feature, Maintenance, Unplanned).',

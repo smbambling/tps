@@ -26,11 +26,11 @@ async def releases(
         data = await http.json(f"{API}/versions/?project_id={quote(project_id)}")
     except HttpStatusError as exc:
         if exc.status_code == 404:
-            raise ProviderError(f"Anitya has no project {project_id}") from exc
+            raise ProviderError(f"release-monitoring.org has no project {project_id}") from exc
         raise
     details = data.get("version_details") if isinstance(data, dict) else None
     if not isinstance(details, list):
-        raise ProviderError(f"Anitya {project_id}: unexpected response")
+        raise ProviderError(f"release-monitoring.org project {project_id}: unexpected response")
     out: list[ReleaseEvidence] = []
     for v in details:
         if not isinstance(v, dict) or not isinstance(v.get("version"), str) or not v["version"]:

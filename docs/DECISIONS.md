@@ -2,6 +2,7 @@
 
 Settled decisions are listed first; open items follow. Tie-break rule (user): **when sources conflict, choose the option with the best detail and user experience.**
 
+
 ## Decided
 
 - **D-1 Users:**
@@ -98,6 +99,11 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - Service copy: profile, instance and chart-installation IDs are renamed and references remapped.
   - Instance copy: added to the same service draft (saved at the service's revision), sharing the source profile; no Jira choice, since instance attribution comes from the service + host platform components.
   - The response lists `review_paths` (names and IDs) for the editor to highlight.
+  - **Instance copy from the draft (2026-12-27, user):** the request may carry the editor's `draft`, so an instance can be copied before the service is saved or with unsaved changes; the copy joins the draft in place (no dialog, nothing saved).
+  - **IDs while drafting (2026-12-27, user):** an unsaved instance's ID follows its name (backend suggestion, `-N` if another instance in the draft has it) until typed by hand; a new software row's installation ID follows its product while it is still the default, so changing the product never leaves two rows on one ID. The duplicate-ID blocking message names the software set (or platform) and the products.
+  - **New rows and sets (2026-12-27, user):** Add software / Add layer start on "Choose a product" (no preselected catalog entry; the ID stays empty until a product is chosen, and saving with none is blocked as `no_product`). On a service's Software step, "Copy to a new set" gives the instance its own set starting from its current set's own software (chart-installed software stays with its chart); "New empty set" starts empty.
+  - **Software step by set (2026-12-27, user; replaces the set picker above):** the Software step shows one block per software set, headed by the instances that use it ("Software on all instances" when one set covers them all), with each instance's Helm charts inside its block. "Runs different versions" splits an instance off with a copy of the block's software; "Same software as" moves it onto another block, and a set nobody uses is removed. A Helm chart's software moves with its instance either way. Set names come from their instances and follow renames until typed by hand; names and IDs live under Advanced. The Instances step no longer shows a set column. No data model or backend change.
+    - Helm charts belong to the set (D-42), so each block has one Helm charts section. "Same software as" asks first when the instance's own list (used by nobody else) has software or charts, since it is replaced.
 
 - **D-25 Evidence (M5):**
   - Catalog sources are `provider[:key]` references, validated in `domain/sources.py`. An invalid one blocks the save.
@@ -229,6 +235,7 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
       - The link is information only: it never sets a band, a finding or the arrow. The chart itself still shows its own newer chart version from its `helm` source.
     - Independent installations (not owned by a chart) keep the upstream comparison.
   - **Anitya** (`https://release-monitoring.org/api/v2`, public, no key): new release source `anitya:<project-id>` (e.g. `anitya:22896` for IRRd). Versions with dates and pre-release flags; no support dates. Always pinned by project ID, never resolved by name at refresh (names collide: "longhorn" matches an unrelated PyPI package). Outside the GitHub quota.
+    - **Naming (2026-12-27, user):** the UI, messages and user docs call it **release-monitoring.org** (Anitya is the software the site runs). Code names, the `anitya` provider value and the stored `anitya:<project-id>` source string stay as they are.
   - **Source order (D-25 convention, extended):** software: endoflife.date (lifecycle and releases) → Anitya → GitHub/GitLab as the last resort; Helm charts: Artifact Hub → the repository index. Lifecycle dates for products none of these list stay manual entries with a link to the vendor's policy page.
   - **Find sources:** the app suggests sources for a product and the user confirms them; it never sets a source on its own (D-18 spirit).
     - From the product's name, ID and any known repository, chart or image: endoflife.date (name/alias match), Anitya (search by name; a project whose homepage is the product's known repository ranks first), Artifact Hub for charts (repository URL and name, D-33), and GitHub/GitLab from known links (D-32).
@@ -302,6 +309,25 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **Summary cards** stay on both pages (DESIGN.md §5 already allows Home and Overview). Home cards still open the Overview tab that holds their records.
   - **Backend:** `PlatformsView`, `ServicesView` and `SoftwareView` drop `needs_attention` and `where_to_focus` and carry `needs_attention_count` and `focus_count` instead (counted in `domain/report.py` with the same rules, so the numbers match Home). `GET /report/home` takes `kind` (`platform` | `service`) besides `team_id`, and pages Where to focus.
   - **Unchanged:** the rules, findings, ordering and wording of both lists; Service matrix, Completed work and detail pages.
+  - **Built in M16 (2026-12-26):** `report.attention_lists(snap, team_id, kind)` builds Home's two lists and the Overview counts. `needs_attention_count` counts findings; `focus_count` counts suggestions, on Overview only `default_visible` ones (Home's default view). `focus.shown` applies "Show other rules" in the domain, so `GET /report/home` also takes `focus_all` and `focus_page` (10 records a page, past the end clamps to the last). On Home the kind narrows the whole page (cards, rollups, both lists), and the two section counts show findings and suggestions, so they read the same as the Overview line.
+
+- **D-42 Helm charts belong to the software set (2026-12-27, user; refines D-24, D-27):** a chart installation was recorded per instance while the software it installs lived in the instance's software set, so a chart on one instance could own software that every instance sharing the set runs, and splitting or merging instances needed special chart handling.
+  - **Model:** `ComponentProfile.chart_installations` replaces `ServiceInstance.chart_installations`. Chart, version, release, namespace and repository override are part of the set, like its software; every instance using the set runs them. Chart installation IDs stay unique across all services.
+  - **Ownership:** an installation's `owner_chart_installation_id` must name a chart in the same set (replaces "a chart on an instance using the set").
+  - **Differences:** an instance whose charts differ (another chart, version or namespace) gets its own set, the same as for software ("Runs different versions"). Splitting copies the set's charts with new IDs and remaps their software's owners; "Same software as" takes the target set's charts. No per-instance chart overrides.
+  - **Shared edits:** changing a shared set's charts counts as changing the set: the D-24 "all instances / only this instance" choice applies, and "only this instance" forks the charts with new IDs too.
+  - **Helm discovery and adoption** take the `profile_id` (was `instance_id`). Staleness, chart-driven updates (D-34) and evaluation are unchanged: each instance is evaluated with its set's charts.
+  - **Built in M17 (2026-12-27):** migrations `4c74a30c1e72` and `ce38e405d4cc`; the dev seed was converted (two charts, no splits needed) and regenerated. The editor's field IDs are now unique per field, since the same label repeats across sets.
+  - **Existing data:** each chart moves onto its instance's set. Where instances sharing a set had different charts, the set is split so every instance keeps exactly what it had. Run by `python -m tps.maintenance.charts_to_sets` between the two autogenerated migrations (add `chart_installations.profile_id`, then drop `instance_id`).
+
+- **D-43 Environments come from a managed list; one per instance (2026-12-27, user):** the free-text Environments field let the same environment be spelled several ways (`prod`, `production`).
+  - **One environment per instance:** `ServiceInstance.environment: str | None` replaces `environments: list[str]` (none = not set). Existing data keeps the first value; the conversion reports instances that had more.
+  - **Managed list in Settings,** stored like the Jira Drivers list (setting `environments`, D-26 save flow with revision, audit and preview). Default: `production`, `staging`, `development`, `test`. Values are data, not code. Each value appears once, case-insensitive.
+  - **Instances pick from the list:** the editor shows a dropdown (with "Not set"); a service save whose instance names a value not on the list is blocked (`unknown_environment`), naming the instance.
+  - **Removing a value instances use is blocked,** listing them. Renaming one is done with Replace.
+  - **Saved values from before the list** only warn on a service save (`unlisted_environment`); a new or changed unlisted value blocks. Replace changes several records, so its preview is a warning to confirm.
+  - **Built in M18 (2026-12-27):** migrations `80d89d5b82f0` and `163ecd38942e` with `python -m tps.maintenance.environments_to_one` between; the dev seed (all `production`) was converted and regenerated. A stored snapshot in an older format is rebuilt instead of failing to load.
+  - **Replace with…:** Settings lists every value instances use with its instances, including values not on the list. "Replace with" moves all of them to a list value in one preview → save: each affected service gets a new revision and audit fields, a stale service revision returns 409, and the snapshot rebuilds once. "Add to list" keeps a value that isn't on it.
 
 - **O-1 Jira:** Data Center; no automated access. Users export CSV via the JQL in `docs/JIRA.md` and upload it; TPS upserts by issue key. Instance attribution = service component + host platform component.
 - **O-2 Refresh:** evidence refreshes only when the user clicks a button.
@@ -311,4 +337,4 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 
 ## Open
 
-- None.
+- **O-6 Summary cards on Home and Overview (2026-12-26, user):** after D-41 both pages still open with the same four cards, so with few records the tops look alike. Options: drop them from Home (one summary line instead), drop them from Overview (status moves to "+ Filter"), or make Home's a compact line. Revisit once more records are in the dev data; until then D-41 stands.

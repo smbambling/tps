@@ -161,7 +161,8 @@ def test_instances_evaluate_shared_profile_deps_and_charts():
         ("jre", "runtime_dependency", "app"),
         ("ing", "chart", None),
     ]
-    assert len(iad.installations) == 2
+    # The chart belongs to the shared set, so IAD runs it too (D-42).
+    assert [i.installation_id for i in iad.installations] == ["app", "jre", "ing"]
     assert sea.profile_shared_with == ["iad-i"] and sea.hosting_platform_name == "SEA"
     assert not next(p for p in s.platforms if p.platform_id == "iad").expandable
 
