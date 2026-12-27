@@ -313,6 +313,7 @@ def evaluate_installation(
         currency_band=currency_band,
         release_provider=release_provider,
         update_to=update_to,
+        update_to_url=currency.release_page(update_to, releases),
         release_line=others.line_label,
         latest_in_line=others.latest_in_line,
         newest_stable=others.newest_stable,

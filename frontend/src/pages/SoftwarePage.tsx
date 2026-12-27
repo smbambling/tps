@@ -100,7 +100,7 @@ export function SoftwarePage() {
                     ))}
                   {show('version') && (
                     <TableHead>
-                      <ColumnHeader tip={`${TOOLTIPS.mostAtRisk} ${TOOLTIPS.version}`}>Version</ColumnHeader>
+                      <ColumnHeader tip={TOOLTIPS.softwareVersion}>Version</ColumnHeader>
                     </TableHead>
                   )}
                   {show('lifecycle') && (
@@ -182,7 +182,7 @@ export function SoftwarePage() {
                                     {group.length > 1 && (
                                       <SharedSetTag
                                         count={group.length}
-                                        text={`${group.length} instances of ${u.service_display_name} run this from the same software set: ${names}. ${TOOLTIPS.sharedProfile}`}
+                                        text={`${group.length} instances of ${u.service_display_name} run this from the same software set: ${names}. ${TOOLTIPS.sharedProfile.text}`}
                                       />
                                     )}
                                   </span>
@@ -193,7 +193,7 @@ export function SoftwarePage() {
                               {show('installs') && <TableCell />}
                               {show('version') && (
                                 <TableCell>
-                                  <VersionCell inst={u.installation} />
+                                  <VersionCell inst={u.installation} copy />
                                 </TableCell>
                               )}
                               {show('lifecycle') && (

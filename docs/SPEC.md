@@ -82,7 +82,10 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
   - A rebuild keeps the current section, filters, and expanded rows.
 - **Presentation:**
   - Use compact dot/count badges together with meaningful lifecycle explanations (EOL, Maintenance, Extended).
-  - Explanations go in column tooltips; there is no separate legend.
+  - Explanations go in column tooltips; there is no separate legend on a report page. A tooltip is at most two sentences; one with more to say ends with a link to its section of the help page (D-49).
+- **Help page (D-49):** "How to read the report" at `/help`, reached from the tooltips' links and a footer icon in the sidebar (not a sidebar item). One anchored section per topic: How to read versions (`#versions`), The four statuses (`#statuses`), Lifecycle phases (`#lifecycle`), Likely unsupported and Quiet line (`#release-line`), Software sets (`#software-sets`), Where to focus rules (`#where-to-focus`). It describes the rules in words and computes nothing.
+- **Release page link (D-49):** each installation's update target carries `update_to_url` from the stored evidence of that release: its own page (GitHub release, GitLab release, endoflife.date's link), else the source's releases page for a source with no page per release (release-monitoring.org, Artifact Hub); none for an index (Helm repository, K3s/RKE2 channels) or no matching release. `domain/currency.py release_page`; the frontend never builds a URL from a version. The target in the Version column links there (new tab), and record pages and expanded installation rows add a copy button for the target version as shown. List rows add no controls.
+- **Quiet line (D-49):** its chip shows on record pages only; list rows and expanded rows on Platforms, Services and Software leave it out (its facts stay in the Version hover). Likely unsupported, Maintenance and Extended show everywhere.
   - No repeated headers, no row subtext, no "Services hosted" column.
   - Avoid horizontal scrolling and wrapping where possible.
   - Don't repeat the same finding.

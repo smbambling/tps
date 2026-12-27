@@ -188,3 +188,21 @@ def test_thin_history_keeps_the_line(r):
 
 def test_unparseable_version_has_no_decision():
     assert currency.line_decision("garbage", rels("x", ("1.0", None))) is None
+
+
+def test_release_page_prefers_the_same_tag_and_skips_indexes():
+    rels = [
+        release(
+            "k3s",
+            "v1.31.0+k3s1",
+            provider_name="K3s release channels",
+            source_url="https://x/channels",
+        ),
+        release("k3s", "1.31.0+k3s1", source_url="https://gh/written-differently"),
+        release("k3s", "v1.31.0+k3s1", source_url="https://gh/tag"),
+    ]
+    assert currency.release_page("v1.31.0+k3s1", rels) == "https://gh/tag"
+    assert currency.release_page("1.31.0+k3s1", rels) == "https://gh/written-differently"
+    assert currency.release_page("v1.32.0", rels) is None
+    assert currency.release_page(None, rels) is None
+    assert currency.release_page("v1.31.0+k3s1", [rels[0]]) is None

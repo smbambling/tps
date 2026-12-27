@@ -6,6 +6,7 @@ import pytest
 
 from evidence_recorded import FIXTURES, NOW, run_with
 from tps.config import Settings
+from tps.domain import currency
 from tps.domain.sources import SourceRef
 from tps.providers import (
     anitya,
@@ -355,3 +356,59 @@ def test_artifacthub_search_fills_and_newest_chart_images(fetch):
     )
     found = fetch(lambda h: registry.fetch_chart_images(h, unlisted, SourceRef(P.HELM, None), NOW))
     assert found.key is None and found.items == []
+
+
+# D-49: the update target's link from each provider's stored evidence.
+@pytest.mark.parametrize(
+    ("load", "version", "url"),
+    [
+        (
+            lambda h: endoflife.releases(h, "rhel", "rhel", NOW),
+            "9.9",
+            "https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/9/html/"
+            "9.9_release_notes/index",
+        ),
+        (
+            lambda h: gitlab.releases(h, "x", "group/project", NOW),
+            "v2.3.1",
+            "https://gitlab.com/group/project/-/releases/v2.3.1",
+        ),
+        (
+            lambda h: anitya.releases(h, "irrd", "22896", NOW),
+            "4.5.6",
+            "https://release-monitoring.org/project/22896/",
+        ),
+        (
+            lambda h: artifacthub.releases(h, "kps", AH_KEY, NOW),
+            "96.10.0",
+            f"https://artifacthub.io/packages/helm/{AH_KEY}",
+        ),
+        # The channel's entry has no page: the repository's release of the same tag does.
+        (
+            lambda h: k3s_rke2.releases(h, "k3s", P.K3S_CHANNELS, NOW),
+            "v1.31.0+k3s1",
+            "https://github.com/k3s-io/k3s/releases/tag/v1.31.0%2Bk3s1",
+        ),
+        # A Helm repository index is not a page.
+        (
+            lambda h: helm.releases(h, "ing", "https://charts.example.test/", "ingress-nginx", NOW),
+            "4.11.2",
+            None,
+        ),
+    ],
+)
+def test_update_target_link_per_provider(fetch, load, version, url):
+    assert currency.release_page(version, fetch(load)) == url
+
+
+def test_update_target_link_from_the_github_feed():
+    transport = httpx.MockTransport(_limited_then_feed)
+    rels = run_with(
+        transport,
+        lambda h: github.releases(h, "p", "prometheus/prometheus", NOW, feed_fallback=True),
+    )
+    assert (
+        currency.release_page("v3.17.0", rels)
+        == "https://github.com/prometheus/prometheus/releases/tag/v3.17.0"
+    )
+    assert currency.release_page("3.17.0", rels) == currency.release_page("v3.17.0", rels)

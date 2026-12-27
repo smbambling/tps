@@ -69,6 +69,7 @@ export function SharedSetTag({ count, text }: { count: number; text: string }) {
     <CellTip
       inline
       text={text}
+      help={TOOLTIPS.sharedProfile.help}
       className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-border-strong px-1.5 font-mono text-xs text-text-muted"
     >
       <LayersIcon className="size-3" aria-hidden />×{count}
@@ -92,12 +93,12 @@ export function FocusCounts({ focus, team_id }: { focus: number; team_id: string
         <TooltipTrigger
           render={<span />}
           className="inline-flex cursor-help"
-          aria-label={`About these counts: ${TOOLTIPS.focusCounts}`}
+          aria-label={`About these counts: ${TOOLTIPS.focusCounts.text}`}
           tabIndex={0}
         >
           <InfoIcon aria-hidden className="size-3 text-text-muted" />
         </TooltipTrigger>
-        <TooltipContent className="max-w-sm">{TOOLTIPS.focusCounts}</TooltipContent>
+        <TooltipContent className="max-w-sm">{TOOLTIPS.focusCounts.text}</TooltipContent>
       </Tooltip>
     </p>
   )

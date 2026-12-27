@@ -8,6 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeQueryClient } from '@/lib/queryClient'
 import { CatalogPage } from '@/pages/CatalogPage'
 import { CompletedWorkPage } from '@/pages/CompletedWorkPage'
+import { HelpPage } from '@/pages/HelpPage'
 import { InventoryPage } from '@/pages/InventoryPage'
 import { JiraPage } from '@/pages/JiraPage'
 import { MissingDataPage } from '@/pages/MissingDataPage'
@@ -40,6 +41,7 @@ export const routes = createRoutesFromElements(
     <Route path="catalog/:id" element={<CatalogEditorPage />} />
     <Route path="jira" element={<JiraPage />} />
     <Route path="missing-data" element={<MissingDataPage />} />
+    <Route path="help" element={<HelpPage />} />
     <Route path="platforms/:id" element={<PlatformDetailPage />} />
     <Route path="services/:id" element={<ServiceDetailPage />} />
     <Route path="products/:id" element={<ProductDetailPage />} />

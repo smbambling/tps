@@ -75,6 +75,9 @@ class EvaluatedInstallation(StrictModel):
     currency_band: CurrencyBand
     release_provider: str | None = None
     update_to: str | None = None  # set only when an update is confirmed (`15.2 → 15.20`)
+    # D-49: the update target's release page from the stored evidence, else its releases
+    # page, else None. Required (no default) so a snapshot stored before it is rebuilt.
+    update_to_url: str | None
     # D-39: both releases are kept; `line_maintained` decides which one is `update_to`.
     release_line: str | None = None  # e.g. "4.2" (no ".x", D-37)
     latest_in_line: str | None = None  # newer stable release in the line

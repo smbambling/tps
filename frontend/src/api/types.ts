@@ -280,6 +280,8 @@ export interface EvaluatedInstallation {
   currency_note?: string | null
   /** No chart comparison: where the component's releases are published (information only). */
   releases_url?: string | null
+  /** D-49: the update target's release page (or its source's releases page), from the backend. */
+  update_to_url?: string | null
   /** D-36: release line activity without lifecycle evidence; a fact, never a band. */
   release_line_activity?: ReleaseLineActivity | null
   sort_key: unknown[]

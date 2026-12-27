@@ -1,6 +1,7 @@
-import { ClockIcon, InfoIcon } from 'lucide-react'
+import { ClockIcon, CopyIcon, ExternalLinkIcon, InfoIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 
 import { useLabels } from '@/api/queries'
 import type {
@@ -19,7 +20,8 @@ import { findSourcesHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { StatusBadge, StatusIcon, StatusText } from './Status'
-import { TOOLTIPS } from './tooltips'
+import { TipBody } from './TipBody'
+import { TOOLTIPS, type Tip } from './tooltips'
 import { BAND_TONE, LIFECYCLE_TONE } from './statusTone'
 
 /** The support-ends shape for a band, named by the backend's band label. */
@@ -88,14 +90,18 @@ export function RollupCounts({ rollup }: { rollup: ReportRollup }) {
 export function LifecycleBadge({
   status,
   activity,
+  showQuiet = false,
 }: {
   status: LifecycleStatus
   activity?: ReleaseLineActivity | null
+  /** D-49: the Quiet line chip shows on record pages only; Likely unsupported shows everywhere. */
+  showQuiet?: boolean
 }) {
   const { label } = useLabels()
   const text = label('LifecycleStatus', status)
   const badge = <StatusBadge tone={LIFECYCLE_TONE[status]} word={text} label={`Lifecycle: ${text}`} />
   if (status !== 'unknown' || !activity?.tier) return badge
+  if (activity.tier === 'quiet' && !showQuiet) return badge
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       {badge}
@@ -253,7 +259,10 @@ export function RunwayCell({
  */
 export function VersionCell({
   inst,
+  copy = false,
 }: {
+  /** D-49: a copy button for the target version (record pages and expanded rows only). */
+  copy?: boolean
   inst: Pick<EvaluatedInstallation, 'recorded_version' | 'update_to' | 'version_complete'> &
     Partial<
       Pick<
@@ -271,6 +280,7 @@ export function VersionCell({
         | 'chart_version'
         | 'currency_note'
         | 'releases_url'
+        | 'update_to_url'
         | 'product_id'
       >
     >
@@ -309,10 +319,16 @@ export function VersionCell({
   const arrowLabel = chart
     ? `chart ${inst.chart_version} brings ${arrowTo}`
     : `update available to ${arrowTo}`
+  // D-49: the backend's link for the target; the frontend never builds one from a version.
+  const url = update_to ? (inst.update_to_url ?? null) : null
   const noChartChip = 'inline-flex h-5 items-center rounded-sm border px-1.5 font-sans text-text-muted'
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs">
-      <VersionHover title={title} label={`${inst.recorded_version ? displayVersion(inst.recorded_version) : 'Not recorded'}${update_to ? `, ${arrowLabel}` : ''}`}>
+      <VersionHover
+        title={title}
+        label={`${inst.recorded_version ? displayVersion(inst.recorded_version) : 'Not recorded'}${update_to ? `, ${arrowLabel}` : ''}`}
+        link={url ? { href: url, text: `Open the ${arrowTo} release page` } : null}
+      >
         <span className="min-w-[8ch] group-data-[fit-tight]/table:min-w-0">
           {inst.recorded_version ? (
             displayVersion(inst.recorded_version)
@@ -321,13 +337,25 @@ export function VersionCell({
           )}
         </span>
         <span className="min-w-[11ch] group-data-[fit-tight]/table:min-w-0">
-          {update_to && (
-            <span className="text-primary" aria-label={arrowLabel}>
-              → {shortVersion(update_to)}
-            </span>
-          )}
+          {update_to &&
+            (url ? (
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary hover:underline"
+                aria-label={`${arrowLabel}, release page (opens in a new tab)`}
+              >
+                → {arrowTo}
+              </a>
+            ) : (
+              <span className="text-primary" aria-label={arrowLabel}>
+                → {arrowTo}
+              </span>
+            ))}
         </span>
       </VersionHover>
+      {copy && update_to && <CopyVersion version={arrowTo} />}
       {newer_line_release && (
         <span role="img" aria-label={extraLabel ?? undefined} className="text-text-muted group-data-[fit]/table:hidden">
           <span aria-hidden>({shortVersion(newer_line_release)})</span>
@@ -384,45 +412,95 @@ const spoken = (lines: string) =>
     .map((l) => (/[.:!?]$/.test(l) ? l : `${l}.`))
     .join(' ')
 
-function VersionHover({ title, label, children }: { title: string; label: string; children: ReactNode }) {
-  if (!title) return <span className="inline-flex items-center gap-1.5">{children}</span>
+function VersionHover({
+  title,
+  label,
+  link,
+  children,
+}: {
+  title: string
+  label: string
+  /** D-49: the target's release page, also a link in the hover (it stays open on pointer). */
+  link: { href: string; text: string } | null
+  children: ReactNode
+}) {
+  if (!title && !link) return <span className="inline-flex items-center gap-1.5">{children}</span>
   return (
     <Tooltip>
       <TooltipTrigger
         render={<span tabIndex={0} />}
         className="inline-flex cursor-help items-center gap-1.5 rounded-sm"
-        aria-label={`${label}. ${spoken(title)}`}
+        aria-label={title ? `${label}. ${spoken(title)}` : label}
       >
         {children}
       </TooltipTrigger>
       <TooltipContent align="start" className="max-w-sm">
-        <span className="whitespace-pre-line font-sans">{title}</span>
+        <span className="flex flex-col items-start gap-1 font-sans">
+          {title && <span className="whitespace-pre-line">{title}</span>}
+          {link && (
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
+            >
+              <ExternalLinkIcon aria-hidden className="size-3" />
+              {link.text}
+            </a>
+          )}
+        </span>
       </TooltipContent>
     </Tooltip>
   )
 }
 
+/** D-49: copies the target version as shown ("4.2.9"), with a "Copied" toast. */
+function CopyVersion({ version }: { version: string }) {
+  const name = `Copy ${version}`
+  const onClick = () => {
+    navigator.clipboard.writeText(version).then(
+      () => toast.success(`Copied ${version}`),
+      () => toast.error(`Couldn't copy ${version}`),
+    )
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<button type="button" />}
+        onClick={onClick}
+        aria-label={name}
+        className="inline-flex size-5 items-center justify-center rounded-sm text-text-muted hover:text-text"
+      >
+        <CopyIcon aria-hidden className="size-3" />
+      </TooltipTrigger>
+      <TooltipContent>{name}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 /** Column header whose explanation lives in a tooltip (and its aria-label). */
-export function ColumnHeader({ children, tip }: { children: ReactNode; tip: string }) {
+export function ColumnHeader({ children, tip }: { children: ReactNode; tip: Tip }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={<span />}
         className="inline-flex cursor-help items-center gap-1"
-        aria-label={`${typeof children === 'string' ? children : ''}: ${tip}`.trim()}
+        aria-label={`${typeof children === 'string' ? children : ''}: ${tip.text}`.trim()}
         tabIndex={0}
       >
         {children}
         <InfoIcon aria-hidden className="size-3 text-text-muted" />
       </TooltipTrigger>
-      <TooltipContent className="max-w-sm">{tip}</TooltipContent>
+      <TooltipContent className="max-w-sm">
+        <TipBody text={tip.text} help={tip.help} />
+      </TooltipContent>
     </Tooltip>
   )
 }
 
 /** D-33: the chart's publisher marked it deprecated on Artifact Hub. A fact, never a band. */
 export function DeprecatedChartTag({ pageUrl }: { pageUrl: string | null }) {
-  const tip = TOOLTIPS.deprecatedChart
+  const tip = TOOLTIPS.deprecatedChart.text
   const chip = 'ml-2 inline-flex items-center rounded-[6px] border px-1 text-[11px] font-normal text-text-muted'
   return (
     <Tooltip>

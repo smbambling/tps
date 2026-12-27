@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from tps.domain import policy, versions
-from tps.schemas.common import LineDecisionStep, ReleaseLineTier
+from tps.schemas.common import EvidenceProvider, LineDecisionStep, ReleaseLineTier, label
 from tps.schemas.evidence import ReleaseEvidence
 from tps.schemas.snapshot import ReleaseLineActivity
 
@@ -19,6 +19,15 @@ from tps.schemas.snapshot import ReleaseLineActivity
 FEED_PROVIDER_NAME = "GitHub releases feed"
 QUIET_MONTHS = 6
 LIKELY_UNSUPPORTED_MONTHS = 12
+# D-49: sources whose stored link is a machine index, not a page a person can read.
+_NO_PAGE = frozenset(
+    label(p)
+    for p in (
+        EvidenceProvider.HELM,
+        EvidenceProvider.K3S_CHANNELS,
+        EvidenceProvider.RKE2_CHANNELS,
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -71,6 +80,27 @@ def compare(
     if best is None:
         return UNKNOWN
     return Comparison(update_available=best[0].key > current.key, latest=best[1])
+
+
+def release_page(version: str | None, releases: Iterable[ReleaseEvidence]) -> str | None:
+    """D-49: the link of the release `version` from the stored evidence: its own page
+    (GitHub, GitLab, endoflife.date's link), or the releases page of a source with no page
+    per release (release-monitoring.org, Artifact Hub). None for an index (Helm repository,
+    K3s/RKE2 channels) or no matching release. The same tag is preferred over the same
+    version written differently (`v4.2.9` and `4.2.9`)."""
+    target = versions.parse(version)
+    if version is None or target is None:
+        return None
+    same: str | None = None
+    for rel in releases:
+        if not rel.source_url or rel.provider_name in _NO_PAGE:
+            continue
+        if rel.version == version:
+            return rel.source_url
+        parsed = versions.parse(rel.version)
+        if same is None and parsed is not None and parsed.key == target.key:
+            same = rel.source_url
+    return same
 
 
 def newest_stable(releases: Iterable[ReleaseEvidence]) -> ReleaseEvidence | None:

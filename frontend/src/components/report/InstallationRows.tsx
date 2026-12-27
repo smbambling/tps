@@ -33,7 +33,7 @@ export function InstallationRows({
           {columns.map((c) =>
             c === 'version' ? (
               <TableCell key={c}>
-                <VersionCell inst={inst} />
+                <VersionCell inst={inst} copy />
               </TableCell>
             ) : c === 'lifecycle' ? (
               <TableCell key={c}>

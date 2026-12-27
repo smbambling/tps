@@ -13,6 +13,8 @@ export const AREA_HOME: Record<Area, string> = { report: '/', manage: '/inventor
 const lastKey = (a: Area) => `tps:area:${a}`
 
 export function rememberPage(pathname: string, search: string) {
+  // D-49: the help page belongs to neither area, so switching areas never returns to it.
+  if (pathname === '/help') return
   sessionStorage.setItem(lastKey(areaOf(pathname)), pathname + search)
 }
 

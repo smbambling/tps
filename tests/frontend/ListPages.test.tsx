@@ -183,7 +183,9 @@ test('an Unknown lifecycle shows the backend release line marks with their facts
   const badge = screen.getByLabelText(/^Likely unsupported: Last 4\.2 release 4\.2\.9/)
   expect(badge).toHaveTextContent('Likely unsupported')
   expect(badge.querySelector('[data-shape="diamond"]')).not.toBeNull()
-  expect(screen.getByLabelText('Quiet line: Quiet facts.')).toHaveTextContent('4.2 line: no release in 9 months')
+  // D-49: Quiet line shows on record pages only; Likely unsupported stays everywhere.
+  expect(screen.queryByLabelText('Quiet line: Quiet facts.')).toBeNull()
+  expect(document.querySelector('[data-tier="quiet"]')).toBeNull()
   expect(screen.getAllByLabelText('Lifecycle: Unknown').length).toBeGreaterThan(0)
   expect(screen.getByText('4.2.7')).toBeInTheDocument() // leading v dropped (D-37)
 })

@@ -59,7 +59,10 @@ def test_update_to_only_when_confirmed():
     ev = EvidenceIndex(
         lifecycle={"postgresql": [lifecycle("postgresql", "15")]},  # same line = 15.x
         releases={
-            "postgresql": [release("postgresql", "15.20"), release("postgresql", "16.4")],
+            "postgresql": [
+                release("postgresql", "15.20", source_url="https://gh/pg/15.20"),
+                release("postgresql", "16.4"),
+            ],
             "nginx": [release("nginx", "1.27.0"), release("nginx", "1.28.0-rc1")],
         },
     )
@@ -70,6 +73,8 @@ def test_update_to_only_when_confirmed():
     by_id = {i.installation_id: i for i in s.platforms[0].installations}
     assert (by_id["db"].currency_band, by_id["db"].update_to) == ("amber", "15.20")
     assert (by_id["w"].currency_band, by_id["w"].update_to) == ("green", None)
+    # D-49: the target's link from the stored evidence; none without an update.
+    assert (by_id["db"].update_to_url, by_id["w"].update_to_url) == ("https://gh/pg/15.20", None)
     assert by_id["db"].release_provider == "GitHub releases"
     assert s.platforms[0].has_confirmed_update
 

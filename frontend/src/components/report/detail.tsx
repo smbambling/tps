@@ -149,10 +149,10 @@ export function InstallationTable({
               {i.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
             </TableCell>
             <TableCell>
-              <VersionCell inst={i} />
+              <VersionCell inst={i} copy />
             </TableCell>
             <TableCell>
-              <LifecycleBadge status={i.lifecycle_status} activity={i.release_line_activity} />
+              <LifecycleBadge status={i.lifecycle_status} activity={i.release_line_activity} showQuiet />
             </TableCell>
             <TableCell>
               <RunwayCell

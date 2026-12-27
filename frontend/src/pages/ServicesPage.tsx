@@ -209,7 +209,7 @@ function InstanceGroupRows({
                 count={group.length}
                 text={`${group.length} instances run the same software set: ${group
                   .map((i) => `${i.display_name} on ${i.hosting_platform_name}`)
-                  .join(', ')}. Every row below applies to each. ${TOOLTIPS.sharedProfile}`}
+                  .join(', ')}. ${TOOLTIPS.sharedProfile.text}`}
               />
             </span>
           ) : (
@@ -217,7 +217,7 @@ function InstanceGroupRows({
               <Link to={editHref(first)} className="hover:underline">
                 {first.display_name}
               </Link>
-              <CellTip inline text={TOOLTIPS.host} className="ml-2 text-xs text-text-muted">
+              <CellTip inline text={TOOLTIPS.host.text} className="ml-2 text-xs text-text-muted">
                 on {first.hosting_platform_name}
               </CellTip>
             </>

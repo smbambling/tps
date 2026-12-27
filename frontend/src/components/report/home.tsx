@@ -23,7 +23,7 @@ import { BandIcon, ColumnHeader } from './badges'
 import { StatusIcon, StatusText } from './Status'
 import { BAND_TONE, WORK_FILL } from './statusTone'
 import { UpdateIcon } from './SummaryCards'
-import { TOOLTIPS } from './tooltips'
+import { TOOLTIPS, type Tip } from './tooltips'
 
 // Overview, the leadership view (D-46, D-47). Every number is the backend's (domain/home.py); this
 // file only lays them out. Bars always have their counts written beside them.
@@ -43,7 +43,7 @@ export function Panel({
   title: string
   /** Shown in the heading after the title (Missing data's counts, D-48). */
   count?: number
-  tip?: string
+  tip?: Tip
   aside?: ReactNode
   children: ReactNode
   className?: string

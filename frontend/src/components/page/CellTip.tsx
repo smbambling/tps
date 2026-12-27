@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
+import { TipBody } from '@/components/report/TipBody'
+import type { HelpSection } from '@/components/report/tooltips'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -14,8 +16,11 @@ export function CellTip({
   children,
   className,
   inline = false,
+  help,
 }: {
   text: string
+  /** D-49: the help page section with the rest, linked below the text. */
+  help?: HelpSection
   children: ReactNode
   className?: string
   inline?: boolean
@@ -29,7 +34,9 @@ export function CellTip({
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent className="max-w-sm [overflow-wrap:anywhere]">{text}</TooltipContent>
+      <TooltipContent className="max-w-sm [overflow-wrap:anywhere]">
+        <TipBody text={text} help={help} />
+      </TooltipContent>
     </Tooltip>
   )
 }

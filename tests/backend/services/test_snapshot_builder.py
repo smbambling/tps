@@ -82,3 +82,26 @@ def test_a_snapshot_stored_in_an_older_format_is_rebuilt(db, seeded):
         "irrd-sea-instance",
         "irrd-iad-instance",
     ]
+
+
+def test_a_snapshot_stored_before_update_links_is_rebuilt(db, seeded):
+    """D-49: `update_to_url` is required, so a snapshot stored without it is rebuilt."""
+    (row,) = _rows(db)
+    payload = dict(row.payload)
+
+    def drop(insts):
+        return [{k: v for k, v in i.items() if k != "update_to_url"} for i in insts]
+
+    payload["services"] = [
+        {
+            **s,
+            "instances": [{**i, "installations": drop(i["installations"])} for i in s["instances"]],
+        }
+        for s in payload["services"]
+    ]
+    assert payload["services"][0]["instances"][0]["installations"]
+    row.payload = payload
+    db.commit()
+    assert snapshot_builder.load(db) is None
+    snap = snapshot_builder.current(db, USER, on=snapshot_builder.today())
+    assert snap.services[0].instances[0].installations[0].update_to_url is None

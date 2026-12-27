@@ -247,3 +247,16 @@ def test_instance_rows_list_each_chart_followed_by_its_components():
         ("rrdp-rel", "chart", None),
         ("nginx", "software", "rrdp-rel"),
     ]
+
+
+def test_chart_target_links_the_components_own_release_of_that_version():
+    rels = {
+        "prometheus": [
+            release("prometheus", "v3.18.0", source_url="https://gh/prometheus/v3.18.0"),
+            release("prometheus", "3.19.0", source_url="https://gh/prometheus/v3.19.0"),
+        ],
+        "grafana": [release("grafana", "12.0.5")],
+    }
+    prom, _ = _evaluate(releases=rels, provenance="chart-default", evidence_validity="valid")
+    assert prom.update_to == "v3.18.0-distroless"
+    assert prom.update_to_url == "https://gh/prometheus/v3.18.0"

@@ -1,0 +1,233 @@
+import { useEffect, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
+
+import { useLabels } from '@/api/queries'
+import type { SupportEndsBand } from '@/api/types'
+import { PageHeader } from '@/components/page/Page'
+import { StatusBadge } from '@/components/report/Status'
+import { BAND_TONE } from '@/components/report/statusTone'
+import { HELP_SECTIONS, type HelpSection } from '@/components/report/tooltips'
+
+/**
+ * "How to read the report" (D-49): the rest of what the tooltips leave out, one section per
+ * topic with an anchor the tooltips link to. It describes the backend's rules in words and
+ * computes nothing. Reached from tooltips and the sidebar footer, never the sidebar itself.
+ */
+export function HelpPage() {
+  const { hash } = useLocation()
+  // A tooltip link lands on its section: the router doesn't scroll to a hash by itself.
+  useEffect(() => {
+    const id = decodeURIComponent(hash.replace(/^#/, ''))
+    if (id) document.getElementById(id)?.scrollIntoView?.()
+  }, [hash])
+
+  return (
+    <div className="flex max-w-[72ch] flex-col gap-6">
+      <PageHeader title="How to read the report" />
+      <nav aria-label="On this page">
+        <ul className="flex flex-col gap-1 text-sm">
+          {(Object.keys(HELP_SECTIONS) as HelpSection[]).map((id) => (
+            <li key={id}>
+              <a href={`#${id}`} className="text-primary hover:underline">
+                {HELP_SECTIONS[id]}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <Versions />
+      <Statuses />
+      <Lifecycle />
+      <ReleaseLine />
+      <SoftwareSets />
+      <WhereToFocus />
+    </div>
+  )
+}
+
+function Section({ id, children }: { id: HelpSection; children: ReactNode }) {
+  return (
+    <section aria-labelledby={`${id}-heading`} id={id} className="scroll-mt-6 flex flex-col gap-2 border-t pt-4 text-sm">
+      <h2 id={`${id}-heading`} className="text-base font-semibold">
+        {HELP_SECTIONS[id]}
+      </h2>
+      {children}
+    </section>
+  )
+}
+
+function Terms({ items }: { items: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
+      {items.map(([term, desc], n) => (
+        <div key={n} className="contents">
+          <dt className="font-medium">{term}</dt>
+          <dd className="text-text-muted">{desc}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-xs">{children}</span>
+
+function Versions() {
+  return (
+    <Section id="versions">
+      <p>
+        The Version column shows the recorded version and, after an arrow, a confirmed newer stable release. An update
+        never implies EOL or a vulnerability.
+      </p>
+      <Terms
+        items={[
+          [<Mono key="a">4.2.7 → 4.2.9 (4.5.6)</Mono>, 'The installed line is maintained, so the update stays in the line. The newest release overall follows in grey parentheses, information only.'],
+          [<Mono key="b">8.10 (10.3)</Mono>, 'Already the newest in its line; a newer line exists.'],
+          [<Mono key="c">4.13.20 → 4.20.55 (5.0.3)</Mono>, 'The installed line is no longer supported or maintained, so the update is the oldest newer line that still is.'],
+          [<Mono key="d">3.17.0 → 3.18.0</Mono>, 'No newer line is supported or maintained, so the update is the newest release overall.'],
+        ]}
+      />
+      <p>
+        TPS decides per installation whether the installed line is maintained: from its support dates when known, else
+        from how the project patches older lines. Hover a version for the step that decided.
+      </p>
+      <p>
+        The update target links to its release page when the evidence has one (GitHub, GitLab, endoflife.date), else to
+        the source's releases page (release-monitoring.org, Artifact Hub); it opens in a new tab. On a record page and in
+        an expanded row, the copy button copies the target version as shown.
+      </p>
+      <p>
+        Software a Helm chart installs follows its chart: the arrow is the version the newest stable chart on Artifact Hub
+        brings, and the parentheses the newest upstream release. Software of a custom chart, or of a chart Artifact Hub
+        doesn't list, compares with its own upstream releases. A listed chart that declares no single image for the
+        software, or isn't refreshed yet, shows No chart comparison.
+      </p>
+      <Terms
+        items={[
+          ['Stale', "The version was discovered from a Helm chart whose version or repository has since changed; it counts as Unknown until rediscovered."],
+          ['Warning triangle', 'A K3s or RKE2 version missing its +k3sN or +rke2rN revision (advisory).'],
+          ['Build numbers', <>Left out of the column (+2) and shown on hover. A leading v is never shown: <Mono>v4.5.6</Mono> reads <Mono>4.5.6</Mono>.</>],
+          ['Narrow window', 'The parentheses are left out first; the hover still has them.'],
+        ]}
+      />
+      <p>The hover names where the version came from: chart default, imported values or manifest, or entered by hand. Evidence changes only with Refresh evidence.</p>
+    </Section>
+  )
+}
+
+const BANDS: [SupportEndsBand, string][] = [
+  ['red', 'Support has already ended.'],
+  ['amber', 'Support ends within 6 calendar months of the assessment date.'],
+  ['green', 'Support ends later than that.'],
+  ['gray', 'No usable support end date, or the chart context is stale.'],
+]
+
+function Statuses() {
+  const { label } = useLabels()
+  return (
+    <Section id="statuses">
+      <p>Support ends, and the counts rolled up from it, use four statuses. Each has its own shape as well as its colour.</p>
+      <Terms
+        items={BANDS.map(([band, desc]) => [
+          <StatusBadge key={band} tone={BAND_TONE[band]} word={label('SupportEndsBand', band)} />,
+          desc,
+        ])}
+      />
+      <p>
+        K3s and RKE2 use the earlier of the vendor date and the N−2 rule date; "Kubernetes upstream (fallback)" marks a
+        line the vendor table does not list. Extended support dates count only when the catalog marks extended support as
+        purchased. Hover a date for its rule and source.
+      </p>
+      <p>
+        A platform, service or instance row shows the date of the installation that sets its status. Software counts each
+        product once, at its most-at-risk installation. Rows are ordered by lifecycle urgency, then the earliest support
+        end; platforms put the OS layer first. A platform never inherits risk from the services it hosts.
+      </p>
+    </Section>
+  )
+}
+
+function Lifecycle() {
+  const { label } = useLabels()
+  return (
+    <Section id="lifecycle">
+      <p>Lifecycle is the upstream support phase, separate from Support ends.</p>
+      <Terms
+        items={[
+          [label('LifecycleStatus', 'supported'), 'Upstream supports the line.'],
+          [label('LifecycleStatus', 'maintenance'), 'Upstream gives maintenance fixes only (endoflife.date end of active support, Rancher Government end of maintenance).'],
+          [label('LifecycleStatus', 'extended'), 'Past normal support, inside a paid extended window that the catalog marks as purchased.'],
+          [label('LifecycleStatus', 'eol'), 'Upstream support has ended.'],
+          [label('LifecycleStatus', 'unknown'), 'No lifecycle evidence. Beside it, the release history may add Likely unsupported or Quiet line.'],
+        ]}
+      />
+      <p>Maintenance and Extended order rows and can trigger Where to focus, so they show on every page.</p>
+    </Section>
+  )
+}
+
+function ReleaseLine() {
+  const { label } = useLabels()
+  return (
+    <Section id="release-line">
+      <p>
+        With no lifecycle evidence, TPS reads the release history of the installed line when a newer stable line exists.
+        Both are inferred facts, not vendor dates, and never change Lifecycle, Support ends or the counts; add support
+        dates to confirm.
+      </p>
+      <Terms
+        items={[
+          [label('ReleaseLineTier', 'likely_unsupported'), 'No stable release in the line for 12 months or more (diamond badge). Shown everywhere, because a Where to focus rule acts on it.'],
+          [label('ReleaseLineTier', 'quiet'), 'No stable release in the line for 6 months or more. Information only, shown on record pages; its facts stay in the Version hover.'],
+        ]}
+      />
+      <p>
+        Helm charts get them from their own chart versions, and software a chart installs from its own releases. They are
+        not shown when the history may be incomplete (GitHub releases feed, undated releases), or when the catalog says
+        old release lines stay maintained without regular releases.
+      </p>
+    </Section>
+  )
+}
+
+function SoftwareSets() {
+  return (
+    <Section id="software-sets">
+      <p>
+        A software set is the software, versions and Helm charts an instance runs. Instances that run the same versions
+        share one set, so a change to it changes each of them; an instance whose versions differ gets its own set.
+      </p>
+      <p>
+        Lists mark a shared set with a layers tag and the number of instances; hover it for their names. Tickets shared
+        across instances are counted once and never multiplied.
+      </p>
+    </Section>
+  )
+}
+
+function WhereToFocus() {
+  const { label } = useLabels()
+  return (
+    <Section id="where-to-focus">
+      <p>
+        Overview's Where to focus lists rule-based suggestions, five records a page, each citing the facts that triggered
+        it. Facts only, never effort or staffing. The list pages show how many default suggestions there are and link to
+        Overview.
+      </p>
+      <h3 className="font-medium">Shown by default</h3>
+      <Terms
+        items={[
+          [label('FocusRule', 'critical_lifecycle'), 'High or Critical business criticality and a finding: support ended, EOL, support ends within 6 months, or Extended.'],
+          [label('FocusRule', 'likely_unsupported'), 'High or Critical, no lifecycle evidence, and the installed line has had no stable release for 12 months while a newer line exists. For other criticality it is under Show other rules.'],
+        ]}
+      />
+      <h3 className="font-medium">Under Show other rules</h3>
+      <Terms
+        items={[
+          [label('FocusRule', 'critical_resilience'), 'High or Critical with a single point of failure, or Observability None or Basic.'],
+          [label('FocusRule', 'jira_strain'), '5 or more tickets with 50% or more unplanned, a single participant, or Documentation None or Basic.'],
+          [label('FocusRule', 'assessment_gap'), 'Business criticality Not assessed on a record with findings or 5 or more tickets, or High or Critical with other dimensions Not assessed.'],
+        ]}
+      />
+    </Section>
+  )
+}

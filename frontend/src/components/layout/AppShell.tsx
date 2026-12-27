@@ -1,10 +1,11 @@
-import { SearchIcon, SettingsIcon } from 'lucide-react'
+import { CircleHelpIcon, SearchIcon, SettingsIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { LinkButton } from '@/components/page/LinkButton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LIST_TEAM } from '@/components/report/listState'
+import { HELP_PATH } from '@/components/report/tooltips'
 import { preservedSearch, type SharedViewState } from '@/hooks/usePreservedViewState'
 import { areaOf, lastPage, rememberPage, type Area } from '@/lib/areas'
 import { AppMark } from '@/components/brand/AppMark'
@@ -120,6 +121,17 @@ export function AppShell() {
           <div className="min-w-0 flex-1">
             <EvidenceFooter open={drawerOpen} onOpenChange={setDrawerOpen} />
           </div>
+          {/* D-49: the help page sits in the footer, not the sidebar list. */}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <LinkButton to={HELP_PATH} size="icon-sm" variant="ghost" aria-label="How to read the report" />
+              }
+            >
+              <CircleHelpIcon />
+            </TooltipTrigger>
+            <TooltipContent>How to read the report</TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger
               render={<LinkButton to="/settings" size="icon-sm" variant="ghost" aria-label="Settings" />}

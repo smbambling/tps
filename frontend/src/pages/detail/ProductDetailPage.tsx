@@ -82,10 +82,10 @@ export function ProductDetailPage() {
                 </TableCell>
                 <TableCell className="text-xs">{u.team_id}</TableCell>
                 <TableCell>
-                  <VersionCell inst={u.installation} />
+                  <VersionCell inst={u.installation} copy />
                 </TableCell>
                 <TableCell>
-                  <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} />
+                  <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} showQuiet />
                 </TableCell>
                 <TableCell>
                   <RunwayCell
