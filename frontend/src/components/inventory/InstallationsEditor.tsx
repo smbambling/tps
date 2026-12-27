@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import { useLabels, useProducts } from '@/api/queries'
 import type { RuntimeDependency, SoftwareInstallation } from '@/api/types'
+import { CellTip } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -78,8 +79,10 @@ export function InstallationsEditor({
               <th className="py-1 font-medium">Product</th>
               {showIds && <th className="py-1 font-medium">Installation ID</th>}
               <th className="py-1 font-medium">Version</th>
-              <th className="py-1 font-medium" title="Used only when no lifecycle source tracks this product">
-                Support status if not tracked
+              <th className="py-1 font-medium">
+                <CellTip inline text="Support status if not tracked: used only when no lifecycle source tracks this product">
+                  Support status if not tracked
+                </CellTip>
               </th>
               {showOsLayer && <th className="py-1 font-medium">OS layer</th>}
               <th />

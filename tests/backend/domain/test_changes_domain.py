@@ -369,6 +369,7 @@ def test_chart_version_change_marks_derived_components_stale():
     ev = evaluate(req, current, ctx)
     stale = [i for i in ev.preview.impacts if i.code == "chart_context_stale"]
     assert stale and stale[0].affected_ids == ["db"]
+    assert "1 derived component is stale" in stale[0].message
     assert not ev.preview.is_blocked
     inst = ev.effective.component_profiles[0].installations[0]
     assert inst.evidence_validity == "stale-chart-context"

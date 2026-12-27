@@ -5,10 +5,10 @@ import { toast } from 'sonner'
 import { ApiError } from '@/api/client'
 import { invalidateAfterWrite, previewChange, saveChange } from '@/api/queries'
 import type { CatalogSuggestion, ChangePreview, ChangeRequest, HelmDiscovery } from '@/api/types'
+import { CellTip } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 import { Impacts } from './editFlow'
 
@@ -22,17 +22,6 @@ const initialPicks = (s: CatalogSuggestion[]): Record<string, Pick> =>
   Object.fromEntries(s.map((x) => [x.suggestion_id, { checked: x.selected, display_name: x.draft.display_name, anitya: false }]))
 
 const DECLARED_TEXT = (d: boolean | null) => (d === null ? 'Not listed' : d ? 'Declared' : 'Not declared')
-
-function Tip({ text, children }: { text: string; children: React.ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} />} className="cursor-help" aria-label={text}>
-        {children}
-      </TooltipTrigger>
-      <TooltipContent className="max-w-sm">{text}</TooltipContent>
-    </Tooltip>
-  )
-}
 
 /**
  * D-32: components that match no catalog product, with the backend's suggested product for
@@ -106,15 +95,15 @@ export function CatalogSuggestions({ found, onAdded }: { found: HelmDiscovery; o
         These components match no catalog product. Check each suggestion before adding it; adopting them into the chart
         stays a separate step.
       </p>
-      <Table aria-label="Suggested catalog products">
+      <Table aria-label="Suggested catalog products" className="table-fixed">
         <TableHeader>
           <TableRow>
             <TableHead className="w-8" />
             <TableHead>Found</TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead>Source</TableHead>
-            <TableHead>Artifact Hub</TableHead>
-            <TableHead>Check</TableHead>
+            <TableHead className="w-[22%]">Name</TableHead>
+            <TableHead className="w-[18%]">Source</TableHead>
+            <TableHead className="w-28">Artifact Hub</TableHead>
+            <TableHead className="w-[22%]">Check</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -131,43 +120,51 @@ export function CatalogSuggestions({ found, onAdded }: { found: HelmDiscovery; o
                     onChange={(e) => set(s.suggestion_id, { checked: e.target.checked })}
                   />
                 </TableCell>
-                <TableCell className="max-w-56 truncate font-mono text-xs" title={s.found}>
-                  {s.found}
+                <TableCell className="font-mono text-xs">
+                  <CellTip text={s.found}>{s.found}</CellTip>
                 </TableCell>
                 <TableCell>
                   <Input
                     aria-label={`Name for ${s.found}`}
-                    className="h-7 w-44 text-xs"
+                    className="h-7 w-full min-w-0 text-xs"
                     value={p?.display_name ?? ''}
                     onChange={(e) => set(s.suggestion_id, { display_name: e.target.value })}
                   />
                 </TableCell>
-                <TableCell className="max-w-56 truncate text-xs">
-                  <Tip text={s.source_note}>
-                    {source ? <span className="font-mono">{source}</span> : <span className="text-text-muted">None</span>}
-                  </Tip>
-                  {s.anitya_source && (
-                    <label className="ml-2 inline-flex items-center gap-1 text-text-muted" title={s.anitya_note ?? undefined}>
-                      <input
-                        type="checkbox"
-                        aria-label={`Use ${s.anitya_source} for ${p?.display_name ?? s.draft.display_name}`}
-                        checked={!!p?.anitya}
-                        onChange={(e) => set(s.suggestion_id, { anitya: e.target.checked })}
-                      />
-                      release-monitoring.org
-                    </label>
-                  )}
+                <TableCell className="text-xs">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <CellTip text={s.source_note}>
+                      {source ? <span className="font-mono">{source}</span> : <span className="text-text-muted">None</span>}
+                    </CellTip>
+                    {s.anitya_source && (
+                      <label className="inline-flex shrink-0 items-center gap-1 text-text-muted">
+                        <input
+                          type="checkbox"
+                          aria-label={`Use ${s.anitya_source} for ${p?.display_name ?? s.draft.display_name}`}
+                          checked={!!p?.anitya}
+                          onChange={(e) => set(s.suggestion_id, { anitya: e.target.checked })}
+                        />
+                        {s.anitya_note ? (
+                          <CellTip inline text={`release-monitoring.org: ${s.anitya_note}`}>
+                            release-monitoring.org
+                          </CellTip>
+                        ) : (
+                          'release-monitoring.org'
+                        )}
+                      </label>
+                    )}
+                  </span>
                 </TableCell>
                 <TableCell className="text-xs text-text-muted">{DECLARED_TEXT(s.declared)}</TableCell>
-                <TableCell className="max-w-64 truncate text-xs">
+                <TableCell className="text-xs">
                   {s.similar_note ? (
-                    <Tip text={s.similar_note}>
-                      <span className="text-warning">{s.similar_note}</span>
-                    </Tip>
+                    <CellTip text={s.similar_note} className="text-warning">
+                      {s.similar_note}
+                    </CellTip>
                   ) : s.selection_note ? (
-                    <Tip text={s.selection_note}>
-                      <span className="text-text-muted">{s.selection_note}</span>
-                    </Tip>
+                    <CellTip text={s.selection_note} className="text-text-muted">
+                      {s.selection_note}
+                    </CellTip>
                   ) : null}
                 </TableCell>
               </TableRow>

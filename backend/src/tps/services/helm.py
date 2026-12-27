@@ -361,7 +361,9 @@ def discover(session: Session, req: HelmDiscoverRequest, user: CurrentUser) -> H
     )
     _, profile, chart, products, chart_product, key, repo = _target(session, target)
     uploading = req.archive_base64 is not None
-    if not uploading and (not repo or not chart_product.chart_name):
+    # A custom chart with no repository (RRDP) is read from its kept upload afterwards.
+    nowhere = not repo or not chart_product.chart_name
+    if not uploading and nowhere and _kept(session, key) is None:
         session.rollback()
         raise BadRequest(
             "The chart needs a repository URL and chart name (catalog, or the repo override), "

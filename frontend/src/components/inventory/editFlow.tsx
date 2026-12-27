@@ -16,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { CellTip } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -108,23 +109,32 @@ export function ReviewPanel({ preview, onClose }: { preview: ChangePreview; onCl
       {preview.diffs.length === 0 ? (
         <p className="text-xs text-text-muted">No field changes.</p>
       ) : (
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead>Path</TableHead>
-              <TableHead>Current</TableHead>
-              <TableHead>Proposed</TableHead>
+              <TableHead className="w-[25%]">Current</TableHead>
+              <TableHead className="w-[25%]">Proposed</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {preview.diffs.map((d) => (
               <TableRow key={d.path}>
-                <TableCell className="font-mono text-xs">{d.path}</TableCell>
-                <TableCell className="max-w-72 truncate font-mono text-xs" title={show(d.old_value)}>
-                  {d.change_type === 'added' ? '—' : show(d.old_value)}
+                <TableCell className="font-mono text-xs">
+                  {/* Truncates from the start: the end of a path names the field. */}
+                  <CellTip text={d.path} className="text-left [direction:rtl]">
+                    <bdi>{d.path}</bdi>
+                  </CellTip>
                 </TableCell>
-                <TableCell className="max-w-72 truncate font-mono text-xs" title={show(d.new_value)}>
-                  {d.change_type === 'removed' ? <span className="text-error">removed</span> : show(d.new_value)}
+                <TableCell className="font-mono text-xs">
+                  {d.change_type === 'added' ? '—' : <CellTip text={show(d.old_value)}>{show(d.old_value)}</CellTip>}
+                </TableCell>
+                <TableCell className="font-mono text-xs">
+                  {d.change_type === 'removed' ? (
+                    <span className="text-error">removed</span>
+                  ) : (
+                    <CellTip text={show(d.new_value)}>{show(d.new_value)}</CellTip>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

@@ -10,6 +10,7 @@ import type {
   ServiceDraft,
   SoftwareInstallation,
 } from '@/api/types'
+import { CellTip } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
 import { Button } from '@/components/ui/button'
 import { BulkBar, IconAction } from '@/components/table/toolkit'
@@ -181,7 +182,7 @@ export function ChartInstallations({
                 />
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -313,12 +314,13 @@ export function ChartInstallations({
                             <span className="inline-flex items-center gap-1">
                               <ProvenanceBadge provenance={i.provenance} />
                               {i.evidence_validity === 'stale-chart-context' && (
-                                <span
+                                <CellTip
+                                  inline
                                   className="rounded-sm border border-warning bg-warning-subtle px-1 text-xs text-warning"
-                                  title="The chart version or repository changed since this version was discovered. Run Discover again or type the version."
+                                  text={`${label('EvidenceValidity', i.evidence_validity)}: the chart version or repository changed since this version was discovered. Run Discover again or type the version.`}
                                 >
                                   {label('EvidenceValidity', i.evidence_validity)}
-                                </span>
+                                </CellTip>
                               )}
                             </span>
                           </td>

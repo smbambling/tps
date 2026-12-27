@@ -31,7 +31,7 @@ def _transport(calls):
     return httpx.MockTransport(handler)
 
 
-def _setup(save, service_payload):
+def _setup(save, service_payload, repo: str | None = REPO):
     save(
         "software_product",
         "irrd-chart",
@@ -40,7 +40,7 @@ def _setup(save, service_payload):
             "display_name": "IRRD chart",
             "purpose": "",
             "package_type": "helm-chart",
-            "chart_repo_url": REPO,
+            "chart_repo_url": repo,
             "chart_name": "irrd",
         },
     )
@@ -377,6 +377,33 @@ def test_uploaded_archive_is_read_kept_and_used_for_a_chart_it_cannot_download(
     chart["chart_version"] = "2.0.0"
     wrong = client.post("/api/v1/helm/discover", json={**req, "archive_base64": data})
     assert wrong.status_code == 422 and "not 2.0.0" in wrong.json()["detail"]
+
+
+def test_a_kept_upload_is_used_for_a_custom_chart_with_no_repository(
+    client, seeded, service_payload, monkeypatch
+):
+    """RRDP case (D-44 point 9): no repository anywhere, so only the upload can be read;
+    later runs use the kept read instead of asking for the repository again."""
+    import base64
+
+    calls: list[str] = []
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=_transport(calls))
+    )
+    draft = _setup(seeded, service_payload, repo=None)
+    req = {"draft": draft, "profile_id": "sea", "chart_installation_id": "irrd-release"}
+    assert client.post("/api/v1/helm/discover", json=req).status_code == 422  # nothing kept yet
+
+    data = base64.b64encode(sample_chart()).decode()
+    up = client.post("/api/v1/helm/discover", json={**req, "archive_base64": data})
+    assert up.status_code == 200, up.text
+    assert client.post("/api/v1/helm/kept-read", json=req).json()["origin"] == "upload"
+
+    kept = client.post("/api/v1/helm/discover", json=req)
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["read"]["kept"] is True
+    assert {c["name"] for c in kept.json()["candidates"]} >= {"irrd", "postgresql"}
+    assert not [c for c in calls if c.endswith(".tgz")]
 
 
 def test_add_component_returns_a_draft_with_a_manual_component(client, seeded, service_payload):

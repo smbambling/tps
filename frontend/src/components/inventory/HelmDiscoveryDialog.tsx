@@ -1,5 +1,5 @@
 import { InfoIcon, RotateCwIcon } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '@/api/client'
 import { adoptChart, discoverChart, keptChartRead, useLabels, useProducts } from '@/api/queries'
@@ -14,6 +14,7 @@ import type {
   SoftwareInstallation,
 } from '@/api/types'
 import { Advanced } from '@/components/page/Advanced'
+import { CellTip } from '@/components/page/CellTip'
 import { FilePicker } from '@/components/page/FilePicker'
 import { Button } from '@/components/ui/button'
 import {
@@ -79,18 +80,6 @@ const toBase64 = async (file: File) => {
 }
 
 const MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
-
-/** A one-line cell whose full text is a focusable tooltip (DESIGN §4: never a bare title). */
-function CellTip({ text, children, className }: { text: string; children: ReactNode; className?: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} />} className={cn('block truncate', className)} aria-label={text}>
-        {children}
-      </TooltipTrigger>
-      <TooltipContent className="max-w-sm break-all">{text}</TooltipContent>
-    </Tooltip>
-  )
-}
 
 /**
  * SPEC §3: discovery reads the exact chart (archive + packaged subcharts) and optional
@@ -258,7 +247,7 @@ export function HelmDiscoveryDialog({
               </>
             ) : kept ? (
               <>
-                Uses the kept copy: <span className="font-mono break-all">{readLine(kept)}</span>.
+                <span className="font-mono break-all">{readLine(kept)}</span>.
               </>
             ) : downloadable ? (
               <>
@@ -351,10 +340,10 @@ export function HelmDiscoveryDialog({
                     <TableRow>
                       <TableHead className="w-8" />
                       <TableHead>Found</TableHead>
-                      <TableHead className="w-[24%]">Product</TableHead>
-                      <TableHead className="w-36">Version</TableHead>
+                      <TableHead className="w-[22%]">Product</TableHead>
+                      <TableHead className="w-32">Version</TableHead>
                       <TableHead className="w-28">Provenance</TableHead>
-                      <TableHead className="w-[24%]">Status</TableHead>
+                      <TableHead className="w-52">Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

@@ -168,7 +168,9 @@ test('a custom chart component compares with upstream: the hover names why, and 
   renderApp('/matrix')
   const table = await screen.findByRole('table', { name: 'Service matrix' })
   await userEvent.click(await within(table).findByRole('button', { name: 'Expand IRRD SEA' }))
-  expect(within(table).getByLabelText(/RRDP is a custom chart, its versions aren't tracked\.\. No lifecycle evidence/)).toBeInTheDocument()
+  // The hover's lines read as sentences: no doubled period after one that already ends.
+  const version = within(table).getByLabelText(/RRDP is a custom chart, its versions aren't tracked\. No lifecycle evidence/)
+  expect(version.getAttribute('aria-label')).not.toContain('..')
   expect(within(table).getByLabelText('update available to 1.27.5')).toHaveTextContent('→ 1.27.5')
   expect(within(table).queryByText('No chart comparison')).toBeNull()
 })

@@ -183,7 +183,7 @@ Rules for working through this plan:
 - [x] Catalog editor: the policy checkbox and link on the Sources tab (only with a release source and no lifecycle source); product page and hovers name the policy
 - [x] Report: chart rows and chart-owned rows show Quiet line / Likely unsupported; tooltips worded from the backend
 - [x] Tooltips, SPEC (§3 and lifecycle), GLOSSARY and DESIGN updated; backend and frontend tests
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (PROM1 IAD with kube-prometheus-stack 82.2.0 adopted; Alertmanager with the policy set)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (PROM1 IAD with kube-prometheus-stack 82.2.0 adopted; Alertmanager with the policy set). Done in M21
 
 ## M20: Components of custom charts, chart upload, kept chart reads (D-44 points 1–5, 9)
 O-7, O-8 and O-9 are decided in D-44: upstream comparison, custom charts inferred, Confirm save.
@@ -193,6 +193,22 @@ O-7, O-8 and O-9 are decided in D-44: upstream comparison, custom charts inferre
 - [x] Schema and database: kept chart reads keyed by repository + chart + version (digest, origin download | upload, read at, parsed result), migration by autogenerate; values and manifests never stored
 - [x] Helm discovery: upload of a chart archive (same reader and 20 MB limit, discarded after parsing); stored read used before downloading, replaced when the index digest differs, Read again bypasses it; Use discovered version for components entered by hand; API tests
 - [x] Editor: Add component on each chart installation (catalog picker with a link to add a product); Add software and Runtime dependency without Helm charts; Discover dialog: archive upload, "kept copy" line, Read again, Use discovered version, components offered for a version already read
-- [ ] Discover dialog results table fits at 768 (the Status column is clipped today; DESIGN §4 fit to width). Built: fixed columns, Found and Product truncate with focusable tooltips, Status is one word plus an info icon; not yet checked at 768 in a browser
+- [x] Discover dialog results table fits at 768 (the Status column is clipped today; DESIGN §4 fit to width). Built: fixed columns, Found and Product truncate with focusable tooltips, Status is one word plus an info icon. Checked in M21
 - [x] Tooltips, GLOSSARY and DESIGN updated (SPEC §3 and the chart comparison lines were updated with D-44); backend and frontend tests
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP with an uploaded chart; nginx entered by hand, then Use discovered version). Checklist run from code and tests only; screenshots pending (no browser tools in the M20 session)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP with an uploaded chart; nginx entered by hand, then Use discovered version). Checklist run from code and tests only; screenshots taken in M21
+
+## M21: Browser review of M19 and M20
+Carries the unchecked browser items from M19 and M20; no new features. Screenshots by headless Chromium (Playwright container on the compose network), light theme, same dev data before and after.
+- [x] M19 review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (PROM1 IAD with kube-prometheus-stack 82.2.0 adopted; Alertmanager with the policy set). PASS: Quiet line and the newest-line-only policy read correctly in rows and hovers; at 768 the instance and Where it's used tables reach fit step 3, then scroll (§4 step 5, no optional columns)
+- [x] M20 Discover dialog results table fits at 768. Status was 18 px too narrow for Use discovered version plus its icon: Status is now 208 px, Version 128 px, Product 22%
+- [x] M20 review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP with an uploaded chart; nginx entered by hand, then Use discovered version; chart version change → `chart_manual_components` → Confirm save; Discard restores). REVISE, fixed below
+- [x] Fixes:
+  - Discover on a custom chart with no repository URL rejected its own kept upload (422 on opening and on Discover); the kept read is now used (`services/helm.py`), API test
+  - "Uses the kept copy: Read … , kept copy" said kept twice; the line is now "Read … , kept copy"
+  - Not in catalog table clipped its Check column at 768: fixed columns, Found, Source and Check truncate with focusable tooltips (shared `page/CellTip`)
+  - Preview table (Path | Current | Proposed) pushed Proposed out of view at 768 and 1024: fixed columns, Path truncates from its start
+  - Bare `title` hovers replaced by focusable tooltips: Found cell, release-monitoring.org note, Stale badge on chart components, preview values, "Support status if not tracked" header
+  - Chart card actions overflowed at 768 (Remove chart outside the card): the row wraps
+  - Version hover accessible names doubled periods ("tracked.. Lifecycle")
+  - "1 derived components are stale" → "1 derived component is stale"
+- [x] Frontend and backend tests for the fixes; DESIGN updated

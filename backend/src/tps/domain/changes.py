@@ -439,13 +439,15 @@ def _stale_impacts(newly: Mapping[str, list[str]], draft: ServiceDraft) -> list[
     for chart_id, installation_ids in sorted(newly.items()):
         chart = charts.get(chart_id)
         what = f"{chart.release_name} {chart.chart_version}" if chart else chart_id
+        n = len(installation_ids)
+        derived = "1 derived component is" if n == 1 else f"{n} derived components are"
         out.append(
             ImpactWarning(
                 code="chart_context_stale",
                 severity="warning",
                 message=(
-                    f"Chart {what} changed: {len(installation_ids)} derived components are "
-                    "stale until rediscovered. Manual overrides are kept."
+                    f"Chart {what} changed: {derived} stale until rediscovered. "
+                    "Manual overrides are kept."
                 ),
                 affected_ids=list(installation_ids),
             )

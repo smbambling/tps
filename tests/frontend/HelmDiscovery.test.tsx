@@ -289,6 +289,10 @@ test('Not in catalog: suggestions start ticked as the backend says and add throu
   expect(within(section).getByLabelText('Add Prometheus to the catalog')).toBeChecked()
   expect(within(section).getByLabelText('Add Config Reloader to the catalog')).not.toBeChecked()
   expect(within(section).getAllByText('A helper image with nothing to track on its own.').length).toBeGreaterThan(0)
+  // Long cells truncate behind focusable tooltips, never a bare title (DESIGN §4).
+  expect(within(section).getByLabelText('quay.io/prometheus-operator/config-reloader')).toHaveAttribute('tabindex', '0')
+  expect(within(section).getByLabelText(/^release-monitoring.org: release-monitoring.org tracks/)).toHaveAttribute('tabindex', '0')
+  expect(screen.getByRole('dialog').querySelector('[title]')).toBeNull()
   await userEvent.clear(within(section).getByLabelText('Name for quay.io/prometheus/prometheus'))
   await userEvent.type(within(section).getByLabelText('Name for quay.io/prometheus/prometheus'), 'Prometheus Server')
 
@@ -321,6 +325,19 @@ const KEPT = {
   kept: true,
   note: null,
 }
+
+test('the stale badge on a chart component explains itself in a focusable tooltip', async () => {
+  mockApi({
+    'GET /services/irrd': () => SERVICE,
+    'GET /products': () => PRODUCTS,
+    'GET /platforms': () => [{ platform_id: 'k8s', display_name: 'K8s' }],
+  })
+  renderApp('/edit/service/irrd?tab=software')
+  const chart = await screen.findByLabelText('Chart irrd')
+  const stale = within(chart).getByLabelText(/: the chart version or repository changed since this version was discovered/)
+  expect(stale).toHaveAttribute('tabindex', '0')
+  expect(chart.querySelector('[title]')).toBeNull()
+})
 
 test('a version already read offers its components from the kept copy, and Read again bypasses it', async () => {
   const api = mockApi({

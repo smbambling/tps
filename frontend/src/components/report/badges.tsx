@@ -336,6 +336,13 @@ export function VersionCell({
  * tooltip that opens on hover or keyboard focus, its text also in the accessible name, so
  * a tag hidden to fit (DESIGN.md §4) stays reachable without a mouse.
  */
+/** Hover lines read as sentences: a period only where a line doesn't already end one. */
+const spoken = (lines: string) =>
+  lines
+    .split('\n')
+    .map((l) => (/[.:!?]$/.test(l) ? l : `${l}.`))
+    .join(' ')
+
 function VersionHover({ title, label, children }: { title: string; label: string; children: ReactNode }) {
   if (!title) return <span className="inline-flex items-center gap-1.5">{children}</span>
   return (
@@ -343,7 +350,7 @@ function VersionHover({ title, label, children }: { title: string; label: string
       <TooltipTrigger
         render={<span tabIndex={0} />}
         className="inline-flex cursor-help items-center gap-1.5 rounded-sm"
-        aria-label={`${label}. ${title.replace(/\n/g, '. ')}`}
+        aria-label={`${label}. ${spoken(title)}`}
       >
         {children}
       </TooltipTrigger>
