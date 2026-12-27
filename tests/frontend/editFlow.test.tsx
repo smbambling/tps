@@ -77,6 +77,8 @@ test('warnings show a review first; Confirm save saves the previewed request', a
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   const panel = await screen.findByRole('region', { name: 'Check before saving' })
   expect(within(panel).getByText(/Also changes IRRD AMS/)).toBeInTheDocument()
+  // The keyboard path: focus stays on the button, which now reads Confirm save (M22).
+  expect(screen.getByRole('button', { name: 'Confirm save' })).toHaveFocus()
   expect(api.find('POST', '/changes/save')).toHaveLength(0)
   await userEvent.click(screen.getByRole('button', { name: 'Confirm save' }))
   await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
@@ -93,7 +95,11 @@ test('blocking impacts are shown and disable Save', async () => {
   await editName()
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('region', { name: "Can't save yet" })).toHaveTextContent(/Team x does not exist/)
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  // aria-disabled, so keyboard focus stays on it (M22); clicking does nothing.
+  const save = screen.getByRole('button', { name: 'Save' })
+  expect(save).toHaveAttribute('aria-disabled', 'true')
+  expect(save).toHaveFocus()
+  await userEvent.click(save)
   expect(api.find('POST', '/changes/save')).toHaveLength(0)
 })
 
@@ -111,7 +117,10 @@ test('a 409 shows "This record changed. Reload it." and never retries', async ()
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent('This record changed. Reload it.')
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
+  // Focus moves to the way out (M22).
+  expect(within(alert).getByRole('button', { name: 'Reload' })).toHaveFocus()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(api.find('POST', '/changes/save')).toHaveLength(1)
 })
 
@@ -186,4 +195,13 @@ test('a layered platform records its OS in one picker and other layers below', a
     { product_id: 'rhel', recorded_version: '9.4', is_os_layer: true },
     { product_id: 'k3s', is_os_layer: false },
   ])
+})
+
+test('Discard restores the record and keeps focus in the save bar (M22)', async () => {
+  mockApi({ 'GET /platforms/sea-vm': () => PLATFORM })
+  renderApp('/edit/platform/sea-vm')
+  await editName()
+  await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+  expect(await screen.findByLabelText('Name')).toHaveValue('SEA')
+  expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus()
 })

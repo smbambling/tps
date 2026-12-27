@@ -161,3 +161,25 @@
     outline: 2px solid var(--primary);
     outline-offset: 2px;
 }
+
+/*
+ * Fit to width step 5 (DESIGN §4): a table that still doesn't fit scrolls, and its
+ * scrollbar stays visible (overlay scrollbars hide it until you scroll, so the cut-off
+ * columns would look clipped).
+ */
+@utility scrollbar-visible {
+  /* Chrome ignores the ::-webkit-scrollbar styles (which keep it shown) once scrollbar-color is set. */
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  &::-webkit-scrollbar {
+    height: 8px;
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background-color: var(--border-strong);
+  }
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+}

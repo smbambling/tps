@@ -60,7 +60,10 @@ export function ServiceDetailPage() {
                     {i.hosting_platform_name}
                   </Link>
                   {i.environment && `, ${i.environment}`}
-                  {i.profile_shared_with.length > 0 && `, same software as ${i.profile_shared_with.join(', ')}`}
+                  {i.profile_shared_with.length > 0 &&
+                    `, same software as ${i.profile_shared_with
+                      .map((id) => s.instances.find((x) => x.instance_id === id)?.display_name ?? id)
+                      .join(', ')}`}
                 </span>
                 <Link
                   className="ml-auto text-xs text-text-muted hover:underline"

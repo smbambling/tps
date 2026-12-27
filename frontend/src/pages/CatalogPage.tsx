@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useCatalogSummary, useLabels } from '@/api/queries'
 import type { CatalogEntry } from '@/api/types'
 import { CATALOG_VIEW, filterCatalog, REFRESH_FILTERS, sortCatalog } from '@/components/catalog/catalogRows'
+import { CellTip } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
@@ -95,7 +96,7 @@ function CatalogList() {
           <FilterChip
             key={t}
             active={view.type === t}
-            count={typeCounts.filter((e) => e.package_type === t).length}
+            count={summary.data ? typeCounts.filter((e) => e.package_type === t).length : undefined}
             onClick={() => setView({ type: view.type === t ? '' : t })}
           >
             {label('PackageType', t)}
@@ -106,16 +107,19 @@ function CatalogList() {
           <FilterChip
             key={f.value}
             active={view.refresh === f.value}
-            count={refreshCounts.filter((e) => f.match.includes(e.refresh)).length}
+            count={summary.data ? refreshCounts.filter((e) => f.match.includes(e.refresh)).length : undefined}
             onClick={() => setView({ refresh: view.refresh === f.value ? '' : f.value })}
           >
             {f.label}
           </FilterChip>
         ))}
         <span className="ml-auto flex items-center gap-2">
-          <span className="font-mono text-xs text-text-muted">
-            {rows.length} of {all.length}
-          </span>
+          {/* No counts until the list has loaded: a failed load is not "0 of 0". */}
+          {summary.data && (
+            <span className="font-mono text-xs text-text-muted">
+              {rows.length} of {all.length}
+            </span>
+          )}
           <TableSettings columns={COLUMNS} settings={settings} />
         </span>
       </Toolbar>
@@ -161,23 +165,38 @@ function CatalogTable({
   const { label } = useLabels()
   const navigate = useNavigate()
   const { show } = settings
+  // Fixed columns; the two source columns share the rest and truncate, down to a minimum
+  // that lets the table hide Type, then Used, before it scrolls (DESIGN §4 fit to width).
+  const minWidth =
+    FIXED.name +
+    FIXED.actions +
+    (show('type') ? FIXED.type : 0) +
+    (show('used') ? FIXED.used : 0) +
+    (show('refresh') ? FIXED.refresh : 0) +
+    SOURCE_MIN * ((show('lifecycle') ? 1 : 0) + (show('release') ? 1 : 0))
   return (
-    <Table aria-label="Products" density={settings.density}>
+    <Table
+      aria-label="Products"
+      density={settings.density}
+      className="table-fixed"
+      style={{ minWidth }}
+      {...settings.fit(['type', 'used'])}
+    >
       <TableHeader>
         <TableRow>
-          <SortableHead column="name" sort={sort} onSort={onSort}>
+          <SortableHead column="name" sort={sort} onSort={onSort} style={{ width: FIXED.name }}>
             Name
           </SortableHead>
-          {show('type') && <TableHead>Type</TableHead>}
+          {show('type') && <TableHead style={{ width: FIXED.type }}>Type</TableHead>}
           {show('lifecycle') && <TableHead>Support dates from</TableHead>}
           {show('release') && <TableHead>New versions from</TableHead>}
           {show('used') && (
-            <SortableHead column="used" sort={sort} onSort={onSort} className="text-right">
+            <SortableHead column="used" sort={sort} onSort={onSort} className="text-right" style={{ width: FIXED.used }}>
               Used
             </SortableHead>
           )}
-          {show('refresh') && <TableHead>Last refresh</TableHead>}
-          <TableHead className="w-10">
+          {show('refresh') && <TableHead style={{ width: FIXED.refresh }}>Last refresh</TableHead>}
+          <TableHead style={{ width: FIXED.actions }}>
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
@@ -186,19 +205,21 @@ function CatalogTable({
         {rows.map((e) => (
           <TableRow key={e.product_id}>
             <TableCell className="font-medium">
-              <Link to={catalogEditHref(e.product_id)} className="hover:underline">
-                {e.display_name}
-              </Link>
-              {e.chart_deprecated && <DeprecatedChartTag pageUrl={e.chart_page_url} />}
+              <span className="flex min-w-0 items-center">
+                <Link to={catalogEditHref(e.product_id)} className="truncate hover:underline">
+                  {e.display_name}
+                </Link>
+                {e.chart_deprecated && <DeprecatedChartTag pageUrl={e.chart_page_url} />}
+              </span>
             </TableCell>
             {show('type') && <TableCell className="text-text-muted">{label('PackageType', e.package_type)}</TableCell>}
             {show('lifecycle') && (
-              <TableCell>{e.lifecycle_source ? <Truncate>{e.lifecycle_source}</Truncate> : <Muted>Not tracked</Muted>}</TableCell>
+              <TableCell>{e.lifecycle_source ? <Truncate className="max-w-full">{e.lifecycle_source}</Truncate> : <Muted>Not tracked</Muted>}</TableCell>
             )}
             {show('release') && (
               <TableCell>
                 {e.release_source ? (
-                  <Truncate>{e.release_source}</Truncate>
+                  <Truncate className="max-w-full">{e.release_source}</Truncate>
                 ) : e.refresh === 'no_sources' ? (
                   <Link to={findSourcesHref(e.product_id)} className="text-primary hover:underline">
                     Find sources
@@ -211,12 +232,7 @@ function CatalogTable({
             {show('used') && <TableCell className="text-right font-mono text-xs">{e.usage_count}</TableCell>}
             {show('refresh') && (
               <TableCell>
-                <StatusBadge
-                  tone={REFRESH_TONE[e.refresh]}
-                  word={REFRESH_TEXT[e.refresh]}
-                  title={e.refresh_message ?? undefined}
-                  label={`Last refresh: ${REFRESH_TEXT[e.refresh]}${e.refresh_message ? ` (${e.refresh_message})` : ''}`}
-                />
+<RefreshBadge entry={e} />
               </TableCell>
             )}
             <TableCell>
@@ -238,5 +254,26 @@ function CatalogTable({
     </Table>
   )
 }
+
+/** Last refresh; a failure's message is a focusable tooltip, never a bare title. */
+function RefreshBadge({ entry: e }: { entry: CatalogEntry }) {
+  const word = REFRESH_TEXT[e.refresh]
+  const badge = (
+    <StatusBadge
+      tone={REFRESH_TONE[e.refresh]}
+      word={word}
+      label={`Last refresh: ${word}${e.refresh_message ? ` (${e.refresh_message})` : ''}`}
+    />
+  )
+  if (!e.refresh_message) return badge
+  return (
+    <CellTip inline text={e.refresh_message}>
+      {badge}
+    </CellTip>
+  )
+}
+
+const FIXED = { name: 184, type: 104, used: 64, refresh: 120, actions: 48 }
+const SOURCE_MIN = 136
 
 const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-text-muted">{children}</span>

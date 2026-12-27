@@ -43,3 +43,40 @@ test('status column, category chips, labelled row actions', async () => {
   expect(screen.getByRole('button', { name: 'Remove filter Category: Cluster' })).toBeInTheDocument()
   expect(api.find('GET', '/report/inventory-status')).toHaveLength(1)
 })
+
+test('each inventory table has settings to hide its optional columns, and instances truncate behind a tooltip (M22)', async () => {
+  mockApi({
+    'GET /teams': () => [{ team_id: 'ops', display_name: 'Ops' }],
+    'GET /platforms': () => [platform('sea-vm', 'SEA VM', 'vm')],
+    'GET /services': () => [
+      { service_id: 'irrd', display_name: 'IRRD', team_id: 'ops', instances: [{ instance_id: 'irrd-sea', display_name: 'SEA' }, { instance_id: 'irrd-ams', display_name: 'AMS' }] },
+    ],
+    'GET /report/inventory-status': () => STATUSES,
+  })
+  renderApp('/inventory')
+  const services = await screen.findByRole('table', { name: 'Services' })
+  expect(within(services).getByLabelText('SEA, AMS')).toHaveAttribute('tabindex', '0')
+  expect(services.querySelector('[title]')).toBeNull()
+  const platforms = screen.getByRole('table', { name: 'Platforms' })
+  expect(within(platforms).getByRole('columnheader', { name: 'Team' })).toBeInTheDocument()
+  const [platformSettings] = screen.getAllByRole('button', { name: 'Table settings' })
+  await userEvent.click(platformSettings)
+  await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Team' }))
+  await userEvent.keyboard('{Escape}')
+  expect(within(platforms).queryByRole('columnheader', { name: 'Team' })).not.toBeInTheDocument()
+  expect(within(services).getByRole('columnheader', { name: 'Team' })).toBeInTheDocument()
+})
+
+test('a failed inventory load says so with Retry instead of loading forever (M22)', async () => {
+  mockApi({
+    'GET /platforms': () => ({ status: 500, body: { detail: 'boom' } }),
+    'GET /services': () => [],
+    'GET /report/inventory-status': () => STATUSES,
+  })
+  renderApp('/inventory')
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('Could not load platforms')
+  expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  expect(screen.getAllByText(/^0 of 0$/)).toHaveLength(1) // services only: a list that did not load has no count
+  expect(await screen.findByText('No services yet')).toBeInTheDocument()
+})

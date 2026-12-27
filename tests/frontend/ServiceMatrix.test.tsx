@@ -149,7 +149,7 @@ test('a custom chart component compares with upstream: the hover names why, and 
       product_id: 'nginx',
       product_display_name: 'nginx',
       recorded_version: '1.27.3',
-      update_to: '1.27.5',
+      update_to: 'v1.27.5', // shown and named without the leading v (M22)
       update_basis: 'upstream',
       currency_band: 'amber',
       currency_note: "Compared with upstream nginx: RRDP is a custom chart, its versions aren't tracked.",

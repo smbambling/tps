@@ -2,14 +2,13 @@ import { ChevronDownIcon, ChevronRightIcon, InfoIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { useLabels } from '@/api/queries'
 import type { AttentionItem, Page, RecordKind, SnapshotTeam } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { homeHref, itemHref } from '@/lib/routes'
 
-import { ColumnHeader, BandIcon } from './badges'
+import { ColumnHeader, FindingText } from './badges'
 import { TOOLTIPS } from './tooltips'
 
 export function TeamFilter({
@@ -69,7 +68,6 @@ export function ExpandButton({ open, onToggle, label }: { open: boolean; onToggl
 const ATTENTION_PAGE = 10
 
 export function NeedsAttention({ items, count }: { items: AttentionItem[]; count: number }) {
-  const { label } = useLabels()
   const [pageNo, setPageNo] = useState(1)
   const page = Math.min(pageNo, Math.max(1, Math.ceil(items.length / ATTENTION_PAGE)))
   const shown = items.slice((page - 1) * ATTENTION_PAGE, page * ATTENTION_PAGE)
@@ -89,19 +87,7 @@ export function NeedsAttention({ items, count }: { items: AttentionItem[]; count
                 {item.display_name}
               </Link>
               {item.findings.map((f) => (
-                <span key={f.installation_id} className="inline-flex items-center gap-1 text-xs">
-                  <BandIcon band={f.support_ends_band} />
-                  {f.product_display_name} {f.recorded_version}: {label('FindingCode', f.code)}
-                  {f.support_end_date && (
-                    <span className="tabular-nums text-text-muted">({f.support_end_date})</span>
-                  )}
-                  {f.instance_ids.length > 0 && (
-                    <span className="text-text-muted">· {f.instance_ids.join(', ')}</span>
-                  )}
-                  {f.installation_count > 1 && (
-                    <span className="text-text-muted">· {f.installation_count} installations</span>
-                  )}
-                </span>
+                <FindingText key={f.installation_id} finding={f} />
               ))}
             </li>
           ))}

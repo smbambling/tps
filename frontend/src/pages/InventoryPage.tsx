@@ -1,6 +1,6 @@
 import { PencilIcon, PlusIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 
 import { useLabels, useRecordStatuses } from '@/api/queries'
 import type { DuplicateKind, RecordStatus } from '@/api/types'
@@ -9,15 +9,35 @@ import { useEditorNav } from '@/components/inventory/editorState'
 import { INVENTORY_VIEW, useInventoryRows } from '@/components/inventory/inventoryRows'
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, SearchInput, Section, Toolbar } from '@/components/page/Page'
-import { EmptyNoMatches, EmptyNothing, SkeletonTable } from '@/components/page/States'
+import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
 import { ColumnHeader, LifecycleBadge, RunwayCell } from '@/components/report/badges'
 import { TOOLTIPS } from '@/components/report/tooltips'
-import { ActiveFilters, FilterChip, IconAction, RowMenu, type ActiveFilter } from '@/components/table/toolkit'
+import { CellTip, NameLink } from '@/components/page/CellTip'
+import { useTableSettings } from '@/components/table/tableState'
+import {
+  ActiveFilters,
+  FilterChip,
+  IconAction,
+  RowMenu,
+  TableSettings,
+  type ActiveFilter,
+  type ColumnDef,
+} from '@/components/table/toolkit'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { platformEditHref, platformHref, serviceEditHref, serviceHref } from '@/lib/routes'
 
 const CATEGORIES = ['physical', 'vm', 'cluster', 'managed', 'appliance', 'other'] as const
+
+// Name and the status columns never hide; the others hide to fit (DESIGN §4 step 4).
+const PLATFORM_COLUMNS: ColumnDef[] = [
+  { key: 'category', label: 'Category' },
+  { key: 'team', label: 'Team' },
+]
+const SERVICE_COLUMNS: ColumnDef[] = [
+  { key: 'instances', label: 'Instances' },
+  { key: 'team', label: 'Team' },
+]
 
 export function InventoryPage() {
   const nav = useEditorNav()
@@ -28,6 +48,8 @@ export function InventoryPage() {
   const { platforms, services, teamName, searchedPlatforms, platformRows, serviceRows } = useInventoryRows(view)
   const statuses = useRecordStatuses().data
   const clear = () => setView({ q: '', category: '' })
+  const pSettings = useTableSettings('inventory:platforms')
+  const sSettings = useTableSettings('inventory:services')
 
   const filters: ActiveFilter[] = []
   if (view.q) filters.push({ key: 'q', label: `Search: ${view.q}`, onRemove: () => setView({ q: '' }) })
@@ -81,8 +103,13 @@ export function InventoryPage() {
       <Section
         title="Platforms"
         actions={
-          <span className="font-mono text-xs text-text-muted">
-            {platformRows.length} of {platforms.data?.length ?? 0}
+          <span className="flex items-center gap-2">
+            {platforms.data && (
+              <span className="font-mono text-xs text-text-muted">
+                {platformRows.length} of {platforms.data.length}
+              </span>
+            )}
+            {platformRows.length > 0 && <TableSettings columns={PLATFORM_COLUMNS} settings={pSettings} />}
           </span>
         }
       >
@@ -100,7 +127,9 @@ export function InventoryPage() {
             ))}
           </Toolbar>
         )}
-        {!platforms.data ? (
+        {platforms.error ? (
+          <LoadFailed what="platforms" error={platforms.error} onRetry={() => void platforms.refetch()} />
+        ) : !platforms.data ? (
           <SkeletonTable columns={5} rows={3} />
         ) : platforms.data.length === 0 ? (
           <EmptyNothing
@@ -116,12 +145,12 @@ export function InventoryPage() {
         ) : platformRows.length === 0 ? (
           <EmptyNoMatches onClear={clear} />
         ) : (
-          <Table aria-label="Platforms">
+          <Table aria-label="Platforms" density={pSettings.density} {...pSettings.fit(['team', 'category'])}>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Team</TableHead>
+                {pSettings.show('category') && <TableHead>Category</TableHead>}
+                {pSettings.show('team') && <TableHead>Team</TableHead>}
                 <StatusHeads />
                 <TableHead className="w-20">
                   <span className="sr-only">Actions</span>
@@ -132,12 +161,12 @@ export function InventoryPage() {
               {platformRows.map((p) => (
                 <TableRow key={p.platform_id}>
                   <TableCell>
-                    <Link className="font-medium hover:underline" to={platformHref(p.platform_id)}>
+                    <NameLink className="font-medium" to={platformHref(p.platform_id)}>
                       {p.display_name}
-                    </Link>
+                    </NameLink>
                   </TableCell>
-                  <TableCell>{label('PlatformCategory', p.category)}</TableCell>
-                  <TableCell className="text-text-muted">{teamName(p.team_id)}</TableCell>
+                  {pSettings.show('category') && <TableCell>{label('PlatformCategory', p.category)}</TableCell>}
+                  {pSettings.show('team') && <TableCell className="text-text-muted">{teamName(p.team_id)}</TableCell>}
                   <StatusCells status={statuses?.platforms[p.platform_id]} loading={!statuses} />
                   <TableCell>
                     <Actions>
@@ -157,12 +186,19 @@ export function InventoryPage() {
       <Section
         title="Services"
         actions={
-          <span className="font-mono text-xs text-text-muted">
-            {serviceRows.length} of {services.data?.length ?? 0}
+          <span className="flex items-center gap-2">
+            {services.data && (
+              <span className="font-mono text-xs text-text-muted">
+                {serviceRows.length} of {services.data.length}
+              </span>
+            )}
+            {serviceRows.length > 0 && <TableSettings columns={SERVICE_COLUMNS} settings={sSettings} />}
           </span>
         }
       >
-        {!services.data ? (
+        {services.error ? (
+          <LoadFailed what="services" error={services.error} onRetry={() => void services.refetch()} />
+        ) : !services.data ? (
           <SkeletonTable columns={5} rows={3} />
         ) : services.data.length === 0 ? (
           <EmptyNothing
@@ -178,12 +214,12 @@ export function InventoryPage() {
         ) : serviceRows.length === 0 ? (
           <EmptyNoMatches onClear={clear} />
         ) : (
-          <Table aria-label="Services">
+          <Table aria-label="Services" density={sSettings.density} {...sSettings.fit(['team', 'instances'])}>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead>Instances</TableHead>
-                <TableHead>Team</TableHead>
+                {sSettings.show('instances') && <TableHead>Instances</TableHead>}
+                {sSettings.show('team') && <TableHead>Team</TableHead>}
                 <StatusHeads />
                 <TableHead className="w-20">
                   <span className="sr-only">Actions</span>
@@ -194,26 +230,18 @@ export function InventoryPage() {
               {serviceRows.map((s) => (
                 <TableRow key={s.service_id}>
                   <TableCell>
-                    <Link className="font-medium hover:underline" to={serviceHref(s.service_id)}>
+                    <NameLink className="font-medium" to={serviceHref(s.service_id)}>
                       {s.display_name}
-                    </Link>
+                    </NameLink>
                   </TableCell>
-                  <TableCell>
-                    <span className="block max-w-[32ch] truncate" title={s.instances.map((i) => i.display_name).join(', ')}>
-                      {s.instances.map((i, n) => (
-                        <span key={i.instance_id}>
-                          {n > 0 && ', '}
-                          <Link
-                            className="hover:underline"
-                            to={`${serviceEditHref(s.service_id)}?instance=${encodeURIComponent(i.instance_id)}`}
-                          >
-                            {i.display_name}
-                          </Link>
-                        </span>
-                      ))}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-text-muted">{teamName(s.team_id)}</TableCell>
+                  {sSettings.show('instances') && (
+                    <TableCell>
+                      <CellTip text={s.instances.map((i) => i.display_name).join(', ')} className="max-w-[32ch]">
+                        {s.instances.map((i) => i.display_name).join(', ')}
+                      </CellTip>
+                    </TableCell>
+                  )}
+                  {sSettings.show('team') && <TableCell className="text-text-muted">{teamName(s.team_id)}</TableCell>}
                   <StatusCells status={statuses?.services[s.service_id]} loading={!statuses} />
                   <TableCell>
                     <Actions>

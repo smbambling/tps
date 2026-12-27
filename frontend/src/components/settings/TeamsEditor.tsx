@@ -17,7 +17,7 @@ export function TeamsEditor() {
   const team = teams.data?.find((t) => t.team_id === selected) ?? null
 
   return (
-    <div className="grid max-w-5xl gap-4 md:grid-cols-[16rem_1fr]">
+    <div className="grid max-w-5xl gap-4 lg:grid-cols-[16rem_1fr]">
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Teams</h2>

@@ -48,6 +48,7 @@ const FINDING = {
   support_end_date: '2022-11-10',
   support_end_rule: 'vendor',
   instance_ids: ['irrd-sea'],
+  instance_names: ['IRRd SEA'],
   installation_count: 1,
 }
 
@@ -176,4 +177,86 @@ test('home shows headline numbers, focus without repeating findings, and the ful
   const attention = screen.getByRole('region', { name: /needs attention/i })
   expect(within(attention).getByText(/PostgreSQL/)).toBeInTheDocument()
   expect(within(attention).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
+})
+
+test('findings name instances by display name, drop the leading v, and use no middle dot (M22)', async () => {
+  const f = { ...FINDING, recorded_version: 'v10.4' }
+  mockApi({ 'GET /report/services/irrd': () => ({ ...SERVICE, findings: [f] }) })
+  renderApp('/services/irrd')
+  const attention = await screen.findByRole('region', { name: 'Needs attention' })
+  expect(attention).toHaveTextContent('PostgreSQL10.4eol(2022-11-10)on IRRd SEA')
+  expect(attention).toHaveTextContent('on IRRd SEA')
+  expect(attention).not.toHaveTextContent('irrd-sea')
+  expect(attention).not.toHaveTextContent('v10.4')
+})
+
+test('Home Needs attention reads as one line of text per finding (M22)', async () => {
+  mockApi({
+    'GET /report/home': () => ({
+      meta: { ...META, teams: [] },
+      summary: SUMMARY,
+      kind: null,
+      focus_all: false,
+      focus_count: 0,
+      focus_page: { page: 1, page_size: 10, total: 0 },
+      needs_attention_count: 1,
+      where_to_focus: [],
+      needs_attention: [
+        { item_type: 'service', item_id: 'irrd', display_name: 'IRRd', findings: [{ ...FINDING, recorded_version: 'v10.4' }] },
+      ],
+    }),
+  })
+  renderApp('/')
+  const attention = await screen.findByRole('region', { name: /needs attention/i })
+  expect(attention).toHaveTextContent('PostgreSQL 10.4: eol (2022-11-10) on IRRd SEA')
+  expect(attention).not.toHaveTextContent('·')
+})
+
+test('a service instance names the instances sharing its software by display name (M22)', async () => {
+  const [one] = SERVICE.service.instances
+  const instances = [
+    { ...one, profile_shared_with: ['irrd-ams'] },
+    { ...one, instance_id: 'irrd-ams', display_name: 'IRRd AMS', profile_shared_with: ['irrd-sea'] },
+  ]
+  mockApi({ 'GET /report/services/irrd': () => ({ ...SERVICE, service: { ...SERVICE.service, instances } }) })
+  renderApp('/services/irrd')
+  expect(await screen.findByText(/same software as IRRd AMS/)).toBeInTheDocument()
+  expect(screen.queryByText(/same software as irrd-ams/)).not.toBeInTheDocument()
+})
+
+test('hosted services show the support-ends band as a worded badge, not a bare shape (M22)', async () => {
+  mockApi({
+    'GET /report/platforms/sea-vm': () => ({
+      meta: { ...META, teams: [] },
+      platform: {
+        ...RISK,
+        platform_id: 'sea-vm',
+        display_name: 'SEA VM',
+        category: 'vm',
+        platform_model: 'layered',
+        team_id: 'ops',
+        team_name: 'Ops',
+        jira_component: null,
+        assessment: ASSESSMENT,
+        installations: [],
+      },
+      findings: [],
+      focus: [],
+      work: { ...WORK, record_type: 'platform', record_id: 'sea-vm', ticket_count: 0 },
+      hosted: [
+        {
+          service_id: 'irrd',
+          service_display_name: 'IRRd',
+          instance_id: 'irrd-sea',
+          instance_display_name: 'IRRd SEA',
+          lifecycle_status: 'eol',
+          support_ends_band: 'red',
+        },
+      ],
+    }),
+  })
+  renderApp('/platforms/sea-vm')
+  const hosted = await screen.findByRole('region', { name: 'Hosted services' })
+  expect(within(hosted).getByLabelText('Support ends: EOL')).toHaveTextContent('EOL')
+  expect(within(hosted).getByLabelText('Lifecycle: EOL')).toBeInTheDocument()
 })

@@ -1,3 +1,5 @@
+import type { Finding } from '@/api/types'
+
 // One date format across the app (D-29): ISO dates, 24-hour local times.
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -31,4 +33,12 @@ export function displayVersion(value: string): string {
  */
 export function shortVersion(value: string): string {
   return displayVersion(value).replace(/\+(?!(?:k3s|rke2r)\d+$)[0-9A-Za-z.-]+$/, '')
+}
+
+/** Where a finding applies: instance names (Services), or an installation count (Software). */
+export function findingWhere(f: Finding): string | null {
+  const names = f.instance_names.length ? f.instance_names : f.instance_ids
+  if (names.length > 0) return `on ${names.join(', ')}`
+  if (f.installation_count > 1) return `in ${f.installation_count} installations`
+  return null
 }

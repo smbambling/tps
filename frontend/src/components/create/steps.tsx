@@ -23,13 +23,16 @@ export interface Step {
 export function StepBar({ steps, step, onStep }: { steps: Step[]; step: string; onStep: (s: string) => void }) {
   const at = steps.findIndex((s) => s.value === step)
   return (
-    <ol aria-label="Steps" className="flex flex-wrap items-center gap-2 border-b pb-3">
+    // Connectors show only where the whole bar fits on one line; narrower, the steps wrap
+    // without a line left dangling at the start of a row.
+    <div className="@container border-b pb-3">
+    <ol aria-label="Steps" className="flex flex-wrap items-center gap-x-3 gap-y-1 @4xl:gap-2">
       {steps.map((s, i) => {
         const done = i < at
         const current = i === at
         return (
           <li key={s.value} className="flex items-center gap-2">
-            {i > 0 && <span aria-hidden className="h-px w-6 bg-border-strong" />}
+            {i > 0 && <span aria-hidden className="hidden h-px w-6 bg-border-strong @4xl:block" />}
             <button
               type="button"
               aria-current={current ? 'step' : undefined}
@@ -56,6 +59,7 @@ export function StepBar({ steps, step, onStep }: { steps: Step[]; step: string; 
         )
       })}
     </ol>
+    </div>
   )
 }
 

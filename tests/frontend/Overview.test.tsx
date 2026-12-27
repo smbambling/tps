@@ -126,8 +126,9 @@ test('software tab shows only the most-at-risk version', async () => {
   expect(row).toHaveTextContent('10.4')
   expect(row).toHaveTextContent('→ 10.23')
   expect(row).not.toHaveTextContent('+2')
-  // A product with no source offers Add source, opening the catalog at its sources.
-  expect(within(row).getByRole('link', { name: 'Add source' })).toHaveAttribute('href', '/catalog/postgresql?tab=sources')
+  // A product with no source offers an Add source icon action (M22: no text button per
+  // row), opening the catalog at its sources.
+  expect(within(row).getByRole('link', { name: /^Add a source for / })).toHaveAttribute('href', '/catalog/postgresql?tab=sources')
 })
 
 test('a summary card filters the table by its status and shows as an active filter', async () => {
@@ -214,8 +215,11 @@ test('support dates from the newest-line policy name the policy in the Support e
   const table = await screen.findByRole('table')
   await userEvent.click(within(within(table).getAllByRole('row')[1]).getByRole('button', { name: /expand mon/i }))
   const cell = screen.getByLabelText(/^Support ends: 2026-05-02 .*Newest line only \(https/)
-  expect(cell.getAttribute('title')).toContain(note)
-  expect(cell.getAttribute('title')).not.toContain('Source:')
+  // The note is a focusable tooltip, never a bare title (M22).
+  expect(cell).not.toHaveAttribute('title')
+  expect(cell).toHaveAttribute('tabindex', '0')
+  expect(cell.getAttribute('aria-label')).toContain(note)
+  expect(cell.getAttribute('aria-label')).not.toContain('Source:')
 })
 
 test('a narrow table shrinks in order, says what it hid, and scrolls before clipping (fit to width)', async () => {
@@ -316,4 +320,28 @@ test('the Home line links with kind All from Software and is hidden when both co
   await userEvent.click(screen.getByRole('tab', { name: 'Platforms' }))
   await screen.findByRole('table')
   expect(screen.queryByRole('link', { name: /on Home$/ })).toBeNull()
+})
+
+test('a long record name truncates in its cell and becomes a tooltip trigger once cut, never pushing columns out (M22)', async () => {
+  const sw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
+  const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  // jsdom has no layout: every link is cut.
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => 400 })
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).tagName === 'A' ? 200 : 0
+    },
+  })
+  try {
+    mockApi({ 'GET /report/overview/platforms': () => view })
+    renderApp('/overview/platforms')
+    const link = await screen.findByRole('link', { name: 'ZETA-VM' })
+    expect(link).toHaveClass('truncate')
+    // Cut, so it becomes a tooltip trigger (the link itself takes focus).
+    expect(link).toHaveAttribute('data-slot', 'tooltip-trigger')
+  } finally {
+    if (sw) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', sw)
+    if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw)
+  }
 })

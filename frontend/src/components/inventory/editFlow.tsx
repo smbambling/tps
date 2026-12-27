@@ -1,6 +1,6 @@
 import { MoreHorizontalIcon } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
 import { ApiError, BlockedError, ConflictError, STALE_MESSAGE } from '@/api/client'
@@ -23,13 +23,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils'
 
 export function ConflictBanner({ onReload }: { onReload: () => void }) {
+  // The save that hit the conflict can't go on: focus goes to the way out (M22).
+  const reload = useRef<HTMLButtonElement>(null)
+  useEffect(() => reload.current?.focus(), [])
   return (
     <div
       role="alert"
       className="flex items-center justify-between rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm"
     >
       <span>{STALE_MESSAGE}</span>
-      <Button size="sm" variant="outline" onClick={onReload}>
+      <Button ref={reload} size="sm" variant="outline" onClick={onReload}>
         Reload
       </Button>
     </div>
@@ -157,9 +160,20 @@ export function EditActions({
   onRemove?: () => void
   onDuplicate?: () => void
 }) {
+  const unavailable = flow.blocked || flow.busy || flow.conflict
   return (
     <div className="flex items-center gap-2">
-      <Button size="sm" disabled={flow.blocked || flow.busy || flow.conflict} onClick={() => void flow.save()}>
+      {/* aria-disabled, not disabled: the button keeps keyboard focus while it saves, then
+          reads Confirm save, so the keyboard path is Save, Enter, read, Enter (M22). */}
+      <Button
+        size="sm"
+        data-save=""
+        aria-disabled={unavailable || undefined}
+        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        onClick={() => {
+          if (!unavailable) void flow.save()
+        }}
+      >
         {flow.busy ? 'Saving…' : flow.confirming ? 'Confirm save' : 'Save'}
       </Button>
       <DropdownMenu>
@@ -300,8 +314,9 @@ export function SaveBar({
   onReload: () => void
   className?: string
 }) {
+  const bar = useRef<HTMLDivElement>(null)
   return (
-    <div className={cn('sticky bottom-0 z-10 space-y-2 border-t bg-background py-3', className)}>
+    <div ref={bar} className={cn('sticky bottom-0 z-10 space-y-2 border-t bg-background py-3', className)}>
       {flow.conflict && <ConflictBanner onReload={onReload} />}
       <ErrorNote error={flow.error} />
       {extra}
@@ -316,7 +331,16 @@ export function SaveBar({
         </p>
         <div className="flex items-center gap-2">
           {dirty && (
-            <Button size="sm" variant="ghost" onClick={onDiscard} disabled={flow.busy}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                onDiscard()
+                // Discard goes away with the changes; keep focus in the bar (M22).
+                bar.current?.querySelector<HTMLElement>('[data-save]')?.focus()
+              }}
+              disabled={flow.busy}
+            >
               Discard
             </Button>
           )}

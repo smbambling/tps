@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { useLabels } from '@/api/queries'
 import type {
   EvaluatedInstallation,
+  Finding,
   LifecycleStatus,
   ReleaseLineActivity,
   ReportRollup,
@@ -13,7 +14,7 @@ import type {
   UpdateItem,
 } from '@/api/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { displayVersion, shortVersion } from '@/lib/format'
+import { displayVersion, findingWhere, shortVersion } from '@/lib/format'
 import { findSourcesHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -27,6 +28,31 @@ export function BandIcon({ band, className }: { band: SupportEndsBand; className
   return (
     <span role="img" aria-label={label('SupportEndsBand', band)} className={cn('inline-flex', className)}>
       <StatusIcon tone={BAND_TONE[band]} />
+    </span>
+  )
+}
+
+/** The support-ends band as a badge (colour + shape + word), for a place with no date. */
+export function BandBadge({ band }: { band: SupportEndsBand }) {
+  const { label } = useLabels()
+  const word = label('SupportEndsBand', band)
+  return <StatusBadge tone={BAND_TONE[band]} word={word} label={`Support ends: ${word}`} />
+}
+
+/**
+ * One finding as a line of text that wraps like prose: band shape, "Product 1.2: Support
+ * ended (date) on instance". Used by Needs attention and Where to focus.
+ */
+export function FindingText({ finding: f }: { finding: Finding }) {
+  const { label } = useLabels()
+  const where = findingWhere(f)
+  return (
+    <span className="text-xs">
+      <BandIcon band={f.support_ends_band} className="mr-1 align-[-2px]" />
+      {f.product_display_name}
+      {f.recorded_version && ` ${displayVersion(f.recorded_version)}`}: {label('FindingCode', f.code)}
+      {f.support_end_date && <span className="tabular-nums text-text-muted"> ({f.support_end_date})</span>}
+      {where && <span className="text-text-muted"> {where}</span>}
     </span>
   )
 }
@@ -189,17 +215,30 @@ export function RunwayCell({
   const source = [ruleText && `Set by: ${ruleText}`, note ?? (provider && `Source: ${provider}`)]
     .filter(Boolean)
     .join('\n')
-  return (
-    <span
-      className="inline-flex items-center gap-2 whitespace-nowrap"
-      aria-label={`Support ends: ${date ?? 'no date'} (${bandText}${ruleText ? `, ${ruleText}` : ''}${note ? `. ${note}` : provider ? `, ${provider}` : ''})`}
-      title={source || undefined}
-    >
+  const name = `Support ends: ${date ?? 'no date'} (${bandText}${ruleText ? `, ${ruleText}` : ''}${note ? `. ${note}` : provider ? `, ${provider}` : ''})`
+  const body = (
+    <>
       {showDate && (
         <span className={cn('w-[10ch] font-mono text-xs', !date && 'text-text-muted')}>{date ?? 'No date'}</span>
       )}
       <StatusBadge tone={BAND_TONE[band]} word={bandText} label={`Support ends: ${bandText}`} />
-    </span>
+    </>
+  )
+  const cls = 'inline-flex items-center gap-2 whitespace-nowrap'
+  if (!source)
+    return (
+      <span className={cls} aria-label={name}>
+        {body}
+      </span>
+    )
+  // The rule and source are a focusable tooltip, never a bare `title` (DESIGN §4).
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span tabIndex={0} />} className={cn(cls, 'cursor-help')} aria-label={name}>
+        {body}
+      </TooltipTrigger>
+      <TooltipContent className="whitespace-pre-line">{source}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -265,9 +304,11 @@ export function VersionCell({
   ]
     .filter(Boolean)
     .join('\n')
+  // Same text as shown: no leading v (D-37), no build metadata.
+  const arrowTo = update_to ? shortVersion(update_to) : ''
   const arrowLabel = chart
-    ? `chart ${inst.chart_version} brings ${update_to}`
-    : `update available to ${update_to}`
+    ? `chart ${inst.chart_version} brings ${arrowTo}`
+    : `update available to ${arrowTo}`
   const noChartChip = 'inline-flex h-5 items-center rounded-sm border px-1.5 font-sans text-text-muted'
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs">

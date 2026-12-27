@@ -393,6 +393,8 @@ export interface Finding {
   support_end_date: string | null
   support_end_rule: SupportEndRule | null
   instance_ids: string[]
+  /** Display names of `instance_ids`, same order. */
+  instance_names: string[]
   installation_count: number
 }
 

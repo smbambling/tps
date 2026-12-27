@@ -48,6 +48,7 @@ class Finding(StrictModel):
     support_end_date: date | None
     support_end_rule: SupportEndRule | None
     instance_ids: list[str] = Field(default_factory=list)  # Services tab
+    instance_names: list[str] = Field(default_factory=list)  # display names, same order
     installation_count: int = 1  # Software tab
 
 

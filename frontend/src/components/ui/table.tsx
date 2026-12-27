@@ -35,6 +35,7 @@ function Table({
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const needs = React.useRef<number[]>([])
+  const pendingCols = React.useRef<number | null>(null)
   const [level, setLevel] = React.useState(0)
   const [overflow, setOverflow] = React.useState(false)
   const candidates = (autoHide ?? []).join("|")
@@ -47,10 +48,18 @@ function Table({
     const avail = el.clientWidth
     const need = table.offsetWidth
     if (avail === 0) return
+    // A column step is applied by the parent one render later: until its header cell is
+    // gone, the width still includes it, so don't hide the next column yet.
+    const cols = table.querySelectorAll("thead th").length
+    if (pendingCols.current !== null) {
+      if (cols === pendingCols.current) return
+      pendingCols.current = null
+    }
     setLevel((l) => {
       const at = Math.min(l, max)
       if (need > avail + 1 && at < max) {
         needs.current[at] = need
+        if (at >= FIT_STEPS) pendingCols.current = cols
         return at + 1
       }
       // Grow back only once the width the previous step needed is available again.
@@ -87,7 +96,8 @@ function Table({
       data-fit-icons={level >= 3 ? "" : undefined}
       className={cn(
         "group/table relative w-full rounded-lg border bg-surface",
-        scroll || (overflow && level >= max) ? "overflow-x-auto" : "overflow-x-clip"
+        scroll || (overflow && level >= max) ? "overflow-x-auto" : "overflow-x-clip",
+        overflow && level >= max && "scrollbar-visible pb-0.5"
       )}
     >
       <table

@@ -101,7 +101,7 @@ Rules for working through this plan:
 - [x] Create flows: step bar for catalog product, platform and service (Create now, Back/Next keep values, Review = D-4 preview, steps become tabs after save, session drafts, duplicate check on step 1)
 - [x] Catalog editor moves from the side panel to the main section, with Previous/Next and back link keeping view state; compact source picker (select + description)
 - [x] Copy pass: no middle dots or em dashes as separators, no redundant subtitles, headings name the task
-- [ ] Review checklist (DESIGN.md §10) run on every page; screenshots light theme (checklist run from code and tests; screenshots pending: no browser in the M10 session; moved to M12)
+- [x] Review checklist (DESIGN.md §10) run on every page; screenshots light theme (checklist run from code and tests; screenshots pending: no browser in the M10 session; moved to M12). Done in M22
 
 ## M11: Report pages
 - [x] Service matrix: no horizontal scrolling (services × status, or a Services-tab view)
@@ -110,7 +110,7 @@ Rules for working through this plan:
 - [x] Jira: import page only (drivers move to Settings), proper file picker, plainer wording
 
 ## M12: Review, type safety & Helm catalog help
-- [ ] Review checklist (DESIGN.md §10) on every page in a browser with light-theme screenshots (carried from M10), including the M11 pages, the Version column tags (D-31) and the favicon (still open after M12: no browser tools in the session; also cover the Not in catalog section and the Deprecated chart tag)
+- [x] Review checklist (DESIGN.md §10) on every page in a browser with light-theme screenshots (carried from M10), including the M11 pages, the Version column tags (D-31) and the favicon (still open after M12: no browser tools in the session; also cover the Not in catalog section and the Deprecated chart tag). Done in M22
 - [x] Python static type checking in compose (pyright, ty or pyrefly), strict on `backend/src/tps/domain/` first, `assert_never` for exhaustive `match`; add the command to the wrap-up list
 - [x] Artifact Hub release source `artifacthub:<repo>/<chart>` (D-33): versions, dates, deprecated flag, OCI charts; works in Check source and Refresh evidence
 - [x] Add to catalog from Discover (D-32): Not in catalog group, suggestions from Artifact Hub declared images, endoflife.date / GitHub source guesses, default selection, duplicate name check, Add N to catalog via preview → save
@@ -124,7 +124,7 @@ Rules for working through this plan:
 - [x] Find sources: endoflife.date, Anitya, Artifact Hub and known-link GitHub/GitLab candidates, ranked by the D-34 order, in the catalog Sources tab and for products with no source; Anitya ID in Not in catalog on a clear repository match
 - [x] Only the fields a choice needs (D-35): providers filtered by package type; Artifact Hub fills chart repository URL and name (read-only); "Same as support dates" for New versions; dependent fields (extended support, manual override, Update check) shown only when they apply; same rules in the create steps; dropped values shown in the preview
 - [x] Refresh advisories: prefer `artifacthub:` over `helm` where listed; "Anitya also tracks this" for repository sources
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots, carried from M12 (needs browser tools)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots, carried from M12 (needs browser tools). Done in M22
 
 ## M14: Release line activity and rollup display (D-36, D-37)
 - [x] Domain: release line activity per installation without lifecycle evidence (line, last stable release and date, months since, newest stable line); Quiet line (6 months) and Likely unsupported (12 months) tiers, only when a newer stable line exists; guards for incomplete history (feed fallback, undated releases), chart-owned components and the catalog opt-out
@@ -136,7 +136,7 @@ Rules for working through this plan:
 - [x] Release-line tag worded "newest in 4.2: 4.2.9" (refines D-31); leading `v` dropped in displayed versions; Version tooltip updated
 - [x] Rollup Support ends date taken from the installation that sets the band; "No date" when the band is Unknown (domain, with tests)
 - [x] Tables fit to width (D-38): shrink order, focusable Version hover, "Hidden to fit" in table settings, scrollbar only as the last step
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools). Done in M22
 
 ## M15: Automatic update check per release line (D-39)
 - [x] Domain: line maintenance decision per installation in `domain/currency.py` (lifecycle evidence → line's own history with 2+ releases after its successor → product pattern at half or more of older lines → in-line only), thresholds in `domain/policy.py`, reason text; tests for LTS lines, single backports, parallel products, newest-line-only projects and thin history
@@ -147,7 +147,7 @@ Rules for working through this plan:
 - [x] Integrated-suite row with a single product: version without the product name
 - [x] Tooltips, SPEC, GLOSSARY and DESIGN updated for the new format and rule
 - [x] D-40: an ended or unmaintained line updates to the oldest newer supported (lifecycle) or maintained (history) line, newest overall in parentheses (`4.13.20 → 4.20.55 (5.0.3)`); tests for ended lines, purchased extended support, no supported newer line and history-maintained lines
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots (needs browser tools). Done in M22
 
 ## M16: Home holds the attention lists, Overview holds the tables (D-41)
 - [x] Backend: `GET /report/home` takes `kind` (platform | service) besides `team_id` and pages Where to focus at 10; tests for each kind and the team filter together
@@ -212,3 +212,29 @@ Carries the unchecked browser items from M19 and M20; no new features. Screensho
   - Version hover accessible names doubled periods ("tracked.. Lifecycle")
   - "1 derived components are stale" → "1 derived component is stale"
 - [x] Frontend and backend tests for the fixes; DESIGN updated
+
+## M22: Browser review of every page (carried from M10, M12–M15)
+The M10–M15 checklists were never run in a browser. M16–M20 reworked most of those pages since, so this reviews every page as it is now, not each milestone's before and after. Same method as M21: headless Chromium, light theme, 768, 1024 and 1440, the same dev data before and after any fix.
+- [x] Review checklist (DESIGN.md §10) on every page: Home, Overview tabs, Service matrix, Completed work, platform, service and product detail, Inventory, Catalog list and editor (both tabs), platform and service editors (each tab), create steps (catalog product, platform, service), Jira import, Settings (Teams, Environments, Jira drivers), notifications drawer, 404/502 result pages. REVISE, fixed below; PASS after the fixes
+- [x] States on each page: skeleton loading, the three empty states (nothing yet, no matches, failed), long labels, and fit to width (D-38) at 768. At 768 most tables reach step 5 and scroll (Overview, Service matrix, detail tables, Inventory platforms, Catalog); at 1024 only Overview Software still scrolls (67 px, after Installs hides). The platform detail table on iad-okd-primary overflows by 2 px at 768
+- [x] Items the earlier milestones name: Version column tags and formats (D-31, D-39, D-40, chart wording D-34), the favicon, Not in catalog and the Deprecated chart tag (M12), Find sources and the D-35 field rules (M13), Quiet line and Likely unsupported, the "N updates" rollup and the Support ends "No date" (M14), the hover naming the deciding step (M15). PASS; no deprecated chart in the dev data (the tag is covered by tests). Chart-owned Prometheus and Alertmanager show the declared image tags as is ("3.17.0-distroless")
+- [x] Keyboard path and focus through one create flow and one edit flow (preview → Confirm save → Saved, Discard, 409 "This record changed. Reload it."). REVISE, fixed: focus dropped to the page after Save, Discard and a 409. Still open: focus after Create lands on the page (route change), and Next pressed before the ID suggestion returns says "Fill in ID first" while ID sits under Advanced
+- [x] Fixes:
+  - Home Needs attention and Where to focus: findings wrapped as columns at 768 ("Support / ended", split dates); now one line of text that wraps like prose, with "on <instance names>" instead of "· <instance IDs>" (new `Finding.instance_names` from `domain/report.py`)
+  - Detail pages: findings drop the leading v (`v3.9.1` → `3.9.1`), name instances by display name; "same software as" names instances, not IDs
+  - Platform detail Hosted services: the support-ends band was a bare shape next to the lifecycle badge; now "Support ends" with a worded badge
+  - Overview Software: "Add source" was a text button per row and pushed the action column out at 1024; now a link icon action
+  - Overview and Inventory: a long record name pushed every other column out of view; names truncate at 32ch behind a focusable tooltip (`NameLink`)
+  - Catalog list: Used, Last refresh and the ⋯ menu were out of view at 1024; fixed columns, sources truncate with focusable tooltips, Type then Used hide to fit
+  - Inventory: no table settings or fit to width (actions out of view at 768); each table now has settings, Team then Category or Instances hide to fit. A failed load showed skeletons forever; now Could not load with Retry. No "0 of 0" while a list hasn't loaded (Catalog too)
+  - Fit to width hid two columns when one was enough (the next step ran before the parent removed the first column); it now waits for the column to leave
+  - A table at step 5 keeps its scrollbar visible (overlay scrollbars hid it, so cut-off columns looked clipped)
+  - Bare `title` hovers replaced by focusable tooltips: Support ends source, Catalog sources and refresh message, Inventory instances, Overview host and shared-set notes, unknown Jira driver buttons, `Truncate`
+  - Create step bar left a connector line at the start of its second row at 768 and 1024; connectors show only when the bar fits on one line
+  - Settings Teams editor squeezed its form to 77 px inputs at 768; it stacks below the list until 1024
+  - Home header grew by a line when the assessment date loaded; the date is a skeleton line while loading
+  - Version accessible names kept a leading v ("update available to v1.35.12+k3s1")
+  - Save bar: Save is `aria-disabled` while saving, blocked or after a conflict (keeps focus, turns into Confirm save); a 409 focuses Reload; Discard returns focus to Save
+- [x] Frontend tests for each fix; backend test for `instance_names`; DESIGN updated
+- [x] Notes on O-6 (summary cards on Home and Overview) from the screenshots; the decision stays open. With 8 platforms and 3 services, Home and Overview Platforms open with the same four cards and nearly the same names (Home 9 EOL across both kinds, Platforms 7); at 768 the cards wrap to 2 × 2 and take about 220 px before the first content. On Home the cards are the only overview before two long lists; on Overview they double as the status filter, which "+ Filter" could carry. Home's Ends soon and Unknown cards each name one record. The screenshots don't settle it: keep D-41 until there is more dev data
+- [x] Check off the M10, M12, M13, M14 and M15 review items

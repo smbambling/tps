@@ -8,6 +8,7 @@ import { ConflictBanner, ErrorNote, ReviewPanel } from '@/components/inventory/e
 import { useSaveFlow } from '@/components/inventory/useEditFlow'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 /** The Jira Drivers list (D-26, O-5): values are data, saved with the D-4 save flow. */
@@ -69,16 +70,21 @@ export function DriversEditor({ saved, unknown }: { saved: JiraDrivers; unknown:
           <PlusIcon /> Add value
         </Button>
         {missing.map((u) => (
-          <Button
-            key={u.value}
-            size="sm"
-            variant="outline"
-            className={cn('border-warning text-warning')}
-            onClick={() => setValues([...values, u.value])}
-            title={`${u.ticket_count} stored tickets use this value`}
-          >
-            <PlusIcon /> {u.value} ({u.ticket_count})
-          </Button>
+          <Tooltip key={u.value}>
+            <TooltipTrigger
+              render={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className={cn('border-warning text-warning')}
+                  onClick={() => setValues([...values, u.value])}
+                />
+              }
+            >
+              <PlusIcon /> {u.value} ({u.ticket_count})
+            </TooltipTrigger>
+            <TooltipContent>{`${u.ticket_count} stored tickets use this value`}</TooltipContent>
+          </Tooltip>
         ))}
       </div>
       {flow.preview && <ReviewPanel preview={flow.preview} onClose={flow.reset} />}

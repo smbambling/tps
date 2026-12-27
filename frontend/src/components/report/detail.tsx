@@ -11,6 +11,7 @@ import type {
   RiskSummary,
 } from '@/api/types'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { displayVersion, findingWhere } from '@/lib/format'
 import { productHref } from '@/lib/routes'
 
 import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, UpdatesCount, VersionCell } from './badges'
@@ -77,12 +78,12 @@ export function FindingList({ findings }: { findings: Finding[] }) {
           <Link className="font-medium hover:underline" to={productHref(f.product_id)}>
             {f.product_display_name}
           </Link>
-          <span className="font-mono text-xs tabular-nums">{f.recorded_version ?? '—'}</span>
+          <span className="font-mono text-xs tabular-nums">
+            {f.recorded_version ? displayVersion(f.recorded_version) : 'Not recorded'}
+          </span>
           <span>{label('FindingCode', f.code)}</span>
           {f.support_end_date && <span className="tabular-nums text-text-muted">({f.support_end_date})</span>}
-          {f.instance_ids.length > 0 && (
-            <span className="text-xs text-text-muted">on {f.instance_ids.join(', ')}</span>
-          )}
+          {findingWhere(f) && <span className="text-xs text-text-muted">{findingWhere(f)}</span>}
         </li>
       ))}
     </ul>

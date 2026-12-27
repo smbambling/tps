@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -29,6 +30,41 @@ export function CellTip({
         {children}
       </TooltipTrigger>
       <TooltipContent className="max-w-sm [overflow-wrap:anywhere]">{text}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * A record name that links to its page and truncates past `max-w-[32ch]` in a table
+ * (DESIGN §4: long names truncated with a tooltip). The full name is the link's own
+ * text, and a tooltip on hover or focus once it is cut.
+ */
+export function NameLink({ to, children, className }: { to: string; children: string; className?: string }) {
+  const ref = useRef<HTMLAnchorElement>(null)
+  const [cut, setCut] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const check = () => setCut(el.scrollWidth > el.clientWidth + 1)
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [children])
+  const cls = cn('block max-w-[32ch] truncate hover:underline', className)
+  if (!cut)
+    return (
+      <Link ref={ref} to={to} className={cls}>
+        {children}
+      </Link>
+    )
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Link ref={ref} to={to} />} className={cls}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm [overflow-wrap:anywhere]">{children}</TooltipContent>
     </Tooltip>
   )
 }

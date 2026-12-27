@@ -237,7 +237,9 @@ def service_attention(services: Iterable[EvaluatedService]) -> list[AttentionIte
     """One entry per service; a shared-profile finding is listed once with its instances."""
     out: list[AttentionItem] = []
     for s in sorted(services, key=lambda s: s.sort_key):
-        grouped: dict[tuple[str, ...], tuple[EvaluatedInstallation, FindingCode, list[str]]] = {}
+        grouped: dict[
+            tuple[str, ...], tuple[EvaluatedInstallation, FindingCode, list[str], list[str]]
+        ] = {}
         for inst in s.instances:
             for i in inst.installations:
                 code = finding_code(i)
@@ -249,10 +251,12 @@ def service_attention(services: Iterable[EvaluatedService]) -> list[AttentionIte
                     else ("profile", inst.component_profile_id)
                 )
                 key = (*source, i.parent_installation_id or "", i.installation_id)
-                grouped.setdefault(key, (i, code, []))[2].append(inst.instance_id)
+                entry = grouped.setdefault(key, (i, code, [], []))
+                entry[2].append(inst.instance_id)
+                entry[3].append(inst.display_name)
         findings = [
-            _finding(i, code, instance_ids=ids)
-            for i, code, ids in sorted(grouped.values(), key=lambda g: g[0].sort_key)
+            _finding(i, code, instance_ids=ids, instance_names=names)
+            for i, code, ids, names in sorted(grouped.values(), key=lambda g: g[0].sort_key)
         ]
         if findings:
             out.append(

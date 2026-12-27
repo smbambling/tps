@@ -16,6 +16,7 @@ const finding = {
   support_end_date: '2022-11-10',
   support_end_rule: 'vendor',
   instance_ids: ['irrd-sea', 'irrd-ams'],
+  instance_names: ['IRRd SEA', 'IRRd AMS'],
   installation_count: 1,
 }
 

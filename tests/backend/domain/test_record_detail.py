@@ -24,6 +24,7 @@ def test_service_detail_has_findings_focus_and_work():
     assert d is not None
     [f] = d.findings
     assert f.instance_ids == ["irrd-sea", "irrd-ams"]
+    assert f.instance_names == ["IRRD-SEA", "IRRD-AMS"]  # shown instead of the IDs
     assert {s.rule for s in d.focus} == {R.CRITICAL_LIFECYCLE, R.JIRA_STRAIN}
     assert d.work.ticket_count == 5
     assert [i.record_id for i in d.work.instances] == ["irrd-sea", "irrd-ams"]

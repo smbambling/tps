@@ -1,7 +1,7 @@
 import { useHome } from '@/api/queries'
 import type { RecordKind, SummaryCard } from '@/api/types'
 import { PageHeader, Toolbar } from '@/components/page/Page'
-import { LoadFailed, SkeletonBlock, SkeletonCards } from '@/components/page/States'
+import { LoadFailed, Skeleton, SkeletonBlock, SkeletonCards } from '@/components/page/States'
 import { NeedsAttention } from '@/components/report/controls'
 import { SummaryCards } from '@/components/report/SummaryCards'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
@@ -52,7 +52,14 @@ export function HomePage() {
     <div className="max-w-6xl space-y-4">
       <PageHeader
         title="Home"
-        description={data ? `Assessed ${formatDate(data.meta.assessment_date)}` : undefined}
+        description={
+          data ? (
+            `Assessed ${formatDate(data.meta.assessment_date)}`
+          ) : q.error ? undefined : (
+            // Keeps the header's height while loading, so nothing below moves.
+            <Skeleton className="inline-block h-4 w-36 align-middle" />
+          )
+        }
       />
       <Toolbar>
         <AddFilter

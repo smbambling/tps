@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 
 import { useLabels, usePlatformDetail } from '@/api/queries'
 import { MetaLine, PageHeader, Section } from '@/components/page/Page'
-import { BandIcon, LifecycleBadge } from '@/components/report/badges'
+import { BandBadge, LifecycleBadge } from '@/components/report/badges'
 import {
   AssessmentFacts,
   DetailGrid,
@@ -81,8 +81,9 @@ export function PlatformDetailPage() {
                 <Link className="hover:underline" to={serviceHref(h.service_id)}>
                   {h.service_display_name}
                 </Link>
-                <BandIcon band={h.support_ends_band} />
                 <LifecycleBadge status={h.lifecycle_status} />
+                <span className="text-xs text-text-muted">Support ends</span>
+                <BandBadge band={h.support_ends_band} />
               </span>,
             ])}
           />

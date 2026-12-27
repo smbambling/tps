@@ -1,9 +1,10 @@
-import { PencilIcon, PlusIcon } from 'lucide-react'
+import { LinkIcon, PencilIcon, PlusIcon } from 'lucide-react'
 import { Fragment, useEffect, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { useLabels, usePlatformsView, useServicesView, useSoftwareView } from '@/api/queries'
 import type { EvaluatedInstallation, SnapshotMeta, SummaryCard, SummaryStatus } from '@/api/types'
+import { CellTip, NameLink } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonCards, SkeletonTable } from '@/components/page/States'
@@ -328,9 +329,7 @@ function PlatformsTab() {
                           )}
                         </TableCell>
                         <TableCell className="font-medium">
-                          <Link to={platformHref(p.platform_id)} className="hover:underline">
-                            {p.display_name}
-                          </Link>
+                          <NameLink to={platformHref(p.platform_id)}>{p.display_name}</NameLink>
                         </TableCell>
                         {show('team') && <TableCell className="text-text-muted">{p.team_name}</TableCell>}
                         {show('version') && (
@@ -429,9 +428,7 @@ function ServicesTab() {
                           )}
                         </TableCell>
                         <TableCell className="font-medium">
-                          <Link to={serviceHref(sv.service_id)} className="hover:underline">
-                            {sv.display_name}
-                          </Link>
+                          <NameLink to={serviceHref(sv.service_id)}>{sv.display_name}</NameLink>
                         </TableCell>
                         {show('team') && <TableCell className="text-text-muted">{sv.team_name}</TableCell>}
                         {show('version') && (
@@ -472,17 +469,17 @@ function ServicesTab() {
                                   >
                                     {i.display_name}
                                   </Link>
-                                  <span className="ml-2 text-xs text-text-muted" title={TOOLTIPS.host}>
+                                  <CellTip inline text={TOOLTIPS.host} className="ml-2 text-xs text-text-muted">
                                     on {i.hosting_platform_name}
-                                  </span>
+                                  </CellTip>
                                   {i.profile_shared_with.length > 0 && (
-                                    <span
+                                    <CellTip
+                                      inline
+                                      text={`Same software set as ${i.profile_shared_with.join(', ')}. ${TOOLTIPS.sharedProfile}`}
                                       className="ml-2 text-xs text-text-muted"
-                                      title={TOOLTIPS.sharedProfile}
-                                      aria-label={`same software set as ${i.profile_shared_with.join(', ')}`}
                                     >
                                       ⇄ {i.profile_shared_with.length}
-                                    </span>
+                                    </CellTip>
                                   )}
                                 </TableCell>
                                 {show('team') && <TableCell />}
@@ -605,10 +602,10 @@ function SoftwareTab() {
                           <ExpandButton open={isOpen} onToggle={() => t.toggle(r.product_id)} label={r.display_name} />
                         </TableCell>
                         <TableCell className="font-medium">
-                          <Link to={productHref(r.product_id)} className="hover:underline">
-                            {r.display_name}
-                          </Link>
-                          {r.chart_deprecated && <DeprecatedChartTag pageUrl={r.chart_page_url} />}
+                          <span className="flex min-w-0 items-center">
+                            <NameLink to={productHref(r.product_id)}>{r.display_name}</NameLink>
+                            {r.chart_deprecated && <DeprecatedChartTag pageUrl={r.chart_page_url} />}
+                          </span>
                         </TableCell>
                         {show('installs') && <TableCell className="font-mono text-xs">{r.installation_count}</TableCell>}
                         {show('version') && (
@@ -636,9 +633,9 @@ function SoftwareTab() {
                               <PencilIcon />
                             </IconAction>
                           ) : (
-                            <LinkButton to={catalogEditHref(r.product_id, 'sources')} size="sm" variant="outline">
-                              Add source
-                            </LinkButton>
+                            <IconAction label={`Add a source for ${r.display_name}`} to={catalogEditHref(r.product_id, 'sources')}>
+                              <LinkIcon />
+                            </IconAction>
                           )}
                         </TableCell>
                       </TableRow>

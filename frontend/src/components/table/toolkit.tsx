@@ -1,5 +1,5 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, EllipsisIcon, PlusIcon, Settings2Icon, XIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 import { LinkButton } from '@/components/page/LinkButton'
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,7 @@ import { TableHead, type TableDensity } from '@/components/ui/table'
 
 import { nextSort, type SortState, type useTableSettings } from './tableState'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CellTip } from '@/components/page/CellTip'
 import { cn } from '@/lib/utils'
 
 /*
@@ -136,17 +137,19 @@ export function SortableHead({
   onSort,
   children,
   className,
+  style,
 }: {
   column: string
   sort: SortState
   onSort: (next: SortState) => void
   children: ReactNode
   className?: string
+  style?: CSSProperties
 }) {
   const dir = sort === column ? 'ascending' : sort === `-${column}` ? 'descending' : 'none'
   const Icon = dir === 'ascending' ? ArrowUpIcon : dir === 'descending' ? ArrowDownIcon : ChevronsUpDownIcon
   return (
-    <TableHead aria-sort={dir} className={className}>
+    <TableHead aria-sort={dir} className={className} style={style}>
       <button
         type="button"
         className="inline-flex items-center gap-1 hover:text-text"
@@ -311,10 +314,11 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
 }
 
 /** One line, truncated, the full text in a tooltip. */
+/** One-line text cut to fit; the full text is a focusable tooltip (DESIGN §4, never a bare `title`). */
 export function Truncate({ children, className }: { children: string; className?: string }) {
   return (
-    <span className={cn('block max-w-[28ch] truncate', className)} title={children}>
+    <CellTip text={children} className={cn('max-w-[28ch]', className)}>
       {children}
-    </span>
+    </CellTip>
   )
 }

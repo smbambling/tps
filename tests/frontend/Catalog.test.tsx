@@ -89,6 +89,12 @@ test('list shows sources, usage and refresh status; chips and search filter; Cle
   expect(within(table).getByRole('link', { name: 'RHEL' })).toHaveAttribute('href', '/catalog/rhel')
   expect(row).toHaveTextContent('endoflife.date (rhel)')
   expect(within(row).getByLabelText(/Last refresh: Failed \(endoflife.date rhel: HTTP 500\)/)).toBeInTheDocument()
+  // M22: sources truncate and the refresh message shows in focusable tooltips, never a bare title.
+  expect(within(row).getByLabelText('endoflife.date (rhel)')).toHaveAttribute('tabindex', '0')
+  expect(within(row).getByLabelText('endoflife.date rhel: HTTP 500')).toHaveAttribute('tabindex', '0')
+  expect(table.querySelector('[title]')).toBeNull()
+  // The table may hide Type, then Used, to fit before it scrolls (DESIGN §4).
+  expect(table).toHaveClass('table-fixed')
   expect(within(table).getAllByText('Not tracked').length).toBeGreaterThan(0)
   // D-34: a product with no source links straight to Find sources.
   expect(within(table).getByRole('link', { name: 'Find sources' })).toHaveAttribute(
@@ -379,4 +385,37 @@ test('a release-monitoring.org candidate links to its entry there and to its hom
     'href',
     'https://github.com/prometheus/alertmanager',
   )
+})
+
+test('a narrow catalog hides Type, and only Type, when that is enough; a table that still overflows shows its scrollbar (M22)', async () => {
+  // jsdom has no layout: the table is as wide as its min-width (fixed columns plus the source minimums).
+  const container = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+  let avail = 750
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).dataset.slot === 'table-container' ? avail : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get() {
+      const el = this as HTMLElement
+      return el.tagName === 'TABLE' ? Math.max(avail, parseInt(el.style.minWidth || '0', 10)) : 0
+    },
+  })
+  try {
+    mockApi({ 'GET /catalog/summary': () => [ENTRY] })
+    renderApp('/catalog')
+    const table = await screen.findByRole('table', { name: 'Products' })
+    await waitFor(() => expect(within(table).queryByRole('columnheader', { name: 'Type' })).toBeNull())
+    // The next column waits until Type is gone, so Used stays.
+    expect(within(table).getByRole('columnheader', { name: /Used/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Table settings (Type hidden to fit)' })).toBeInTheDocument()
+    expect(table.parentElement!.className).toContain('overflow-x-clip')
+  } finally {
+    if (container) Object.defineProperty(HTMLElement.prototype, 'clientWidth', container)
+    if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offset)
+  }
 })

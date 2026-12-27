@@ -5,7 +5,7 @@ import type { FocusItem, Page } from '@/api/types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { itemHref } from '@/lib/routes'
 
-import { ColumnHeader, BandIcon } from './badges'
+import { ColumnHeader, FindingText } from './badges'
 import { Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
@@ -74,16 +74,7 @@ export function WhereToFocus({
                       </span>
                     )}
                     {(inlineFindings ? s.findings : []).map((f) => (
-                      <span key={f.installation_id} className="inline-flex items-center gap-1">
-                        <BandIcon band={f.support_ends_band} />
-                        {f.product_display_name} {f.recorded_version}: {label('FindingCode', f.code)}
-                        {f.support_end_date && (
-                          <span className="tabular-nums text-text-muted">({f.support_end_date})</span>
-                        )}
-                        {f.instance_ids.length > 0 && (
-                          <span className="text-text-muted">· {f.instance_ids.join(', ')}</span>
-                        )}
-                      </span>
+                      <FindingText key={f.installation_id} finding={f} />
                     ))}
                   </li>
                 ))}
