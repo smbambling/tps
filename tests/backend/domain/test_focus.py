@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from report_fixtures import inst, lifecycle, platform, service, snap, ticket
 
-from tps.domain import focus, report
+from tps.domain import focus, home, report
 from tps.domain.evaluate import EvidenceIndex
 from tps.schemas.common import FocusFactCode as F
 from tps.schemas.common import FocusRule as R
@@ -232,9 +232,13 @@ def views():
     return s
 
 
+def _items(s, *, team_id=None, kind=None, show_all=True):
+    shown = focus.shown(report.focus_items(s, team_id=team_id), show_all=show_all)
+    return [i for i in shown if kind is None or i.item_type == kind]
+
+
 def test_services_view_counts_shared_profile_finding_once_and_uses_service_jira():
-    v = report.home_view(views(), team_id=None, kind="service", focus_all=True)
-    [item] = v.where_to_focus
+    [item] = _items(views(), kind="service")
     assert item.item_id == "irrd"
     rules = {s.rule: s for s in item.suggestions}
     assert set(rules) == {R.CRITICAL_LIFECYCLE, R.JIRA_STRAIN}
@@ -246,23 +250,20 @@ def test_services_view_counts_shared_profile_finding_once_and_uses_service_jira(
 
 def test_platforms_view_uses_own_facts_and_team_filter():
     s = views()
-    v = report.home_view(s, team_id=None, kind="platform", focus_all=True)
-    assert [(i.item_id, [x.rule for x in i.suggestions]) for i in v.where_to_focus] == [
+    assert [(i.item_id, [x.rule for x in i.suggestions]) for i in _items(s, kind="platform")] == [
         ("old-vm", [R.CRITICAL_LIFECYCLE]),  # never inherits the service's Jira or findings
         ("net-vm", [R.CRITICAL_RESILIENCE]),
     ]
-    v = report.home_view(s, team_id="net", kind="platform", focus_all=True)
-    assert [i.item_id for i in v.where_to_focus] == ["net-vm"]
+    assert [i.item_id for i in _items(s, team_id="net", kind="platform")] == ["net-vm"]
 
 
 def test_shown_filters_to_default_rules_unless_show_all():
-    v = report.home_view(views(), team_id=None, kind="service", focus_all=True)
-    assert [x.rule for x in focus.shown(v.where_to_focus, show_all=False)[0].suggestions] == [
-        R.CRITICAL_LIFECYCLE
-    ]
-    d = report.home_view(views(), team_id=None, kind="service")
-    assert not d.focus_all and d.focus_count == 1
-    assert [x.rule for x in d.where_to_focus[0].suggestions] == [R.CRITICAL_LIFECYCLE]
+    [d] = _items(views(), kind="service", show_all=False)
+    assert [x.rule for x in d.suggestions] == [R.CRITICAL_LIFECYCLE]
+    h = home.home_view(views(), team_id=None)
+    assert not h.focus_all and h.focus_count == 2  # old-vm and irrd, defaults only
+    all_rules = home.home_view(views(), team_id=None, focus_all=True)
+    assert all_rules.focus_all and all_rules.focus_count == 4
 
 
 def _many(n: int, team_id: str):
@@ -277,11 +278,9 @@ def _many(n: int, team_id: str):
     ]
 
 
-@pytest.mark.parametrize(
-    ("kind", "team_id", "total"),
-    [("platform", None, 14), ("platform", "net", 2), ("service", None, 1), (None, "ops", 13)],
-)
-def test_home_pages_where_to_focus_at_ten_per_kind_and_team(kind, team_id, total):
+@pytest.mark.parametrize(("team_id", "total"), [(None, 15), ("net", 2), ("ops", 13)])
+def test_home_shows_the_first_five_focus_records_and_pages_the_rest(team_id, total):
+    """D-46: the first 5 records on Home, with the total; focus_page reaches the rest."""
     s = snap(
         [*_many(12, "ops"), *_many(2, "net")],
         [
@@ -294,18 +293,15 @@ def test_home_pages_where_to_focus_at_ten_per_kind_and_team(kind, team_id, total
         ],
         evidence=EV,
     )
-    first = report.home_view(s, team_id=team_id, kind=kind)
-    assert first.focus_page.page_size == report.HOME_FOCUS_PAGE_SIZE == 10
+    first = home.home_view(s, team_id=team_id)
+    assert first.focus_page.page_size == home.FOCUS_PAGE_SIZE == 5
     assert first.focus_page.total == total
-    assert len(first.where_to_focus) == min(10, total)
-    rest = report.home_view(s, team_id=team_id, kind=kind, focus_page=2).where_to_focus
-    rest = rest if total > 10 else []  # a page past the end clamps to the last one
-    assert len(rest) == max(0, total - 10)
-    seen = [i.item_id for i in first.where_to_focus + rest]
-    assert len(set(seen)) == total
-    assert all(kind is None or i.item_type == kind for i in first.where_to_focus)
-    # Needs attention stays whole.
-    assert len(first.needs_attention) == total
-    assert report.home_view(s, team_id=team_id, kind=kind, focus_page=99).focus_page.page == (
-        2 if total > 10 else 1
-    )
+    assert len(first.where_to_focus) == min(5, total)
+    pages = -(-total // 5)
+    seen = [
+        i.item_id
+        for n in range(1, pages + 1)
+        for i in home.home_view(s, team_id=team_id, focus_page=n).where_to_focus
+    ]
+    assert len(seen) == len(set(seen)) == total
+    assert home.home_view(s, team_id=team_id, focus_page=99).focus_page.page == pages

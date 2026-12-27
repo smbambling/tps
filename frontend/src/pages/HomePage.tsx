@@ -1,39 +1,24 @@
+import { Link } from 'react-router'
+
 import { useHome } from '@/api/queries'
-import type { RecordKind, SummaryCard } from '@/api/types'
 import { PageHeader, Toolbar } from '@/components/page/Page'
-import { LoadFailed, Skeleton, SkeletonBlock, SkeletonCards } from '@/components/page/States'
-import { NeedsAttention } from '@/components/report/controls'
-import { SummaryCards } from '@/components/report/SummaryCards'
+import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
+import { CompletedWorkPanel, PlatformsPanel, ServicesPanel, SummaryLine, SupportEndsPanel } from '@/components/report/home'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
+import { buttonVariants } from '@/components/ui/button'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
-const KINDS = [
-  { value: '', label: 'All', of: 'platforms and services' },
-  { value: 'platform', label: 'Platforms', of: 'platforms' },
-  { value: 'service', label: 'Services', of: 'services' },
-] as const
-
-/** A Home card opens the Overview tab holding its records, filtered to its status. */
-function cardHref(card: SummaryCard, team: string): string {
-  const tab = card.parts.some((p) => p.kind === 'platform') || card.count === 0 ? 'platforms' : 'services'
-  const params = new URLSearchParams({ status: card.status })
-  if (team) params.set('team_id', team)
-  return `/overview/${tab}?${params}`
-}
-
 /**
- * Home (D-29, D-41): summary cards, Where to focus across platforms and services in the
- * backend's order and paging, then Needs attention as the full list of findings. The only
- * page with these two lists; Overview links here with the same team and kind.
+ * Home, the leadership view (D-46): a summary line, Support ends, Completed work by month,
+ * Status by service, Platforms most at risk and the first records of Where to focus. Every
+ * number comes from `GET /report/home` (domain/home.py); this page only lays it out.
  */
 export function HomePage() {
-  const [state, update] = usePreservedViewState('home', { team_id: '', kind: '', focus_all: '', focus_page: '1' })
-  const kind = KINDS.find((k) => k.value === state.kind) ?? KINDS[0]
+  const [state, update] = usePreservedViewState('home', { team_id: '', focus_all: '', focus_page: '1' })
   const q = useHome({
     team_id: state.team_id || undefined,
-    kind: (kind.value || undefined) as RecordKind | undefined,
     focus_page: Number(state.focus_page) || 1,
     focus_all: state.focus_all === '1',
   })
@@ -46,8 +31,7 @@ export function HomePage() {
       label: `Team: ${teams.find((t) => t.team_id === state.team_id)?.display_name ?? state.team_id}`,
       onRemove: () => update({ team_id: '', focus_page: '1' }),
     })
-  if (kind.value)
-    active.push({ key: 'kind', label: `Kind: ${kind.label}`, onRemove: () => update({ kind: '', focus_page: '1' }) })
+  const clear = () => update({ team_id: '', focus_page: '1' })
   return (
     <div className="max-w-6xl space-y-4">
       <PageHeader
@@ -71,29 +55,48 @@ export function HomePage() {
               onChange: (v) => update({ team_id: v, focus_page: '1' }),
               options: [{ value: '', label: 'All teams' }, ...teams.map((t) => ({ value: t.team_id, label: t.display_name }))],
             },
-            {
-              key: 'kind',
-              label: 'Kind',
-              value: kind.value,
-              onChange: (v) => update({ kind: v, focus_page: '1' }),
-              options: KINDS.map((k) => ({ value: k.value, label: k.label })),
-            },
           ]}
         />
-        <ActiveFilters filters={active} onClearAll={() => update({ team_id: '', kind: '', focus_page: '1' })} />
+        <ActiveFilters filters={active} onClearAll={clear} />
       </Toolbar>
       {!data ? (
         q.error ? (
           <LoadFailed what="Home" error={q.error} onRetry={() => void q.refetch()} />
         ) : (
-          <>
-            <SkeletonCards />
-            <SkeletonBlock lines={5} />
-          </>
+          <div aria-busy className="space-y-4">
+            <Skeleton className="h-12 w-full" />
+            <SkeletonBlock lines={8} />
+            <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+              <SkeletonBlock lines={8} />
+              <SkeletonBlock lines={8} />
+            </div>
+            <SkeletonBlock lines={6} />
+          </div>
+        )
+      ) : data.summary.record_count === 0 ? (
+        state.team_id ? (
+          <EmptyNoMatches onClear={clear} />
+        ) : (
+          <EmptyNothing
+            title="No platforms or services yet"
+            action={
+              <Link className={buttonVariants({ size: 'sm', variant: 'outline' })} to="/inventory">
+                Open Inventory
+              </Link>
+            }
+          >
+            Add the first in Inventory; Home then shows their support dates and completed work.
+          </EmptyNothing>
         )
       ) : (
         <>
-          <SummaryCards cards={data.summary} of={kind.of} href={(c) => cardHref(c, state.team_id)} />
+          <SummaryLine summary={data.summary} team_id={state.team_id} />
+          <SupportEndsPanel data={data.support_ends} />
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <CompletedWorkPanel data={data.completed_work} />
+            <ServicesPanel rows={data.services} total={data.service_total} team_id={state.team_id} />
+          </div>
+          <PlatformsPanel rows={data.platforms} total={data.platform_total} team_id={state.team_id} />
           <WhereToFocus
             items={data.where_to_focus}
             count={data.focus_count}
@@ -101,9 +104,7 @@ export function HomePage() {
             onPage={(n) => update({ focus_page: String(n) })}
             showAll={state.focus_all === '1'}
             onShowAll={(v) => update({ focus_all: v ? '1' : '', focus_page: '1' })}
-            inlineFindings={false}
           />
-          <NeedsAttention items={data.needs_attention} count={data.needs_attention_count} />
         </>
       )}
     </div>

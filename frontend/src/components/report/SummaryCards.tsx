@@ -20,7 +20,7 @@ const BAR: Record<SummaryStatus, string> = {
   gray: 'bg-neutral',
 }
 
-function UpdateIcon() {
+export function UpdateIcon() {
   return (
     <svg viewBox="0 0 12 12" aria-hidden className="size-3 shrink-0 text-primary" data-shape="arrow">
       <path d="M1 6h8M6 2.5 9.5 6 6 9.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />

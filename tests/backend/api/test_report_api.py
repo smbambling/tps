@@ -11,7 +11,7 @@ def test_overview_tabs_and_completed_work(client, seeded):
 
     platforms = client.get("/api/v1/report/overview/platforms", params={"team_id": "ops"}).json()
     assert platforms["page"] == {"page": 1, "page_size": 50, "total": 2}
-    assert (platforms["needs_attention_count"], platforms["focus_count"]) == (0, 0)
+    assert platforms["focus_count"] == 0 and "needs_attention_count" not in platforms
     assert "needs_attention" not in platforms and "where_to_focus" not in platforms
     assert platforms["platform_rollup"]["gray_count"] == 2
     assert [c["status"] for c in platforms["summary"]] == ["red", "amber", "update", "gray"]
@@ -89,21 +89,33 @@ def test_record_detail_pages(client, seeded):
 
 def test_home(client, seeded):
     h = client.get("/api/v1/report/home", params={"team_id": "ops"}).json()
-    assert set(h) >= {
+    assert set(h) == {
+        "meta",
         "summary",
-        "platform_rollup",
-        "service_rollup",
-        "where_to_focus",
-        "needs_attention",
-        "focus_page",
+        "support_ends",
+        "completed_work",
+        "services",
+        "service_total",
+        "platforms",
+        "platform_total",
+        "focus_all",
         "focus_count",
-        "needs_attention_count",
+        "focus_page",
+        "where_to_focus",
     }
-    assert h["focus_page"]["page_size"] == 10
+    assert [s["status"] for s in h["summary"]["statuses"]] == ["red", "amber", "update", "gray"]
+    assert set(h["support_ends"]) == {
+        "ended",
+        "upcoming",
+        "no_date",
+        "upcoming_months",
+        "scale_months",
+    }
+    assert len(h["completed_work"]["months"]) == 12 and len(h["completed_work"]["quarters"]) == 4
+    assert h["focus_page"]["page_size"] == 5
     k = client.get(
-        "/api/v1/report/home",
-        params={"team_id": "ops", "kind": "service", "focus_page": 2, "focus_all": "true"},
+        "/api/v1/report/home", params={"team_id": "ops", "focus_page": 2, "focus_all": "true"}
     ).json()
-    assert k["kind"] == "service" and k["focus_all"] is True
-    assert all(i["item_type"] == "service" for i in k["needs_attention"])
-    assert client.get("/api/v1/report/home", params={"kind": "software"}).status_code == 422
+    assert k["focus_all"] is True
+    # The record-kind filter left Home (D-46): the parameter is ignored.
+    assert client.get("/api/v1/report/home", params={"kind": "software"}).status_code == 200

@@ -1,4 +1,4 @@
-import type { CatalogRefresh, LifecycleStatus, SupportEndsBand } from '@/api/types'
+import type { CatalogRefresh, LifecycleStatus, SupportEndsBand, WorkMixEntry } from '@/api/types'
 
 /** Presentation only: maps a backend status to one of the four tones (D-30). */
 export type StatusTone = 'error' | 'warning' | 'success' | 'neutral'
@@ -26,3 +26,12 @@ export const REFRESH_TONE: Record<CatalogRefresh, StatusTone> = {
   no_sources: 'neutral',
 }
 
+
+// Work-type fills: shades of the primary colour plus a neutral for unspecified. Never status
+// colours (DESIGN.md §2); the counts written next to the bars carry the meaning.
+export const WORK_FILL: Record<WorkMixEntry['work_type'], string> = {
+  feature: 'bg-primary',
+  maintenance: 'bg-primary/55',
+  unplanned: 'bg-primary/25',
+  unspecified: 'bg-border-strong',
+}

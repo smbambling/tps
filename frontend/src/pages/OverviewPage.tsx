@@ -374,7 +374,7 @@ function PlatformsTab() {
         )
       ) : (
         <>
-          <HomeCounts findings={data.needs_attention_count} focus={data.focus_count} team_id={t.state.team_id} kind="platform" />
+          <HomeCounts focus={data.focus_count} team_id={t.state.team_id} />
           {data.rows.length === 0 ? (
             <Empty
               t={t}
@@ -491,7 +491,7 @@ function ServicesTab() {
         )
       ) : (
         <>
-          <HomeCounts findings={data.needs_attention_count} focus={data.focus_count} team_id={t.state.team_id} kind="service" />
+          <HomeCounts focus={data.focus_count} team_id={t.state.team_id} />
           {data.rows.length === 0 ? (
             <Empty
               t={t}
@@ -729,7 +729,7 @@ function SoftwareTab() {
         )
       ) : (
         <>
-          <HomeCounts findings={data.needs_attention_count} focus={data.focus_count} team_id={t.state.team_id} kind="" />
+          <HomeCounts focus={data.focus_count} team_id={t.state.team_id} />
           {data.rows.length === 0 ? (
             <Empty
               t={t}

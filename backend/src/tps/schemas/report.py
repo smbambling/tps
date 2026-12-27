@@ -110,8 +110,7 @@ class PlatformsView(StrictModel):
     status: SummaryStatus | None = None
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
-    needs_attention_count: int = Field(description="Findings on Home for this team and kind.")
-    focus_count: int = Field(description="Default focus suggestions on Home (D-41).")
+    focus_count: int = Field(description="Default focus suggestions on Home for this team (D-46).")
     page: Page
     rows: list[EvaluatedPlatform]
 
@@ -130,8 +129,7 @@ class ServicesView(StrictModel):
     status: SummaryStatus | None = None
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
-    needs_attention_count: int = Field(description="Findings on Home for this team and kind.")
-    focus_count: int = Field(description="Default focus suggestions on Home (D-41).")
+    focus_count: int = Field(description="Default focus suggestions on Home for this team (D-46).")
     page: Page
     rows: list[EvaluatedService]
     software_counts: dict[str, ServiceSoftwareCounts] = Field(
@@ -172,8 +170,7 @@ class SoftwareView(StrictModel):
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
     installation_rollup: ReportRollup
-    needs_attention_count: int = Field(description="Findings on Home for this team, all kinds.")
-    focus_count: int = Field(description="Default focus suggestions on Home, all kinds.")
+    focus_count: int = Field(description="Default focus suggestions on Home for this team (D-46).")
     page: Page
     rows: list[SoftwareRow]
 
@@ -203,23 +200,120 @@ class CompletedWorkRow(StrictModel):
 CompletedWorkSort = Literal["most_tickets", "fewest_tickets", "name"]
 
 
+# --- Home, the leadership view (D-46): counts and dates only, every one from domain/home.py.
+
+
+class HomeStatusCount(StrictModel):
+    """Records (platforms and services) with one summary status; an update also counts
+    under its band, as on the Overview cards (D-30)."""
+
+    status: SummaryStatus
+    count: int
+    platform_count: int
+    service_count: int
+
+
+class HomeSummary(StrictModel):
+    statuses: list[HomeStatusCount]  # EOL, Ends soon, Updates, Unknown
+    record_count: int
+    platform_count: int
+    service_count: int
+    installation_count: int  # each installation once (a shared software set once)
+    dated_installation_count: int  # of those, with a support end date
+
+
+class RecordRef(StrictModel):
+    kind: Literal["platform", "service"]
+    record_id: str
+    display_name: str
+
+
+class SupportVersion(StrictModel):
+    """One product version (major.minor, else as recorded) and the records it runs on."""
+
+    product_id: str
+    product_display_name: str
+    version: str | None
+    support_ends_band: SupportEndsBand
+    support_end_date: date | None
+    months_past_end: int | None = Field(
+        default=None, description="Full calendar months from the end date to the assessment."
+    )
+    records: list[RecordRef]
+    platform_count: int
+    service_count: int
+
+
+class HomeSupportEnds(StrictModel):
+    ended: list[SupportVersion] = Field(description="Support ended, oldest end first.")
+    upcoming: list[SupportVersion] = Field(description="Ends within `upcoming_months`.")
+    no_date: list[SupportVersion] = Field(description="No support date (Unknown).")
+    upcoming_months: int
+    scale_months: int = Field(description="The bars' scale: longer runs are drawn full.")
+
+
+class WorkMonth(StrictModel):
+    month: date  # first day of the month
+    ticket_count: int
+    work_mix: list[WorkMixEntry]
+
+
+class WorkQuarter(StrictModel):
+    """Three consecutive months of the window, with the unplanned share of its tickets."""
+
+    first_month: date
+    last_month: date
+    ticket_count: int
+    unplanned_count: int
+    unplanned_percent: int
+
+
+class HomeCompletedWork(StrictModel):
+    """Tickets resolved in the last 12 calendar months, each counted once."""
+
+    first_month: date
+    last_month: date
+    ticket_count: int
+    months: list[WorkMonth]
+    quarters: list[WorkQuarter]
+
+
+class HomeRecordRow(StrictModel):
+    """One row of Status by service or Platforms most at risk (top 5 by `sort_key`)."""
+
+    kind: Literal["platform", "service"]
+    record_id: str
+    display_name: str
+    team_name: str
+    support_ends_band: SupportEndsBand
+    earliest_support_end_date: date | None
+    software: ReportRollup = Field(
+        description="Support-ends bands, each product once at its most-at-risk installation."
+    )
+    eol_versions: list[str] = Field(description='Support ended, e.g. "PostgreSQL 9.0".')
+    oldest_end_date: date | None = Field(description="Earliest end among the EOL versions.")
+    product_count: int
+    instance_count: int  # services; 0 for platforms
+    ticket_count: int  # last 12 months, as Completed work by month
+    unplanned_count: int
+
+
 class HomeView(StrictModel):
-    """Home (D-29, D-41): headline numbers, then Where to focus across platforms and
-    services (one ordering, paged), then Needs attention as the full list of findings.
-    The only page with these two lists; `kind` narrows the whole page."""
+    """Home (D-46): summary line, Support ends, Completed work by month, Status by
+    service, Platforms most at risk, Where to focus (first records, paged)."""
 
     meta: SnapshotMeta
-    kind: Literal["platform", "service"] | None = None
-    summary: list[SummaryCard]
-    platform_rollup: ReportRollup
-    service_rollup: ReportRollup
-    installation_rollup: ReportRollup
+    summary: HomeSummary
+    support_ends: HomeSupportEnds
+    completed_work: HomeCompletedWork
+    services: list[HomeRecordRow]
+    service_total: int
+    platforms: list[HomeRecordRow]
+    platform_total: int
     focus_all: bool = Field(description='"Show other rules": every rule, not only defaults.')
     focus_count: int = Field(description="Suggestions on view across all focus pages.")
     focus_page: Page = Field(description="Paging over records in Where to focus.")
     where_to_focus: list[FocusItem]
-    needs_attention_count: int = Field(description="Findings across all records.")
-    needs_attention: list[AttentionItem]
 
 
 # --- Record detail pages (D-29): one record with everything already computed. ---

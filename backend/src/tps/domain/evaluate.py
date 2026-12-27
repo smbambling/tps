@@ -44,6 +44,7 @@ from tps.schemas.snapshot import (
     ReportSnapshot,
     SnapshotProduct,
     SnapshotTeam,
+    SnapshotTicket,
     UpdateItem,
 )
 
@@ -622,6 +623,28 @@ def work_summaries(
     return out
 
 
+def snapshot_tickets(
+    tickets: Sequence[JiraTicket], cmap: jira.ComponentMap
+) -> list[SnapshotTicket]:
+    """Each attributed ticket once, with the records it counts for (Home by month, D-46).
+    Unattributed tickets count nowhere, as in Completed work."""
+    out: list[SnapshotTicket] = []
+    for t in jira.dedupe_tickets(tickets):
+        a = jira.attribute(t, cmap)
+        if not a.is_attributed:
+            continue
+        out.append(
+            SnapshotTicket(
+                key=t.key,
+                resolved_on=t.resolved_at.date() if t.resolved_at else None,
+                work_type=t.work_type,
+                service_ids=sorted(a.service_ids),
+                platform_ids=sorted(a.platform_ids),
+            )
+        )
+    return out
+
+
 # --- Snapshot ---
 
 
@@ -679,5 +702,6 @@ def build_snapshot(
         ],
         platforms=evaluated_platforms,
         services=evaluated_services,
-        work_summaries=work_summaries(tickets, component_map(platforms, services)),
+        work_summaries=work_summaries(tickets, cmap := component_map(platforms, services)),
+        tickets=snapshot_tickets(tickets, cmap),
     )

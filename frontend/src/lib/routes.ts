@@ -13,8 +13,14 @@ export const findSourcesHref = (id: string) => `${catalogEditHref(id, 'sources')
 export const platformEditHref = (id: string) => `/edit/platform/${encodeURIComponent(id)}`
 export const serviceEditHref = (id: string) => `/edit/service/${encodeURIComponent(id)}`
 
-/** Home's view for a team and record kind (D-41); empty values clear what Home had stored. */
-export function homeHref(team_id: string, kind: 'platform' | 'service' | ''): string {
-  // focus_all is reset too: the counts on Overview are of the default suggestions (D-41).
-  return `/?${new URLSearchParams({ team_id, kind, focus_all: '', focus_page: '' })}`
+/** Home's view for a team (D-46); empty values clear what Home had stored. */
+export function homeHref(team_id: string): string {
+  // focus_all is reset too: the count on Overview is of the default suggestions (D-41).
+  return `/?${new URLSearchParams({ team_id, focus_all: '', focus_page: '' })}`
+}
+
+/** An Overview tab filtered to a status and team (Home's summary line, D-46). */
+export function overviewHref(tab: 'platforms' | 'services' | 'software', params: Record<string, string> = {}): string {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v))
+  return `/overview/${tab}${q.size ? `?${q}` : ''}`
 }

@@ -53,12 +53,16 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 13. **Release line activity for charts (D-44):** a chart row with no lifecycle evidence gets Quiet line and Likely unsupported from its own chart versions (major.minor lines), and a chart-owned component whose product has no lifecycle evidence gets them from its product's releases. The chart upgrade stays the component's update arrow (D-34); the tiers are facts beside it. Where to focus cites the chart, or the component with its chart.
 
 ## 4. Report views
-- **Home** (D-41) is the only page with *Where to focus* and *Needs attention*, across platforms and services.
-  - Filters: team and record kind (All / Platforms / Services), kept in Home's view state; the kind narrows the whole page.
-  - Where to focus pages at 10 records and keeps "Show other rules". Findings are listed only in Needs attention; focus suggestions cite their finding counts.
+- **Home** (D-46) is the leadership view, for the team filter (kept in Home's view state). Counts and dates only, every one computed in `domain/home.py`:
+  - **Summary line:** platforms and services by status (EOL, Ends soon, Updates available, Unknown; an update also counts under its band) of N records, and "N of M installations have support dates" (each installation once; a shared software set once). Each number links to the Overview tab holding its records, filtered to its status.
+  - **Support ends:** each product version (major.minor, else as recorded) past its end of support, with where it runs (one record by name, else "N platforms"), its end date and full calendar months past end, oldest first; then versions ending in the next 12 months, and versions with no support date.
+  - **Completed work by month:** the 12 calendar months up to the assessment date, tickets by work type, each ticket once however many records it is attributed to (no matching component or no resolved date: left out); the unplanned share of each three-month group (count and %).
+  - **Status by service** and **Platforms most at risk:** the first 5 in the report's risk order (`sort_key`), with the total: software by support-ends band (each product once at its most-at-risk installation), the EOL versions by name, the oldest end date (services) or the record's support ends (platforms), products and instances, tickets and unplanned tickets in the last 12 months.
+  - **Where to focus:** the default suggestions, 5 records a page, with the total and "Show other rules"; each suggestion shows its findings.
+  - Home has no summary cards, no Needs attention list and no record-kind filter.
 - **Overview** has three tabs: **Platforms**, **Services**, and **Software**. Each is tables only: summary cards (the status filter), toolbar, table, with its own pagination.
   - Each tab can be filtered by team.
-  - One line above the table gives the tab's counts and links to Home with the same team and kind: "1 finding, 1 focus suggestion on Home". The Software tab links with kind All. Hidden when both are 0. The counts are computed by the backend with Home's rules, so they match Home's lists.
+  - One line above the table gives Home's default focus suggestions for the same team and links there: "2 focus suggestions on Home". Hidden when 0. Computed by the backend with Home's rules, so it matches Home.
 - **Services** keep their nesting. Each service and instance row also counts its software by support-ends band, each product once at its most-at-risk installation (D-45).
 - **Software** lists every installation of a product, including all OpenShift installations, and shows only the most-at-risk version, with no "+2".
 - **Platform rows:**
@@ -81,7 +85,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
   - Don't repeat the same finding.
 - **Update indicators** live in the Version column (e.g. `15.2 → 15.20`), not in a separate column.
 - **Assessment labels** use the editor's dropdown values. For documentation these are: Not assessed, None, Basic, Operational, Complete and current.
-- **Where to focus:** a small section on Home of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28; placement and paging in D-41.
+- **Where to focus:** a small section on Home of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28; placement and paging in D-46.
 - No offline, Markdown, or print export in v1 (D-6).
 
 ## 5. Business rules

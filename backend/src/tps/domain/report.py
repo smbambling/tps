@@ -1,5 +1,5 @@
-"""Report views over a snapshot (pure): team filter, rollups, Needs attention,
-Software rows, Completed work, pagination."""
+"""Report views over a snapshot (pure): team filter, rollups, findings, Software rows,
+Completed work, Where to focus, pagination. Home is `domain/home.py` (D-46)."""
 
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
@@ -22,7 +22,6 @@ from tps.schemas.report import (
     CompletedWorkView,
     Finding,
     FocusItem,
-    HomeView,
     HostedInstance,
     Page,
     PlatformDetail,
@@ -50,9 +49,6 @@ from tps.schemas.snapshot import (
 )
 
 DEFAULT_PAGE_SIZE = 50
-HOME_FOCUS_PAGE_SIZE = 10
-
-RecordKind = Literal["platform", "service"]
 
 
 def meta(snap: ReportSnapshot) -> SnapshotMeta:
@@ -205,14 +201,14 @@ def filter_status[T](
     return [row for row, rec in zip(rows, records, strict=True) if has_status(rec, status)]
 
 
-# --- Needs attention ---
+# --- Findings (detail pages; Where to focus cites them) ---
 
 
 def finding_code(inst: EvaluatedInstallation) -> FindingCode | None:
     """The single most severe finding for an installation, or None.
 
     Red covers EOL with a date, so one installation never yields two findings.
-    Update availability and Gray/Unknown are not Needs-attention findings.
+    Update availability and Gray/Unknown are not findings.
     """
     if inst.support_ends_band == SupportEndsBand.RED:
         return FindingCode.SUPPORT_ENDED
@@ -341,15 +337,13 @@ def platforms_view(
     records = [platform_record(p) for p in platforms]
     shown = [p for p in filter_status(platforms, records, status) if matches(q, *platform_texts(p))]
     pg, rows = paginate(shown, page, page_size)
-    lists = attention_lists(snap, team_id=team_id, kind="platform")
     return PlatformsView(
         meta=meta(snap),
         summary=summary_cards(records),
         status=status,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
-        needs_attention_count=lists.finding_count,
-        focus_count=lists.focus_count(show_all=False),
+        focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,
         rows=rows,
     )
@@ -384,7 +378,6 @@ def services_view(
     records = [service_record(s) for s in services]
     shown = [s for s in filter_status(services, records, status) if matches(q, *service_texts(s))]
     pg, rows = paginate(shown, page, page_size)
-    lists = attention_lists(snap, team_id=team_id, kind="service")
     return ServicesView(
         meta=meta(snap),
         summary=summary_cards(records),
@@ -393,8 +386,7 @@ def services_view(
         installation_rollup=installation_rollup(
             i for s in services for inst in s.instances for i in inst.installations
         ),
-        needs_attention_count=lists.finding_count,
-        focus_count=lists.focus_count(show_all=False),
+        focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,
         rows=rows,
         software_counts={r.service_id: service_software_counts(r) for r in rows},
@@ -471,8 +463,6 @@ def software_view(
     records = [software_record(r) for r in rows]
     shown = [r for r in filter_status(rows, records, status) if matches(q, *software_texts(r))]
     pg, page_rows = paginate(shown, page, page_size)
-    # D-41: the way back links to Home with kind All, so the counts are Home's for all kinds.
-    lists = attention_lists(snap, team_id=team_id, kind=None)
     return SoftwareView(
         meta=meta(snap),
         summary=summary_cards(records),
@@ -480,8 +470,7 @@ def software_view(
         installation_rollup=installation_rollup(
             u.installation for r in rows for u in r.installations
         ),
-        needs_attention_count=lists.finding_count,
-        focus_count=lists.focus_count(show_all=False),
+        focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,
         rows=page_rows,
     )
@@ -616,80 +605,24 @@ def completed_work(
     return CompletedWorkView(meta=meta(snap), work_type=work_type, sort=sort, rows=rows)
 
 
-# --- Home (D-29, D-41) ---
+# --- Where to focus (D-18, D-41, D-46): Home lists it; Overview counts it ---
 
 
-class AttentionLists(NamedTuple):
-    """Home's two lists for one team and record kind; Overview counts come from here too."""
-
-    platforms: list[EvaluatedPlatform]
-    services: list[EvaluatedService]
-    needs_attention: list[AttentionItem]
-    where_to_focus: list[FocusItem]
-
-    @property
-    def finding_count(self) -> int:
-        return sum(len(a.findings) for a in self.needs_attention)
-
-    def focus_count(self, *, show_all: bool) -> int:
-        return sum(len(i.suggestions) for i in focus.shown(self.where_to_focus, show_all=show_all))
-
-
-def attention_lists(
-    snap: ReportSnapshot, *, team_id: str | None, kind: RecordKind | None
-) -> AttentionLists:
-    platforms = [
-        p for p in snap.platforms if kind in (None, "platform") and _team_ok(p.team_id, team_id)
-    ]
-    services = [
-        s for s in snap.services if kind in (None, "service") and _team_ok(s.team_id, team_id)
-    ]
-    p_attention = platform_attention(platforms)
-    s_attention = service_attention(services)
+def focus_items(snap: ReportSnapshot, *, team_id: str | None) -> list[FocusItem]:
+    """Every record's suggestions for one team, platforms and services in one ordering."""
+    platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
+    services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     work = focus.all_work(snap.work_summaries)
-    return AttentionLists(
-        platforms=platforms,
-        services=services,
-        needs_attention=p_attention + s_attention,
-        where_to_focus=focus.focus(
-            focus.platform_inputs(platforms, p_attention, work)
-            + focus.service_inputs(services, s_attention, work)
-        ),
+    return focus.focus(
+        focus.platform_inputs(platforms, platform_attention(platforms), work)
+        + focus.service_inputs(services, service_attention(services), work)
     )
 
 
-def home_view(
-    snap: ReportSnapshot,
-    *,
-    team_id: str | None,
-    kind: RecordKind | None = None,
-    focus_page: int = 1,
-    focus_all: bool = False,
-) -> HomeView:
-    lists = attention_lists(snap, team_id=team_id, kind=kind)
-    platforms, services = lists.platforms, lists.services
-    shown = focus.shown(lists.where_to_focus, show_all=focus_all)
-    last = max(1, -(-len(shown) // HOME_FOCUS_PAGE_SIZE))
-    pg, focus_rows = paginate(shown, min(focus_page, last), HOME_FOCUS_PAGE_SIZE)
-    return HomeView(
-        meta=meta(snap),
-        kind=kind,
-        summary=summary_cards(
-            [platform_record(p) for p in platforms] + [service_record(s) for s in services]
-        ),
-        platform_rollup=owner_rollup(platforms),
-        service_rollup=owner_rollup(services),
-        installation_rollup=installation_rollup(
-            [i for p in platforms for i in p.installations]
-            + [i for s in services for inst in s.instances for i in inst.installations]
-        ),
-        focus_all=focus_all,
-        focus_count=sum(len(i.suggestions) for i in shown),
-        focus_page=pg,
-        where_to_focus=focus_rows,
-        needs_attention_count=lists.finding_count,
-        needs_attention=lists.needs_attention,
-    )
+def home_focus_count(snap: ReportSnapshot, *, team_id: str | None) -> int:
+    """The default suggestions on Home for this team: Overview's way-back line."""
+    shown = focus.shown(focus_items(snap, team_id=team_id), show_all=False)
+    return sum(len(i.suggestions) for i in shown)
 
 
 # --- Record detail pages (D-29) ---

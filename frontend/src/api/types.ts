@@ -446,7 +446,6 @@ export interface PlatformsView {
   status: SummaryStatus | null
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
-  needs_attention_count: number
   focus_count: number
   page: Page
   rows: EvaluatedPlatform[]
@@ -458,7 +457,6 @@ export interface ServicesView {
   status: SummaryStatus | null
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
-  needs_attention_count: number
   focus_count: number
   page: Page
   rows: EvaluatedService[]
@@ -501,7 +499,6 @@ export interface SoftwareView {
   summary: SummaryCard[]
   status: SummaryStatus | null
   installation_rollup: ReportRollup
-  needs_attention_count: number
   focus_count: number
   page: Page
   rows: SoftwareRow[]
@@ -810,24 +807,105 @@ export interface HelmAdoptResult {
 
 export type RecordKind = 'platform' | 'service'
 
+// --- Home, the leadership view (D-46): every number from domain/home.py ---
+
+export interface HomeStatusCount {
+  status: SummaryStatus
+  count: number
+  platform_count: number
+  service_count: number
+}
+
+export interface HomeSummary {
+  statuses: HomeStatusCount[]
+  record_count: number
+  platform_count: number
+  service_count: number
+  installation_count: number
+  dated_installation_count: number
+}
+
+export interface RecordRef {
+  kind: RecordKind
+  record_id: string
+  display_name: string
+}
+
+export interface SupportVersion {
+  product_id: string
+  product_display_name: string
+  version: string | null
+  support_ends_band: SupportEndsBand
+  support_end_date: string | null
+  months_past_end: number | null
+  records: RecordRef[]
+  platform_count: number
+  service_count: number
+}
+
+export interface HomeSupportEnds {
+  ended: SupportVersion[]
+  upcoming: SupportVersion[]
+  no_date: SupportVersion[]
+  upcoming_months: number
+  scale_months: number
+}
+
+export interface WorkMonth {
+  month: string
+  ticket_count: number
+  work_mix: WorkMixEntry[]
+}
+
+export interface WorkQuarter {
+  first_month: string
+  last_month: string
+  ticket_count: number
+  unplanned_count: number
+  unplanned_percent: number
+}
+
+export interface HomeCompletedWork {
+  first_month: string
+  last_month: string
+  ticket_count: number
+  months: WorkMonth[]
+  quarters: WorkQuarter[]
+}
+
+export interface HomeRecordRow {
+  kind: RecordKind
+  record_id: string
+  display_name: string
+  team_name: string
+  support_ends_band: SupportEndsBand
+  earliest_support_end_date: string | null
+  software: ReportRollup
+  eol_versions: string[]
+  oldest_end_date: string | null
+  product_count: number
+  instance_count: number
+  ticket_count: number
+  unplanned_count: number
+}
+
 export interface HomeView {
   meta: SnapshotMeta
-  kind: RecordKind | null
-  summary: SummaryCard[]
-  platform_rollup: ReportRollup
-  service_rollup: ReportRollup
-  installation_rollup: ReportRollup
+  summary: HomeSummary
+  support_ends: HomeSupportEnds
+  completed_work: HomeCompletedWork
+  services: HomeRecordRow[]
+  service_total: number
+  platforms: HomeRecordRow[]
+  platform_total: number
   focus_all: boolean
   focus_count: number
   focus_page: Page
   where_to_focus: FocusItem[]
-  needs_attention_count: number
-  needs_attention: AttentionItem[]
 }
 
 export interface HomeParams {
   team_id?: string
-  kind?: RecordKind
   focus_page?: number
   focus_all?: boolean
 }

@@ -12,7 +12,8 @@ import { TOOLTIPS } from './tooltips'
 /**
  * Renders one page of the backend's "Where to focus" suggestions (D-18, D-41). The rules,
  * their facts, their order, the "Show other rules" filter and the paging all come from
- * domain/; this only draws them. Home is the only page with it (D-41).
+ * domain/; this only draws them. Home is the only page with it (D-41, D-46: five records a page,
+ * each suggestion with its findings).
  */
 export function WhereToFocus({
   items,
@@ -21,7 +22,6 @@ export function WhereToFocus({
   onPage,
   showAll,
   onShowAll,
-  inlineFindings = true,
 }: {
   items: FocusItem[]
   /** Suggestions on view across every page. */
@@ -30,16 +30,16 @@ export function WhereToFocus({
   onPage: (n: number) => void
   showAll: boolean
   onShowAll: (v: boolean) => void
-  /** Off on Home, where Needs attention below lists the findings (never shown twice). */
-  inlineFindings?: boolean
 }) {
   const { label } = useLabels()
   return (
-    <section aria-labelledby="where-to-focus" className="rounded-lg border p-3">
+    <section aria-labelledby="where-to-focus" className="rounded-lg border bg-surface p-4">
       <div className="mb-2 flex items-center gap-3">
-        <h2 id="where-to-focus" className="text-sm font-semibold">
+        <h2 id="where-to-focus" className="text-base font-semibold">
           <ColumnHeader tip={TOOLTIPS.whereToFocus}>Where to focus</ColumnHeader>
-          <span className="ml-2 font-mono text-xs font-normal text-text-muted tabular-nums">{count}</span>
+          <span className="ml-2 text-xs font-normal text-text-muted">
+            <span className="font-mono tabular-nums">{count}</span> {count === 1 ? 'suggestion' : 'suggestions'}
+          </span>
         </h2>
         <label className="ml-auto inline-flex items-center gap-1.5 text-xs">
           <Checkbox
@@ -68,12 +68,7 @@ export function WhereToFocus({
                         {label('FocusFactCode', f.code)}: <span className="text-foreground">{f.value}</span>
                       </span>
                     ))}
-                    {!inlineFindings && s.findings.length > 0 && (
-                      <span className="text-text-muted">
-                        Findings: <span className="text-foreground">{s.findings.length}</span> (in Needs attention)
-                      </span>
-                    )}
-                    {(inlineFindings ? s.findings : []).map((f) => (
+                    {s.findings.map((f) => (
                       <FindingText key={f.installation_id} finding={f} />
                     ))}
                   </li>

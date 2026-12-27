@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { META, inst, mockApi, renderApp, SUMMARY } from './helpers'
+import { META, inst, mockApi, renderApp } from './helpers'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -136,49 +136,6 @@ test('settings holds teams and Jira drivers; /teams redirects there', async () =
   expect(await screen.findByRole('region', { name: 'Jira drivers' })).toBeInTheDocument()
 })
 
-test('home shows headline numbers, focus without repeating findings, and the full attention list', async () => {
-  const rollup = { red_count: 1, amber_count: 0, green_count: 2, gray_count: 0, confirmed_update_count: 1 }
-  mockApi({
-    'GET /report/home': () => ({
-      meta: { ...META, teams: [] },
-      summary: SUMMARY.map((c) =>
-        c.status === 'red'
-          ? { ...c, count: 1, total: 3, names: ['IRRd'], parts: [{ kind: 'service' as const, count: 1 }] }
-          : { ...c, total: 3 },
-      ),
-      platform_rollup: rollup,
-      service_rollup: rollup,
-      installation_rollup: rollup,
-      kind: null,
-      focus_all: false,
-      focus_count: 1,
-      focus_page: { page: 1, page_size: 10, total: 1 },
-      needs_attention_count: 1,
-      where_to_focus: [
-        {
-          item_type: 'service',
-          item_id: 'irrd',
-          display_name: 'IRRd',
-          suggestions: [{ rule: 'critical_lifecycle', default_visible: true, facts: [], findings: [FINDING] }],
-        },
-      ],
-      needs_attention: [{ item_type: 'service', item_id: 'irrd', display_name: 'IRRd', findings: [FINDING] }],
-    }),
-  })
-  renderApp('/')
-  expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
-  // A Home card links to the Overview tab holding its records, filtered to its status.
-  const eol = await screen.findByRole('link', { name: /^EOL: 1 of 3 platforms and services/ })
-  expect(eol).toHaveTextContent('IRRd')
-  expect(eol).toHaveAttribute('href', '/overview/services?status=red')
-  const focus = screen.getByRole('region', { name: /where to focus/i })
-  expect(within(focus).getByText(/in Needs attention/)).toBeInTheDocument()
-  expect(within(focus).queryByText(/PostgreSQL/)).not.toBeInTheDocument()
-  const attention = screen.getByRole('region', { name: /needs attention/i })
-  expect(within(attention).getByText(/PostgreSQL/)).toBeInTheDocument()
-  expect(within(attention).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
-})
-
 test('findings name instances by display name, drop the leading v, and use no middle dot (M22)', async () => {
   const f = { ...FINDING, recorded_version: 'v10.4' }
   mockApi({ 'GET /report/services/irrd': () => ({ ...SERVICE, findings: [f] }) })
@@ -188,28 +145,6 @@ test('findings name instances by display name, drop the leading v, and use no mi
   expect(attention).toHaveTextContent('on IRRd SEA')
   expect(attention).not.toHaveTextContent('irrd-sea')
   expect(attention).not.toHaveTextContent('v10.4')
-})
-
-test('Home Needs attention reads as one line of text per finding (M22)', async () => {
-  mockApi({
-    'GET /report/home': () => ({
-      meta: { ...META, teams: [] },
-      summary: SUMMARY,
-      kind: null,
-      focus_all: false,
-      focus_count: 0,
-      focus_page: { page: 1, page_size: 10, total: 0 },
-      needs_attention_count: 1,
-      where_to_focus: [],
-      needs_attention: [
-        { item_type: 'service', item_id: 'irrd', display_name: 'IRRd', findings: [{ ...FINDING, recorded_version: 'v10.4' }] },
-      ],
-    }),
-  })
-  renderApp('/')
-  const attention = await screen.findByRole('region', { name: /needs attention/i })
-  expect(attention).toHaveTextContent('PostgreSQL 10.4: eol (2022-11-10) on IRRd SEA')
-  expect(attention).not.toHaveTextContent('·')
 })
 
 test('instances sharing a software set show one software list headed by their names (M24)', async () => {

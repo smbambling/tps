@@ -176,7 +176,7 @@ class EvidenceProvider(StrEnum):
 
 
 class FindingCode(StrEnum):
-    """Needs-attention findings, most severe first."""
+    """Findings (support ended, EOL, ends soon, Extended), most severe first."""
 
     SUPPORT_ENDED = "support_ended"
     EOL = "eol"
@@ -334,7 +334,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "tickets": "Tickets",
         "unplanned": "Unplanned",
         "participants": "Participants",
-        "needs_attention": "Needs-attention findings",
+        "needs_attention": "Findings",
         "not_assessed": "Not assessed",
         "release_line": "Release line",
     },

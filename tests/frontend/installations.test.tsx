@@ -33,7 +33,6 @@ test('Overview Services shows a chart\'s components indented under it, with a ch
       summary: [],
       status: null,
       service_rollup: { red_count: 0, amber_count: 0, green_count: 0, gray_count: 0, confirmed_update_count: 0 },
-      needs_attention_count: 0,
       focus_count: 0,
       page: { page: 1, page_size: 50, total: 1 },
       rows: [

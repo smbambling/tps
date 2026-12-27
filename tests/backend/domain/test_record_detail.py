@@ -2,7 +2,7 @@
 
 from test_focus import views
 
-from tps.domain import report
+from tps.domain import home, report
 from tps.schemas.common import FocusRule as R
 
 
@@ -41,18 +41,13 @@ def test_product_detail_and_unknown_ids():
     assert report.product_detail(s, "nope") is None
 
 
-def test_home_orders_focus_across_platforms_and_services_and_lists_all_findings():
+def test_home_orders_focus_across_platforms_and_services():
     s = views()
-    h = report.home_view(s, team_id=None, focus_all=True)
+    h = home.home_view(s, team_id=None, focus_all=True)
     assert [(i.item_type, i.item_id) for i in h.where_to_focus] == [
         ("platform", "old-vm"),  # one ordering across both record types
         ("service", "irrd"),
         ("platform", "net-vm"),  # critical_resilience ranks after critical_lifecycle
     ]
-    assert [(a.item_type, a.item_id) for a in h.needs_attention] == [
-        ("platform", "old-vm"),
-        ("service", "irrd"),
-    ]
-    assert h.platform_rollup.red_count == 1
-    net = report.home_view(s, team_id="net", focus_all=True)
-    assert [i.item_id for i in net.where_to_focus] == ["net-vm"] and net.needs_attention == []
+    net = home.home_view(s, team_id="net", focus_all=True)
+    assert [i.item_id for i in net.where_to_focus] == ["net-vm"]

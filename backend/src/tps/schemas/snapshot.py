@@ -7,6 +7,7 @@ from pydantic import Field
 
 from .common import (
     CurrencyBand,
+    JiraWorkType,
     LifecycleStatus,
     LineDecisionStep,
     ReleaseLineTier,
@@ -172,6 +173,17 @@ class BuildWarning(StrictModel):
     message: str
 
 
+class SnapshotTicket(StrictModel):
+    """One deduplicated, attributed Jira ticket, for Home's counts by month (D-46).
+    Facts only: no participants, never effort."""
+
+    key: str
+    resolved_on: date | None
+    work_type: JiraWorkType | None
+    service_ids: list[str]
+    platform_ids: list[str]
+
+
 class ReportSnapshot(StrictModel):
     snapshot_id: str
     assessment_date: date
@@ -183,3 +195,5 @@ class ReportSnapshot(StrictModel):
     platforms: list[EvaluatedPlatform] = Field(default_factory=list)
     services: list[EvaluatedService] = Field(default_factory=list)
     work_summaries: dict[WorkFilter, list[JiraWorkSummary]] = Field(default_factory=dict)
+    # Required, so a snapshot stored before M25 fails validation and is rebuilt.
+    tickets: list[SnapshotTicket]

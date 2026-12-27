@@ -2,14 +2,7 @@ import { useLabels } from '@/api/queries'
 import type { WorkMixEntry } from '@/api/types'
 import { cn } from '@/lib/utils'
 
-// Segment fills: shades of the primary colour plus a neutral for unspecified. Never status
-// colours (DESIGN.md §2); the counts written next to the bar carry the meaning.
-const FILL: Record<WorkMixEntry['work_type'], string> = {
-  feature: 'bg-primary',
-  maintenance: 'bg-primary/55',
-  unplanned: 'bg-primary/25',
-  unspecified: 'bg-border-strong',
-}
+import { WORK_FILL } from './statusTone'
 
 /** The backend's work mix (counts and percents) as a thin stacked bar plus written counts. */
 export function WorkMixBar({ mix, className }: { mix: WorkMixEntry[]; className?: string }) {
@@ -27,7 +20,7 @@ export function WorkMixBar({ mix, className }: { mix: WorkMixEntry[]; className?
         className="flex h-2 w-20 shrink-0 overflow-hidden rounded-sm bg-neutral-subtle"
       >
         {parts.map((w) => (
-          <span key={w.work_type} className={FILL[w.work_type]} style={{ width: `${w.percent}%` }} />
+          <span key={w.work_type} className={WORK_FILL[w.work_type]} style={{ width: `${w.percent}%` }} />
         ))}
       </span>
       <span aria-hidden className="text-xs tabular-nums">

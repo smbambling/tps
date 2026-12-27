@@ -256,7 +256,7 @@ Requested after M23: search beside the filter on each Overview tab, and Expand a
 
 ## M25: Leadership Home (D-46)
 Requested after M24: replace the whole Home page with the leadership view agreed in the mockup (https://claude.ai/artifact/7vMjDBzUrduRJ9utRNZpCa). Every number is computed in `backend/src/tps/domain/` and sent with `GET /report/home`; the page only renders it. Counts and dates only: no scores, no effort or staffing.
-- [ ] Domain and schema (`domain/report.py`, `schemas/report.py HomeView`), team filter as today; the record-kind filter goes (the panels are split by kind):
+- [x] Domain and schema (`domain/home.py`, `schemas/report.py HomeView`; the snapshot keeps each attributed ticket, `ReportSnapshot.tickets`), team filter as today; the record-kind filter goes (the panels are split by kind):
   - Summary line: records by status (EOL, Ends soon, Updates, Unknown) of N records (platforms, services), and "N of M installations have support dates"
   - Support ends: each ended product version (product, version, where it runs: record name or "N platforms"), its end date and full months past end, oldest first; versions ending in the next 12 months; versions with no support date
   - Completed work by month: the last 12 calendar months to the assessment date, tickets by work type, each ticket once; unplanned share per quarter (count and %)
@@ -264,8 +264,8 @@ Requested after M24: replace the whole Home page with the leadership view agreed
   - Platforms most at risk: top 5 by `sort_key`: team, support ends (date and band), software counts with the EOL versions by name, tickets and unplanned tickets; total count
   - Where to focus: the default suggestions, first 5, with the total and a link to the rest (`focus_all` paging stays)
   - Needs attention leaves Home; findings stay in the domain (focus rules cite them; detail pages show them)
-- [ ] Overview: the way-back line keeps only the focus count ("2 focus suggestions on Home"); `needs_attention_count` leaves the Overview views
-- [ ] Frontend: new Home (`pages/HomePage.tsx`): summary line (each number links to the matching Overview tab and status filter), the panels and two tables as in the mockup, design tokens and the status set (shape + word; bars carry their counts as text and an accessible name); fit to width at 768 (panels stack, tables per DESIGN §4); skeleton, empty and failed states; the four summary cards leave Home only (Overview keeps them as its status filter)
-- [ ] Tests: domain (months past end, upcoming window, month buckets with tickets counted once, top 5 order and totals, team filter), API shape, frontend (each panel, links, empty states, no cards on Home)
-- [ ] Docs: SPEC §4 (Home), DESIGN (Home layout, chart rules: real data only, text beside every bar), DECISIONS D-46 built note; O-6 resolved
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440, the same dev data before and after
+- [x] Overview: the way-back line keeps only the focus count ("2 focus suggestions on Home"); `needs_attention_count` leaves the Overview views
+- [x] Frontend: new Home (`pages/HomePage.tsx`): summary line (each number links to the matching Overview tab and status filter), the panels and two tables as in the mockup, design tokens and the status set (shape + word; bars carry their counts as text and an accessible name); fit to width at 768 (panels stack, tables per DESIGN §4); skeleton, empty and failed states; the four summary cards leave Home only (Overview keeps them as its status filter)
+- [x] Tests: domain (months past end, upcoming window, month buckets with tickets counted once, top 5 order and totals, team filter), API shape, frontend (each panel, links, empty states, no cards on Home)
+- [x] Docs: SPEC §4 (Home), DESIGN (Home layout, chart rules: real data only, text beside every bar), DECISIONS D-46 built note; O-6 resolved
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440, the same dev data before and after. REVISE, fixed: Platforms most at risk clipped Support ends and Tickets at 768 (Team now hides below a 36rem container with a "Team hidden to fit" note); Status by service band lines wrapped under their icons at 1024 (one line per band). PASS after the fixes: no horizontal scroll at 768, every bar has its count beside it, status as shape + word, team filter no-matches state checked

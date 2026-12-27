@@ -88,13 +88,18 @@ def release(pid: str, version: str, released_on: date | None = None, **kw) -> Re
     )
 
 
-def ticket(key: str, components, work_type=None, assignee=None, implementors=()) -> JiraTicket:
+def ticket(
+    key: str, components, work_type=None, assignee=None, implementors=(), resolved=None
+) -> JiraTicket:
     return JiraTicket(
         key=key,
         components=list(components),
         work_type=work_type,
         assignee=assignee,
         implementors=list(implementors),
+        resolved_at=datetime(resolved.year, resolved.month, resolved.day, 9, tzinfo=UTC)
+        if resolved
+        else None,
     )
 
 

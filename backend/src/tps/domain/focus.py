@@ -1,5 +1,5 @@
 """'Where to focus' (D-18, D-28): deterministic rules that combine assessments,
-Needs-attention findings and Jira facts. Each suggestion cites the facts that
+findings and Jira facts. Each suggestion cites the facts that
 triggered it. Facts only (D-14): never effort, staffing or capacity.
 """
 
@@ -266,7 +266,7 @@ def platform_inputs(
 def service_inputs(
     services: Iterable[EvaluatedService], attention: Iterable[AttentionItem], work: Summaries
 ) -> list[FocusInput]:
-    """Findings come from Needs attention (shared-profile findings once); Jira from the
+    """Findings are the report's (shared-profile findings once); Jira from the
     service-level summary, which counts each ticket once."""
     findings = _findings(attention)
     return [

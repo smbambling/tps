@@ -11,7 +11,6 @@ const empty = {
   status: null,
   platform_rollup: ROLLUP,
   installation_rollup: ROLLUP,
-  needs_attention_count: 0,
   focus_count: 0,
   page: { page: 1, page_size: 50, total: 0 },
   rows: [],

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
-from tps.domain import report
+from tps.domain import home, report
 from tps.reporting import snapshot_builder
 from tps.schemas.common import LABELS, SummaryStatus, WorkFilter
 from tps.schemas.report import (
@@ -95,16 +95,13 @@ def overview_software(
 
 
 @router.get("/report/home", response_model=HomeView)
-def home(
+def home_page(
     snap: SnapshotDep,
     team_id: TeamQ = None,
-    kind: Annotated[report.RecordKind | None, Query()] = None,
     focus_page: PageQ = 1,
     focus_all: bool = False,
 ) -> HomeView:
-    return report.home_view(
-        snap, team_id=team_id, kind=kind, focus_page=focus_page, focus_all=focus_all
-    )
+    return home.home_view(snap, team_id=team_id, focus_page=focus_page, focus_all=focus_all)
 
 
 def _found[T](value: T | None, what: str, record_id: str) -> T:

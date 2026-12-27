@@ -39,7 +39,6 @@ const view = {
   status: null,
   platform_rollup: ROLLUP,
   installation_rollup: ROLLUP,
-  needs_attention_count: 0,
   focus_count: 0,
   page: { page: 1, page_size: 50, total: 2 },
   rows: [
@@ -104,7 +103,6 @@ test('software tab shows only the most-at-risk version', async () => {
       summary: SUMMARY,
       status: null,
       installation_rollup: ROLLUP,
-      needs_attention_count: 0,
       focus_count: 0,
       page: { page: 1, page_size: 50, total: 1 },
       rows: [
@@ -249,7 +247,6 @@ test('a narrow table shrinks in order, says what it hid, and scrolls before clip
         summary: SUMMARY,
         status: null,
         installation_rollup: ROLLUP,
-        needs_attention_count: 0,
       focus_count: 0,
         page: { page: 1, page_size: 50, total: 1 },
         rows: [
@@ -288,24 +285,23 @@ test('a narrow table shrinks in order, says what it hid, and scrolls before clip
   }
 })
 
-test('Overview has no attention panels; one line links to Home with the tab\'s counts, team and kind', async () => {
-  mockApi({ 'GET /report/overview/platforms': () => ({ ...view, needs_attention_count: 1, focus_count: 2 }) })
+test('Overview has no attention panels; one line links to Home with the focus count and team (D-46)', async () => {
+  mockApi({ 'GET /report/overview/platforms': () => ({ ...view, focus_count: 2 }) })
   renderApp('/overview/platforms?team_id=ops')
   await screen.findByRole('table')
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
   expect(screen.queryByRole('region', { name: /where to focus/i })).toBeNull()
-  const link = screen.getByRole('link', { name: '1 finding, 2 focus suggestions on Home' })
-  expect(link).toHaveAttribute('href', '/?team_id=ops&kind=platform&focus_all=&focus_page=')
+  const link = screen.getByRole('link', { name: '2 focus suggestions on Home' })
+  expect(link).toHaveAttribute('href', '/?team_id=ops&focus_all=&focus_page=')
   expect(screen.getByLabelText(/^About these counts:/)).toBeInTheDocument()
 })
 
-test('the Home line links with kind All from Software and is hidden when both counts are 0', async () => {
+test('the Home line names one suggestion from Software and is hidden when the count is 0', async () => {
   const software = {
     meta: META,
     summary: SUMMARY,
     status: null,
     installation_rollup: ROLLUP,
-    needs_attention_count: 3,
     focus_count: 1,
     page: { page: 1, page_size: 50, total: 0 },
     rows: [],
@@ -315,8 +311,8 @@ test('the Home line links with kind All from Software and is hidden when both co
     'GET /report/overview/platforms': () => view,
   })
   renderApp('/overview/software')
-  const link = await screen.findByRole('link', { name: '3 findings, 1 focus suggestion on Home' })
-  expect(link).toHaveAttribute('href', '/?team_id=&kind=&focus_all=&focus_page=')
+  const link = await screen.findByRole('link', { name: '1 focus suggestion on Home' })
+  expect(link).toHaveAttribute('href', '/?team_id=&focus_all=&focus_page=')
   await userEvent.click(screen.getByRole('tab', { name: 'Platforms' }))
   await screen.findByRole('table')
   expect(screen.queryByRole('link', { name: /on Home$/ })).toBeNull()
@@ -437,7 +433,6 @@ test('on Software, instances of one service sharing a set are one usage row; pla
       summary: SUMMARY,
       status: null,
       installation_rollup: ROLLUP,
-      needs_attention_count: 0,
       focus_count: 0,
       page: { page: 1, page_size: 50, total: 1 },
       rows: [

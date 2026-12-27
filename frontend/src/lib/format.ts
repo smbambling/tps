@@ -42,3 +42,33 @@ export function findingWhere(f: Finding): string | null {
   if (f.installation_count > 1) return `in ${f.installation_count} installations`
   return null
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTHS_LONG = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+/** A month from an ISO date (`2026-01-01`): `Jan`, or `January 2026` with `long`. */
+export function formatMonth(value: string, { long = false, year = false } = {}): string {
+  const [y, m] = value.split('-').map(Number)
+  const name = (long ? MONTHS_LONG : MONTHS)[m - 1] ?? value
+  return long || year ? `${name} ${y}` : name
+}
+
+/** `Jan–Mar 2026`, or `Nov 2025–Jan 2026` across a year. */
+export function formatMonthRange(first: string, last: string): string {
+  return first.slice(0, 4) === last.slice(0, 4)
+    ? `${formatMonth(first)}–${formatMonth(last, { year: true })}`
+    : `${formatMonth(first, { year: true })}–${formatMonth(last, { year: true })}`
+}

@@ -272,3 +272,150 @@ export const ASSESSMENT = {
   notes: null,
   assessed_at: null,
 }
+
+const month = (m: number, counts: [number, number, number, number] = [0, 0, 0, 0]) => {
+  const total = counts.reduce((a, b) => a + b, 0)
+  const types = ['feature', 'maintenance', 'unplanned', 'unspecified'] as const
+  return {
+    month: `2026-${String(m).padStart(2, '0')}-01`,
+    ticket_count: total,
+    work_mix: types.map((work_type, i) => ({
+      work_type,
+      count: counts[i],
+      percent: total ? Math.round((100 * counts[i]) / total) : 0,
+    })),
+  }
+}
+
+/** A Home view (D-46) as `GET /report/home` sends it; override any part. */
+export function homeView(over: Record<string, unknown> = {}) {
+  const months = Array.from({ length: 12 }, (_, i) => month(i + 1))
+  months[0] = month(1, [1, 2, 1, 0])
+  months[9] = month(10, [0, 6, 4, 0])
+  return {
+    meta: META,
+    summary: {
+      statuses: [
+        { status: 'red', count: 9, platform_count: 7, service_count: 2 },
+        { status: 'amber', count: 1, platform_count: 1, service_count: 0 },
+        { status: 'update', count: 11, platform_count: 8, service_count: 3 },
+        { status: 'gray', count: 1, platform_count: 0, service_count: 1 },
+      ],
+      record_count: 11,
+      platform_count: 8,
+      service_count: 3,
+      installation_count: 20,
+      dated_installation_count: 16,
+    },
+    support_ends: {
+      ended: [
+        {
+          product_id: 'postgresql',
+          product_display_name: 'PostgreSQL',
+          version: '9.0',
+          support_ends_band: 'red',
+          support_end_date: '2015-10-08',
+          months_past_end: 134,
+          records: [{ kind: 'service', record_id: 'irrd', display_name: 'IRRd' }],
+          platform_count: 0,
+          service_count: 1,
+        },
+        {
+          product_id: 'centos',
+          product_display_name: 'CentOS',
+          version: '7.9',
+          support_ends_band: 'red',
+          support_end_date: '2024-06-30',
+          months_past_end: 29,
+          records: [
+            { kind: 'platform', record_id: 'irrd-sjc', display_name: 'irrd-sjc' },
+            { kind: 'platform', record_id: 'irrd.iad', display_name: 'irrd.iad' },
+          ],
+          platform_count: 2,
+          service_count: 0,
+        },
+      ],
+      upcoming: [
+        {
+          product_id: 'openshift',
+          product_display_name: 'OpenShift',
+          version: '4.20',
+          support_ends_band: 'amber',
+          support_end_date: '2027-04-21',
+          months_past_end: null,
+          records: [{ kind: 'platform', record_id: 'cul', display_name: 'cul-ops-okd-primary' }],
+          platform_count: 1,
+          service_count: 0,
+        },
+      ],
+      no_date: [
+        {
+          product_id: 'rrdp',
+          product_display_name: 'RRDP',
+          version: '1.0',
+          support_ends_band: 'gray',
+          support_end_date: null,
+          months_past_end: null,
+          records: [{ kind: 'service', record_id: 'rrdp', display_name: 'RRDP' }],
+          platform_count: 0,
+          service_count: 1,
+        },
+      ],
+      upcoming_months: 12,
+      scale_months: 36,
+    },
+    completed_work: {
+      first_month: '2026-01-01',
+      last_month: '2026-12-01',
+      ticket_count: 14,
+      months,
+      quarters: [
+        { first_month: '2026-01-01', last_month: '2026-03-01', ticket_count: 4, unplanned_count: 1, unplanned_percent: 25 },
+        { first_month: '2026-04-01', last_month: '2026-06-01', ticket_count: 0, unplanned_count: 0, unplanned_percent: 0 },
+        { first_month: '2026-07-01', last_month: '2026-09-01', ticket_count: 0, unplanned_count: 0, unplanned_percent: 0 },
+        { first_month: '2026-10-01', last_month: '2026-12-01', ticket_count: 10, unplanned_count: 4, unplanned_percent: 40 },
+      ],
+    },
+    services: [
+      {
+        kind: 'service',
+        record_id: 'irrd',
+        display_name: 'IRRd',
+        team_name: 'Ops',
+        support_ends_band: 'red',
+        earliest_support_end_date: '2015-10-08',
+        software: { red_count: 2, amber_count: 0, green_count: 0, gray_count: 1, confirmed_update_count: 2 },
+        eol_versions: ['PostgreSQL 9.0', 'Python 3.9'],
+        oldest_end_date: '2015-10-08',
+        product_count: 3,
+        instance_count: 2,
+        ticket_count: 17,
+        unplanned_count: 4,
+      },
+    ],
+    service_total: 1,
+    platforms: [
+      {
+        kind: 'platform',
+        record_id: 'irrd.iad',
+        display_name: 'irrd.iad',
+        team_name: 'Operations',
+        support_ends_band: 'red',
+        earliest_support_end_date: '2024-06-30',
+        software: { red_count: 2, amber_count: 0, green_count: 0, gray_count: 0, confirmed_update_count: 1 },
+        eol_versions: ['CentOS 7.9', 'Docker 26.1'],
+        oldest_end_date: '2024-06-30',
+        product_count: 2,
+        instance_count: 0,
+        ticket_count: 8,
+        unplanned_count: 3,
+      },
+    ],
+    platform_total: 8,
+    focus_all: false,
+    focus_count: 0,
+    focus_page: { page: 1, page_size: 5, total: 0 },
+    where_to_focus: [],
+    ...over,
+  }
+}

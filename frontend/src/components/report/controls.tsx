@@ -1,15 +1,13 @@
 import { ChevronDownIcon, ChevronRightIcon, InfoIcon, LayersIcon } from 'lucide-react'
-import { useState } from 'react'
 import { Link } from 'react-router'
 
-import type { AttentionItem, Page, RecordKind, SnapshotTeam } from '@/api/types'
+import type { Page, SnapshotTeam } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CellTip } from '@/components/page/CellTip'
-import { homeHref, itemHref } from '@/lib/routes'
+import { homeHref } from '@/lib/routes'
 
-import { ColumnHeader, FindingText } from './badges'
 import { TOOLTIPS } from './tooltips'
 
 export function TeamFilter({
@@ -78,60 +76,15 @@ export function SharedSetTag({ count, text }: { count: number; text: string }) {
   )
 }
 
-/** Renders the backend's de-duplicated findings; never re-derives them. */
-const ATTENTION_PAGE = 10
-
-export function NeedsAttention({ items, count }: { items: AttentionItem[]; count: number }) {
-  const [pageNo, setPageNo] = useState(1)
-  const page = Math.min(pageNo, Math.max(1, Math.ceil(items.length / ATTENTION_PAGE)))
-  const shown = items.slice((page - 1) * ATTENTION_PAGE, page * ATTENTION_PAGE)
-  return (
-    <section aria-labelledby="needs-attention" className="rounded-lg border p-3">
-      <h2 id="needs-attention" className="mb-2 text-sm font-semibold">
-        <ColumnHeader tip={TOOLTIPS.needsAttention}>Needs attention</ColumnHeader>
-        <span className="ml-2 font-mono text-xs font-normal text-text-muted tabular-nums">{count}</span>
-      </h2>
-      {items.length === 0 ? (
-        <p className="text-xs text-text-muted">Nothing needs attention.</p>
-      ) : (
-        <ul className="space-y-1 text-sm">
-          {shown.map((item) => (
-            <li key={`${item.item_type}:${item.item_id}`} className="flex flex-wrap gap-x-3">
-              <Link className="font-medium hover:underline" to={itemHref(item.item_type, item.item_id)}>
-                {item.display_name}
-              </Link>
-              {item.findings.map((f) => (
-                <FindingText key={f.installation_id} finding={f} />
-              ))}
-            </li>
-          ))}
-        </ul>
-      )}
-      <Pager page={{ page, page_size: ATTENTION_PAGE, total: items.length }} onPage={setPageNo} />
-    </section>
-  )
-}
-
 /**
- * D-41: Overview's way back to Home's lists, with the counts the backend computed for
- * the same team and kind. Hidden when both are 0.
+ * D-46: Overview's way back to Home's Where to focus, with the default suggestions the
+ * backend counted for the same team. Hidden when 0.
  */
-export function HomeCounts({
-  findings,
-  focus,
-  team_id,
-  kind,
-}: {
-  findings: number
-  focus: number
-  team_id: string
-  kind: RecordKind | ''
-}) {
-  if (findings === 0 && focus === 0) return null
+export function HomeCounts({ focus, team_id }: { focus: number; team_id: string }) {
+  if (focus === 0) return null
   return (
     <p className="flex items-center gap-1 text-xs">
-      <Link className="hover:underline" to={homeHref(team_id, kind)}>
-        <span className="font-mono tabular-nums">{findings}</span> {findings === 1 ? 'finding' : 'findings'},{' '}
+      <Link className="hover:underline" to={homeHref(team_id)}>
         <span className="font-mono tabular-nums">{focus}</span> {focus === 1 ? 'focus suggestion' : 'focus suggestions'} on
         Home
       </Link>
