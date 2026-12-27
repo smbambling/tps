@@ -193,6 +193,31 @@ test('an Unknown lifecycle shows the backend release line marks with their facts
   expect(screen.getByText('4.2.7')).toBeInTheDocument() // leading v dropped (D-37)
 })
 
+test('support dates from the newest-line policy name the policy in the Support ends hover (D-44)', async () => {
+  const note = 'Newest line only (https://prometheus.io/x): 0.31 support ended on 2026-05-02, when 0.32.0 was released'
+  mockApi({
+    'GET /report/overview/platforms': () => ({
+      ...view,
+      rows: [
+        platform('mon', {
+          installations: [
+            inst({
+              installation_id: 'a', product_display_name: 'Alertmanager', recorded_version: '0.31.1', lifecycle_status: 'eol',
+              support_ends_band: 'red', support_end_date: '2026-05-02', lifecycle_provider: 'Newest line only', lifecycle_note: note,
+            }),
+          ],
+        }),
+      ],
+    }),
+  })
+  renderApp('/overview/platforms')
+  const table = await screen.findByRole('table')
+  await userEvent.click(within(within(table).getAllByRole('row')[1]).getByRole('button', { name: /expand mon/i }))
+  const cell = screen.getByLabelText(/^Support ends: 2026-05-02 .*Newest line only \(https/)
+  expect(cell.getAttribute('title')).toContain(note)
+  expect(cell.getAttribute('title')).not.toContain('Source:')
+})
+
 test('a narrow table shrinks in order, says what it hid, and scrolls before clipping (fit to width)', async () => {
   // jsdom has no layout: the table is 500px plus 100px for the grey tag and 100px for Installs.
   const container = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')

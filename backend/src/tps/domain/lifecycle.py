@@ -8,8 +8,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from tps.domain import versions
 from tps.schemas.common import EvidenceProvider, LifecycleStatus, label
-from tps.schemas.evidence import LifecycleEvidence
+from tps.schemas.evidence import LifecycleEvidence, ReleaseEvidence
 from tps.schemas.inventory import ManualLifecycleEntry
 
 
@@ -64,6 +65,68 @@ def manual_evidence(
     ]
 
 
+NEWEST_LINE_PROVIDER = "Newest line only"
+
+
+def _shown(version: str) -> str:
+    return version[1:] if version[:1] in {"v", "V"} and version[1:2].isdigit() else version
+
+
+def newest_line_evidence(
+    product_id: str,
+    releases: Iterable[ReleaseEvidence],
+    policy_url: str | None,
+    retrieved_at: datetime,
+) -> list[LifecycleEvidence]:
+    """D-44 point 8: the project supports only its newest release line (entered by hand
+    with a link to its policy). Lines are major.minor of stable releases (as D-31). Each
+    line's support ends on the date of the next line's first dated stable release; the
+    newest line is supported. A line whose successor has no dated stable release gets no
+    evidence (stays Unknown). Never uses release age (CLAUDE.md rule 4)."""
+    lines: dict[tuple[int, ...], list[tuple[versions.Version, ReleaseEvidence]]] = {}
+    for rel in releases:
+        v = versions.parse(rel.version)
+        if v is None or v.prerelease or rel.prerelease:
+            continue
+        ln = (v.numbers + (0, 0))[:2]
+        lines.setdefault(ln, []).append((v, rel))
+    ordered = sorted(lines)
+    cite = f"{NEWEST_LINE_PROVIDER} ({policy_url})" if policy_url else NEWEST_LINE_PROVIDER
+    out: list[LifecycleEvidence] = []
+    for idx, ln in enumerate(ordered):
+        name = ".".join(map(str, ln))
+        end: date | None = None
+        if idx == len(ordered) - 1:
+            note = f"{cite}: {name} is the newest line, so it is supported"
+        else:
+            dated = [
+                (rel.released_on, v.key, rel)
+                for v, rel in lines[ordered[idx + 1]]
+                if rel.released_on is not None
+            ]
+            if not dated:
+                continue
+            end, _, first = min(dated, key=lambda d: (d[0], d[1]))
+            note = (
+                f"{cite}: {name} support ended on {end.isoformat()}, "
+                f"when {_shown(first.version)} was released"
+            )
+        out.append(
+            LifecycleEvidence(
+                product_id=product_id,
+                version_line=name,
+                support_end_date=end,
+                phase=LifecycleStatus.SUPPORTED if end is None else None,
+                is_supported=True if end is None else None,
+                provider_name=NEWEST_LINE_PROVIDER,
+                source_url=policy_url,
+                retrieved_at=retrieved_at,
+                note=note,
+            )
+        )
+    return out
+
+
 def _bare(version: str) -> str:
     v = version.strip().removesuffix(".x")
     return v[1:] if v[:1] in {"v", "V"} else v
@@ -85,13 +148,16 @@ def match(
     evidences: Sequence[LifecycleEvidence],
     version: str | None,
     manual: Sequence[LifecycleEvidence] = (),
+    newest_line: Sequence[LifecycleEvidence] = (),
 ) -> LifecycleEvidence | None:
-    """Longest dotted-prefix version line; manual → provider → fallback (D-25)."""
+    """Longest dotted-prefix version line; manual → newest-line policy (D-44) → provider →
+    fallback (D-25)."""
     if not version:
         return None
     v = _bare(version)
     tiers = (
         manual,
+        newest_line,
         [e for e in evidences if not e.is_fallback],
         [e for e in evidences if e.is_fallback],
     )

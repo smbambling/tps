@@ -56,6 +56,10 @@ class SoftwareProductDraft(StrictModel):
     extended_support_purchased: bool = False
     # D-36: old release lines stay maintained without regular releases (no line tiers).
     old_lines_maintained: bool = False
+    # D-44 point 8: the project supports only its newest release line (lifecycle evidence
+    # entered by hand); each line ends when the next line's first stable release ships.
+    newest_line_only: bool = False
+    newest_line_policy_url: str | None = None
     manual_lifecycle: list[ManualLifecycleEntry] = Field(default_factory=list)
     chart_repo_url: str | None = None
     chart_name: str | None = None

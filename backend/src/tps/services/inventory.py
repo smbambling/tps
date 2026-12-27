@@ -119,6 +119,8 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         release_source=row.release_source,
         extended_support_purchased=row.extended_support_purchased,
         old_lines_maintained=row.old_lines_maintained,
+        newest_line_only=row.newest_line_only,
+        newest_line_policy_url=row.newest_line_policy_url,
         manual_lifecycle=[ManualLifecycleEntry.model_validate(e) for e in row.manual_lifecycle],
         chart_repo_url=row.chart_repo_url,
         chart_name=row.chart_name,

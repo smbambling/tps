@@ -627,6 +627,7 @@ function SoftwareTab() {
                             date={m.support_end_date}
                             rule={m.support_end_rule}
                             provider={m.lifecycle_provider}
+                            note={m.lifecycle_note}
                           />
                         </TableCell>
                         <TableCell className="text-right">
@@ -675,6 +676,7 @@ function SoftwareTab() {
                                 date={u.installation.support_end_date}
                                 rule={u.installation.support_end_rule}
                                 provider={u.installation.lifecycle_provider}
+                                note={u.installation.lifecycle_note}
                               />
                             </TableCell>
                             <TableCell />

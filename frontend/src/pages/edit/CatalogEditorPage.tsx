@@ -37,6 +37,8 @@ const BLANK: SoftwareProductDraft = {
   release_source: null,
   extended_support_purchased: false,
   old_lines_maintained: false,
+  newest_line_only: false,
+  newest_line_policy_url: null,
   manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
@@ -53,6 +55,49 @@ const STEPS = [
   { value: 'sources', label: 'Where facts come from' },
   { ...REVIEW_STEP, label: 'Review and save' },
 ]
+
+/**
+ * D-44: "Supported: newest release line only", lifecycle evidence entered by hand with a link
+ * to the project's policy. Shown only with a release source and no support-dates source (D-35).
+ */
+function NewestLinePolicy({
+  draft,
+  set,
+  isChart,
+}: {
+  draft: SoftwareProductDraft
+  set: (patch: Partial<SoftwareProductDraft>) => void
+  isChart: boolean
+}) {
+  return (
+    <div role="group" aria-label="Support policy" className="space-y-3 rounded-lg border bg-surface p-4">
+      <label className="flex items-start gap-2 text-sm">
+        <Checkbox
+          className="mt-0.5"
+          checked={draft.newest_line_only}
+          onCheckedChange={(c) => set({ newest_line_only: c === true })}
+        />
+        <span>
+          <span className="font-medium">Supported: newest release line only</span>
+          <span className="block text-xs text-text-muted">
+            For projects that publish no support dates but support only their latest {isChart ? 'chart' : 'release'}{' '}
+            line. Each line's support ends when the next line's first stable release ships.
+          </span>
+        </span>
+      </label>
+      {draft.newest_line_only && (
+        <TextField
+          label="Support policy link"
+          value={draft.newest_line_policy_url}
+          placeholder="https://…"
+          hint="Required. Where the project says only its newest line is supported."
+          onChange={(v) => set({ newest_line_policy_url: v.trim() ? v : null })}
+          className="max-w-xl"
+        />
+      )}
+    </div>
+  )
+}
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -338,8 +383,12 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
             />
           )}
 
+          {draft.release_source && !draft.lifecycle_source && (
+            <NewestLinePolicy draft={draft} set={set} isChart={isChart} />
+          )}
+
           <Advanced defaultOpen={hasOverrides}>
-            {!isChart && draft.release_source && (
+            {draft.release_source && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={draft.old_lines_maintained}

@@ -87,3 +87,23 @@ def test_suggest_id(client, seeded):
     # Jira components: simple names, never numbered (components may be shared).
     jira = client.get("/api/v1/ids/suggest", params={"kind": "jira_component", "name": "SEA VM"})
     assert jira.json() == {"id": "sea-vm"}
+
+
+def test_newest_line_policy_round_trips_and_needs_a_link(client):
+    am = {
+        "product_id": "alertmanager",
+        "display_name": "Alertmanager",
+        "purpose": "Alert routing",
+        "release_source": "github:prometheus/alertmanager",
+        "newest_line_only": True,
+    }
+    blocked = client.post(
+        "/api/v1/changes/save", json=change("software_product", "alertmanager", am)
+    )
+    assert blocked.status_code == 422
+    am["newest_line_policy_url"] = "https://prometheus.io/docs/introduction/release-cycle/"
+    saved = client.post("/api/v1/changes/save", json=change("software_product", "alertmanager", am))
+    assert saved.status_code == 200, saved.text
+    got = client.get("/api/v1/products/alertmanager").json()
+    assert got["newest_line_only"] is True
+    assert got["newest_line_policy_url"] == am["newest_line_policy_url"]

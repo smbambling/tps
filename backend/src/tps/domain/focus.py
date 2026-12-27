@@ -51,6 +51,8 @@ class FocusInput:
     work: JiraWorkSummary | None = None
     # D-36: installations whose release line is Likely unsupported (no lifecycle evidence).
     quiet_lines: list[EvaluatedInstallation] = field(default_factory=list[EvaluatedInstallation])
+    # D-44: chart installation ID → "kube-prometheus-stack 82.2.0", to cite a component's chart.
+    chart_names: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 def _fact(code: FocusFactCode, value: str) -> FocusFact:
@@ -72,13 +74,25 @@ def _suggestion(
     )
 
 
-def _line_fact(i: EvaluatedInstallation) -> str:
+def _line_fact(i: EvaluatedInstallation, chart_names: Mapping[str, str]) -> str:
+    """Cites the chart itself or the chart a component comes with (D-44 points 6, 7)."""
     a = i.release_line_activity
     assert a is not None
-    return (
-        f"{i.product_display_name} {i.recorded_version}: no {a.line} release in "
-        f"{a.months_since} months, newest line {a.newest_line}"
-    )
+    if i.kind == "chart":
+        subject = f"{i.product_display_name} chart {i.recorded_version}"
+    elif chart := chart_names.get(i.owner_chart_installation_id or ""):
+        subject = f"{i.product_display_name} {i.recorded_version} (from chart {chart})"
+    else:
+        subject = f"{i.product_display_name} {i.recorded_version}"
+    return f"{subject}: no {a.line} release in {a.months_since} months, newest line {a.newest_line}"
+
+
+def chart_names(installations: Iterable[EvaluatedInstallation]) -> dict[str, str]:
+    return {
+        i.installation_id: f"{i.product_display_name} {i.recorded_version}"
+        for i in installations
+        if i.kind == "chart"
+    }
 
 
 def likely_unsupported(
@@ -126,7 +140,10 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
                 FocusRule.LIKELY_UNSUPPORTED,
                 [
                     crit,
-                    _fact(FocusFactCode.RELEASE_LINE, "; ".join(map(_line_fact, x.quiet_lines))),
+                    _fact(
+                        FocusFactCode.RELEASE_LINE,
+                        "; ".join(_line_fact(i, x.chart_names) for i in x.quiet_lines),
+                    ),
                 ],
                 visible=high,
             )
@@ -240,6 +257,7 @@ def platform_inputs(
             findings=findings.get(p.platform_id, []),
             work=work.get(("platform", p.platform_id)),
             quiet_lines=likely_unsupported(p.installations),
+            chart_names=chart_names(p.installations),
         )
         for p in platforms
     ]
@@ -261,6 +279,7 @@ def service_inputs(
             findings=findings.get(s.service_id, []),
             work=work.get(("service", s.service_id)),
             quiet_lines=likely_unsupported(i for inst in s.instances for i in inst.installations),
+            chart_names=chart_names(i for inst in s.instances for i in inst.installations),
         )
         for s in services
     ]

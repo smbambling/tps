@@ -24,6 +24,8 @@ const PRODUCT = {
   release_source: null,
   extended_support_purchased: false,
   old_lines_maintained: false,
+  newest_line_only: false,
+  newest_line_policy_url: null,
   manual_lifecycle: [
     { version_line: '7', phase: null, maintenance_from: null, support_end_date: '2028-06-30', source_url: null, note: null },
   ],
@@ -41,6 +43,8 @@ const BLANK_DRAFT = {
   release_source: null,
   extended_support_purchased: false,
   old_lines_maintained: false,
+  newest_line_only: false,
+  newest_line_policy_url: null,
   manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
@@ -324,6 +328,23 @@ test('no opt-out without a release source', async () => {
   renderApp('/catalog/rhel?tab=sources')
   await screen.findByRole('heading', { name: 'RHEL' })
   expect(screen.queryByRole('checkbox', { name: /Old release lines stay maintained/ })).toBeNull()
+})
+
+test('the newest-line policy shows with a release source and no support dates source, and asks for its link (D-44)', async () => {
+  const am = { ...PRODUCT, product_id: 'am', display_name: 'Alertmanager', lifecycle_source: null, manual_lifecycle: [], release_source: 'github:prometheus/alertmanager' }
+  mockApi({ 'GET /products': () => [PRODUCT, am], 'GET /catalog/summary': () => [ENTRY] })
+  renderApp('/catalog/am?tab=sources')
+  await screen.findByRole('heading', { name: 'Alertmanager' })
+  expect(screen.queryByLabelText('Support policy link')).toBeNull()
+  await userEvent.click(screen.getByRole('checkbox', { name: /Supported: newest release line only/ }))
+  expect(screen.getByLabelText('Support policy link')).toBeInTheDocument()
+})
+
+test('no newest-line policy with a support dates source', async () => {
+  mockApi({ 'GET /products': () => [{ ...PRODUCT, release_source: 'endoflife:rhel' }], 'GET /catalog/summary': () => [ENTRY] })
+  renderApp('/catalog/rhel?tab=sources')
+  await screen.findByRole('heading', { name: 'RHEL' })
+  expect(screen.queryByRole('checkbox', { name: /newest release line only/ })).toBeNull()
 })
 
 test('a release-monitoring.org candidate links to its entry there and to its homepage', async () => {

@@ -396,6 +396,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                 has_source=bool(product and product.has_source),
                 chart_deprecated=bool(product and product.chart_deprecated),
                 chart_page_url=product.chart_page_url if product else None,
+                newest_line_policy_url=product.newest_line_policy_url if product else None,
                 installation_count=len(items),
                 most_at_risk=items[0].installation,
                 installations=items,

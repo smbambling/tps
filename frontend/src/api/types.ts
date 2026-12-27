@@ -110,6 +110,10 @@ export interface SoftwareProductDraft {
   extended_support_purchased: boolean
   /** D-36 opt-out: old release lines stay maintained without regular releases. */
   old_lines_maintained: boolean
+  /** D-44: the project supports only its newest release line (lifecycle entered by hand). */
+  newest_line_only: boolean
+  /** Required with `newest_line_only`: the project's support policy. */
+  newest_line_policy_url: string | null
   manual_lifecycle: ManualLifecycleEntry[]
   chart_repo_url: string | null
   chart_name: string | null
@@ -251,6 +255,8 @@ export interface EvaluatedInstallation {
   is_os_layer: boolean
   lifecycle_status: LifecycleStatus
   lifecycle_provider: string | null
+  /** Derived lifecycle provenance for the hover (D-44 newest-line policy). */
+  lifecycle_note?: string | null
   support_ends_band: SupportEndsBand
   support_end_date: string | null
   support_end_rule: SupportEndRule | null
@@ -474,6 +480,8 @@ export interface SoftwareRow {
   /** Artifact Hub marks the chart deprecated (D-33); a fact, never a band. */
   chart_deprecated: boolean
   chart_page_url: string | null
+  /** D-44: "Supported: newest release line only", the project's policy link. */
+  newest_line_policy_url?: string | null
   installation_count: number
   most_at_risk: EvaluatedInstallation
   installations: SoftwareUsage[]

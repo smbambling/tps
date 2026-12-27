@@ -43,7 +43,7 @@ Use these names as Tailwind theme variables (shadcn CSS variables). Paired `-con
 | Supported | success | filled circle | Supported |
 | Unknown / not tracked | neutral | dashed circle | Unknown / Not tracked |
 | Newer release | primary | arrow (`4.2.7 → 4.2.9`), newest overall in grey parentheses (`(4.5.6)`, D-39) | inline in the version |
-| Release line likely unsupported (inferred, D-36) | warning | outlined diamond | Likely unsupported, beside Unknown only |
+| Release line likely unsupported (inferred, D-36; charts and chart-owned components too, D-44) | warning | outlined diamond | Likely unsupported, beside Unknown only |
 
 A Quiet line (D-36) is a neutral bordered chip with the backend's text ("4.2 line: no release in 9 months"), no shape. Rollup rows show "N updates" (D-37), with each update listed on hover or focus.
 
@@ -104,6 +104,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
   - The Review step is the D-4 preview; saving follows D-4 unchanged.
   - After saving, the step bar becomes the editor's tabs or sections, with a confirmation and the obvious next action ("Add to a service").
 - **Only what's needed (D-35):** a field appears only when the chosen type or source uses it; a value a source already provides is filled from it and shown read-only, never asked again (an Artifact Hub chart needs no repository URL or chart name; endoflife.date for support dates covers New versions too).
+  - **Support policy (D-44):** with a release source and no support-dates source, the Sources tab shows one bordered group, "Supported: newest release line only" (checkbox with a one-line explanation); ticking it reveals the required "Support policy link" field. The product page then names the policy as a link in its meta line, and the Support ends hover gives the backend's provenance sentence in place of "Source:". The "Old release lines stay maintained" opt-out under Advanced shows for charts as well as software.
 - **Edit:** tabs or sections on one page, kept in `?tab=`. Sticky Save bar with the unsaved flag, Discard, Save and More actions. Rarely used fields go under Advanced. Previous / Next buttons move between records of the same list. The back link returns to the list with its view state (`usePreservedViewState`).
 - **Leaving with unsaved changes** asks first. Half-done create flows are kept for the browser session and resume when reopened.
 - **Delete:** under More actions. It always shows what it affects ("Used by 4 installations"). For something still in use, it offers a replacement or blocks the delete; it never leaves broken links.

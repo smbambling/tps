@@ -133,8 +133,6 @@ def test_activity_never_changes_bands_findings_or_cards():
                 releases={"irrd": IRRD}, lifecycle={"irrd": [lifecycle("irrd", "4.2")]}
             )
         },
-        {"owner_chart_installation_id": "chart"},
-        {"kind": "chart"},
         {"validity": EvidenceValidity.STALE_CHART_CONTEXT},
     ],
 )

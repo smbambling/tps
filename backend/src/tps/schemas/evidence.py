@@ -23,6 +23,8 @@ class LifecycleEvidence(StrictModel):
     is_fallback: bool = False  # Kubernetes-upstream fallback (K3s/RKE2 only)
     source_url: str | None = None
     retrieved_at: datetime
+    # Provenance for the hover when the evidence is derived (D-44 newest-line policy).
+    note: str | None = None
 
 
 class ReleaseEvidence(StrictModel):

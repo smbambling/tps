@@ -79,20 +79,29 @@ class EvidenceIndex:
 
 @dataclass(frozen=True)
 class ProductConfig:
-    """Catalog settings evaluation needs: extended opt-in, manual lines, D-36 opt-out."""
+    """Catalog settings evaluation needs: extended opt-in, manual lines, D-36 opt-out and
+    the D-44 newest-line policy (lines derived from the product's stored releases)."""
 
     extended_support_purchased: bool = False
     manual: Sequence[LifecycleEvidence] = ()
     old_lines_maintained: bool = False  # D-36 opt-out
+    newest_line: Sequence[LifecycleEvidence] = ()  # D-44 point 8
 
 
-def product_config(p: SoftwareProduct) -> ProductConfig:
+def product_config(p: SoftwareProduct, releases: Sequence[ReleaseEvidence] = ()) -> ProductConfig:
     return ProductConfig(
         extended_support_purchased=p.extended_support_purchased,
         old_lines_maintained=p.old_lines_maintained,
         manual=tuple(
             lifecycle.manual_evidence(p.product_id, p.manual_lifecycle, p.meta.updated_at)
         ),
+        newest_line=tuple(
+            lifecycle.newest_line_evidence(
+                p.product_id, releases, p.newest_line_policy_url, p.meta.updated_at
+            )
+        )
+        if p.newest_line_only
+        else (),
     )
 
 
@@ -107,13 +116,15 @@ def supported_lines(
     product_id: str, evidence: EvidenceIndex, config: ProductConfig, assessment_date: date
 ) -> list[str]:
     """Version lines still supported on the assessment date (D-40), with the same evidence
-    order and rules as an installation: manual → provider → fallback per line, extended
+    order and rules as an installation: manual → newest-line policy → provider → fallback
+    per line, extended
     support only if purchased, and the K3s/RKE2 N−2 date."""
     provided = evidence.lifecycle.get(product_id, ())
     by_line: dict[str, LifecycleEvidence] = {}
     for tier in (
         [e for e in provided if e.is_fallback],
         [e for e in provided if not e.is_fallback],
+        list(config.newest_line),
         list(config.manual),
     ):
         for ev in tier:  # later tiers win
@@ -164,7 +175,9 @@ def evaluate_installation(
     """`chart_cmp` set: a chart-owned component whose band follows its chart (D-34)."""
     config = config or ProductConfig()
     stale = validity == EvidenceValidity.STALE_CHART_CONTEXT
-    lc = lifecycle.match(evidence.lifecycle.get(product_id, ()), version, config.manual)
+    lc = lifecycle.match(
+        evidence.lifecycle.get(product_id, ()), version, config.manual, config.newest_line
+    )
     eff = (
         lifecycle.effective(
             lc,
@@ -260,16 +273,14 @@ def evaluate_installation(
         if others.newest_stable and others.newest_stable != (update_to or version)
         else None
     )
-    # D-36: only without any lifecycle evidence; never for charts or what they install.
+    # D-36: only without any lifecycle evidence. D-44 points 6 and 7: a chart's own line
+    # and chart-owned components get the tiers too (the chart arrow is unchanged, D-34).
     activity = (
-        currency.release_line_activity(version, releases, assessment_date)
+        currency.release_line_activity(version, releases, assessment_date, chart=kind == "chart")
         if lc is None
         and recorded_phase is None
         and end_date is None
         and not stale
-        and kind != "chart"
-        and owner_chart_installation_id is None
-        and chart_cmp is None
         and not config.old_lines_maintained
         else None
     )
@@ -287,6 +298,7 @@ def evaluate_installation(
         is_os_layer=is_os_layer,
         lifecycle_status=status,
         lifecycle_provider=lc.provider_name if lc and not stale else None,
+        lifecycle_note=lc.note if lc and not stale else None,
         support_ends_band=band,
         support_end_date=end_date,
         support_end_rule=rule,
@@ -374,7 +386,10 @@ class _Ctx:
         self.by_id = {p.product_id: p for p in products}
         self.names = {p.product_id: p.display_name for p in products}
         self.chart_sources = helm.chart_sources(products)
-        self.configs = {p.product_id: product_config(p) for p in products}
+        self.configs = {
+            p.product_id: product_config(p, evidence.releases.get(p.product_id, ()))
+            for p in products
+        }
         self.evidence = evidence
         self.assessment_date = assessment_date
 
@@ -627,6 +642,7 @@ def build_snapshot(
                 display_name=p.display_name,
                 package_type=p.package_type,
                 has_source=bool(p.lifecycle_source or p.release_source),
+                newest_line_policy_url=p.newest_line_policy_url if p.newest_line_only else None,
                 **_chart_facts(ctx.evidence.releases.get(p.product_id, ())),
             )
             for p in products

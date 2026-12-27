@@ -147,6 +147,9 @@ class SoftwareRow(StrictModel):
         default=False, description="Artifact Hub marks the chart deprecated (D-33)."
     )
     chart_page_url: str | None = None
+    newest_line_policy_url: str | None = Field(
+        default=None, description="Supported: newest release line only (D-44), its policy."
+    )
     installation_count: int
     most_at_risk: EvaluatedInstallation
     installations: list[SoftwareUsage]

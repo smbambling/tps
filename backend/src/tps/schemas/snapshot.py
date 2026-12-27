@@ -66,6 +66,8 @@ class EvaluatedInstallation(StrictModel):
     is_os_layer: bool
     lifecycle_status: LifecycleStatus
     lifecycle_provider: str | None = None
+    # Derived lifecycle provenance for the hover (D-44 newest-line policy).
+    lifecycle_note: str | None = None
     support_ends_band: SupportEndsBand
     support_end_date: date | None
     support_end_rule: SupportEndRule | None
@@ -153,6 +155,8 @@ class SnapshotProduct(StrictModel):
     # Artifact Hub marks the chart deprecated (D-33); a fact, never a band.
     chart_deprecated: bool = False
     chart_page_url: str | None = None
+    # D-44 point 8: "Supported: newest release line only", with the project's policy link.
+    newest_line_policy_url: str | None = None
 
 
 class ReportRollup(StrictModel):

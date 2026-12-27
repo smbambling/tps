@@ -12,6 +12,21 @@ import { catalogEditHref, platformHref, serviceHref } from '@/lib/routes'
 
 import { BackLink, DetailState } from './DetailShell'
 
+/** D-44: support dates come from the project's newest-line policy, entered in the catalog. */
+function NewestLinePolicyLink({ url }: { url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="underline decoration-dotted underline-offset-4 hover:text-primary"
+      title="Each release line's support ends when the next line's first stable release ships. Opens the project's support policy."
+    >
+      Supported: newest release line only
+    </a>
+  )
+}
+
 export function ProductDetailPage() {
   const { id = '' } = useParams()
   const q = useProductDetail(id)
@@ -25,7 +40,7 @@ export function ProductDetailPage() {
         <BackLink to={`/overview/software${preservedSearch('overview:software')}`}>Overview</BackLink>
         <PageHeader
           title={p.display_name}
-          description={<MetaLine items={[label('PackageType', p.package_type), `Used in ${p.installation_count} place${p.installation_count === 1 ? '' : 's'}`, p.chart_deprecated && <DeprecatedChartTag key="dep" pageUrl={p.chart_page_url} />]} />}
+          description={<MetaLine items={[label('PackageType', p.package_type), `Used in ${p.installation_count} place${p.installation_count === 1 ? '' : 's'}`, p.chart_deprecated && <DeprecatedChartTag key="dep" pageUrl={p.chart_page_url} />, p.newest_line_policy_url && <NewestLinePolicyLink key="policy" url={p.newest_line_policy_url} />]} />}
           actions={
             <LinkButton size="sm" variant="outline" to={catalogEditHref(p.product_id)}>
               <PencilIcon /> Edit in catalog
@@ -77,6 +92,7 @@ export function ProductDetailPage() {
                     date={u.installation.support_end_date}
                     rule={u.installation.support_end_rule}
                     provider={u.installation.lifecycle_provider}
+                    note={u.installation.lifecycle_note}
                   />
                 </TableCell>
               </TableRow>

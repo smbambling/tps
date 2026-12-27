@@ -177,12 +177,12 @@ Rules for working through this plan:
 - [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440, before and after on the same data. Fixes: Settings Environments list columns follow the content width (inputs were 41 px at 768); In use table fits without scrolling (Instances truncates with a focusable tooltip, Add to list is an icon action, "not on the list" turns to an icon at fit step 3, Replace with… no longer collapses to its chevron); editor Instances step inputs and selects keep a minimum width and Software/Duplicate turn to icons at fit step 3 (at 768 the table then scrolls, §4 step 5); Jira drivers list uses the same columns
 
 ## M19: Support evidence without a vendor calendar (D-44 points 6–8)
-- [ ] Schema and database: product support policy "newest release line only" with its policy link (migration by autogenerate); D-35 preview drops it with a lifecycle source or without a release source
-- [ ] Domain: lifecycle from the newest-line policy in `domain/` (a line ends on its successor's first dated stable release; order manual → policy → provider → fallback; feeds D-39 step 1 and D-40, removes the D-36 tiers); tests for dated, undated and single-line histories
-- [ ] Domain: D-36 tiers for a chart's own release line and for chart-owned components without lifecycle evidence (chart-owned guard removed; chart arrow unchanged, D-34); Where to focus rule cites the chart or component; tests
-- [ ] Catalog editor: the policy checkbox and link on the Sources tab (only with a release source and no lifecycle source); product page and hovers name the policy
-- [ ] Report: chart rows and chart-owned rows show Quiet line / Likely unsupported; tooltips worded from the backend
-- [ ] Tooltips, SPEC (§3 and lifecycle), GLOSSARY and DESIGN updated; backend and frontend tests
+- [x] Schema and database: product support policy "newest release line only" with its policy link (migration by autogenerate); D-35 preview drops it with a lifecycle source or without a release source
+- [x] Domain: lifecycle from the newest-line policy in `domain/` (a line ends on its successor's first dated stable release; order manual → policy → provider → fallback; feeds D-39 step 1 and D-40, removes the D-36 tiers); tests for dated, undated and single-line histories
+- [x] Domain: D-36 tiers for a chart's own release line and for chart-owned components without lifecycle evidence (chart-owned guard removed; chart arrow unchanged, D-34); Where to focus rule cites the chart or component; tests
+- [x] Catalog editor: the policy checkbox and link on the Sources tab (only with a release source and no lifecycle source); product page and hovers name the policy
+- [x] Report: chart rows and chart-owned rows show Quiet line / Likely unsupported; tooltips worded from the backend
+- [x] Tooltips, SPEC (§3 and lifecycle), GLOSSARY and DESIGN updated; backend and frontend tests
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (PROM1 IAD with kube-prometheus-stack 82.2.0 adopted; Alertmanager with the policy set)
 
 ## M20: Components of custom charts, chart upload, kept chart reads (D-44 points 1–5, 9)

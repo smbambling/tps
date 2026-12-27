@@ -186,6 +186,12 @@ def problems(product: SoftwareProductDraft) -> tuple[list[str], list[str]]:
     lines = [e.version_line.strip() for e in product.manual_lifecycle]
     if len(set(lines)) != len(lines):
         blocking.append("Manual lifecycle entries repeat a version line.")
+    if product.newest_line_only:
+        url = (product.newest_line_policy_url or "").strip()
+        if not url:
+            blocking.append("Newest release line only needs a link to the project's policy.")
+        elif not url.startswith(("https://", "http://")):
+            blocking.append("The support policy link must start with https:// or http://.")
     lc = refs.get("lifecycle")
     if lc and lc.provider == P.MANUAL and not product.manual_lifecycle:
         advisory.append("Lifecycle source is Manual but no manual entries are recorded.")
@@ -211,6 +217,8 @@ FIELD_LABELS = {
     "lifecycle_source": "Support dates source",
     "extended_support_purchased": "Extended support purchased",
     "old_lines_maintained": "Old release lines stay maintained without regular releases",
+    "newest_line_only": "Supported: newest release line only",
+    "newest_line_policy_url": "Support policy link",
     "manual_lifecycle": "Support dates per version line",
     "comparison_scope": "Update check",
     "chart_repo_url": "Chart repository URL",
@@ -234,8 +242,11 @@ def normalize(product: SoftwareProductDraft) -> tuple[SoftwareProductDraft, list
         drop |= {"chart_repo_url": None, "chart_name": None, "candidate_product_ids": []}
     if product.extended_support_purchased and not (lc and lc.provider == P.ENDOFLIFE):
         drop["extended_support_purchased"] = False
-    if product.old_lines_maintained and (chart or rel is None):
-        drop["old_lines_maintained"] = False  # D-36: shown only with a software release source
+    if product.old_lines_maintained and rel is None:
+        drop["old_lines_maintained"] = False  # D-36: shown only with a release source
+    # D-44 point 8: lifecycle evidence entered by hand, only with releases and no lifecycle source.
+    if lc is not None or rel is None:
+        drop |= {"newest_line_only": False, "newest_line_policy_url": None}
     if product.manual_lifecycle and lc is None:
         drop["manual_lifecycle"] = []
     drop = {k: v for k, v in drop.items() if getattr(product, k) not in (None, [], False)}

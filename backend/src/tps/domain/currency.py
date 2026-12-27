@@ -315,6 +315,8 @@ def release_line_activity(
     releases: Iterable[ReleaseEvidence],
     assessment_date: date,
     line: str | None = None,
+    *,
+    chart: bool = False,
 ) -> ReleaseLineActivity | None:
     """The installed line's last dated stable release and the newest stable line.
 
@@ -361,7 +363,13 @@ def release_line_activity(
             f"Last {name} release {_shown(last.version)} on {last_on.isoformat()} "
             f"({months} months); newest line {newest_name} ({_shown(newest[1].version)}, "
             f"{newest[2].isoformat()}). "
-            "Inferred, not a vendor date. Add support dates to confirm."
+            "Inferred, not a vendor date. "
+            + (
+                "Charts have no support dates: if the project supports only its newest "
+                "line, set that in the catalog."
+                if chart
+                else "Add support dates to confirm."
+            )
         )
     return ReleaseLineActivity(
         line=name,

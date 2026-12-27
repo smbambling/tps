@@ -172,22 +172,27 @@ export function RunwayCell({
   date,
   rule,
   provider,
+  note,
   showDate = true,
 }: {
   band: SupportEndsBand
   date: string | null
   rule?: SupportEndRule | null
   provider?: string | null
+  /** Derived provenance from the backend (D-44 newest-line policy), shown in place of the source. */
+  note?: string | null
   showDate?: boolean
 }) {
   const { label } = useLabels()
   const bandText = label('SupportEndsBand', band)
   const ruleText = rule ? label('SupportEndRule', rule) : null
-  const source = [ruleText && `Set by: ${ruleText}`, provider && `Source: ${provider}`].filter(Boolean).join('\n')
+  const source = [ruleText && `Set by: ${ruleText}`, note ?? (provider && `Source: ${provider}`)]
+    .filter(Boolean)
+    .join('\n')
   return (
     <span
       className="inline-flex items-center gap-2 whitespace-nowrap"
-      aria-label={`Support ends: ${date ?? 'no date'} (${bandText}${ruleText ? `, ${ruleText}` : ''}${provider ? `, ${provider}` : ''})`}
+      aria-label={`Support ends: ${date ?? 'no date'} (${bandText}${ruleText ? `, ${ruleText}` : ''}${note ? `. ${note}` : provider ? `, ${provider}` : ''})`}
       title={source || undefined}
     >
       {showDate && (
