@@ -176,18 +176,20 @@ def test_home_kind_narrows_the_whole_page():
     assert sv.needs_attention_count == sum(len(a.findings) for a in sv.needs_attention)
 
 
-def test_service_matrix_software_and_rollup():
-    m = report.service_matrix(fixture(), team_id=None)
-    sea, ams, iad = m.services[0].instances
-    sea_sw = {i.product_id: i for i in sea.software}
-    iad_sw = {i.product_id: i for i in iad.software}
-    assert sea_sw["postgresql"].recorded_version == "10.4"
-    assert iad_sw["postgresql"].recorded_version == "15.2" and "openjdk" not in iad_sw
-    assert [i.sort_key for i in sea.software] == sorted(i.sort_key for i in sea.software)
-    r = sea.rollup
-    total = r.red_count + r.amber_count + r.green_count + r.gray_count
-    assert total == len(sea.software)
-    assert sea.profile_shared_with == ["irrd-ams"]
+def test_services_view_software_counts_each_product_once_at_its_worst():
+    """D-45: the Software column moved from the Service matrix to Overview Services."""
+    v = report.services_view(fixture(), team_id=None, page=1, page_size=50)
+    counts = v.software_counts["irrd"]
+    (svc,) = v.rows
+    sea = next(i for i in svc.instances if i.instance_id == "irrd-sea")
+    r = counts.instances["irrd-sea"]
+    products = {i.product_id for i in sea.installations}
+    assert r.red_count + r.amber_count + r.green_count + r.gray_count == len(products)
+    # The service counts each product once across its instances (postgresql 10.4 is the worst).
+    every = {i.product_id for inst in svc.instances for i in inst.installations}
+    c = counts.service
+    assert c.red_count + c.amber_count + c.green_count + c.gray_count == len(every)
+    assert set(counts.instances) == {i.instance_id for i in svc.instances}
 
 
 def test_record_statuses_are_the_records_own_risk():

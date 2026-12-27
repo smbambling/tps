@@ -45,7 +45,6 @@ import type {
   ProductDetail,
   ServiceDetail,
   RecordStatuses,
-  ServiceMatrix,
   ServicesView,
   SnapshotMeta,
   SoftwareProduct,
@@ -103,13 +102,6 @@ export const useRecordStatuses = () =>
   useQuery({
     queryKey: [...keys.report, 'inventory-status'],
     queryFn: () => api<RecordStatuses>('/report/inventory-status'),
-    ...keep,
-  })
-
-export const useServiceMatrix = (team_id?: string) =>
-  useQuery({
-    queryKey: [...keys.report, 'matrix', team_id],
-    queryFn: () => api<ServiceMatrix>('/report/service-matrix', { query: { team_id } }),
     ...keep,
   })
 

@@ -24,7 +24,6 @@ from .snapshot import (
     EvaluatedService,
     ReportRollup,
     SnapshotTeam,
-    UpdateItem,
 )
 
 
@@ -117,6 +116,14 @@ class PlatformsView(StrictModel):
     rows: list[EvaluatedPlatform]
 
 
+class ServiceSoftwareCounts(StrictModel):
+    """Support-ends bands of the software, each product once at its most-at-risk
+    installation (the Software column on Overview Services, D-45)."""
+
+    service: ReportRollup
+    instances: dict[str, ReportRollup]
+
+
 class ServicesView(StrictModel):
     meta: SnapshotMeta
     summary: list[SummaryCard]
@@ -127,6 +134,10 @@ class ServicesView(StrictModel):
     focus_count: int = Field(description="Default focus suggestions on Home (D-41).")
     page: Page
     rows: list[EvaluatedService]
+    software_counts: dict[str, ServiceSoftwareCounts] = Field(
+        default_factory=dict,
+        description="Per service on this page: support-ends bands of its software (D-45).",
+    )
 
 
 class SoftwareUsage(StrictModel):
@@ -165,36 +176,6 @@ class SoftwareView(StrictModel):
     focus_count: int = Field(description="Default focus suggestions on Home, all kinds.")
     page: Page
     rows: list[SoftwareRow]
-
-
-class MatrixInstance(StrictModel):
-    instance_id: str
-    display_name: str
-    hosting_platform_id: str
-    hosting_platform_name: str
-    environment: str | None = None
-    component_profile_id: str
-    profile_shared_with: list[str]
-    lifecycle_status: LifecycleStatus
-    support_ends_band: SupportEndsBand
-    has_confirmed_update: bool
-    rollup: ReportRollup  # support-ends bands and updates of the instance's installations
-    updates: list[UpdateItem] = Field(default_factory=list[UpdateItem])  # D-37 hover list
-    # The most-at-risk installation of each product, in sort-key order.
-    software: list[EvaluatedInstallation]
-
-
-class MatrixService(StrictModel):
-    service_id: str
-    display_name: str
-    team_id: str
-    team_name: str
-    instances: list[MatrixInstance]
-
-
-class ServiceMatrix(StrictModel):
-    meta: SnapshotMeta
-    services: list[MatrixService]
 
 
 class WorkMixEntry(StrictModel):

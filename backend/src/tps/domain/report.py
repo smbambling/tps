@@ -1,10 +1,10 @@
 """Report views over a snapshot (pure): team filter, rollups, Needs attention,
-Software rows, Service matrix, Completed work, pagination."""
+Software rows, Completed work, pagination."""
 
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
-from tps.domain import evaluate, focus, policy
+from tps.domain import focus, policy
 from tps.schemas.common import (
     CurrencyBand,
     FindingCode,
@@ -24,8 +24,6 @@ from tps.schemas.report import (
     FocusItem,
     HomeView,
     HostedInstance,
-    MatrixInstance,
-    MatrixService,
     Page,
     PlatformDetail,
     PlatformsView,
@@ -33,7 +31,7 @@ from tps.schemas.report import (
     RecordStatus,
     RecordStatuses,
     ServiceDetail,
-    ServiceMatrix,
+    ServiceSoftwareCounts,
     ServicesView,
     SnapshotMeta,
     SoftwareRow,
@@ -357,6 +355,22 @@ def platforms_view(
     )
 
 
+def software_counts(installations: Iterable[EvaluatedInstallation]) -> ReportRollup:
+    """Support-ends bands of the software, each product counted once at its most-at-risk
+    installation (D-45; was the Service matrix Software column)."""
+    worst: dict[str, EvaluatedInstallation] = {}
+    for i in sorted(installations, key=lambda i: i.sort_key):
+        worst.setdefault(i.product_id, i)
+    return installation_rollup(worst.values())
+
+
+def service_software_counts(s: EvaluatedService) -> ServiceSoftwareCounts:
+    return ServiceSoftwareCounts(
+        service=software_counts(i for inst in s.instances for i in inst.installations),
+        instances={inst.instance_id: software_counts(inst.installations) for inst in s.instances},
+    )
+
+
 def services_view(
     snap: ReportSnapshot,
     *,
@@ -383,6 +397,7 @@ def services_view(
         focus_count=lists.focus_count(show_all=False),
         page=pg,
         rows=rows,
+        software_counts={r.service_id: service_software_counts(r) for r in rows},
     )
 
 
@@ -470,50 +485,6 @@ def software_view(
         page=pg,
         rows=page_rows,
     )
-
-
-# --- Service matrix ---
-
-
-def service_matrix(snap: ReportSnapshot, *, team_id: str | None) -> ServiceMatrix:
-    """Services × status: each instance's own status, its software rollup, and the
-    most-at-risk installation of each product (no product columns, M11)."""
-    services: list[MatrixService] = []
-    for s in sorted(snap.services, key=lambda s: s.display_name.casefold()):
-        if not _team_ok(s.team_id, team_id):
-            continue
-        instances: list[MatrixInstance] = []
-        for inst in s.instances:
-            software: dict[str, EvaluatedInstallation] = {}
-            for i in sorted(inst.installations, key=lambda i: i.sort_key):
-                software.setdefault(i.product_id, i)
-            instances.append(
-                MatrixInstance(
-                    instance_id=inst.instance_id,
-                    display_name=inst.display_name,
-                    hosting_platform_id=inst.hosting_platform_id,
-                    hosting_platform_name=inst.hosting_platform_name,
-                    environment=inst.environment,
-                    component_profile_id=inst.component_profile_id,
-                    profile_shared_with=inst.profile_shared_with,
-                    lifecycle_status=inst.lifecycle_status,
-                    support_ends_band=inst.support_ends_band,
-                    has_confirmed_update=inst.has_confirmed_update,
-                    rollup=installation_rollup(software.values()),
-                    updates=evaluate.update_items(software.values()),
-                    software=list(software.values()),
-                )
-            )
-        services.append(
-            MatrixService(
-                service_id=s.service_id,
-                display_name=s.display_name,
-                team_id=s.team_id,
-                team_name=s.team_name,
-                instances=instances,
-            )
-        )
-    return ServiceMatrix(meta=meta(snap), services=services)
 
 
 # --- Inventory status (M11) ---

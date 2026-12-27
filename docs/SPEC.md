@@ -11,7 +11,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 ## 2. Inventory editing
 1. Add or edit a platform or service: select its software products, record each installation's version and assessments, then save. Save shows a review only when there are warnings or blocking issues (D-4).
 2. **Multi-instance services:** pick the instance before editing its software. Each instance's versions are edited independently (e.g. SEA on PostgreSQL 10.4, IAD on 15.2). A product definition never holds a version shared across instances.
-3. When "Edit service" is opened from the Service matrix, the instance being viewed is already selected.
+3. When "Edit service" is opened from an instance row (Overview Services), the instance being viewed is already selected.
 4. **Duplicate** a platform, service, or instance:
    - Highlight names and IDs that need review.
    - Let the user choose a shared or separate Jira component.
@@ -23,7 +23,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 6. **Removal:**
    - Lives under *More actions*, next to *Review changes*.
    - Shows a preview and asks for confirmation.
-   - On success: clear the preview, return to the inventory, and remove the record from Overview and the Service matrix.
+   - On success: clear the preview, return to the inventory, and remove the record from Overview.
    - *(legacy)* A platform still referenced by a service cannot be removed.
    - *(legacy)* Removal keeps historical Jira metrics and catalog products.
 7. **Environments (D-43):**
@@ -59,13 +59,12 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 - **Overview** has three tabs: **Platforms**, **Services**, and **Software**. Each is tables only: summary cards (the status filter), toolbar, table, with its own pagination.
   - Each tab can be filtered by team.
   - One line above the table gives the tab's counts and links to Home with the same team and kind: "1 finding, 1 focus suggestion on Home". The Software tab links with kind All. Hidden when both are 0. The counts are computed by the backend with Home's rules, so they match Home's lists.
-- **Services** keep their nesting.
+- **Services** keep their nesting. Each service and instance row also counts its software by support-ends band, each product once at its most-at-risk installation (D-45).
 - **Software** lists every installation of a product, including all OpenShift installations, and shows only the most-at-risk version, with no "+2".
 - **Platform rows:**
   - Rows for layered platforms expand into their layers.
   - Integrated suites do not expand into duplicate rows.
   - A platform's risk is **not** inherited from the services running on it.
-- **Service matrix:** a view of the services and their instances, from which a service can be edited.
 - **Completed work:**
   - Search, including by staff name, to see which services and platforms a person worked on.
   - Sort by Most tickets, Fewest tickets, or Name A–Z.

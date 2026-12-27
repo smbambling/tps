@@ -3,7 +3,13 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { useLabels, usePlatformsView, useServicesView, useSoftwareView } from '@/api/queries'
-import type { EvaluatedInstallation, SnapshotMeta, SummaryCard, SummaryStatus } from '@/api/types'
+import type {
+  EvaluatedInstallation,
+  ReportRollup,
+  ServiceSoftwareCounts,
+  ServicesView,
+  SnapshotMeta,
+  SoftwareUsage, SummaryCard, SummaryStatus } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
@@ -12,11 +18,12 @@ import {
   ColumnHeader,
   DeprecatedChartTag,
   LifecycleBadge,
+  RollupCounts,
   RunwayCell,
   UpdatesCount,
   VersionCell,
 } from '@/components/report/badges'
-import { ExpandButton, HomeCounts, Pager } from '@/components/report/controls'
+import { ExpandButton, HomeCounts, Pager, SharedSetTag } from '@/components/report/controls'
 import { InstallationRows } from '@/components/report/InstallationRows'
 import { SummaryCards } from '@/components/report/SummaryCards'
 import { TOOLTIPS } from '@/components/report/tooltips'
@@ -40,6 +47,7 @@ import {
   usePreservedScroll,
   usePreservedViewState,
 } from '@/hooks/usePreservedViewState'
+import { groupBySoftwareSet } from '@/lib/installations'
 import {
   catalogEditHref,
   platformEditHref,
@@ -269,7 +277,7 @@ function TeamHead({ s }: { s: ReturnType<typeof useSort> }) {
   )
 }
 
-function StatusHeads({ show }: { show: (c: string) => boolean }) {
+function StatusHeads({ show, software = false }: { show: (c: string) => boolean; software?: boolean }) {
   return (
     <>
       {show('version') && (
@@ -285,6 +293,11 @@ function StatusHeads({ show }: { show: (c: string) => boolean }) {
       <TableHead>
         <ColumnHeader tip={TOOLTIPS.supportEnds}>Support ends</ColumnHeader>
       </TableHead>
+      {software && show('software') && (
+        <TableHead>
+          <ColumnHeader tip={TOOLTIPS.software}>Software</ColumnHeader>
+        </TableHead>
+      )}
       <TableHead className="w-10">
         <span className="sr-only">Actions</span>
       </TableHead>
@@ -317,9 +330,19 @@ const OWNER_COLUMNS: ColumnDef[] = [
   { key: 'support', label: 'Support ends', hideable: false },
 ]
 
-/** Columns after the name, for child rows. */
-function childColumns(show: (c: string) => boolean): string[] {
-  return [...(show('team') ? ['team'] : []), ...(show('version') ? ['version'] : []), ...(show('lifecycle') ? ['lifecycle'] : []), 'support', 'actions']
+/** Services add the Software counts (D-45: from the retired Service matrix). */
+const SERVICE_COLUMNS: ColumnDef[] = [...OWNER_COLUMNS, { key: 'software', label: 'Software' }]
+
+/** Columns after the name, for child rows (empty cells under Team and Software). */
+function childColumns(show: (c: string) => boolean, software = false): string[] {
+  return [
+    ...(show('team') ? ['team'] : []),
+    ...(show('version') ? ['version'] : []),
+    ...(show('lifecycle') ? ['lifecycle'] : []),
+    'support',
+    ...(software && show('software') ? ['software'] : []),
+    'actions',
+  ]
 }
 
 function PlatformsTab() {
@@ -446,7 +469,7 @@ function ServicesTab() {
         meta={data?.meta}
         summary={data?.summary}
         of="services"
-        columns={OWNER_COLUMNS}
+        columns={SERVICE_COLUMNS}
         settings={settings}
         search={{ label: 'Search services', placeholder: 'Search by service, instance, host or software' }}
         expandKeys={rows.flatMap((sv) =>
@@ -454,7 +477,9 @@ function ServicesTab() {
             ? []
             : [
                 sv.service_id,
-                ...sv.instances.filter((i) => i.installations.length > 0).map((i) => `${sv.service_id}/${i.instance_id}`),
+                ...groupBySoftwareSet(sv.instances)
+                  .filter((g) => g[0].installations.length > 0)
+                  .map((g) => setKey(sv.service_id, g)),
               ],
         )}
       />
@@ -484,18 +509,19 @@ function ServicesTab() {
               }
             />
           ) : (
-            <Table density={settings.density} {...settings.fit(['team'])}>
+            <Table density={settings.density} {...settings.fit(['team', 'software'])}>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8" />
                   <NameHead label="Service / instance" s={s} />
                   {show('team') && <TeamHead s={s} />}
-                  <StatusHeads show={show} />
+                  <StatusHeads show={show} software />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((sv) => {
                   const sOpen = t.open.has(sv.service_id)
+                  const counts = data.software_counts?.[sv.service_id] as ServiceSoftwareCounts | undefined
                   return (
                     <Fragment key={sv.service_id}>
                       <TableRow>
@@ -521,6 +547,11 @@ function ServicesTab() {
                         <TableCell>
                           <RunwayCell band={sv.support_ends_band} date={sv.earliest_support_end_date} />
                         </TableCell>
+                        {show('software') && (
+                          <TableCell>
+                            {counts && <RollupCounts rollup={counts.service} />}
+                          </TableCell>
+                        )}
                         <TableCell>
                           <IconAction label={`Edit ${sv.display_name}`} to={serviceEditHref(sv.service_id)}>
                             <PencilIcon />
@@ -528,59 +559,17 @@ function ServicesTab() {
                         </TableCell>
                       </TableRow>
                       {sOpen &&
-                        sv.instances.map((i) => {
-                          const key = `${sv.service_id}/${i.instance_id}`
-                          const iOpen = t.open.has(key)
-                          return (
-                            <Fragment key={key}>
-                              <TableRow className="bg-surface-muted">
-                                <TableCell>
-                                  {i.installations.length > 0 && (
-                                    <ExpandButton open={iOpen} onToggle={() => t.toggle(key)} label={i.display_name} />
-                                  )}
-                                </TableCell>
-                                <TableCell className="pl-6">
-                                  <Link
-                                    to={`${serviceEditHref(sv.service_id)}?instance=${encodeURIComponent(i.instance_id)}`}
-                                    className="hover:underline"
-                                  >
-                                    {i.display_name}
-                                  </Link>
-                                  <CellTip inline text={TOOLTIPS.host} className="ml-2 text-xs text-text-muted">
-                                    on {i.hosting_platform_name}
-                                  </CellTip>
-                                  {i.profile_shared_with.length > 0 && (
-                                    <CellTip
-                                      inline
-                                      text={`Same software set as ${i.profile_shared_with.join(', ')}. ${TOOLTIPS.sharedProfile}`}
-                                      className="ml-2 text-xs text-text-muted"
-                                    >
-                                      ⇄ {i.profile_shared_with.length}
-                                    </CellTip>
-                                  )}
-                                </TableCell>
-                                {show('team') && <TableCell />}
-                                {show('version') && (
-                                  <TableCell>
-                                    <UpdatesCount count={i.update_count} items={i.updates} name={`${sv.display_name} ${i.display_name}`} />
-                                  </TableCell>
-                                )}
-                                {show('lifecycle') && (
-                                  <TableCell>
-                                    <LifecycleBadge status={i.lifecycle_status} />
-                                  </TableCell>
-                                )}
-                                <TableCell>
-                                  <RunwayCell band={i.support_ends_band} date={i.earliest_support_end_date} />
-                                </TableCell>
-                                <TableCell />
-                              </TableRow>
-                              {iOpen && (
-                                <InstallationRows installations={i.installations} indent={2} columns={childColumns(show)} />
-                              )}
-                            </Fragment>
-                          )
-                        })}
+                        groupBySoftwareSet(sv.instances).map((group) => (
+                          <InstanceGroupRows
+                            key={setKey(sv.service_id, group)}
+                            service={sv}
+                            group={group}
+                            open={t.open.has(setKey(sv.service_id, group))}
+                            onToggle={() => t.toggle(setKey(sv.service_id, group))}
+                            show={show}
+                            counts={counts?.instances[group[0].instance_id]}
+                          />
+                        ))}
                     </Fragment>
                   )
                 })}
@@ -591,6 +580,113 @@ function ServicesTab() {
         </>
       )}
     </div>
+  )
+}
+
+type ServiceRow = ServicesView['rows'][number]
+type InstanceRow = ServiceRow['instances'][number]
+
+/** Software tab usages, one per installation; instances of one service sharing a
+ *  set have the same installation, so they collapse into one usage row (layout only). */
+function groupUsages(usages: SoftwareUsage[]): SoftwareUsage[][] {
+  const groups = new Map<string, SoftwareUsage[]>()
+  for (const u of usages) {
+    const key =
+      u.owner_type === 'instance'
+        ? `set:${u.service_id}/${u.installation.installation_id}`
+        : `${u.owner_type}:${u.owner_id}:${u.installation.installation_id}`
+    const g = groups.get(key)
+    if (g) g.push(u)
+    else groups.set(key, [u])
+  }
+  return [...groups.values()]
+}
+
+/** Expansion key of an instance row, or of a shared-set row (one key for the set). */
+function setKey(serviceId: string, group: InstanceRow[]): string {
+  return group.length === 1 ? `${serviceId}/${group[0].instance_id}` : `${serviceId}/set:${group[0].component_profile_id}`
+}
+
+/**
+ * One row per instance, or one row for instances running the same software set
+ * (as on the service detail page). The set's software and statuses are identical
+ * for each of its instances (the backend evaluates the set), so they show once.
+ */
+function InstanceGroupRows({
+  service,
+  group,
+  open,
+  onToggle,
+  show,
+  counts,
+}: {
+  service: ServiceRow
+  group: InstanceRow[]
+  open: boolean
+  onToggle: () => void
+  show: (c: string) => boolean
+  counts: ReportRollup | undefined
+}) {
+  const first = group[0]
+  const shared = group.length > 1
+  const names = group.map((i) => i.display_name).join(', ')
+  const editHref = (i: InstanceRow) => `${serviceEditHref(service.service_id)}?instance=${encodeURIComponent(i.instance_id)}`
+  return (
+    <>
+      <TableRow className="bg-surface-muted">
+        <TableCell>
+          {first.installations.length > 0 && <ExpandButton open={open} onToggle={onToggle} label={names} />}
+        </TableCell>
+        <TableCell className="pl-6">
+          {shared ? (
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 truncate">
+                {group.map((i, n) => (
+                  <Fragment key={i.instance_id}>
+                    {n > 0 && ', '}
+                    <Link to={editHref(i)} className="hover:underline">
+                      {i.display_name}
+                    </Link>
+                  </Fragment>
+                ))}
+              </span>
+              <SharedSetTag
+                count={group.length}
+                text={`${group.length} instances run the same software set: ${group
+                  .map((i) => `${i.display_name} on ${i.hosting_platform_name}`)
+                  .join(', ')}. Every row below applies to each. ${TOOLTIPS.sharedProfile}`}
+              />
+            </span>
+          ) : (
+            <>
+              <Link to={editHref(first)} className="hover:underline">
+                {first.display_name}
+              </Link>
+              <CellTip inline text={TOOLTIPS.host} className="ml-2 text-xs text-text-muted">
+                on {first.hosting_platform_name}
+              </CellTip>
+            </>
+          )}
+        </TableCell>
+        {show('team') && <TableCell />}
+        {show('version') && (
+          <TableCell>
+            <UpdatesCount count={first.update_count} items={first.updates} name={`${service.display_name} ${names}`} />
+          </TableCell>
+        )}
+        {show('lifecycle') && (
+          <TableCell>
+            <LifecycleBadge status={first.lifecycle_status} />
+          </TableCell>
+        )}
+        <TableCell>
+          <RunwayCell band={first.support_ends_band} date={first.earliest_support_end_date} />
+        </TableCell>
+        {show('software') && <TableCell>{counts && <RollupCounts rollup={counts} />}</TableCell>}
+        <TableCell />
+      </TableRow>
+      {open && <InstallationRows installations={first.installations} indent={2} columns={childColumns(show, true)} />}
+    </>
   )
 }
 
@@ -726,45 +822,55 @@ function SoftwareTab() {
                         </TableCell>
                       </TableRow>
                       {isOpen &&
-                        r.installations.map((u) => (
-                          <TableRow
-                            key={`${u.owner_type}:${u.owner_id}:${u.installation.installation_id}`}
-                            className="bg-surface-muted"
-                          >
-                            <TableCell />
-                            <TableCell className="pl-6">
-                              {u.service_display_name ? (
-                                <>
-                                  {u.service_display_name}
-                                  <span className="ml-2 text-text-muted">{u.owner_display_name}</span>
-                                </>
-                              ) : (
-                                u.owner_display_name
+                        groupUsages(r.installations).map((group) => {
+                          const u = group[0]
+                          const names = group.map((x) => x.owner_display_name).join(', ')
+                          return (
+                            <TableRow
+                              key={`${u.owner_type}:${u.owner_id}:${u.installation.installation_id}`}
+                              className="bg-surface-muted"
+                            >
+                              <TableCell />
+                              <TableCell className="pl-6">
+                                {u.service_display_name ? (
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <span className="shrink-0">{u.service_display_name}</span>
+                                    <span className="min-w-0 truncate text-text-muted">{names}</span>
+                                    {group.length > 1 && (
+                                      <SharedSetTag
+                                        count={group.length}
+                                        text={`${group.length} instances of ${u.service_display_name} run this from the same software set: ${names}. ${TOOLTIPS.sharedProfile}`}
+                                      />
+                                    )}
+                                  </span>
+                                ) : (
+                                  u.owner_display_name
+                                )}
+                              </TableCell>
+                              {show('installs') && <TableCell />}
+                              {show('version') && (
+                                <TableCell>
+                                  <VersionCell inst={u.installation} />
+                                </TableCell>
                               )}
-                            </TableCell>
-                            {show('installs') && <TableCell />}
-                            {show('version') && (
+                              {show('lifecycle') && (
+                                <TableCell>
+                                  <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} />
+                                </TableCell>
+                              )}
                               <TableCell>
-                                <VersionCell inst={u.installation} />
+                                <RunwayCell
+                                  band={u.installation.support_ends_band}
+                                  date={u.installation.support_end_date}
+                                  rule={u.installation.support_end_rule}
+                                  provider={u.installation.lifecycle_provider}
+                                  note={u.installation.lifecycle_note}
+                                />
                               </TableCell>
-                            )}
-                            {show('lifecycle') && (
-                              <TableCell>
-                                <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} />
-                              </TableCell>
-                            )}
-                            <TableCell>
-                              <RunwayCell
-                                band={u.installation.support_ends_band}
-                                date={u.installation.support_end_date}
-                                rule={u.installation.support_end_rule}
-                                provider={u.installation.lifecycle_provider}
-                                note={u.installation.lifecycle_note}
-                              />
-                            </TableCell>
-                            <TableCell />
-                          </TableRow>
-                        ))}
+                              <TableCell />
+                            </TableRow>
+                          )
+                        })}
                     </Fragment>
                   )
                 })}

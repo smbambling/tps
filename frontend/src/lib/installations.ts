@@ -1,4 +1,4 @@
-import type { EvaluatedInstallation } from '@/api/types'
+import type { EvaluatedInstallation, EvaluatedInstance } from '@/api/types'
 
 /**
  * Nesting depth of each row in a list the backend already ordered (M23): a chart's
@@ -16,4 +16,19 @@ export function installationDepths(rows: EvaluatedInstallation[]): number[] {
     if (i.kind !== 'runtime_dependency') depthOf.set(i.installation_id, d)
     return d
   })
+}
+
+/**
+ * Instances grouped by software set, in page order. Layout only: the backend evaluates
+ * each instance from its set alone, so instances sharing a set have identical rows and
+ * statuses, and one list stands for all of them.
+ */
+export function groupBySoftwareSet<T extends Pick<EvaluatedInstance, 'component_profile_id'>>(instances: T[]): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const i of instances) {
+    const g = groups.get(i.component_profile_id)
+    if (g) g.push(i)
+    else groups.set(i.component_profile_id, [i])
+  }
+  return [...groups.values()]
 }

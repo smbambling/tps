@@ -14,6 +14,7 @@ import {
   StatusSummary,
   WorkFacts,
 } from '@/components/report/detail'
+import { groupBySoftwareSet } from '@/lib/installations'
 import { platformHref } from '@/lib/routes'
 import { LinkButton } from '@/components/page/LinkButton'
 
@@ -61,7 +62,7 @@ export function ServiceDetailPage() {
       </DetailGrid>
       <Section title="Instances">
         <div className="space-y-5">
-          {groupBySoftware(s.instances).map((group) =>
+          {groupBySoftwareSet(s.instances).map((group) =>
             group.length === 1 ? (
               <SingleInstance key={group[0].instance_id} inst={group[0]} editHref={editHref} />
             ) : (
@@ -91,19 +92,6 @@ export function ServiceDetailPage() {
 }
 
 type Instance = EvaluatedInstance
-
-/** Instances that share software, in page order. Grouping is layout only: the
- *  backend computed each instance's software from its set, so a shared set means
- *  identical rows. */
-function groupBySoftware(instances: Instance[]): Instance[][] {
-  const groups = new Map<string, Instance[]>()
-  for (const i of instances) {
-    const g = groups.get(i.component_profile_id)
-    if (g) g.push(i)
-    else groups.set(i.component_profile_id, [i])
-  }
-  return [...groups.values()]
-}
 
 function Where({ inst }: { inst: Instance }) {
   return (

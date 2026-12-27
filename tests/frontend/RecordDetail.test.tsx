@@ -212,7 +212,7 @@ test('Home Needs attention reads as one line of text per finding (M22)', async (
   expect(attention).not.toHaveTextContent('·')
 })
 
-test('a service instance names the instances sharing its software by display name (M22)', async () => {
+test('instances sharing a software set show one software list headed by their names (M24)', async () => {
   const [one] = SERVICE.service.instances
   const instances = [
     { ...one, profile_shared_with: ['irrd-ams'] },
@@ -220,8 +220,10 @@ test('a service instance names the instances sharing its software by display nam
   ]
   mockApi({ 'GET /report/services/irrd': () => ({ ...SERVICE, service: { ...SERVICE.service, instances } }) })
   renderApp('/services/irrd')
-  expect(await screen.findByText(/same software as IRRd AMS/)).toBeInTheDocument()
-  expect(screen.queryByText(/same software as irrd-ams/)).not.toBeInTheDocument()
+  const set = await screen.findByRole('region', { name: 'All 2 instances run the same software' })
+  expect(within(set).getByRole('list', { name: 'Instances' })).toHaveTextContent(/irrd-sea.*IRRd AMS/)
+  expect(within(set).getAllByRole('table')).toHaveLength(1)
+  expect(screen.queryByText(/irrd-ams/)).not.toBeInTheDocument()
 })
 
 test('hosted services show the support-ends band as a worded badge, not a bare shape (M22)', async () => {

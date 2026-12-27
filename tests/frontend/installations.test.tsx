@@ -15,7 +15,7 @@ test('a chart\'s components nest under the chart row, runtimes under their paren
     row({ installation_id: 'kps', kind: 'chart' }),
     row({ installation_id: 'prom', owner_chart_installation_id: 'kps' }),
     row({ installation_id: 'go', kind: 'runtime_dependency', parent_installation_id: 'prom' }),
-    // Owned by a chart not in this list (e.g. the matrix's per-product rows): not nested.
+    // Owned by a chart not in this list (e.g. a filtered list): not nested.
     row({ installation_id: 'am', owner_chart_installation_id: 'other' }),
   ]
   expect(installationDepths(rows)).toEqual([0, 1, 0, 1, 2, 0])

@@ -4,7 +4,7 @@ def test_labels_include_focus_rules(client):
     assert labels["FocusFactCode"]["tickets"] == "Tickets"
 
 
-def test_overview_tabs_matrix_and_completed_work(client, seeded):
+def test_overview_tabs_and_completed_work(client, seeded):
     status = client.get("/api/v1/report/status").json()
     assert status["build_warnings"] == []
     assert [t["team_id"] for t in status["teams"]] == ["ops", "unassigned"]
@@ -35,12 +35,10 @@ def test_overview_tabs_matrix_and_completed_work(client, seeded):
     assert software["page"]["total"] == 2 and len(software["rows"]) == 1
     assert software["rows"][0]["installation_count"] == 2
 
-    matrix = client.get("/api/v1/report/service-matrix").json()
-    assert "columns" not in matrix
-    first = matrix["services"][0]["instances"][0]
-    pg = next(i for i in first["software"] if i["product_id"] == "postgresql")
-    assert pg["recorded_version"] == "15.2"
-    assert set(first["rollup"]) >= {"red_count", "gray_count", "confirmed_update_count"}
+    counts = services["software_counts"]["irrd"]
+    assert set(counts["instances"]) == {i["instance_id"] for i in svc["instances"]}
+    assert set(counts["service"]) >= {"red_count", "gray_count", "confirmed_update_count"}
+    assert client.get("/api/v1/report/service-matrix").status_code == 404
 
     inv = client.get("/api/v1/report/inventory-status").json()
     assert set(inv["services"]) == {"irrd"}

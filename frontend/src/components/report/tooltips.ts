@@ -19,7 +19,7 @@ export const TOOLTIPS = {
   homeCounts:
     'Findings in Needs attention and default Where to focus suggestions on Home for this team and kind, whatever the status filter. The Software tab counts platforms and services together.',
   software:
-    'The instance\'s software by support-ends status: EOL, Ends soon, Supported, Unknown. Each product counts once, at its most-at-risk installation. Expand the row for each product.',
+    'Software by support-ends status: EOL, Ends soon, Supported, Unknown. Each product counts once, at its most-at-risk installation (for a service, across its instances). Expand the row for each product.',
   host: 'Hosting platform of the instance. Platform risk is never inherited from services.',
   sharedProfile:
     'This instance runs the same software set (software and Helm charts) as the listed instances; changing it changes theirs too.',

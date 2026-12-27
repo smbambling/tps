@@ -1,0 +1,57 @@
+Issue key,Issue Type,Status,Resolved,Component/s,Component/s,Assignee,Custom field (Implementors),Custom field (Implementors),Custom field (Operations Portfolio Work Type),Custom field (Operations Portfolio Drivers),Custom field (Operations Portfolio Drivers)
+OPS-101,Story,Done,05/Jan/26 09:09 AM,cul-ops-okd-primary,,Casey Nguyen,Taylor Brooks,,Feature,Automation,
+OPS-102,Task,Done,11/Jan/26 09:58 AM,rrdp,,Morgan Chen,Sam Patel,Taylor Brooks,Maintenance,Tech debt,
+OPS-103,Bug,Done,17/Jan/26 05:38 AM,irrd,irrd-iad,Sam Patel,Morgan Chen,,Unplanned,Incident,Performance/Scaling
+OPS-104,Task,Done,29/Jan/26 07:19 AM,rrdp,iad-okd-primary,Sam Patel,,,Maintenance,Compliance/Audit,
+OPS-105,Bug,Done,04/Feb/26 06:43 AM,irrd,,Jordan Lee,Alex Rivera,Sam Patel,Unplanned,Incident,Performance/Scaling
+OPS-106,Bug,Done,05/Feb/26 08:48 PM,irrd,irrd-iad,Jordan Lee,Morgan Chen,,Unplanned,Incident,Performance/Scaling
+OPS-107,Task,Done,13/Feb/26 08:09 PM,sea-okd-primary,,Alex Rivera,,,Maintenance,Compliance/Audit,
+OPS-108,Bug,Done,14/Feb/26 12:32 AM,rrdp,iad-okd-primary,Sam Patel,,,Unplanned,Incident,
+OPS-109,Task,Done,01/Mar/26 01:12 AM,prom1-iad,,Morgan Chen,,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-110,Task,Done,11/Mar/26 01:10 PM,irrd,irrd-iad,Morgan Chen,Sam Patel,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-111,Task,Done,13/Mar/26 12:14 PM,prom1-iad,,Morgan Chen,,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-112,Story,Done,21/Mar/26 01:40 PM,prom1-iad,,Casey Nguyen,Taylor Brooks,Morgan Chen,Feature,Documentation,
+OPS-113,Bug,Done,26/Mar/26 02:58 PM,sea-okd-primary,,Alex Rivera,,,Unplanned,Incident,Performance/Scaling
+OPS-114,Task,Done,29/Mar/26 10:27 PM,irrd-sjc,,Alex Rivera,,,Maintenance,Compliance/Audit,
+OPS-115,Bug,Done,02/Apr/26 05:01 AM,sea-okd-primary,,Casey Nguyen,Taylor Brooks,,Unplanned,Security,Incident
+OPS-116,Story,Done,18/Apr/26 02:40 PM,rrdp,,Morgan Chen,,,Feature,Request,Automation
+OPS-117,Task,Done,22/Apr/26 09:09 PM,irrd,irrd-iad,Jordan Lee,Morgan Chen,,Maintenance,Security,
+OPS-118,Task,Done,05/May/26 02:13 AM,prom1-iad,,Morgan Chen,Taylor Brooks,Casey Nguyen,Maintenance,Upgrade,
+OPS-119,Story,Done,02/Jun/26 06:16 AM,sjc-okd-primary,,Casey Nguyen,Taylor Brooks,,Feature,Request,Automation
+OPS-120,Task,Done,11/Jun/26 07:49 PM,iad-okd-primary,,Taylor Brooks,Casey Nguyen,,Maintenance,Tech debt,
+OPS-121,Task,Done,20/Jun/26 10:52 PM,irrd-sea,,Jordan Lee,,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-122,Task,Done,21/Jun/26 12:22 PM,irrd-sea,,Alex Rivera,Jordan Lee,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-123,Story,Done,22/Jun/26 08:34 PM,irrd,irrd-sea,Sam Patel,Alex Rivera,Jordan Lee,Feature,Request,Automation
+OPS-124,Story,Done,01/Jul/26 11:15 AM,rrdp,sea-okd-primary,Sam Patel,Taylor Brooks,Morgan Chen,Feature,Observability,
+OPS-125,Task,Done,03/Jul/26 03:32 AM,irrd,irrd-sea,Alex Rivera,Jordan Lee,Sam Patel,Maintenance,Lifecycle/EOL,Upgrade
+OPS-126,Story,Done,09/Jul/26 08:07 PM,cul-ops-okd-primary,,Taylor Brooks,Casey Nguyen,,Feature,Request,Automation
+OPS-127,Story,Done,13/Jul/26 09:34 PM,sjc-okd-primary,,Casey Nguyen,,,Feature,Documentation,
+OPS-128,Bug,Done,19/Jul/26 11:38 PM,rrdp,sea-okd-primary,Taylor Brooks,Sam Patel,,Unplanned,Incident,
+OPS-129,Task,Done,26/Jul/26 08:58 PM,irrd,irrd-iad,Sam Patel,Jordan Lee,,Maintenance,Security,
+OPS-130,Task,Done,31/Jul/26 09:53 AM,rrdp,iad-okd-primary,Morgan Chen,,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-131,Task,Done,03/Aug/26 12:02 AM,irrd-iad,,Jordan Lee,,,Maintenance,Security,
+OPS-132,Task,Done,14/Aug/26 04:43 PM,iad-okd-primary,,Casey Nguyen,,,Maintenance,Security,
+OPS-133,Task,Done,19/Aug/26 02:33 PM,irrd,irrd-sea,Sam Patel,,,Maintenance,Tech debt,
+OPS-134,Bug,Done,20/Aug/26 02:04 AM,iad-okd-primary,,Alex Rivera,,,Unplanned,Security,Incident
+OPS-135,Story,Done,21/Aug/26 09:13 AM,irrd,,Sam Patel,,,Feature,Automation,
+OPS-136,Story,Done,29/Aug/26 01:55 AM,irrd,,Alex Rivera,,,Feature,Observability,
+OPS-137,Story,Done,15/Sep/26 07:15 PM,rrdp,,Morgan Chen,,,Feature,Documentation,
+OPS-138,Bug,Done,19/Sep/26 08:47 PM,irrd-sea,,Alex Rivera,,,Unplanned,Incident,
+OPS-139,Story,Done,25/Sep/26 12:37 AM,prom1-iad,,Casey Nguyen,Morgan Chen,Taylor Brooks,Feature,Documentation,
+OPS-140,Task,Done,01/Oct/26 11:25 AM,irrd,,Jordan Lee,Alex Rivera,,Maintenance,Upgrade,
+OPS-141,Task,Done,03/Oct/26 03:53 PM,irrd-sjc,,Jordan Lee,Alex Rivera,,Maintenance,Compliance/Audit,
+OPS-142,Bug,Done,10/Oct/26 07:55 AM,sjc-okd-primary,,Taylor Brooks,,,Unplanned,Security,Incident
+OPS-143,Bug,Done,11/Oct/26 05:59 AM,rrdp,sea-okd-primary,Sam Patel,,,Unplanned,Incident,
+OPS-144,Bug,Done,11/Oct/26 04:38 PM,irrd-iad,,Jordan Lee,Alex Rivera,,Unplanned,Incident,
+OPS-145,Task,Done,13/Oct/26 02:46 AM,irrd,irrd-sea,Jordan Lee,Sam Patel,,Maintenance,Compliance/Audit,
+OPS-146,Task,Done,27/Oct/26 10:11 AM,irrd,,Alex Rivera,,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-147,Task,Done,28/Oct/26 03:00 AM,sea-okd-primary,,Casey Nguyen,,,Maintenance,Compliance/Audit,
+OPS-148,Task,Done,28/Oct/26 03:58 AM,irrd-iad,,Jordan Lee,Alex Rivera,,Maintenance,Tech debt,
+OPS-149,Bug,Done,31/Oct/26 07:20 AM,cul-ops-okd-primary,,Casey Nguyen,,,Unplanned,Security,Incident
+OPS-150,Task,Done,14/Nov/26 02:40 PM,iad-okd-primary,,Taylor Brooks,,,Maintenance,Tech debt,
+OPS-151,Story,Done,15/Nov/26 05:47 PM,irrd,,Alex Rivera,Jordan Lee,,Feature,Automation,
+OPS-152,Task,Done,19/Nov/26 08:54 AM,rrdp,,Morgan Chen,Taylor Brooks,,Maintenance,Security,
+OPS-153,Task,Done,24/Nov/26 05:09 AM,prom1-iad,,Taylor Brooks,Casey Nguyen,,Maintenance,Lifecycle/EOL,Upgrade
+OPS-154,Bug,Done,26/Nov/26 05:40 AM,irrd,irrd-sea,Alex Rivera,Sam Patel,Jordan Lee,Unplanned,Security,Incident
+OPS-155,Task,Done,08/Dec/26 12:12 AM,irrd,,Sam Patel,Jordan Lee,,Maintenance,Tech debt,
+OPS-156,Task,Done,15/Dec/26 01:28 PM,iad-okd-primary,,Alex Rivera,Taylor Brooks,Casey Nguyen,Maintenance,Lifecycle/EOL,Upgrade

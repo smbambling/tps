@@ -12,7 +12,6 @@ import { InventoryPage } from '@/pages/InventoryPage'
 import { HomePage } from '@/pages/HomePage'
 import { JiraPage } from '@/pages/JiraPage'
 import { OverviewPage } from '@/pages/OverviewPage'
-import { ServiceMatrixPage } from '@/pages/ServiceMatrixPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { PlatformDetailPage } from '@/pages/detail/PlatformDetailPage'
 import { ProductDetailPage } from '@/pages/detail/ProductDetailPage'
@@ -28,7 +27,8 @@ export const routes = createRoutesFromElements(
     <Route index element={<HomePage />} />
     <Route path="overview" element={<Navigate to="/overview/platforms" replace />} />
     <Route path="overview/:tab" element={<OverviewPage />} />
-    <Route path="matrix" element={<ServiceMatrixPage />} />
+    {/* D-45: the Service matrix moved into Overview Services. */}
+    <Route path="matrix" element={<Navigate to="/overview/services" replace />} />
     <Route path="work" element={<CompletedWorkPage />} />
     <Route path="inventory" element={<InventoryPage />} />
     <Route path="settings" element={<SettingsPage />} />

@@ -20,7 +20,6 @@ const NAV: Record<Area, NavItem[]> = {
   report: [
     { to: '/', label: 'Home', key: 'home' },
     { to: '/overview', label: 'Overview', key: 'overview' },
-    { to: '/matrix', label: 'Service matrix', key: 'matrix' },
     { to: '/work', label: 'Completed work', key: 'work' },
   ],
   manage: [

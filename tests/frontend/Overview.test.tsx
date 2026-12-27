@@ -373,14 +373,14 @@ test('Expand all opens every expandable row on the page, Collapse all closes the
   expect(JSON.parse(sessionStorage.getItem('tps:view:overview:platforms')!)).toMatchObject({ open: 'zeta-vm' })
 })
 
-test('on Services, Expand all opens services and their instances (M24)', async () => {
-  const instance = (id: string) => ({
+test('on Services, Expand all opens services and their instances; a shared set is one row (M24)', async () => {
+  const instance = (id: string, profile = 'p') => ({
     instance_id: id,
     display_name: id.toUpperCase(),
     hosting_platform_id: 'vm',
     hosting_platform_name: 'VM',
     environment: null,
-    component_profile_id: 'p',
+    component_profile_id: profile,
     profile_shared_with: [],
     installations: [inst({ installation_id: `${id}-pg`, product_display_name: 'PostgreSQL' })],
     lifecycle_status: 'supported',
@@ -391,11 +391,80 @@ test('on Services, Expand all opens services and their instances (M24)', async (
     updates: [],
     unknown_evidence_count: 0,
   })
-  const svc = { ...platform('irrd'), service_id: 'irrd', display_name: 'IRRD', instances: [instance('sea'), instance('iad')] }
-  mockApi({ 'GET /report/overview/services': () => ({ ...view, service_rollup: ROLLUP, rows: [svc], page: { page: 1, page_size: 50, total: 1 } }) })
+  const svc = { ...platform('irrd'), service_id: 'irrd', display_name: 'IRRD', instances: [instance('sea'), instance('iad'), instance('lab', 'q')] }
+  const counts = (red: number, green: number) => ({ ...ROLLUP, red_count: red, green_count: green })
+  mockApi({
+    'GET /report/overview/services': () => ({
+      ...view,
+      service_rollup: ROLLUP,
+      rows: [svc],
+      page: { page: 1, page_size: 50, total: 1 },
+      software_counts: { irrd: { service: counts(2, 3), instances: { sea: counts(1, 2), iad: counts(1, 2), lab: counts(0, 1) } } },
+    }),
+  })
   renderApp('/overview/services')
   await screen.findByRole('table')
+  // D-45: Software counts (from the retired Service matrix) on the service row.
+  const table = screen.getByRole('table')
+  expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Software')
+  expect(within(table).getAllByRole('row')[1]).toHaveTextContent('2 EOL3 Supported')
   await userEvent.click(screen.getByRole('button', { name: 'Expand all' }))
+  expect(screen.getByRole('link', { name: 'SEA' }).closest('tr')).toHaveTextContent('1 EOL2 Supported')
+  expect(screen.getByRole('link', { name: 'LAB' }).closest('tr')).toHaveTextContent('1 Supported')
+  // SEA and IAD share set p: one row naming both, its software once; LAB has its own row.
   expect(screen.getAllByText('PostgreSQL')).toHaveLength(2)
-  expect(JSON.parse(sessionStorage.getItem('tps:view:overview:services')!).open.split(',')).toEqual(['irrd', 'irrd/sea', 'irrd/iad'])
+  const shared = screen.getByLabelText(/^2 instances run the same software set: SEA on VM, IAD on VM\./)
+  expect(shared).toHaveTextContent('×2')
+  expect(screen.getByRole('link', { name: 'SEA' }).closest('tr')).toBe(screen.getByRole('link', { name: 'IAD' }).closest('tr'))
+  expect(screen.getByRole('button', { name: 'Collapse SEA, IAD' })).toHaveAttribute('aria-expanded', 'true')
+  expect(JSON.parse(sessionStorage.getItem('tps:view:overview:services')!).open.split(',')).toEqual(['irrd', 'irrd/set:p', 'irrd/lab'])
+})
+
+test('on Software, instances of one service sharing a set are one usage row; platforms stay one row each (M24)', async () => {
+  const pg = inst({ installation_id: 'pg', recorded_version: '9.0.1' })
+  const use = (owner_id: string, owner_display_name: string, service?: [string, string]) => ({
+    owner_type: service ? 'instance' : 'platform',
+    owner_id,
+    owner_display_name,
+    service_id: service?.[0] ?? null,
+    service_display_name: service?.[1] ?? null,
+    team_id: 'ops',
+    installation: pg,
+  })
+  mockApi({
+    'GET /report/overview/software': () => ({
+      meta: META,
+      summary: SUMMARY,
+      status: null,
+      installation_rollup: ROLLUP,
+      needs_attention_count: 0,
+      focus_count: 0,
+      page: { page: 1, page_size: 50, total: 1 },
+      rows: [
+        {
+          product_id: 'postgresql',
+          display_name: 'PostgreSQL',
+          package_type: 'software',
+          has_source: true,
+          installation_count: 4,
+          most_at_risk: pg,
+          installations: [
+            use('irrd-iad', 'IRRd IAD', ['irrd', 'IRRd']),
+            use('irrd-sea', 'IRRd SEA', ['irrd', 'IRRd']),
+            use('vm-a', 'vm-a'),
+            use('vm-b', 'vm-b'),
+          ],
+        },
+      ],
+    }),
+  })
+  renderApp('/overview/software')
+  await screen.findByRole('table')
+  await userEvent.click(screen.getByRole('button', { name: /expand postgresql/i }))
+  const rows = within(screen.getByRole('table')).getAllByRole('row').slice(2)
+  expect(rows).toHaveLength(3)
+  expect(rows[0]).toHaveTextContent('IRRdIRRd IAD, IRRd SEA×2')
+  expect(within(rows[0]).getByLabelText(/^2 instances of IRRd run this from the same software set/)).toBeInTheDocument()
+  expect(rows[1]).toHaveTextContent('vm-a')
+  expect(rows[2]).toHaveTextContent('vm-b')
 })

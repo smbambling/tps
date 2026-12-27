@@ -161,7 +161,7 @@ export function UpdatesCount({
   count: number
   items: Pick<UpdateItem, 'installation_id' | 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release'>[]
   name: string
-  /** Just the number (Service matrix Updates column). */
+  /** Just the number (compact cells). */
   compact?: boolean
 }) {
   if (count === 0 || items.length === 0) {

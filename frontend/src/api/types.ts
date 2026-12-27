@@ -462,6 +462,13 @@ export interface ServicesView {
   focus_count: number
   page: Page
   rows: EvaluatedService[]
+  /** Per service on this page (D-45): software by support-ends band, each product once. */
+  software_counts: Record<string, ServiceSoftwareCounts>
+}
+
+export interface ServiceSoftwareCounts {
+  service: ReportRollup
+  instances: Record<string, ReportRollup>
 }
 
 export interface SoftwareUsage {
@@ -498,36 +505,6 @@ export interface SoftwareView {
   focus_count: number
   page: Page
   rows: SoftwareRow[]
-}
-
-export interface MatrixInstance {
-  instance_id: string
-  display_name: string
-  hosting_platform_id: string
-  hosting_platform_name: string
-  environment: string | null
-  component_profile_id: string
-  profile_shared_with: string[]
-  lifecycle_status: LifecycleStatus
-  support_ends_band: SupportEndsBand
-  has_confirmed_update: boolean
-  rollup: ReportRollup
-  updates: UpdateItem[]
-  /** The most-at-risk installation of each product, in the backend's order. */
-  software: EvaluatedInstallation[]
-}
-
-export interface MatrixService {
-  service_id: string
-  display_name: string
-  team_id: string
-  team_name: string
-  instances: MatrixInstance[]
-}
-
-export interface ServiceMatrix {
-  meta: SnapshotMeta
-  services: MatrixService[]
 }
 
 export interface RecordStatus {

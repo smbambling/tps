@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ChevronRightIcon, InfoIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, InfoIcon, LayersIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
@@ -6,6 +6,7 @@ import type { AttentionItem, Page, RecordKind, SnapshotTeam } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CellTip } from '@/components/page/CellTip'
 import { homeHref, itemHref } from '@/lib/routes'
 
 import { ColumnHeader, FindingText } from './badges'
@@ -61,6 +62,19 @@ export function ExpandButton({ open, onToggle, label }: { open: boolean; onToggl
     >
       {open ? <ChevronDownIcon className="size-4" /> : <ChevronRightIcon className="size-4" />}
     </button>
+  )
+}
+
+/** "×N" for one row standing for N instances that share a software set (M24). */
+export function SharedSetTag({ count, text }: { count: number; text: string }) {
+  return (
+    <CellTip
+      inline
+      text={text}
+      className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-border-strong px-1.5 font-mono text-xs text-text-muted"
+    >
+      <LayersIcon className="size-3" aria-hidden />×{count}
+    </CellTip>
   )
 }
 
