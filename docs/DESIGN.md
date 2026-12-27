@@ -96,6 +96,8 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
   - Platform: Details → Software → Assessment (optional) → Review.
   - Service: Details → Instances → Software → Assessment (optional) → Review.
     - Software is one block per software set, headed by its instances, with its software and its Helm charts (D-42); split an instance off ("Runs different versions") or put it back ("Same software as"). The words "software set" appear only under Advanced (D-24).
+    - Each Helm chart offers **Discover components…** and **Add component** (D-44): a catalog software product (never a chart, never one the chart owns) and a version, recorded as entered by hand, with a link to add a product on the Catalog page in a new tab. Add software and Runtime dependency never offer Helm charts.
+    - **Discover dialog:** Discover first, with one line saying where the result comes from ("Downloads 2.1.0 from …", "Read 2026-12-27 from …, kept copy", or why an upload is needed) and **Read again** beside a kept download. "Upload the chart archive" (a `.tgz` from `helm pull`) opens by itself when the chart can't be downloaded. A version already read shows its components on opening, nothing ticked. The results table fits at 768: fixed columns, Found and Product truncate with focusable tooltips, Status is one word (or **Use discovered version** for a version entered by hand) plus an info icon holding the note.
 - **Step behaviour:**
   - Step 1 runs the lookups early: the endoflife.date match, and "already in your catalog" with a link to the existing record.
   - Check source runs automatically once a source is chosen.

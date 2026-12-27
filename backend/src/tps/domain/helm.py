@@ -315,7 +315,8 @@ def adopt(
     """Apply the selected candidates and links to the chart's software set (D-42).
 
     Returns (draft, review paths, skipped messages). Selected candidates create or
-    update an installation owned by the chart; a manual override is never replaced.
+    update an installation owned by the chart; a manual override is replaced only by an
+    explicit Use discovered version (`use_discovered`, D-44 point 5).
     Links set only the owner of one existing independent installation.
     """
     pidx = next(
@@ -373,7 +374,11 @@ def adopt(
             ),
         }
         if n is not None:
-            if items[n].provenance == VersionProvenance.MANUAL and not manual:
+            if (
+                items[n].provenance == VersionProvenance.MANUAL
+                and not manual
+                and not sel.use_discovered
+            ):
                 skipped.append(
                     f"{items[n].installation_id}: manual override {items[n].recorded_version} kept"
                 )
@@ -396,3 +401,78 @@ def adopt(
     profiles = list(draft.component_profiles)
     profiles[pidx] = profile.model_copy(update={"installations": items})
     return draft.model_copy(update={"component_profiles": profiles}), review, skipped
+
+
+# --- Add component (D-44 point 4) ---
+
+
+def component_options(
+    draft: ServiceDraft,
+    *,
+    profile_id: str,
+    chart_installation_id: str,
+    products: Sequence[SoftwareProductDraft],
+) -> list[str]:
+    """Catalog products Add component offers: software only (never a Helm chart) that the
+    chart doesn't already own."""
+    profile = next((p for p in draft.component_profiles if p.profile_id == profile_id), None)
+    owned = {
+        i.product_id
+        for i in (profile.installations if profile else ())
+        if i.owner_chart_installation_id == chart_installation_id
+    }
+    return [
+        p.product_id
+        for p in products
+        if p.package_type != PackageType.HELM_CHART and p.product_id not in owned
+    ]
+
+
+def add_component(
+    draft: ServiceDraft,
+    *,
+    profile_id: str,
+    chart_installation_id: str,
+    product_id: str,
+    version: str | None,
+    products: Sequence[SoftwareProductDraft],
+) -> tuple[ServiceDraft, list[str]]:
+    """A component entered by hand: an installation of a catalog software product, owned
+    by the chart, provenance `manual`. Returns (draft, review paths). Raises AdoptError."""
+    pidx = next(
+        (n for n, p in enumerate(draft.component_profiles) if p.profile_id == profile_id), None
+    )
+    if pidx is None:
+        raise AdoptError(f"Software set {profile_id} is not in the draft.")
+    profile = draft.component_profiles[pidx]
+    if chart_installation_id not in {c.chart_installation_id for c in profile.chart_installations}:
+        raise AdoptError(f"Chart installation {chart_installation_id} is not in {profile_id}.")
+    product = next((p for p in products if p.product_id == product_id), None)
+    if product is None:
+        raise AdoptError(f"Unknown catalog product {product_id}; add it on the Catalog page.")
+    if product.package_type == PackageType.HELM_CHART:
+        raise AdoptError(f"{product.display_name} is a Helm chart: add it under Helm charts.")
+    if product_id not in component_options(
+        draft, profile_id=profile_id, chart_installation_id=chart_installation_id, products=products
+    ):
+        raise AdoptError(f"The chart already has {product.display_name} as a component.")
+    typed = (version or "").strip() or None
+    new_id = unique_id(product_id, {i.installation_id for i in profile.installations})
+    items = [
+        *profile.installations,
+        SoftwareInstallation(
+            installation_id=new_id,
+            product_id=product_id,
+            recorded_version=typed,
+            provenance=VersionProvenance.MANUAL,
+            evidence_validity=EvidenceValidity.UNVERIFIED,
+            owner_chart_installation_id=chart_installation_id,
+        ),
+    ]
+    profiles = list(draft.component_profiles)
+    profiles[pidx] = profile.model_copy(update={"installations": items})
+    prefix = f"component_profiles[{profile_id}].installations[{new_id}]"
+    return (
+        draft.model_copy(update={"component_profiles": profiles}),
+        [f"{prefix}.installation_id", f"{prefix}.recorded_version"],
+    )

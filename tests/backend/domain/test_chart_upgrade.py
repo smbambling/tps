@@ -138,10 +138,76 @@ def test_pinned_versions_still_compare_with_the_chart(provenance, pin, text):
     assert prom.currency_note.endswith(text)
 
 
-def test_unlisted_chart_is_gray_with_a_releases_link():
+def test_unlisted_chart_not_refreshed_is_gray_with_a_releases_link():
     prom, _ = _evaluate(chart_id="private", provenance="chart-default", evidence_validity="valid")
     assert prom.currency_band == "gray" and prom.update_to is None and prom.newest_stable is None
-    assert prom.currency_note == "No chart comparison: Artifact Hub doesn't list Private chart."
+    assert prom.update_basis == "chart"
+    assert prom.currency_note == (
+        "No chart comparison: refresh evidence to read Private chart on Artifact Hub."
+    )
+    assert prom.releases_url == "https://github.com/prometheus/prometheus/releases"
+
+
+def test_chart_artifacthub_does_not_list_compares_with_upstream():
+    """D-44 point 2: refreshed (the chart has releases), no Artifact Hub read."""
+    prom, _ = _evaluate(
+        chart_id="private",
+        charts={},
+        releases={
+            "prometheus": [release("prometheus", "3.17.0"), release("prometheus", "3.17.2")],
+            "private": [release("private", "96.9.5")],
+        },
+        provenance="manual",
+        evidence_validity="unverified",
+    )
+    assert prom.update_basis == "upstream" and prom.currency_band == "amber"
+    assert prom.update_to == "3.17.2" and prom.chart_version is None
+    assert prom.currency_note == (
+        "Compared with upstream Prometheus: Artifact Hub doesn't list Private chart."
+    )
+    assert prom.releases_url is None  # the upstream comparison replaces the D-34 link
+    assert prom.update_reason  # the D-39 deciding step follows the reason
+
+
+def test_custom_chart_components_compare_with_upstream_and_the_chart_row_says_why():
+    custom = product("rrdp", "RRDP", "helm-chart", chart_name="rrdp")
+    nginx = product("nginx", "nginx", release_source="endoflife:nginx")
+    chart = {
+        "chart_installation_id": "rrdp-rel",
+        "product_id": "rrdp",
+        "chart_version": "1.0.3",
+        "release_name": "rrdp",
+        "namespace": "rrdp",
+    }
+    owned = inst("nginx", "nginx", "1.27.3", owner_chart_installation_id="rrdp-rel")
+    s = snap(
+        [platform("sea")],
+        [service("rrdp", {"p": [owned]}, [("sea-i", "sea", "p", [chart])])],
+        evidence=EvidenceIndex(
+            releases={"nginx": [release("nginx", "1.27.3"), release("nginx", "1.27.5")]}
+        ),
+        products=[custom, nginx],
+    )
+    rows = {i.installation_id: i for i in s.services[0].instances[0].installations}
+    n = rows["nginx"]
+    assert n.update_basis == "upstream" and n.currency_band == "amber" and n.update_to == "1.27.5"
+    assert n.currency_note == (
+        "Compared with upstream nginx: RRDP is a custom chart, its versions aren't tracked."
+    )
+    assert rows["rrdp-rel"].currency_note == chart_upgrade.CUSTOM_CHART_NOTE
+
+
+def test_listed_chart_without_a_single_image_keeps_d34():
+    """A gap in a listed chart's declaration never switches it to upstream."""
+    none = CHART.model_copy(update={"images": ["docker.io/grafana/grafana:13.4.1"]})
+    prom, _ = _evaluate(
+        charts={"kps": none},
+        releases={"prometheus": [release("prometheus", "3.19.0")], "kps": [release("kps", "1")]},
+        provenance="chart-default",
+        evidence_validity="valid",
+    )
+    assert prom.update_basis == "chart" and prom.currency_band == "gray"
+    assert "declares no single image" in (prom.currency_note or "")
     assert prom.releases_url == "https://github.com/prometheus/prometheus/releases"
 
 

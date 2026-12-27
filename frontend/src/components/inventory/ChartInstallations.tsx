@@ -1,7 +1,8 @@
 import { InfoIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon, UnlinkIcon } from 'lucide-react'
 import { useState } from 'react'
 
-import { suggestId, useLabels, useProducts } from '@/api/queries'
+import { addChartComponent, suggestId, useLabels, useProducts } from '@/api/queries'
+import { ApiError } from '@/api/client'
 import type {
   ChartInstallation,
   ComponentProfile,
@@ -9,11 +10,13 @@ import type {
   ServiceDraft,
   SoftwareInstallation,
 } from '@/api/types'
+import { LinkButton } from '@/components/page/LinkButton'
 import { Button } from '@/components/ui/button'
 import { BulkBar, IconAction } from '@/components/table/toolkit'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 
 import { SelectField, TextField } from './fields'
@@ -49,6 +52,7 @@ export function ChartInstallations({
   const [discovering, setDiscovering] = useState<string | null>(null)
   const [editing, setEditing] = useState<Set<string>>(new Set())
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [adding, setAdding] = useState<string | null>(null)
   const charts = (products.data ?? []).filter((p) => p.package_type === 'helm-chart')
   const name = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
   const installations = profile.installations
@@ -186,13 +190,36 @@ export function ChartInstallations({
               >
                 <SearchIcon /> Discover components…
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!c.chart_installation_id}
+                aria-expanded={adding === c.chart_installation_id}
+                onClick={() => setAdding((a) => (a === c.chart_installation_id ? null : c.chart_installation_id))}
+              >
+                <PlusIcon /> Add component
+              </Button>
               <Button size="sm" variant="ghost" className="text-error" onClick={() => removeChart(idx)}>
                 <Trash2Icon /> Remove chart
               </Button>
             </div>
+            {adding === c.chart_installation_id && (
+              <AddComponent
+                draft={draft}
+                profileId={profile.profile_id}
+                chart={c}
+                owned={owned.map((i) => i.product_id)}
+                onAdded={(r) => {
+                  setAdding(null)
+                  onAdopted(r)
+                }}
+                onCancel={() => setAdding(null)}
+              />
+            )}
             {owned.length === 0 ? (
               <p className="text-xs text-text-muted">
-                No components yet. Use Discover components to find what this chart installs.
+                No components yet. Use Discover components to find what this chart installs, or Add component to
+                enter one by hand.
               </p>
             ) : (
               <div className="space-y-2">
@@ -355,5 +382,97 @@ function UnknownVersion() {
       </TooltipTrigger>
       <TooltipContent className="max-w-sm">{UNKNOWN_HELP}</TooltipContent>
     </Tooltip>
+  )
+}
+
+/**
+ * D-44 point 4: a component entered by hand, from the catalog only: a software product
+ * (never a Helm chart, never one the chart already owns) and a version, owned by the chart,
+ * provenance "entered by hand". The backend builds the draft; a product not in the catalog
+ * is added on the Catalog page first.
+ */
+function AddComponent({
+  draft,
+  profileId,
+  chart,
+  owned,
+  onAdded,
+  onCancel,
+}: {
+  draft: ServiceDraft
+  profileId: string
+  chart: ChartInstallation
+  owned: string[]
+  onAdded: (r: HelmAdoptResult) => void
+  onCancel: () => void
+}) {
+  const products = useProducts()
+  const [productId, setProductId] = useState('')
+  const [version, setVersion] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const options = (products.data ?? []).filter((p) => p.package_type !== 'helm-chart' && !owned.includes(p.product_id))
+  const add = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      onAdded(
+        await addChartComponent({
+          draft,
+          profile_id: profileId,
+          chart_installation_id: chart.chart_installation_id,
+          product_id: productId,
+          version: version.trim() || null,
+        }),
+      )
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div role="group" aria-label={`Add a component to ${chart.release_name || chart.chart_installation_id}`} className="space-y-1">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="space-y-1">
+          <span className="block text-xs text-text-muted">Catalog product</span>
+          <NativeSelect size="sm" aria-label="Component product" value={productId} onChange={(e) => setProductId(e.target.value)}>
+            <NativeSelectOption value="">Choose a product</NativeSelectOption>
+            {options.map((p) => (
+              <NativeSelectOption key={p.product_id} value={p.product_id}>
+                {p.display_name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </label>
+        <label className="space-y-1">
+          <span className="block text-xs text-text-muted">Version</span>
+          <Input
+            aria-label="Component version"
+            className="h-8 w-36 font-mono text-xs tabular-nums"
+            value={version}
+            onChange={(e) => setVersion(e.target.value)}
+          />
+        </label>
+        <Button size="sm" disabled={!productId || busy} onClick={add}>
+          Add to chart
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <LinkButton size="sm" variant="link" to="/catalog/new" target="_blank" rel="noreferrer">
+          Not in the catalog? Add a product
+        </LinkButton>
+      </div>
+      <p className="text-xs text-text-muted">
+        Recorded as entered by hand; it keeps its version when the chart changes. The catalog opens in a new tab so
+        this draft is kept.
+      </p>
+      {error && (
+        <p role="alert" className="text-xs text-error">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }

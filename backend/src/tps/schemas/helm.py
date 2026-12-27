@@ -1,5 +1,6 @@
 """Helm exact-chart discovery and explicit adoption (SPEC §3, D-27)."""
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import Field
@@ -8,6 +9,8 @@ from .common import StrictModel, VersionProvenance
 from .inventory import SoftwareProductDraft
 
 MAX_DOC_CHARS = 5_000_000
+MAX_ARCHIVE_BYTES = 20 * 1024 * 1024  # D-25: same limit as a downloaded archive
+MAX_ARCHIVE_CHARS = (MAX_ARCHIVE_BYTES + 2) // 3 * 4  # base64
 
 
 class ChartImage(StrictModel):
@@ -61,6 +64,34 @@ class HelmDiscoverRequest(StrictModel):
     chart_installation_id: str
     values_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
     manifest_yaml: str | None = Field(default=None, max_length=MAX_DOC_CHARS)
+    # D-44 point 5: an uploaded chart archive (`helm pull` output), read instead of
+    # downloading; parsed in memory and discarded.
+    archive_base64: str | None = Field(default=None, max_length=MAX_ARCHIVE_CHARS)
+    archive_name: str | None = Field(default=None, max_length=300)
+    # D-44 point 9: bypass the kept read and read the archive again.
+    read_again: bool = False
+
+
+class ChartTarget(StrictModel):
+    """One chart installation in the editor's draft."""
+
+    draft: dict[str, Any]
+    profile_id: str
+    chart_installation_id: str
+
+
+ChartReadOrigin = Literal["download", "upload"]
+
+
+class ChartRead(StrictModel):
+    """Where Discover's result came from (D-44 point 9)."""
+
+    origin: ChartReadOrigin
+    source: str  # archive URL or uploaded file name
+    read_at: datetime
+    digest: str
+    kept: bool  # the kept copy was used; no archive was read this time
+    note: str | None = None  # e.g. why the kept copy was used without checking the index
 
 
 SuggestedSource = Literal["endoflife", "chart-links", "image-path", "none"]
@@ -109,12 +140,15 @@ class HelmDiscovery(StrictModel):
     artifacthub: ArtifactHubChart | None = None
     artifacthub_note: str | None = None  # why there is no Artifact Hub data
     suggestions: list[CatalogSuggestion] = Field(default_factory=list)
+    read: ChartRead | None = None
 
 
 class AdoptSelection(StrictModel):
     candidate: HelmCandidate
     product_id: str
     version_override: str | None = None  # a typed version makes it a manual override
+    # D-44 point 5: replace a version entered by hand with the discovered one.
+    use_discovered: bool = False
 
 
 class HelmAdoptRequest(StrictModel):
@@ -132,3 +166,13 @@ class HelmAdoptResult(StrictModel):
     draft: dict[str, Any]
     review_paths: list[str] = Field(default_factory=list)
     skipped: list[str] = Field(default_factory=list)  # e.g. manual overrides kept
+
+
+class AddComponentRequest(StrictModel):
+    """D-44 point 4: a component entered by hand on a chart installation."""
+
+    draft: dict[str, Any]
+    profile_id: str
+    chart_installation_id: str
+    product_id: str
+    version: str | None = Field(default=None, max_length=200)

@@ -141,3 +141,34 @@ test('chart-owned software shows its chart upgrade; an unlisted chart has no cha
   const none = within(table).getByRole('link', { name: /^No chart comparison\./ })
   expect(none).toHaveAttribute('href', 'https://github.com/grafana/loki/releases')
 })
+
+test('a custom chart component compares with upstream: the hover names why, and there is no chart chip (D-44)', async () => {
+  const software = [
+    inst({
+      installation_id: 'nginx',
+      product_id: 'nginx',
+      product_display_name: 'nginx',
+      recorded_version: '1.27.3',
+      update_to: '1.27.5',
+      update_basis: 'upstream',
+      currency_band: 'amber',
+      currency_note: "Compared with upstream nginx: RRDP is a custom chart, its versions aren't tracked.",
+      update_reason: 'No lifecycle evidence: the newest 1.27.x counts',
+      release_line: '1.27',
+      latest_in_line: '1.27.5',
+      newest_stable: '1.27.5',
+    }),
+  ]
+  mockApi({
+    'GET /report/service-matrix': () => ({
+      ...MATRIX,
+      services: [{ ...MATRIX.services[0], instances: [instance('irrd-sea', 'SEA', { software, updates: [] })] }],
+    }),
+  })
+  renderApp('/matrix')
+  const table = await screen.findByRole('table', { name: 'Service matrix' })
+  await userEvent.click(await within(table).findByRole('button', { name: 'Expand IRRD SEA' }))
+  expect(within(table).getByLabelText(/RRDP is a custom chart, its versions aren't tracked\.\. No lifecycle evidence/)).toBeInTheDocument()
+  expect(within(table).getByLabelText('update available to 1.27.5')).toHaveTextContent('→ 1.27.5')
+  expect(within(table).queryByText('No chart comparison')).toBeNull()
+})

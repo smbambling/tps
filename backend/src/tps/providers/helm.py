@@ -1,6 +1,7 @@
 """Helm repository `index.yaml` → chart version releases, and the exact chart archive
 (HTTP(S) repositories only; no OCI)."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import urljoin
 
@@ -49,10 +50,16 @@ async def releases(
 MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
 
 
-async def fetch_chart_archive(
-    http: Http, repo_url: str, chart: str, version: str
-) -> tuple[str, bytes]:
-    """The exact chart archive for `chart` `version`: (archive URL, .tgz bytes)."""
+@dataclass(frozen=True)
+class ChartEntry:
+    """One chart version in a repository index: where its archive is, and its digest."""
+
+    archive_url: str
+    digest: str | None  # sha256 hex from the index, when it carries one
+
+
+async def chart_entry(http: Http, repo_url: str, chart: str, version: str) -> ChartEntry:
+    """The index entry of the exact chart version (HTTP(S) repositories only)."""
     if not repo_url.startswith(("https://", "http://")):
         raise ProviderError(f"Only HTTP(S) chart repositories are supported ({repo_url})")
     base = f"{repo_url.rstrip('/')}/"
@@ -76,7 +83,20 @@ async def fetch_chart_archive(
     archive_url = urljoin(base, urls[0])
     if not archive_url.startswith(("https://", "http://")):
         raise ProviderError(f"Only HTTP(S) chart archives are supported ({archive_url})")
+    digest = entry.get("digest")
+    return ChartEntry(archive_url, digest.lower() if isinstance(digest, str) and digest else None)
+
+
+async def download_archive(http: Http, archive_url: str) -> bytes:
     resp = await http.get(archive_url)
     if len(resp.content) > MAX_ARCHIVE_BYTES:
         raise ProviderError(f"{archive_url}: archive is larger than 20 MB")
-    return archive_url, resp.content
+    return resp.content
+
+
+async def fetch_chart_archive(
+    http: Http, repo_url: str, chart: str, version: str
+) -> tuple[str, bytes]:
+    """The exact chart archive for `chart` `version`: (archive URL, .tgz bytes)."""
+    entry = await chart_entry(http, repo_url, chart, version)
+    return entry.archive_url, await download_archive(http, entry.archive_url)

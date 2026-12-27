@@ -248,7 +248,10 @@ export function VersionCell({
     inst.provenance && inst.provenance !== 'manual'
       ? `Version from: ${label('VersionProvenance', inst.provenance)}`
       : null,
-    chart ? inst.currency_note : inst.update_reason,
+    // Chart basis: the chart comparison (D-34). Upstream: the reason a chart's component
+    // compares with upstream, or the custom-chart sentence on a chart row (D-44), then D-39's step.
+    inst.currency_note,
+    chart ? null : inst.update_reason,
     update_to && !chart ? `Update: ${displayVersion(update_to)}` : null,
     release_line
       ? `${chart ? 'Upstream newest' : 'Newest'} in ${release_line}: ${displayVersion(latest_in_line ?? inst.recorded_version ?? '')}${latest_in_line ? '' : ' (this version)'}`

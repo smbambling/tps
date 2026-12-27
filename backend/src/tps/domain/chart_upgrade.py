@@ -3,8 +3,13 @@
 A component a chart installs can't be updated apart from its chart, so it compares with
 the version the newest stable chart declares (Artifact Hub, read at refresh), not with
 its upstream releases. A version pinned by values or entered by hand still compares with
-the chart; the note names the pin. Charts Artifact Hub doesn't list get no comparison
-(Gray) and, as information only, a link to where the component's releases are published.
+the chart; the note names the pin. A listed chart that declares no single image for a
+component, or isn't refreshed yet, gets no comparison (Gray) and, as information only, a
+link to where the component's releases are published.
+
+D-44 point 2: components of a custom chart (a chart product with no release source) or of
+a chart Artifact Hub doesn't list compare with their product's upstream releases instead,
+as independent software does (`basis == "upstream"`, the note names the reason).
 """
 
 from collections.abc import Sequence
@@ -17,6 +22,7 @@ from tps.schemas.evidence import ChartImagesEvidence
 from tps.schemas.inventory import SoftwareProductDraft
 
 Pin = Literal["values", "manual"]
+Basis = Literal["chart", "upstream"]
 
 
 @dataclass(frozen=True)
@@ -28,6 +34,16 @@ class ChartComparison:
     pin: Pin | None = None
     note: str = ""
     releases_url: str | None = None
+    basis: Basis = "chart"  # upstream: compare as independent software (D-44 point 2)
+
+
+def is_custom(chart_product: SoftwareProductDraft) -> bool:
+    """D-44 (O-8): a Helm chart product with no release source is a custom chart, inferred
+    from the catalog, never flagged."""
+    return sources.configured(chart_product, "release") is None
+
+
+CUSTOM_CHART_NOTE = "Custom chart: versions aren't tracked; its components compare with upstream."
 
 
 def image_tag(image: str) -> str | None:
@@ -71,20 +87,36 @@ def compare(
     chart_product: SoftwareProductDraft | None,
     chart_evidence: ChartImagesEvidence | None,
     products: Sequence[SoftwareProductDraft],
+    chart_refreshed: bool = False,
 ) -> ChartComparison:
+    """`chart_refreshed`: the chart product's release source has stored evidence, so a
+    missing Artifact Hub read means Artifact Hub doesn't list it (not "not refreshed yet")."""
     chart_name = chart_product.display_name if chart_product else "the chart"
     component = next((p for p in products if p.product_id == product_id), None)
     link = sources.releases_url(component) if component else None
 
     if chart_evidence is None:
         ref = sources.configured(chart_product, "release") if chart_product else None
-        why = (
-            f"refresh evidence to read {chart_name} on Artifact Hub"
-            if ref and ref.provider == EvidenceProvider.ARTIFACTHUB
-            else f"Artifact Hub doesn't list {chart_name}"
-        )
+        upstream = f"Compared with upstream {product_name}"
+        if chart_product is not None and ref is None:
+            return ChartComparison(
+                None,
+                chart_name,
+                note=f"{upstream}: {chart_name} is a custom chart, its versions aren't tracked.",
+                basis="upstream",
+            )
+        if ref is not None and ref.provider != EvidenceProvider.ARTIFACTHUB and chart_refreshed:
+            return ChartComparison(
+                None,
+                chart_name,
+                note=f"{upstream}: Artifact Hub doesn't list {chart_name}.",
+                basis="upstream",
+            )
         return ChartComparison(
-            None, chart_name, note=f"No chart comparison: {why}.", releases_url=link
+            None,
+            chart_name,
+            note=f"No chart comparison: refresh evidence to read {chart_name} on Artifact Hub.",
+            releases_url=link,
         )
 
     cv = chart_evidence.chart_version

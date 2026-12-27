@@ -15,6 +15,7 @@ export function FilePicker({
   onChange,
   hint,
   disabled,
+  chooseLabel = 'Choose CSV file',
 }: {
   /** Accessible name of the file input. */
   label: string
@@ -23,6 +24,8 @@ export function FilePicker({
   onChange: (file: File | null) => void
   hint?: string
   disabled?: boolean
+  /** The choose button's text (default "Choose CSV file"). */
+  chooseLabel?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
@@ -70,7 +73,7 @@ export function FilePicker({
       ) : (
         <>
           <Button size="sm" variant="outline" onClick={() => input.current?.click()} disabled={disabled}>
-            <UploadIcon /> Choose CSV file
+            <UploadIcon /> {chooseLabel}
           </Button>
           <span className="text-sm text-text-muted">{hint ?? 'or drop it here'}</span>
         </>

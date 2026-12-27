@@ -1,16 +1,25 @@
 """Helm discovery (read-only: fetch the exact chart, parse, match) and adoption drafts.
 
-Uploaded values and manifests are parsed and discarded; nothing is stored. Adoption
+Uploaded values, manifests and chart archives are parsed and discarded; only what was
+read from a chart archive is kept, per repository + chart + version (D-44 point 9). Adoption
 returns an unsaved draft that the editor saves through preview → save (D-27).
 """
 
 import asyncio
+import base64
+import binascii
+import hashlib
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, cast
 
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tps.auth import CurrentUser
+from tps.db.models import ChartReadRow
 from tps.domain import helm, helm_catalog
 from tps.domain import sources as source_refs
 from tps.domain.sources import AnityaProject
@@ -20,7 +29,13 @@ from tps.providers import helm as helm_provider
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider, PackageType
 from tps.schemas.helm import (
+    MAX_ARCHIVE_BYTES,
+    AddComponentRequest,
     ArtifactHubChart,
+    ChartRead,
+    ChartReadOrigin,
+    ChartTarget,
+    DiscoveredChart,
     HelmAdoptRequest,
     HelmAdoptResult,
     HelmDiscoverRequest,
@@ -71,16 +86,14 @@ log = logging.getLogger(__name__)
 
 
 @dataclass
-class _Fetched:
-    archive_url: str
-    archive: bytes
+class _Lookups:
     artifacthub: ArtifactHubChart | None
     artifacthub_note: str | None
     endoflife_names: dict[str, str]
 
 
 async def _artifacthub(
-    http: Http, product: SoftwareProductDraft, repo: str, version: str
+    http: Http, product: SoftwareProductDraft, repo: str | None, version: str
 ) -> tuple[ArtifactHubChart | None, str | None]:
     """Artifact Hub's declared images for the exact chart version (D-33). Uses the
     product's `artifacthub:` source, else looks the chart up by repository URL."""
@@ -88,8 +101,10 @@ async def _artifacthub(
     try:
         if ref is not None and ref.provider == EvidenceProvider.ARTIFACTHUB and ref.key:
             key: str | None = ref.key
-        else:
+        elif repo:
             key = await artifacthub.find(http, repo, product.chart_name or product.product_id)
+        else:
+            key = None
         if key is None:
             return (
                 None,
@@ -112,15 +127,214 @@ async def _names(http: Http) -> dict[str, str]:
         return {}
 
 
-async def _fetch(product: SoftwareProductDraft, repo: str, version: str) -> _Fetched:
+async def _lookups(product: SoftwareProductDraft, repo: str | None, version: str) -> _Lookups:
     async with evidence.make_client() as client:
         http = evidence.make_http(client)
-        (url, data), (ah, note), names = await asyncio.gather(
-            helm_provider.fetch_chart_archive(http, repo, product.chart_name or "", version),
-            _artifacthub(http, product, repo, version),
-            _names(http),
+        (ah, note), names = await asyncio.gather(
+            _artifacthub(http, product, repo, version), _names(http)
         )
-        return _Fetched(url, data, ah, note, names)
+        return _Lookups(ah, note, names)
+
+
+# --- Kept chart reads (D-44 point 9) ---
+
+
+@dataclass(frozen=True)
+class _Key:
+    repo: str  # "" without a repository URL
+    chart: str
+    version: str
+
+
+@dataclass
+class _Read:
+    tree: DiscoveredChart  # with imported values applied, when there are any
+    info: ChartRead
+
+
+def _kept(session: Session, key: _Key) -> ChartReadRow | None:
+    return session.scalars(
+        select(ChartReadRow).where(
+            ChartReadRow.repo_url == key.repo,
+            ChartReadRow.chart_name == key.chart,
+            ChartReadRow.chart_version == key.version,
+        )
+    ).one_or_none()
+
+
+def _info(row: ChartReadRow, *, kept: bool, note: str | None = None) -> ChartRead:
+    return ChartRead(
+        origin=cast(ChartReadOrigin, row.origin),
+        source=row.source,
+        read_at=row.read_at,
+        digest=row.digest,
+        kept=kept,
+        note=note,
+    )
+
+
+def _keep(
+    session: Session,
+    key: _Key,
+    *,
+    tree: DiscoveredChart,
+    digest: str,
+    origin: ChartReadOrigin,
+    source: str,
+    user: CurrentUser,
+) -> ChartReadRow:
+    """Store (or replace) the read of one chart version: the chart defaults only."""
+    row = _kept(session, key)
+    if row is None:
+        row = ChartReadRow(
+            repo_url=key.repo,
+            chart_name=key.chart,
+            chart_version=key.version,
+            created_by=user.id,
+        )
+        session.add(row)
+    row.digest = digest
+    row.origin = origin
+    row.source = source
+    row.read_at = datetime.now(UTC)
+    row.updated_by = user.id
+    row.chart = tree.model_dump(mode="json")
+    session.flush()
+    return row
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _parse(
+    archive: bytes, values: dict[str, Any] | None
+) -> tuple[DiscoveredChart, DiscoveredChart]:
+    """(chart defaults, with imported values applied)."""
+    try:
+        defaults = helm_chart.read_chart(archive)
+        return defaults, helm_chart.read_chart(archive, values) if values else defaults
+    except helm_chart.ChartReadError as exc:
+        raise DiscoveryFailed(str(exc)) from exc
+
+
+async def _entry(repo: str, chart: str, version: str) -> helm_provider.ChartEntry:
+    async with evidence.make_client() as client:
+        return await helm_provider.chart_entry(evidence.make_http(client), repo, chart, version)
+
+
+async def _download(url: str) -> bytes:
+    async with evidence.make_client() as client:
+        return await helm_provider.download_archive(evidence.make_http(client), url)
+
+
+def _read_upload(
+    session: Session,
+    req: HelmDiscoverRequest,
+    key: _Key,
+    values: dict[str, Any] | None,
+    user: CurrentUser,
+) -> _Read:
+    try:
+        data = base64.b64decode(req.archive_base64 or "", validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise BadRequest("The uploaded chart archive could not be decoded.") from exc
+    if len(data) > MAX_ARCHIVE_BYTES:
+        raise BadRequest("The chart archive is larger than 20 MB.")
+    defaults, tree = _parse(data, values)
+    if defaults.version and defaults.version != key.version:
+        raise BadRequest(
+            f"This archive is {defaults.name} {defaults.version}, not {key.version}. "
+            "Upload the archive of the installed version."
+        )
+    name = (req.archive_name or "").strip() or f"{defaults.name}-{defaults.version}.tgz"
+    row = _keep(
+        session, key, tree=defaults, digest=_sha256(data), origin="upload", source=name, user=user
+    )
+    return _Read(tree, _info(row, kept=False))
+
+
+def _read_download(
+    session: Session,
+    req: HelmDiscoverRequest,
+    key: _Key,
+    values: dict[str, Any] | None,
+    user: CurrentUser,
+) -> _Read:
+    """Use the kept read unless the index names a different digest, Read again was asked,
+    or imported values need the archive itself."""
+    kept = _kept(session, key)
+    use_kept = kept is not None and not req.read_again and not values
+    http_repo = key.repo.startswith(("https://", "http://"))
+    if use_kept and kept is not None and not http_repo:
+        return _Read(DiscoveredChart.model_validate(kept.chart), _info(kept, kept=True))
+    if not http_repo:
+        if kept is not None and values:
+            raise BadRequest(
+                "Imported values need the chart archive: upload it again with the values."
+            )
+        raise BadRequest(
+            "Discover downloads only from HTTP(S) chart repositories: upload the chart "
+            "archive (helm pull) instead."
+        )
+    try:
+        entry = asyncio.run(_entry(key.repo, key.chart, key.version))
+    except ProviderError as exc:
+        if use_kept and kept is not None:
+            note = f"The repository index could not be read ({exc}); the kept copy was used."
+            tree = DiscoveredChart.model_validate(kept.chart)
+            return _Read(tree, _info(kept, kept=True, note=note))
+        raise DiscoveryFailed(str(exc)) from exc
+    if use_kept and kept is not None and (entry.digest is None or entry.digest == kept.digest):
+        return _Read(DiscoveredChart.model_validate(kept.chart), _info(kept, kept=True))
+    try:
+        data = asyncio.run(_download(entry.archive_url))
+    except ProviderError as exc:
+        raise DiscoveryFailed(str(exc)) from exc
+    defaults, tree = _parse(data, values)
+    row = _keep(
+        session,
+        key,
+        tree=defaults,
+        digest=_sha256(data),
+        origin="download",
+        source=entry.archive_url,
+        user=user,
+    )
+    return _Read(tree, _info(row, kept=False))
+
+
+def _target(
+    session: Session, target: ChartTarget
+) -> tuple[
+    ServiceDraft,
+    ComponentProfile,
+    ChartInstallation,
+    list[SoftwareProductDraft],
+    SoftwareProductDraft,
+    _Key,
+    str | None,
+]:
+    draft = _draft(target.draft)
+    profile, chart = _locate(draft, target.profile_id, target.chart_installation_id)
+    products = inventory.list_records(session, "software_product")
+    chart_product = next((p for p in products if p.product_id == chart.product_id), None)
+    if chart_product is None or chart_product.package_type != PackageType.HELM_CHART:
+        raise BadRequest(f"{chart.product_id} is not a Helm chart in the catalog.")
+    sources = helm.chart_sources(products)
+    repo = helm.repo_url(chart, sources)
+    key = _Key((repo or "").rstrip("/"), helm.chart_name(chart, sources), chart.chart_version)
+    return draft, profile, chart, products, chart_product, key, repo
+
+
+def kept_read(session: Session, target: ChartTarget) -> ChartRead | None:
+    """The kept read of this chart version, if Discover has read it before."""
+    try:
+        *_, key, _ = _target(session, target)
+        row = _kept(session, key)
+        return _info(row, kept=True) if row else None
+    finally:
+        session.rollback()
 
 
 async def _anitya(names: dict[str, str]) -> dict[str, list[AnityaProject]]:
@@ -139,35 +353,38 @@ async def _anitya(names: dict[str, str]) -> dict[str, list[AnityaProject]]:
         return dict(zip(names, found, strict=True))
 
 
-def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
-    draft = _draft(req.draft)
-    profile, chart = _locate(draft, req.profile_id, req.chart_installation_id)
-    products = inventory.list_records(session, "software_product")
-    session.rollback()
-    by_id = {p.product_id: p for p in products}
-    chart_product = by_id.get(chart.product_id)
-    if chart_product is None or chart_product.package_type != PackageType.HELM_CHART:
-        raise BadRequest(f"{chart.product_id} is not a Helm chart in the catalog.")
-    sources = helm.chart_sources(products)
-    repo = helm.repo_url(chart, sources)
-    if not repo or not chart_product.chart_name:
+def discover(session: Session, req: HelmDiscoverRequest, user: CurrentUser) -> HelmDiscovery:
+    """Read the exact chart (kept read, upload or download), then match it to the catalog.
+    Only the chart read is stored (D-44 point 9); imported documents are discarded."""
+    target = ChartTarget(
+        draft=req.draft, profile_id=req.profile_id, chart_installation_id=req.chart_installation_id
+    )
+    _, profile, chart, products, chart_product, key, repo = _target(session, target)
+    uploading = req.archive_base64 is not None
+    if not uploading and (not repo or not chart_product.chart_name):
+        session.rollback()
         raise BadRequest(
-            "The chart needs a repository URL and chart name (catalog, or the repo override)."
+            "The chart needs a repository URL and chart name (catalog, or the repo override), "
+            "or upload the chart archive."
         )
-
     try:
         override = helm_chart.load_values(req.values_yaml) if req.values_yaml else None
         manifest = helm_chart.manifest_images(req.manifest_yaml) if req.manifest_yaml else []
     except helm_chart.ChartReadError as exc:
+        session.rollback()
         raise BadRequest(str(exc)) from exc
     try:
-        fetched = asyncio.run(_fetch(chart_product, repo, chart.chart_version))
-    except ProviderError as exc:
-        raise DiscoveryFailed(str(exc)) from exc
-    try:
-        tree = helm_chart.read_chart(fetched.archive, override)
-    except helm_chart.ChartReadError as exc:
-        raise DiscoveryFailed(str(exc)) from exc
+        read = (
+            _read_upload(session, req, key, override, user)
+            if uploading
+            else _read_download(session, req, key, override, user)
+        )
+        session.commit()
+    except BaseException:
+        session.rollback()
+        raise
+    tree = read.tree
+    lookups = asyncio.run(_lookups(chart_product, repo, chart.chart_version))
 
     owned = [
         i
@@ -194,24 +411,26 @@ def discover(session: Session, req: HelmDiscoverRequest) -> HelmDiscovery:
         chart_version=chart.chart_version,
         products=products,
         chart_links=helm.chart_links(tree),
-        artifacthub=fetched.artifacthub,
-        endoflife_names=fetched.endoflife_names,
+        artifacthub=lookups.artifacthub,
+        endoflife_names=lookups.endoflife_names,
     )
     searches = helm_catalog.repository_names(suggestions)
     if searches:
         suggestions = helm_catalog.with_anitya(suggestions, asyncio.run(_anitya(searches)))
+    sources = helm.chart_sources(products)
     return HelmDiscovery(
         chart_installation_id=chart.chart_installation_id,
         chart_name=tree.name,
         chart_version=chart.chart_version,
         app_version=tree.app_version,
-        archive_url=fetched.archive_url,
+        archive_url=read.info.source,
         chart_context=helm.chart_context(chart, sources),
         candidates=candidates,
         warnings=warnings,
-        artifacthub=fetched.artifacthub,
-        artifacthub_note=fetched.artifacthub_note,
+        artifacthub=lookups.artifacthub,
+        artifacthub_note=lookups.artifacthub_note,
         suggestions=suggestions,
+        read=read.info,
     )
 
 
@@ -232,3 +451,22 @@ def adopt(session: Session, req: HelmAdoptRequest) -> HelmAdoptResult:
     except helm.AdoptError as exc:
         raise BadRequest(str(exc)) from exc
     return HelmAdoptResult(draft=new.model_dump(mode="json"), review_paths=review, skipped=skipped)
+
+
+def add_component(session: Session, req: AddComponentRequest) -> HelmAdoptResult:
+    """D-44 point 4: an unsaved draft with one component entered by hand."""
+    draft = _draft(req.draft)
+    products = inventory.list_records(session, "software_product")
+    session.rollback()
+    try:
+        new, review = helm.add_component(
+            draft,
+            profile_id=req.profile_id,
+            chart_installation_id=req.chart_installation_id,
+            product_id=req.product_id,
+            version=req.version,
+            products=products,
+        )
+    except helm.AdoptError as exc:
+        raise BadRequest(str(exc)) from exc
+    return HelmAdoptResult(draft=new.model_dump(mode="json"), review_paths=review)

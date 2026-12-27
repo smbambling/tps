@@ -1,4 +1,5 @@
 from .evidence import EvidenceRecordRow, EvidenceRefreshRunRow
+from .helm import ChartReadRow
 from .inventory import (
     ChartInstallationRow,
     ComponentProfileRow,
@@ -14,6 +15,7 @@ from .report import ReportSnapshotRow
 
 __all__ = [
     "ChartInstallationRow",
+    "ChartReadRow",
     "ComponentProfileRow",
     "EvidenceRecordRow",
     "EvidenceRefreshRunRow",

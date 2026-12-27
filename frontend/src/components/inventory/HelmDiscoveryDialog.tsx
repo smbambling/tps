@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { InfoIcon, RotateCwIcon } from 'lucide-react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '@/api/client'
-import { adoptChart, discoverChart, useLabels, useProducts } from '@/api/queries'
+import { adoptChart, discoverChart, keptChartRead, useLabels, useProducts } from '@/api/queries'
 import type {
   AdoptSelection,
   ChartInstallation,
+  ChartRead,
   HelmAdoptResult,
   HelmCandidate,
   HelmDiscovery,
@@ -12,6 +14,7 @@ import type {
   SoftwareInstallation,
 } from '@/api/types'
 import { Advanced } from '@/components/page/Advanced'
+import { FilePicker } from '@/components/page/FilePicker'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,6 +27,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 import { CatalogSuggestions, DeclaredImages } from './CatalogSuggestions'
@@ -32,7 +36,7 @@ const STATUS_TEXT: Record<HelmCandidate['status'], string> = {
   matched: 'Matched',
   ambiguous: 'Ambiguous',
   unmatched: 'Not in catalog',
-  'manual-override': 'Manual override kept',
+  'manual-override': 'Entered by hand',
 }
 
 export function ProvenanceBadge({ provenance }: { provenance: string }) {
@@ -55,6 +59,37 @@ interface Choice {
   checked: boolean
   product_id: string
   version: string
+  /** D-44 point 5: replace the version entered by hand with the discovered one. */
+  useDiscovered?: boolean
+}
+
+/** 2026-12-27T10:00:00Z → 2026-12-27 */
+const day = (iso: string) => iso.slice(0, 10)
+
+/** D-44 point 9: "Read 2026-12-27 from …82.2.0.tgz, kept copy". */
+function readLine(r: ChartRead): string {
+  return `Read ${day(r.read_at)} from ${r.source}${r.kept ? ', kept copy' : ''}`
+}
+
+const toBase64 = async (file: File) => {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+const MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
+
+/** A one-line cell whose full text is a focusable tooltip (DESIGN §4: never a bare title). */
+function CellTip({ text, children, className }: { text: string; children: ReactNode; className?: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span tabIndex={0} />} className={cn('block truncate', className)} aria-label={text}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm break-all">{text}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 /**
@@ -82,6 +117,8 @@ export function HelmDiscoveryDialog({
   onApplied: (r: HelmAdoptResult) => void
 }) {
   const products = useProducts()
+  const [archive, setArchive] = useState<File | null>(null)
+  const [kept, setKept] = useState<ChartRead | null>(null)
   const [values, setValues] = useState<{ name: string; text: string } | null>(null)
   const [manifest, setManifest] = useState<{ name: string; text: string } | null>(null)
   const [found, setFound] = useState<HelmDiscovery | null>(null)
@@ -95,6 +132,8 @@ export function HelmDiscoveryDialog({
   // Where Discover downloads the chart: the installation's override, else the catalog's repository.
   const repo =
     chart.repo_url_override || products.data?.find((p) => p.product_id === chart.product_id)?.chart_repo_url || null
+
+  const downloadable = !!repo && /^https?:\/\//.test(repo)
 
   const read = async (file: File | undefined, set: (v: { name: string; text: string } | null) => void) =>
     set(file ? { name: file.name, text: await file.text() } : null)
@@ -111,15 +150,22 @@ export function HelmDiscoveryDialog({
     }
   }
 
-  const rediscover = async () => {
+  const rediscover = async (opts: { readAgain?: boolean; keptOnly?: boolean } = {}) => {
+    if (archive && archive.size > MAX_ARCHIVE_BYTES) throw new Error('The chart archive is larger than 20 MB.')
+    const upload = archive && !opts.keptOnly ? archive : null
     const r = await discoverChart({
       draft,
       profile_id: profileId,
       chart_installation_id: chart.chart_installation_id,
-      values_yaml: values?.text ?? null,
-      manifest_yaml: manifest?.text ?? null,
+      values_yaml: opts.keptOnly ? null : (values?.text ?? null),
+      manifest_yaml: opts.keptOnly ? null : (manifest?.text ?? null),
+      archive_base64: upload ? await toBase64(upload) : null,
+      archive_name: upload?.name ?? null,
+      read_again: opts.readAgain ?? false,
     })
     setFound(r)
+    // The upload is now the kept read; a later Discover uses it without uploading again.
+    if (upload) setArchive(null)
     // Keep what the user already chose; a newly matched candidate gets its product.
     setChoices((prev) =>
       Object.fromEntries(
@@ -132,17 +178,37 @@ export function HelmDiscoveryDialog({
               checked: was?.checked ?? false,
               product_id: was?.product_id || matched,
               version: was?.version ?? c.version ?? '',
+              useDiscovered: was?.useDiscovered ?? false,
             },
           ]
         }),
       ),
     )
   }
-  const discover = () => run(rediscover)
+  const discover = () => run(() => rediscover())
+  const readAgain = () => run(() => rediscover({ readAgain: true }))
 
-  const selections: AdoptSelection[] = (found?.candidates ?? []).flatMap((c) => {
+  // D-44 point 9: a chart version Discover has read before offers its components at once.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (!open || asked.current) return
+    asked.current = true
+    const target = { draft, profile_id: profileId, chart_installation_id: chart.chart_installation_id }
+    keptChartRead(target).then(
+      (r) => {
+        setKept(r)
+        if (r) void run(() => rediscover({ keptOnly: true }))
+      },
+      () => setKept(null),
+    )
+    // Once per opening: the draft changes as candidates are applied.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const selections: AdoptSelection[] = (found?.candidates ?? []).flatMap((c): AdoptSelection[] => {
     const ch = choices[c.candidate_id]
     if (!ch?.checked || !ch.product_id) return []
+    if (ch.useDiscovered) return [{ candidate: c, product_id: ch.product_id, use_discovered: true }]
     return [{ candidate: c, product_id: ch.product_id, version_override: ch.version || null }]
   })
 
@@ -180,25 +246,61 @@ export function HelmDiscoveryDialog({
           <Button size="sm" disabled={busy} onClick={discover}>
             {busy && !found ? 'Discovering…' : 'Discover'}
           </Button>
-          <p className="min-w-0 text-xs text-text-muted">
-            {found ? (
+          <p className="min-w-0 flex-1 text-xs text-text-muted" aria-live="polite">
+            {found?.read ? (
               <>
-                Read from <span className="font-mono break-all">{found.archive_url}</span>
+                <span className="font-mono break-all">{readLine(found.read)}</span>
+                {found.read.note ? `. ${found.read.note}` : ''}
               </>
-            ) : repo ? (
+            ) : archive ? (
+              <>
+                Reads the uploaded <span className="font-mono break-all">{archive.name}</span> instead of downloading.
+              </>
+            ) : kept ? (
+              <>
+                Uses the kept copy: <span className="font-mono break-all">{readLine(kept)}</span>.
+              </>
+            ) : downloadable ? (
               <>
                 Downloads {chart.chart_version} from <span className="font-mono break-all">{repo}</span>. Nothing to
                 upload.
               </>
+            ) : repo ? (
+              <>
+                Can't download from <span className="font-mono break-all">{repo}</span>: upload the chart archive below.
+              </>
             ) : (
-              <>Downloads {chart.chart_version} from the chart repository Artifact Hub lists. Nothing to upload.</>
+              <>No chart repository URL: upload the chart archive below.</>
             )}
           </p>
+          {found?.read?.kept && found.read.origin === 'download' && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={readAgain}>
+              <RotateCwIcon /> Read again
+            </Button>
+          )}
         </div>
+        <Advanced title="Upload the chart archive (optional)" defaultOpen={Boolean(archive) || !downloadable}>
+          <p className="text-xs text-text-muted">
+            For a chart Discover can't download (a registry that needs a login, or OCI), upload the archive from{' '}
+            <code className="font-mono">helm pull</code>. It is read the same way (up to 20 MB), then discarded; what
+            was read is kept for {chart.chart_version}, so later runs need no upload. No registry credentials are stored.
+          </p>
+          <FilePicker
+            label="Chart archive"
+            accept=".tgz,.tar.gz,application/gzip"
+            file={archive}
+            onChange={setArchive}
+            chooseLabel="Choose chart archive"
+            hint={`the .tgz of ${chart.chart_version}, or drop it here`}
+            disabled={busy}
+          />
+        </Advanced>
         <Advanced title="Add your deployed values (optional)" defaultOpen={Boolean(values || manifest)}>
           <p className="text-xs text-text-muted">
             Without these, versions are the chart's defaults. Add the values you deploy with (for example from{' '}
             <code className="font-mono">helm get values</code>) when they pin image tags, then select Discover again.
+            Values need the archive itself: a downloadable chart is downloaded again, an uploaded one is uploaded with
+            them.
           </p>
           <div className="flex flex-wrap items-end gap-3 text-sm">
             <label className="space-y-1">
@@ -244,22 +346,31 @@ export function HelmDiscoveryDialog({
               {found.candidates.length === 0 ? (
                 <p className="text-xs text-text-muted">The chart names no components.</p>
               ) : (
-                <Table>
+                <Table className="table-fixed">
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-8" />
                       <TableHead>Found</TableHead>
-                      <TableHead>Product</TableHead>
-                      <TableHead>Version</TableHead>
-                      <TableHead>Provenance</TableHead>
-                      <TableHead>Status</TableHead>
+                      <TableHead className="w-[24%]">Product</TableHead>
+                      <TableHead className="w-36">Version</TableHead>
+                      <TableHead className="w-28">Provenance</TableHead>
+                      <TableHead className="w-[24%]">Status</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {found.candidates.map((c) => {
                       const ch = choices[c.candidate_id]
-                      const locked = c.status === 'manual-override'
+                      const byHand = c.status === 'manual-override'
+                      const canUse = byHand && !!c.version
+                      const locked = byHand && !ch?.useDiscovered
                       const options = c.product_ids.length > 1 ? c.product_ids : software.map((p) => p.product_id)
+                      const status = [
+                        STATUS_TEXT[c.status],
+                        c.existing_version ? `now ${c.existing_version}` : null,
+                        c.note,
+                      ]
+                        .filter(Boolean)
+                        .join(': ')
                       return (
                         <TableRow key={c.candidate_id}>
                           <TableCell>
@@ -271,16 +382,21 @@ export function HelmDiscoveryDialog({
                               onChange={(e) => setChoice(c.candidate_id, { checked: e.target.checked })}
                             />
                           </TableCell>
-                          <TableCell className="max-w-64 truncate text-xs" title={c.path}>
-                            <span className="font-medium">{c.name}</span>{' '}
-                            <span className="font-mono text-text-muted">{c.path}</span>
+                          <TableCell className="text-xs">
+                            <CellTip text={`${c.name} ${c.path}`}>
+                              <span className="font-medium">{c.name}</span>{' '}
+                              <span className="font-mono text-text-muted">{c.path}</span>
+                            </CellTip>
                           </TableCell>
                           <TableCell>
                             {c.product_ids.length === 1 ? (
-                              <span className="text-xs">{name(c.product_ids[0])}</span>
+                              <CellTip text={name(c.product_ids[0])} className="text-xs">
+                                {name(c.product_ids[0])}
+                              </CellTip>
                             ) : (
                               <NativeSelect
                                 size="sm"
+                                className="w-full min-w-0"
                                 aria-label={`Product for ${c.name}`}
                                 value={ch?.product_id ?? ''}
                                 onChange={(e) => setChoice(c.candidate_id, { product_id: e.target.value })}
@@ -297,22 +413,46 @@ export function HelmDiscoveryDialog({
                           <TableCell>
                             <Input
                               aria-label={`Version for ${c.name}`}
-                              className="h-7 w-32 font-mono text-xs tabular-nums"
+                              className="h-7 w-full font-mono text-xs tabular-nums"
                               placeholder={c.discovered_version ? `Unknown (${c.discovered_version}?)` : 'Unknown'}
-                              disabled={locked}
-                              value={ch?.version ?? ''}
+                              disabled={byHand}
+                              value={ch?.useDiscovered ? (c.version ?? '') : byHand ? (c.existing_version ?? '') : (ch?.version ?? '')}
                               onChange={(e) => setChoice(c.candidate_id, { version: e.target.value })}
                             />
                           </TableCell>
                           <TableCell>
-                            <ProvenanceBadge provenance={c.provenance} />
+                            <ProvenanceBadge provenance={ch?.useDiscovered ? c.provenance : byHand ? 'manual' : c.provenance} />
                           </TableCell>
-                          <TableCell className="text-xs" title={c.note ?? undefined}>
-                            {STATUS_TEXT[c.status]}
-                            {c.existing_version && (
-                              <span className="ml-1 font-mono text-text-muted">now {c.existing_version}</span>
-                            )}
-                            {c.note && <span className="text-text-muted">: {c.note}</span>}
+                          <TableCell className="text-xs">
+                            <span className="flex min-w-0 items-center gap-1">
+                              {canUse ? (
+                                <label className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Use discovered version ${c.version} for ${c.name} (entered by hand: ${c.existing_version ?? 'none'})`}
+                                    checked={!!ch?.useDiscovered}
+                                    onChange={(e) =>
+                                      setChoice(c.candidate_id, { useDiscovered: e.target.checked, checked: e.target.checked })
+                                    }
+                                  />
+                                  Use discovered version
+                                </label>
+                              ) : (
+                                <span className="shrink-0">{STATUS_TEXT[c.status]}</span>
+                              )}
+                              {(c.note || c.existing_version || canUse) && (
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={<span tabIndex={0} />}
+                                    aria-label={status}
+                                    className="inline-flex shrink-0 cursor-help text-text-muted"
+                                  >
+                                    <InfoIcon className="size-3.5" />
+                                  </TooltipTrigger>
+                                  <TooltipContent className="max-w-sm">{status}</TooltipContent>
+                                </Tooltip>
+                              )}
+                            </span>
                           </TableCell>
                         </TableRow>
                       )
@@ -321,14 +461,15 @@ export function HelmDiscoveryDialog({
                 </Table>
               )}
               <p className="mt-1 text-xs text-text-muted">
-                A typed version that differs from the discovered one is recorded as a manual override.
+                A typed version that differs from the discovered one is recorded as entered by hand. A version entered by
+                hand is kept unless you tick Use discovered version.
               </p>
             </section>
             <DeclaredImages found={found} />
             <CatalogSuggestions
               key={found.suggestions.map((s) => s.suggestion_id).join('|')}
               found={found}
-              onAdded={rediscover}
+              onAdded={() => rediscover()}
             />
           </div>
         )}

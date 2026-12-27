@@ -24,6 +24,7 @@ import type {
   HelmAdoptRequest,
   HelmAdoptResult,
   HelmDiscovery,
+  ChartRead,
   EnvironmentReplace,
   Environments,
   JiraDrivers,
@@ -311,6 +312,16 @@ export const discoverChart = (body: {
   chart_installation_id: string
   values_yaml?: string | null
   manifest_yaml?: string | null
+  /** D-44 point 5: an uploaded chart archive (base64), read instead of downloading. */
+  archive_base64?: string | null
+  archive_name?: string | null
+  /** D-44 point 9: bypass the kept read. */
+  read_again?: boolean
 }) => api<HelmDiscovery>('/helm/discover', { method: 'POST', body })
+type ChartTarget = { draft: object; profile_id: string; chart_installation_id: string }
+export const keptChartRead = (body: ChartTarget) =>
+  api<ChartRead | null>('/helm/kept-read', { method: 'POST', body })
+export const addChartComponent = (body: ChartTarget & { product_id: string; version: string | null }) =>
+  api<HelmAdoptResult>('/helm/add-component', { method: 'POST', body })
 export const adoptChart = (body: HelmAdoptRequest) =>
   api<HelmAdoptResult>('/helm/adopt', { method: 'POST', body })

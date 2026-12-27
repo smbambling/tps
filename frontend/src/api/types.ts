@@ -791,12 +791,27 @@ export interface HelmDiscovery {
   artifacthub: ArtifactHubChart | null
   artifacthub_note: string | null
   suggestions: CatalogSuggestion[]
+  /** D-44 point 9: where the result came from. */
+  read?: ChartRead | null
+}
+
+/** D-44 point 9: a kept chart read (download or upload), or the one just made. */
+export interface ChartRead {
+  origin: 'download' | 'upload'
+  source: string
+  read_at: string
+  digest: string
+  /** The kept copy was used; no archive was read this time. */
+  kept: boolean
+  note?: string | null
 }
 
 export interface AdoptSelection {
   candidate: HelmCandidate
   product_id: string
   version_override?: string | null
+  /** D-44 point 5: replace a version entered by hand with the discovered one. */
+  use_discovered?: boolean
 }
 
 export interface HelmAdoptRequest {

@@ -276,3 +276,120 @@ def test_discover_without_artifacthub_says_so(client, seeded, service_payload, m
     found = client.post("/api/v1/helm/discover", json=req).json()
     assert found["artifacthub"] is None and "Artifact Hub" in found["artifacthub_note"]
     assert all(not s["selected"] for s in found["suggestions"])
+
+
+# --- D-44 points 4, 5 and 9: kept reads, upload, Add component ---
+
+
+def _irrd_req(seeded, service_payload, **kw):
+    draft = _setup(seeded, service_payload)
+    return {"draft": draft, "profile_id": "sea", "chart_installation_id": "irrd-release", **kw}
+
+
+def _index(digest: str | None) -> str:
+    entry = {"name": "irrd", "version": "2.1.0", "urls": ["archives/irrd-2.1.0.tgz"]}
+    if digest:
+        entry["digest"] = digest
+    return yaml.safe_dump({"entries": {"irrd": [entry]}})
+
+
+def _digest_transport(calls, digest_box):
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        calls.append(url)
+        if url == f"{REPO}/index.yaml":
+            return httpx.Response(200, text=_index(digest_box[0]))
+        if url == f"{REPO}/archives/irrd-2.1.0.tgz":
+            return httpx.Response(200, content=sample_chart())
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+def test_a_kept_read_is_used_until_the_index_digest_differs(
+    client, seeded, service_payload, monkeypatch
+):
+    import hashlib
+
+    calls: list[str] = []
+    real = hashlib.sha256(sample_chart()).hexdigest()
+    box = [real]
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=_digest_transport(calls, box))
+    )
+    req = _irrd_req(seeded, service_payload)
+    assert client.post("/api/v1/helm/kept-read", json=req).json() is None
+
+    first = client.post("/api/v1/helm/discover", json=req).json()
+    assert first["read"]["origin"] == "download" and first["read"]["kept"] is False
+    assert first["read"]["digest"] == real
+    kept = client.post("/api/v1/helm/kept-read", json=req).json()
+    assert kept["source"] == f"{REPO}/archives/irrd-2.1.0.tgz"
+
+    archive = f"{REPO}/archives/irrd-2.1.0.tgz"
+    calls.clear()
+    second = client.post("/api/v1/helm/discover", json=req).json()
+    assert second["read"]["kept"] is True and archive not in calls
+    assert second["candidates"] == first["candidates"]  # matching runs again on the kept read
+
+    calls.clear()
+    again = client.post("/api/v1/helm/discover", json={**req, "read_again": True}).json()
+    assert again["read"]["kept"] is False and archive in calls
+
+    box[0] = "0" * 64  # the repository now names a different archive
+    calls.clear()
+    replaced = client.post("/api/v1/helm/discover", json=req).json()
+    assert replaced["read"]["kept"] is False and archive in calls
+
+
+def test_uploaded_archive_is_read_kept_and_used_for_a_chart_it_cannot_download(
+    client, seeded, service_payload, monkeypatch
+):
+    import base64
+
+    calls: list[str] = []
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=_transport(calls))
+    )
+    req = _irrd_req(seeded, service_payload)
+    chart = req["draft"]["component_profiles"][1]["chart_installations"][0]
+    chart["repo_url_override"] = "oci://harbor.internal/irrd"
+    assert client.post("/api/v1/helm/discover", json=req).status_code == 422  # no upload yet
+
+    data = base64.b64encode(sample_chart()).decode()
+    up = client.post(
+        "/api/v1/helm/discover",
+        json={**req, "archive_base64": data, "archive_name": "irrd-2.1.0.tgz"},
+    )
+    assert up.status_code == 200, up.text
+    read = up.json()["read"]
+    assert (read["origin"], read["source"], read["kept"]) == ("upload", "irrd-2.1.0.tgz", False)
+    assert not [c for c in calls if c.endswith(".tgz")]
+
+    kept = client.post("/api/v1/helm/discover", json=req).json()
+    assert kept["read"]["kept"] is True and kept["read"]["origin"] == "upload"
+    assert {c["name"] for c in kept["candidates"]} >= {"irrd", "postgresql"}
+
+    # Imported values need the archive itself.
+    with_values = {**req, "values_yaml": "image:\n  tag: 4.4.3\n"}
+    assert client.post("/api/v1/helm/discover", json=with_values).status_code == 422
+
+    chart["chart_version"] = "2.0.0"
+    wrong = client.post("/api/v1/helm/discover", json={**req, "archive_base64": data})
+    assert wrong.status_code == 422 and "not 2.0.0" in wrong.json()["detail"]
+
+
+def test_add_component_returns_a_draft_with_a_manual_component(client, seeded, service_payload):
+    req = _irrd_req(seeded, service_payload)
+    resp = client.post(
+        "/api/v1/helm/add-component",
+        json={**req, "product_id": "irrd-app", "version": "4.4.2"},
+    )
+    assert resp.status_code == 200, resp.text
+    owned = resp.json()["draft"]["component_profiles"][1]["installations"]
+    assert owned[-1]["owner_chart_installation_id"] == "irrd-release"
+    assert owned[-1]["provenance"] == "manual"
+    chart = client.post(
+        "/api/v1/helm/add-component", json={**req, "product_id": "irrd-chart", "version": "1"}
+    )
+    assert chart.status_code == 422 and "Helm chart" in chart.json()["detail"]

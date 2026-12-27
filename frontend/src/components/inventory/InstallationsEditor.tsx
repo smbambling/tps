@@ -37,7 +37,18 @@ export function InstallationsEditor({
 }) {
   const products = useProducts()
   const { options } = useLabels()
-  const productOptions = (products.data ?? []).map((p) => ({ value: p.product_id, label: p.display_name }))
+  // D-44: Helm charts are added under Helm charts, never as software or a runtime dependency.
+  // A stored one still shows its product (the preview warns), so the row keeps its value.
+  const allOptions = (products.data ?? []).map((p) => ({
+    value: p.product_id,
+    label: p.display_name,
+    chart: p.package_type === 'helm-chart',
+  }))
+  const productOptions = allOptions.filter((o) => !o.chart)
+  const optionsFor = (current: string) => {
+    const stored = allOptions.find((o) => o.value === current && o.chart)
+    return stored ? [stored, ...productOptions] : productOptions
+  }
   const productName = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
   const phaseOptions = [{ value: '', label: 'From evidence' }, ...options('LifecycleStatus')]
 
@@ -99,7 +110,7 @@ export function InstallationsEditor({
                           Choose a product
                         </NativeSelectOption>
                       )}
-                      {productOptions.map((o) => (
+                      {optionsFor(inst.product_id).map((o) => (
                         <NativeSelectOption key={o.value} value={o.value}>
                           {o.label}
                         </NativeSelectOption>
@@ -178,7 +189,7 @@ export function InstallationsEditor({
                               value={dep.product_id}
                               onChange={(e) => setDep(idx, d, { product_id: e.target.value })}
                             >
-                              {productOptions.map((o) => (
+                              {optionsFor(dep.product_id).map((o) => (
                                 <NativeSelectOption key={o.value} value={o.value}>
                                   {o.label}
                                 </NativeSelectOption>

@@ -187,12 +187,12 @@ Rules for working through this plan:
 
 ## M20: Components of custom charts, chart upload, kept chart reads (D-44 points 1–5, 9)
 O-7, O-8 and O-9 are decided in D-44: upstream comparison, custom charts inferred, Confirm save.
-- [ ] Domain: `chart_as_software` (block new, warn stored) for chart products as software or runtime dependencies; Add component rules (software products only, not already owned by the chart, provenance `manual`); tests
-- [ ] Domain: `chart_manual_components` on a chart version change, naming each component entered by hand (a warning that needs Confirm save); tests
-- [ ] Domain: components of custom charts (chart product with no release source) or charts Artifact Hub doesn't list compare with upstream (D-39, D-40) in the independent-software Version format, hover names the reason; D-34 releases link removed for them; tests that a listed chart, including one that declares no single image for a component, keeps D-34
-- [ ] Schema and database: kept chart reads keyed by repository + chart + version (digest, origin download | upload, read at, parsed result), migration by autogenerate; values and manifests never stored
-- [ ] Helm discovery: upload of a chart archive (same reader and 20 MB limit, discarded after parsing); stored read used before downloading, replaced when the index digest differs, Read again bypasses it; Use discovered version for components entered by hand; API tests
-- [ ] Editor: Add component on each chart installation (catalog picker with a link to add a product); Add software and Runtime dependency without Helm charts; Discover dialog: archive upload, "kept copy" line, Read again, Use discovered version, components offered for a version already read
-- [ ] Discover dialog results table fits at 768 (the Status column is clipped today; DESIGN §4 fit to width)
-- [ ] Tooltips, GLOSSARY and DESIGN updated (SPEC §3 and the chart comparison lines were updated with D-44); backend and frontend tests
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP with an uploaded chart; nginx entered by hand, then Use discovered version)
+- [x] Domain: `chart_as_software` (block new, warn stored) for chart products as software or runtime dependencies; Add component rules (software products only, not already owned by the chart, provenance `manual`); tests
+- [x] Domain: `chart_manual_components` on a chart version change, naming each component entered by hand (a warning that needs Confirm save); tests
+- [x] Domain: components of custom charts (chart product with no release source) or charts Artifact Hub doesn't list compare with upstream (D-39, D-40) in the independent-software Version format, hover names the reason; D-34 releases link removed for them; tests that a listed chart, including one that declares no single image for a component, keeps D-34
+- [x] Schema and database: kept chart reads keyed by repository + chart + version (digest, origin download | upload, read at, parsed result), migration by autogenerate; values and manifests never stored
+- [x] Helm discovery: upload of a chart archive (same reader and 20 MB limit, discarded after parsing); stored read used before downloading, replaced when the index digest differs, Read again bypasses it; Use discovered version for components entered by hand; API tests
+- [x] Editor: Add component on each chart installation (catalog picker with a link to add a product); Add software and Runtime dependency without Helm charts; Discover dialog: archive upload, "kept copy" line, Read again, Use discovered version, components offered for a version already read
+- [ ] Discover dialog results table fits at 768 (the Status column is clipped today; DESIGN §4 fit to width). Built: fixed columns, Found and Product truncate with focusable tooltips, Status is one word plus an info icon; not yet checked at 768 in a browser
+- [x] Tooltips, GLOSSARY and DESIGN updated (SPEC §3 and the chart comparison lines were updated with D-44); backend and frontend tests
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP with an uploaded chart; nginx entered by hand, then Use discovered version). Checklist run from code and tests only; screenshots pending (no browser tools in the M20 session)

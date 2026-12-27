@@ -435,3 +435,96 @@ def test_values_that_no_longer_apply_are_removed_in_the_preview():
     removed = {d.path for d in ev.preview.diffs if d.new_value in (None, False)}
     assert {"lifecycle_source", "extended_support_purchased"} <= removed
     assert ev.effective.lifecycle_source is None
+
+
+# --- D-44 points 3 and 4: chart products and components entered by hand ---
+
+
+def _chart_ctx():
+    from tps.domain.helm import ChartSource
+
+    return replace(
+        CTX,
+        product_ids=CTX.product_ids | {"pg-chart", "nginx"},
+        chart_sources={"pg-chart": ChartSource("https://charts.test", "postgresql")},
+        product_names={"pg-chart": "PG chart", "nginx": "nginx", "postgresql": "PostgreSQL"},
+    )
+
+
+def _all_instances(payload) -> ChangeRequest:
+    return ChangeRequest(
+        target_type="service",
+        target_id="irrd",
+        base_revision=1,
+        payload=payload,
+        shared_profile_choices=[SharedProfileChoice(profile_id="shared", scope="all_instances")],
+    )
+
+
+def test_a_new_chart_product_as_software_or_runtime_dependency_blocks():
+    payload = service().model_dump(mode="json")
+    payload["component_profiles"][0]["installations"] += [
+        {"installation_id": "chart-sw", "product_id": "pg-chart"},
+        {
+            "installation_id": "app",
+            "product_id": "postgresql",
+            "runtime_dependencies": [{"dependency_id": "dep", "product_id": "pg-chart"}],
+        },
+    ]
+    ev = evaluate(_all_instances(payload), service(), _chart_ctx())
+    [hit] = [i for i in ev.preview.impacts if i.code == "chart_as_software"]
+    assert hit.severity == "blocking" and sorted(hit.affected_ids) == ["chart-sw", "dep"]
+    assert hit.message.startswith("Add PG chart under Helm charts")
+
+
+def test_a_stored_chart_product_as_software_only_warns():
+    payload = service().model_dump(mode="json")
+    payload["component_profiles"][0]["installations"].append(
+        {"installation_id": "chart-sw", "product_id": "pg-chart"}
+    )
+    current = ServiceDraft.model_validate(payload)
+    payload["display_name"] = "IRRD 2"
+    ev = evaluate(_all_instances(payload), current, _chart_ctx())
+    [hit] = [i for i in ev.preview.impacts if i.code == "chart_as_software"]
+    assert hit.severity == "warning" and not ev.preview.is_blocked
+
+
+def test_a_chart_owns_each_product_once():
+    payload = _chart_service("15.5.0")
+    payload["component_profiles"][0]["installations"].append(
+        {
+            "installation_id": "db-2",
+            "product_id": "postgresql",
+            "owner_chart_installation_id": "pg-release",
+        }
+    )
+    current = ServiceDraft.model_validate(_chart_service("15.5.0"))
+    ev = evaluate(_all_instances(payload), current, _chart_ctx())
+    assert codes(ev.preview)["chart_component_twice"] == "blocking"
+
+
+def test_chart_version_change_names_each_component_entered_by_hand():
+    def with_nginx(version: str) -> dict:
+        s = _chart_service(version)
+        s["component_profiles"][0]["installations"].append(
+            {
+                "installation_id": "nginx",
+                "product_id": "nginx",
+                "recorded_version": "1.27.3",
+                "provenance": "manual",
+                "owner_chart_installation_id": "pg-release",
+            }
+        )
+        return s
+
+    current = ServiceDraft.model_validate(with_nginx("15.5.0"))
+    ev = evaluate(_all_instances(with_nginx("15.6.0")), current, _chart_ctx())
+    [hit] = [i for i in ev.preview.impacts if i.code == "chart_manual_components"]
+    assert hit.severity == "warning" and hit.affected_ids == ["nginx"]
+    assert hit.message == "PG chart 15.6.0: check the version of nginx (entered for 15.5.0)."
+    # Values are never changed.
+    owned = {i.installation_id: i for i in ev.effective.component_profiles[0].installations}
+    assert owned["nginx"].recorded_version == "1.27.3"
+    # An unchanged chart version asks for nothing.
+    same = evaluate(_all_instances(with_nginx("15.5.0")), current, _chart_ctx())
+    assert "chart_manual_components" not in codes(same.preview)

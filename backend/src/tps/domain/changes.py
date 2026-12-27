@@ -7,7 +7,7 @@ decides what the change does and whether it may be saved.
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, assert_never, cast
+from typing import Any, Literal, assert_never, cast
 
 from tps.domain import environments, helm, policy, sources
 from tps.domain.ids import unique_id
@@ -19,6 +19,7 @@ from tps.schemas.changesets import (
     SharedProfileChoice,
     TargetType,
 )
+from tps.schemas.common import VersionProvenance
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     ChartInstallation,
@@ -30,6 +31,7 @@ from tps.schemas.inventory import (
     TeamDraft,
 )
 
+Severity = Literal["info", "warning", "blocking"]
 Draft = TeamDraft | SoftwareProductDraft | PlatformDraft | ServiceDraft
 
 DRAFT_TYPES: dict[TargetType, type[Draft]] = {
@@ -79,6 +81,8 @@ class ChangeContext:
     chart_sources: Mapping[str, helm.ChartSource] = field(
         default_factory=dict[str, helm.ChartSource]
     )
+    # product_id -> display name (messages that name products)
+    product_names: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 @dataclass(frozen=True)
@@ -449,6 +453,149 @@ def _stale_impacts(newly: Mapping[str, list[str]], draft: ServiceDraft) -> list[
     return out
 
 
+def _software_refs(draft: Draft) -> list[tuple[str, str, str]]:
+    """(owner key, item ID, product ID) of every software installation and runtime
+    dependency, so a stored entry can be told from a new one."""
+    out: list[tuple[str, str, str]] = []
+    owners: list[tuple[str, Sequence[SoftwareInstallation]]] = (
+        [("", draft.installations)]
+        if isinstance(draft, PlatformDraft)
+        else [(p.profile_id, p.installations) for p in draft.component_profiles]
+        if isinstance(draft, ServiceDraft)
+        else []
+    )
+    for owner, installs in owners:
+        for inst in installs:
+            out.append((owner, inst.installation_id, inst.product_id))
+            for dep in inst.runtime_dependencies:
+                out.append((f"{owner}/{inst.installation_id}", dep.dependency_id, dep.product_id))
+    return out
+
+
+def _chart_as_software_impacts(
+    draft: Draft, current: Draft | None, ctx: ChangeContext
+) -> list[ImpactWarning]:
+    """D-44 point 4: a Helm chart product is never software or a runtime dependency. A new
+    entry blocks the save; one already stored only warns, so existing records still save."""
+    charts = ctx.chart_sources
+    stored: set[tuple[str, str, str]] = (
+        set(_software_refs(current)) if current is not None else set()
+    )
+    new: list[tuple[str, str]] = []
+    kept: list[tuple[str, str]] = []
+    for ref in _software_refs(draft):
+        if ref[2] in charts:
+            (kept if ref in stored else new).append((ref[1], ref[2]))
+    out: list[ImpactWarning] = []
+    pairs: tuple[tuple[list[tuple[str, str]], Severity], ...] = (
+        (new, "blocking"),
+        (kept, "warning"),
+    )
+    for items, severity in pairs:
+        if not items:
+            continue
+        names = ", ".join(dict.fromkeys(ctx.product_names.get(p, p) for _, p in items))
+        message = (
+            f"Add {names} under Helm charts: a Helm chart is never software or a "
+            "runtime dependency."
+            if severity == "blocking"
+            else f"{names} is a Helm chart recorded as software or a runtime dependency; "
+            "move it under Helm charts."
+        )
+        out.append(
+            ImpactWarning(
+                code="chart_as_software",
+                severity=severity,
+                message=message,
+                affected_ids=[i for i, _ in items],
+            )
+        )
+    return out
+
+
+def _chart_component_impacts(
+    draft: ServiceDraft, current: ServiceDraft | None
+) -> list[ImpactWarning]:
+    """D-44 point 4: a chart owns each catalog product once. A new second entry blocks;
+    one already stored warns."""
+    stored: set[tuple[str | None, str]] = (
+        {
+            (i.owner_chart_installation_id, i.installation_id)
+            for p in current.component_profiles
+            for i in p.installations
+        }
+        if current is not None
+        else set()
+    )
+    out: list[ImpactWarning] = []
+    for p in draft.component_profiles:
+        by_key: dict[tuple[str, str], list[SoftwareInstallation]] = {}
+        for i in p.installations:
+            if i.owner_chart_installation_id is not None:
+                by_key.setdefault((i.owner_chart_installation_id, i.product_id), []).append(i)
+        for (chart_id, product_id), items in sorted(by_key.items()):
+            if len(items) < 2:
+                continue
+            ids = [i.installation_id for i in items]
+            is_new = any((chart_id, i) not in stored for i in ids)
+            out.append(
+                ImpactWarning(
+                    code="chart_component_twice",
+                    severity="blocking" if is_new else "warning",
+                    message=f"Chart {chart_id} already has {product_id} as a component.",
+                    affected_ids=ids,
+                )
+            )
+    return out
+
+
+def chart_manual_components(current: ServiceDraft, proposed: ServiceDraft) -> dict[str, list[str]]:
+    """D-44 point 3: chart ID → its components entered by hand, for each chart whose
+    version the proposal changes. Nothing is changed; the save preview asks for a check."""
+    old = helm.service_charts(current)
+    out: dict[str, list[str]] = {}
+    for p in proposed.component_profiles:
+        for c in p.chart_installations:
+            before = old.get(c.chart_installation_id)
+            if before is None or before.chart_version == c.chart_version:
+                continue
+            manual = [
+                i.installation_id
+                for i in p.installations
+                if i.owner_chart_installation_id == c.chart_installation_id
+                and i.provenance == VersionProvenance.MANUAL
+            ]
+            if manual:
+                out[c.chart_installation_id] = manual
+    return out
+
+
+def _manual_component_impacts(
+    current: ServiceDraft, proposed: ServiceDraft, ctx: ChangeContext
+) -> list[ImpactWarning]:
+    old = helm.service_charts(current)
+    new = helm.service_charts(proposed)
+    by_id = {i.installation_id: i for p in proposed.component_profiles for i in p.installations}
+    out: list[ImpactWarning] = []
+    for chart_id, ids in chart_manual_components(current, proposed).items():
+        chart = new[chart_id]
+        name = ctx.product_names.get(chart.product_id, chart.product_id)
+        before = old[chart_id].chart_version
+        for iid in ids:
+            inst = by_id[iid]
+            what = ctx.product_names.get(inst.product_id, inst.product_id)
+            out.append(
+                ImpactWarning(
+                    code="chart_manual_components",
+                    severity="warning",
+                    message=f"{name} {chart.chart_version}: check the version of {what} "
+                    f"(entered for {before}).",
+                    affected_ids=[iid],
+                )
+            )
+    return out
+
+
 def _advisory_impacts(draft: Draft) -> list[ImpactWarning]:
     incomplete: list[str] = []
     for inst in _all_installations(draft):
@@ -633,6 +780,16 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
                 effective, ctx.environments, current if isinstance(current, ServiceDraft) else None
             )
         )
+    impacts.extend(_chart_as_software_impacts(effective, current, ctx))
+    if isinstance(effective, ServiceDraft):
+        impacts.extend(
+            _chart_component_impacts(
+                effective, current if isinstance(current, ServiceDraft) else None
+            )
+        )
+        if isinstance(current, ServiceDraft) and isinstance(proposed, ServiceDraft):
+            # The proposal, not the effective draft: a fork renames its charts.
+            impacts.extend(_manual_component_impacts(current, proposed, ctx))
     impacts.extend(_advisory_impacts(effective))
     if isinstance(effective, SoftwareProductDraft):
         impacts.extend(_source_impacts(effective))

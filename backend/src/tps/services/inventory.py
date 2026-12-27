@@ -299,6 +299,12 @@ def build_context(
                 ).where(SoftwareProductRow.package_type == PackageType.HELM_CHART)
             )
         },
+        product_names={
+            pid: name
+            for pid, name in session.execute(
+                select(SoftwareProductRow.product_id, SoftwareProductRow.display_name)
+            )
+        },
     )
 
 

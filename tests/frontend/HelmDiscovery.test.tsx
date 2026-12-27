@@ -310,3 +310,125 @@ test('Not in catalog: suggestions start ticked as the backend says and add throu
   await waitFor(() => expect(api.find('POST', '/helm/discover')).toHaveLength(2))
   await waitFor(() => expect(screen.queryByLabelText('Not in catalog')).not.toBeInTheDocument())
 })
+
+// --- D-44 points 4, 5 and 9 ---
+
+const KEPT = {
+  origin: 'download',
+  source: 'https://charts.test/irrd-2.1.0.tgz',
+  read_at: '2026-12-27T10:00:00Z',
+  digest: 'abc',
+  kept: true,
+  note: null,
+}
+
+test('a version already read offers its components from the kept copy, and Read again bypasses it', async () => {
+  const api = mockApi({
+    'GET /services/irrd': () => SERVICE,
+    'GET /products': () => PRODUCTS,
+    'GET /platforms': () => [{ platform_id: 'k8s', display_name: 'K8s' }],
+    'POST /helm/kept-read': () => KEPT,
+    'POST /helm/discover': (c) => ({
+      ...DISCOVERY,
+      read: { ...KEPT, kept: !(c.body as { read_again: boolean }).read_again },
+    }),
+  })
+  renderApp('/edit/service/irrd?tab=software')
+  const chart = await screen.findByLabelText('Chart irrd')
+  await userEvent.click(within(chart).getByRole('button', { name: /Discover components/ }))
+  // Offered without selecting Discover; nothing is ticked.
+  expect(await screen.findByText('Read 2026-12-27 from https://charts.test/irrd-2.1.0.tgz, kept copy')).toBeInTheDocument()
+  expect(api.find('POST', '/helm/discover')[0].body).toMatchObject({ read_again: false, archive_base64: null })
+  expect(screen.getByRole('button', { name: 'Add selected to draft' })).toBeDisabled()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
+  await waitFor(() => expect(api.find('POST', '/helm/discover')).toHaveLength(2))
+  expect(api.find('POST', '/helm/discover')[1].body).toMatchObject({ read_again: true })
+  expect(await screen.findByText('Read 2026-12-27 from https://charts.test/irrd-2.1.0.tgz')).toBeInTheDocument()
+})
+
+test('an uploaded chart archive is sent instead of a download; Use discovered version replaces a version entered by hand', async () => {
+  const byHand = candidate({
+    candidate_id: 'image:image',
+    source: 'image',
+    path: 'image',
+    name: 'postgresql',
+    discovered_version: '16.3.0',
+    version: '16.3.0',
+    product_ids: ['postgresql'],
+    status: 'manual-override',
+    note: 'Manual override is kept',
+    existing_installation_id: 'db',
+    existing_version: '16.1',
+  })
+  const api = mockApi({
+    'GET /services/irrd': () => SERVICE,
+    'GET /products': () => PRODUCTS,
+    'GET /platforms': () => [{ platform_id: 'k8s', display_name: 'K8s' }],
+    'POST /helm/kept-read': () => null,
+    'POST /helm/discover': () => ({
+      ...DISCOVERY,
+      candidates: [byHand],
+      read: { ...KEPT, origin: 'upload', source: 'irrd-2.1.0.tgz', kept: false },
+    }),
+    'POST /helm/adopt': () => ({ draft: SERVICE, review_paths: [], skipped: [] }),
+  })
+  renderApp('/edit/service/irrd?tab=software')
+  const chart = await screen.findByLabelText('Chart irrd')
+  await userEvent.click(within(chart).getByRole('button', { name: /Discover components/ }))
+  // No repository URL: the upload section is open and says why.
+  expect(await screen.findByText(/No chart repository URL: upload the chart archive below/)).toBeInTheDocument()
+  await userEvent.upload(screen.getByLabelText('Chart archive'), new File(['tgz'], 'irrd-2.1.0.tgz'))
+  await userEvent.click(screen.getByRole('button', { name: 'Discover' }))
+  await waitFor(() => expect(api.find('POST', '/helm/discover')).toHaveLength(1))
+  expect(api.find('POST', '/helm/discover')[0].body).toMatchObject({
+    archive_base64: btoa('tgz'),
+    archive_name: 'irrd-2.1.0.tgz',
+  })
+
+  const table = await screen.findByLabelText('Discovered candidates')
+  const select = within(table).getByLabelText('Select postgresql (image)')
+  expect(select).toBeDisabled() // a version entered by hand is kept unless replaced explicitly
+  expect(within(table).getByLabelText('Version for postgresql')).toHaveValue('16.1')
+  await userEvent.click(within(table).getByLabelText(/^Use discovered version 16.3.0 for postgresql/))
+  expect(select).toBeChecked()
+  expect(within(table).getByLabelText('Version for postgresql')).toHaveValue('16.3.0')
+  await userEvent.click(screen.getByRole('button', { name: 'Add selected to draft' }))
+  await waitFor(() => expect(api.find('POST', '/helm/adopt')).toHaveLength(1))
+  const body = api.find('POST', '/helm/adopt')[0].body as { selections: { use_discovered?: boolean }[] }
+  expect(body.selections).toEqual([expect.objectContaining({ product_id: 'postgresql', use_discovered: true })])
+})
+
+test('Add component offers catalog software the chart does not own; Add software offers no Helm charts', async () => {
+  const added = structuredClone(SERVICE) as typeof SERVICE
+  added.component_profiles[0].installations.push(
+    install({ installation_id: 'postgresql', recorded_version: '16.4', owner_chart_installation_id: 'irrd-release' }),
+  )
+  const api = mockApi({
+    'GET /services/irrd': () => SERVICE,
+    'GET /products': () => PRODUCTS,
+    'GET /platforms': () => [{ platform_id: 'k8s', display_name: 'K8s' }],
+    'POST /helm/add-component': () => ({ draft: added, review_paths: [], skipped: [] }),
+  })
+  renderApp('/edit/service/irrd?tab=software')
+  const chart = await screen.findByLabelText('Chart irrd')
+  await userEvent.click(within(chart).getByRole('button', { name: 'Add component' }))
+  const picker = within(chart).getByLabelText('Component product')
+  const offered = within(picker).getAllByRole('option').map((o) => o.textContent)
+  expect(offered).toEqual(['Choose a product', 'PostgreSQL', 'Postgres']) // not the chart, not IRRD app (owned)
+  expect(within(chart).getByRole('link', { name: /Add a product/ })).toHaveAttribute('href', '/catalog/new')
+  await userEvent.selectOptions(picker, 'postgresql')
+  await userEvent.type(within(chart).getByLabelText('Component version'), '16.4')
+  await userEvent.click(within(chart).getByRole('button', { name: 'Add to chart' }))
+  await waitFor(() => expect(api.find('POST', '/helm/add-component')).toHaveLength(1))
+  expect(api.find('POST', '/helm/add-component')[0].body).toMatchObject({
+    profile_id: 'p',
+    chart_installation_id: 'irrd-release',
+    product_id: 'postgresql',
+    version: '16.4',
+  })
+  expect(await within(chart).findByText('PostgreSQL')).toBeInTheDocument()
+
+  const software = screen.getAllByLabelText('Product')[0]
+  expect(within(software).queryByRole('option', { name: 'IRRD chart' })).toBeNull()
+})

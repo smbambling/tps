@@ -171,9 +171,16 @@ def evaluate_installation(
     parent_installation_id: str | None = None,
     owner_chart_installation_id: str | None = None,
     chart_cmp: chart_upgrade.ChartComparison | None = None,
+    currency_note: str | None = None,
 ) -> EvaluatedInstallation:
-    """`chart_cmp` set: a chart-owned component whose band follows its chart (D-34)."""
+    """`chart_cmp` set: a chart-owned component whose band follows its chart (D-34), or,
+    with basis `upstream` (custom or unlisted chart, D-44 point 2), compares with upstream
+    as independent software does and carries the reason as its note."""
     config = config or ProductConfig()
+    upstream_note = chart_cmp.note if chart_cmp and chart_cmp.basis == "upstream" else None
+    if upstream_note is not None:
+        chart_cmp = None
+    chart_note = upstream_note or currency_note
     stale = validity == EvidenceValidity.STALE_CHART_CONTEXT
     lc = lifecycle.match(
         evidence.lifecycle.get(product_id, ()), version, config.manual, config.newest_line
@@ -315,7 +322,7 @@ def evaluate_installation(
         update_basis="chart" if chart_cmp else "upstream",
         chart_version=chart_cmp.chart_version if chart_cmp else None,
         chart_pin=chart_cmp.pin if chart_cmp else None,
-        currency_note=chart_cmp.note if chart_cmp and not stale else None,
+        currency_note=(chart_cmp.note if chart_cmp else chart_note) if not stale else None,
         releases_url=chart_cmp.releases_url if chart_cmp and not stale else None,
         release_line_activity=activity,
         sort_key=policy.installation_sort_key(
@@ -399,6 +406,11 @@ class _Ctx:
     def config(self, product_id: str) -> ProductConfig | None:
         return self.configs.get(product_id)
 
+    def chart_note(self, product_id: str) -> str | None:
+        """D-44 (O-8): the custom-chart sentence on a chart row's hover."""
+        p = self.by_id.get(product_id)
+        return chart_upgrade.CUSTOM_CHART_NOTE if p and chart_upgrade.is_custom(p) else None
+
     def chart_comparison(
         self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation] | None
     ) -> chart_upgrade.ChartComparison | None:
@@ -414,6 +426,7 @@ class _Ctx:
             chart_product=self.by_id.get(chart.product_id),
             chart_evidence=self.evidence.charts.get(chart.product_id),
             products=self.products,
+            chart_refreshed=bool(self.evidence.releases.get(chart.product_id)),
         )
 
     def installation(
@@ -525,6 +538,7 @@ def evaluate_service(
                     assessment_date=ctx.assessment_date,
                     config=ctx.config(chart.product_id),
                     kind="chart",
+                    currency_note=ctx.chart_note(chart.product_id),
                 )
             )
         instances.append(
