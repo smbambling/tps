@@ -2,7 +2,7 @@ import { LayersIcon, PencilIcon } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 
 import { useServiceDetail } from '@/api/queries'
-import type { EvaluatedInstance } from '@/api/types'
+import type { EvaluatedInstance, ObomHost } from '@/api/types'
 import { MetaLine, PageHeader, Section } from '@/components/page/Page'
 import { LIST_TEAM } from '@/components/report/listState'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
@@ -18,6 +18,7 @@ import {
 import { groupBySoftwareSet } from '@/lib/installations'
 import { platformHref } from '@/lib/routes'
 import { LinkButton } from '@/components/page/LinkButton'
+import { Abbr } from '@/components/report/Abbr'
 
 import { BackLink, DetailState } from './DetailShell'
 
@@ -61,17 +62,26 @@ export function ServiceDetailPage() {
           <FocusList suggestions={d.focus} />
         </Section>
       </DetailGrid>
-      <Section title="Instances">
+      <Section
+        title={
+          <>
+            Operational bill of materials (<Abbr id="obom" />)
+          </>
+        }
+        label="Operational bill of materials (OBOM)"
+        description="Per instance, its host platform's software, then the instance's own. Host software is listed for completeness and never counts toward this service."
+      >
         <div className="space-y-5">
           {groupBySoftwareSet(s.instances).map((group) =>
             group.length === 1 ? (
-              <SingleInstance key={group[0].instance_id} inst={group[0]} editHref={editHref} />
+              <SingleInstance key={group[0].instance_id} inst={group[0]} editHref={editHref} hosts={d.hosts} />
             ) : (
               <SharedSoftware
                 key={group[0].component_profile_id}
                 group={group}
                 all={group.length === s.instances.length}
                 editHref={editHref}
+                hosts={d.hosts}
               />
             ),
           )}
@@ -110,7 +120,44 @@ function instanceEditHref(editHref: string, inst: Instance) {
   return `${editHref}?instance=${encodeURIComponent(inst.instance_id)}`
 }
 
-function SingleInstance({ inst, editHref }: { inst: Instance; editHref: string }) {
+/** The host platforms of a group of instances, each once, naming the instances on it when
+ *  they don't all share one host. */
+function HostSoftware({ group, hosts }: { group: Instance[]; hosts: ObomHost[] }) {
+  const ids = [...new Set(group.map((i) => i.hosting_platform_id))]
+  return (
+    <>
+      {ids.map((id) => {
+        const host = hosts.find((h) => h.platform_id === id)
+        const on = group.filter((i) => i.hosting_platform_id === id)
+        const name = host?.display_name ?? on[0].hosting_platform_name
+        return (
+          <div key={id} className="space-y-1.5">
+            <h4 className="text-xs font-medium text-text-muted">
+              Host platform <span className="text-text">{name}</span>
+              {ids.length > 1 && `, for ${on.map((i) => i.display_name).join(', ')}`}
+            </h4>
+            {host ? (
+              <InstallationTable installations={host.installations} caption={`${name} host software`} />
+            ) : (
+              <p className="text-sm text-text-muted">No software recorded.</p>
+            )}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+function InstanceSoftware({ installations, caption }: { installations: Instance['installations']; caption: string }) {
+  return (
+    <div className="space-y-1.5">
+      <h4 className="text-xs font-medium text-text-muted">Instance software</h4>
+      <InstallationTable installations={installations} caption={caption} />
+    </div>
+  )
+}
+
+function SingleInstance({ inst, editHref, hosts }: { inst: Instance; editHref: string; hosts: ObomHost[] }) {
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-baseline gap-x-3">
@@ -120,14 +167,27 @@ function SingleInstance({ inst, editHref }: { inst: Instance; editHref: string }
           Edit instance
         </Link>
       </div>
-      <InstallationTable installations={inst.installations} caption={`${inst.display_name} software`} />
+      <div className="space-y-3">
+        <HostSoftware group={[inst]} hosts={hosts} />
+        <InstanceSoftware installations={inst.installations} caption={`${inst.display_name} software`} />
+      </div>
     </div>
   )
 }
 
 /** One software list for instances that run the same versions, headed by those
  *  instances so it is obvious the list applies to each of them. */
-function SharedSoftware({ group, all, editHref }: { group: Instance[]; all: boolean; editHref: string }) {
+function SharedSoftware({
+  group,
+  all,
+  editHref,
+  hosts,
+}: {
+  group: Instance[]
+  all: boolean
+  editHref: string
+  hosts: ObomHost[]
+}) {
   const n = group.length
   const heading = all ? `All ${n} instances run the same software` : `${n} instances run the same software`
   return (
@@ -139,7 +199,7 @@ function SharedSoftware({ group, all, editHref }: { group: Instance[]; all: bool
           </span>
           <div>
             <h3 className="text-base font-semibold text-primary">{heading}</h3>
-            <p className="text-xs text-text-muted">Every version below applies to each of these instances.</p>
+            <p className="text-xs text-text-muted">Every instance version below applies to each of these instances.</p>
           </div>
           <span
             className="ml-auto font-mono text-[26px] leading-none font-semibold text-primary tabular-nums"
@@ -167,8 +227,9 @@ function SharedSoftware({ group, all, editHref }: { group: Instance[]; all: bool
           ))}
         </ul>
       </div>
-      <div className="bg-surface">
-        <InstallationTable
+      <div className="space-y-3 bg-surface px-4 py-3">
+        <HostSoftware group={group} hosts={hosts} />
+        <InstanceSoftware
           installations={group[0].installations}
           caption={`Software on ${group.map((i) => i.display_name).join(', ')}`}
         />

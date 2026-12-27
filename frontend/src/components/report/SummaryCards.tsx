@@ -4,6 +4,7 @@ import { useLabels } from '@/api/queries'
 import type { SummaryCard, SummaryStatus } from '@/api/types'
 import { cn } from '@/lib/utils'
 
+import { AbbrText } from './Abbr'
 import { StatusIcon, type StatusTone } from './Status'
 
 // Presentation only: the backend counts every card (domain/report.py summary_cards).
@@ -40,7 +41,7 @@ function CardBody({ card }: { card: SummaryCard }) {
     <>
       <span className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
         {card.status === 'update' ? <UpdateIcon /> : <StatusIcon tone={TONE[card.status]} />}
-        {label('SummaryStatus', card.status)}
+        <AbbrText text={label('SummaryStatus', card.status)} />
       </span>
       <span className="font-mono text-[26px] leading-8 font-medium text-text">{card.count}</span>
       <span className="truncate text-xs text-text-muted" title={behind(card)}>

@@ -9,7 +9,7 @@ from .inventory import ServiceDraft
 
 TargetType = Literal["platform", "service", "software_product", "team"]
 # Previews also cover settings edited outside the inventory pipeline (D-26).
-PreviewTarget = TargetType | Literal["jira_drivers", "environments"]
+PreviewTarget = TargetType | Literal["jira_drivers", "jira_projects", "environments"]
 Operation = Literal["upsert", "remove"]
 
 

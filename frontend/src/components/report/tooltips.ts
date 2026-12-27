@@ -11,6 +11,7 @@ export const HELP_SECTIONS = {
   'release-line': 'Likely unsupported and Quiet line',
   'software-sets': 'Software sets',
   'where-to-focus': 'Where to focus rules',
+  terms: 'Terms and abbreviations',
 } as const
 
 export type HelpSection = keyof typeof HELP_SECTIONS

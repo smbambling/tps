@@ -14,7 +14,13 @@ from tps.domain.changes import diff
 from tps.schemas.changesets import ChangePreview, ImpactWarning
 from tps.schemas.common import JiraWorkType
 from tps.schemas.evidence import JiraTicket, JiraWorkSummary
-from tps.schemas.jira import JiraCsvParse, JiraImportReport, UnattributedTicket, UnknownDriver
+from tps.schemas.jira import (
+    JiraCsvParse,
+    JiraFileReport,
+    JiraImportReport,
+    UnattributedTicket,
+    UnknownDriver,
+)
 
 Boundary = tuple[str, str]  # (boundary_type, boundary_id)
 
@@ -196,15 +202,16 @@ def unknown_drivers(tickets: Iterable[JiraTicket], drivers: Iterable[str]) -> li
 
 def import_report(
     *,
-    filename: str,
-    parsed: JiraCsvParse,
+    files: Sequence[tuple[str, JiraCsvParse]],
     existing: Mapping[str, JiraTicket],
     cmap: ComponentMap,
     drivers: Sequence[str],
 ) -> JiraImportReport:
-    """What importing would do: upsert by key against `existing` (keyed by upper-case key)."""
+    """What importing these files together would do: tickets combined across files (the
+    last file's row wins), upserted by key against `existing` (keyed by upper-case key)."""
+    tickets = combined_tickets(p for _, p in files)
     new = updated = unchanged = 0
-    for t in parsed.tickets:
+    for t in tickets:
         old = existing.get(t.key.upper())
         if old is None:
             new += 1
@@ -213,17 +220,29 @@ def import_report(
         else:
             updated += 1
     return JiraImportReport(
-        filename=filename,
-        row_count=parsed.row_count,
-        ticket_count=len(parsed.tickets),
+        files=[
+            JiraFileReport(
+                filename=name,
+                row_count=p.row_count,
+                ticket_count=len(p.tickets),
+                file_errors=p.file_errors,
+                issues=p.issues,
+            )
+            for name, p in files
+        ],
+        row_count=sum(p.row_count for _, p in files),
+        ticket_count=len(tickets),
         new_count=new,
         updated_count=updated,
         unchanged_count=unchanged,
-        file_errors=parsed.file_errors,
-        issues=parsed.issues,
-        unattributed=unattributed(parsed.tickets, cmap),
-        unknown_drivers=unknown_drivers(parsed.tickets, drivers),
+        unattributed=unattributed(tickets, cmap),
+        unknown_drivers=unknown_drivers(tickets, drivers),
     )
+
+
+def combined_tickets(parsed: Iterable[JiraCsvParse]) -> list[JiraTicket]:
+    """Every file's tickets once by key; a later file's row wins (as within one file)."""
+    return dedupe_tickets(t for p in parsed for t in p.tickets)
 
 
 def drivers_preview(

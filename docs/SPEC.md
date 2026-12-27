@@ -30,12 +30,13 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
    - Each instance has one environment (or none), picked from a list managed in Settings; free text is not accepted.
    - Removing a list value that instances use is blocked. Replace with… moves every instance using a value (including values not on the list) to a list value in one preview → save.
    - Changing only the capitals of a used value (`production` → `Production`) renames it on its instances in the same list save, after a warning to confirm.
-8. **Teams:**
+8. **Jira projects (D-50):** Settings lists the Jira project keys the Jira page's queries search (two today: planned and interruptible work), each with an optional label, and optional custom field IDs (`cf[NNNNN]`; `customfield_N` or a bare number are normalised) for Work Type, Drivers and Implementors. Preview → save with a revision check (409); a bad key or ID blocks, removing a project with stored tickets is noted (they stay stored and counted). The project never sets a ticket's work type.
+9. **Teams:**
    - Shared teams can be added or removed.
    - The accountable team is picked from a dropdown, not typed as free text.
    - Removing a team leaves its assignments as `unassigned`.
-9. **Shared catalog edits** (e.g. renaming nginx → Nginx) appear everywhere the product is used.
-10. **K3s/RKE2 versions:** the editor flags a version missing `+k3sN`/`+rke2rN` as advisory only; it does not block saving.
+10. **Shared catalog edits** (e.g. renaming nginx → Nginx) appear everywhere the product is used.
+11. **K3s/RKE2 versions:** the editor flags a version missing `+k3sN`/`+rke2rN` as advisory only; it does not block saving.
 
 ## 3. Helm
 1. Components are configured **inside** each chart installation. A chart installation belongs to a software set, like the software it installs: every instance using the set runs it (D-42).
@@ -66,6 +67,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 - **Platforms, Services and Software** are list pages (D-47), each tables only: summary cards (the status filter), toolbar (search, "+ Filter", Expand all / Collapse all, table settings), table, with its own pagination. No tab bar.
   - The **team filter is shared** by the three: choosing a team on one shows it on the others and sends them back to their first page. Status, search, page, sort and open rows belong to each page. Overview and Completed work keep their own team filter.
   - One line above the table gives Overview's default focus suggestions for the same team and links there: "2 focus suggestions on Overview". Hidden when 0. Computed by the backend with Overview's rules, so it matches Overview.
+- **Service page OBOM (D-50):** the software section is "Operational bill of materials (OBOM)": per instance (once per shared software set), its host platform and the host's software (each host named; several hosts name their instances), then the instance software. The backend sends the hosts with the service view (`ServiceDetail.hosts`); host rows never count in the service's rollups, findings, Where to focus or Missing data.
 - **Services** keep their nesting. Each service and instance row also counts its software by support-ends band, each product once at its most-at-risk installation (D-45).
 - **Software** lists every installation of a product, including all OpenShift installations, and shows only the most-at-risk version, with no "+2".
 - **Platform rows:**
@@ -83,7 +85,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 - **Presentation:**
   - Use compact dot/count badges together with meaningful lifecycle explanations (EOL, Maintenance, Extended).
   - Explanations go in column tooltips; there is no separate legend on a report page. A tooltip is at most two sentences; one with more to say ends with a link to its section of the help page (D-49).
-- **Help page (D-49):** "How to read the report" at `/help`, reached from the tooltips' links and a footer icon in the sidebar (not a sidebar item). One anchored section per topic: How to read versions (`#versions`), The four statuses (`#statuses`), Lifecycle phases (`#lifecycle`), Likely unsupported and Quiet line (`#release-line`), Software sets (`#software-sets`), Where to focus rules (`#where-to-focus`). It describes the rules in words and computes nothing.
+- **Help page (D-49):** "How to read the report" at `/help`, reached from the tooltips' links and a footer icon in the sidebar (not a sidebar item). One anchored section per topic: How to read versions (`#versions`), The four statuses (`#statuses`), Lifecycle phases (`#lifecycle`), Likely unsupported and Quiet line (`#release-line`), Software sets (`#software-sets`), Where to focus rules (`#where-to-focus`), Terms and abbreviations (`#terms`, D-50: each term and abbreviation with its own `#term-<id>` anchor, every one defined in GLOSSARY; an abbreviation used as a label or header is an `<abbr>` with its full name). It describes the rules in words and computes nothing.
 - **Release page link (D-49):** each installation's update target carries `update_to_url` from the stored evidence of that release: its own page (GitHub release, GitLab release, endoflife.date's link), else the source's releases page for a source with no page per release (release-monitoring.org, Artifact Hub); none for an index (Helm repository, K3s/RKE2 channels) or no matching release. `domain/currency.py release_page`; the frontend never builds a URL from a version. The target in the Version column links there (new tab), and record pages and expanded installation rows add a copy button for the target version as shown. List rows add no controls.
 - **Quiet line (D-49):** its chip shows on record pages only; list rows and expanded rows on Platforms, Services and Software leave it out (its facts stay in the Version hover). Likely unsupported, Maintenance and Extended show everywhere.
   - No repeated headers, no row subtext, no "Services hosted" column.
@@ -93,6 +95,12 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
 - **Assessment labels** use the editor's dropdown values. For documentation these are: Not assessed, None, Basic, Operational, Complete and current.
 - **Where to focus:** a small section on Overview of rule-based suggestions, each citing its facts (D-18). Rules, thresholds and the default/toggle are in D-28; placement and paging in D-46.
 - No offline, Markdown, or print export in v1 (D-6).
+- **Jira import page (D-50, Manage, `/jira`):** in task order, every query and date built by the backend (`domain/jira_queries.py`, `GET /jira/guide`), each with a Copy query button:
+  1. **Jira setup:** one component per platform and service with its exact `jira_component` (none: a link to Missing data), with the projects it was last seen in on imported tickets (from the issue key's prefix) and the configured projects it wasn't; the three fields with their names, types and values (Drivers with seen / not seen per project). Setup check queries (components, work types, drivers, Implementors) that make Jira name a value that exists in no project.
+  2. **Before you export:** Done tickets in the export window with no work type, no component, no participant, or components TPS doesn't know.
+  3. **Export:** one completed-work query per calendar quarter of the 12 months Overview counts, the columns and the steps.
+  4. **Upload:** several CSV files at once, one combined preview (tickets once across files, the last file's row wins; errors and warnings named per file), one import; any file with a file error blocks it.
+  - With no project key in Settings the page shows a link there instead of queries.
 - **Missing data** (D-48, Manage, `/missing-data`): what the report lacks, from the report snapshot (`GET /report/missing-data`, `domain/gaps.py`) so its counts match the report. All teams (one team runs operations); counts only.
   - **No support dates:** installations with no support end date, grouped by product version (major.minor, else as recorded), each installation once and a shared software set once, with the records it runs on and "N installations of M" (M as on Overview). Fix: Find sources when the product names no source, else its Sources tab.
   - **Business criticality Not assessed:** platforms and services, with the other dimensions also Not assessed. Fix: the record's Assessment tab.

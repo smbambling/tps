@@ -115,8 +115,7 @@ def test_import_report_counts_new_updated_unchanged_and_unattributed():
         ],
     )
     report = jira.import_report(
-        filename="q1.csv",
-        parsed=parsed,
+        files=[("q1.csv", parsed)],
         existing={"OPS-1": old_same, "OPS-2": old_changed},
         cmap=CMAP,
         drivers=jira.DEFAULT_DRIVERS,
@@ -128,6 +127,45 @@ def test_import_report_counts_new_updated_unchanged_and_unattributed():
     ]
     assert [(d.value, d.ticket_count) for d in report.unknown_drivers] == [("Snacks", 1)]
     assert report.can_import
+
+
+def test_import_report_combines_files_and_names_errors_per_file():
+    """D-50: several files, one preview; a ticket in two files counts once (the last wins)."""
+    q1 = JiraCsvParse(row_count=2, tickets=[t("OPS-1", ["irrd"]), t("OPS-2", ["irrd"])])
+    q2 = JiraCsvParse(row_count=1, tickets=[t("OPS-2", ["irrd", "irrd-sea-vm"])])
+    bad = JiraCsvParse(file_errors=["Missing column: Component/s."])
+    report = jira.import_report(
+        files=[("q1.csv", q1), ("q2.csv", q2)],
+        existing={},
+        cmap=CMAP,
+        drivers=jira.DEFAULT_DRIVERS,
+    )
+    assert (report.row_count, report.ticket_count, report.new_count) == (3, 2, 2)
+    assert [(f.filename, f.ticket_count) for f in report.files] == [("q1.csv", 2), ("q2.csv", 1)]
+    assert report.can_import
+    blocked = jira.import_report(
+        files=[("q1.csv", q1), ("x.csv", bad)], existing={}, cmap=CMAP, drivers=()
+    )
+    assert [f.file_errors for f in blocked.files] == [[], ["Missing column: Component/s."]]
+    assert not blocked.can_import
+
+
+def test_stored_single_file_report_still_reads():
+    """Imports stored before D-50 kept one file's fields at the top level."""
+    from tps.schemas.jira import JiraImportReport
+
+    old = {
+        "filename": "q1.csv",
+        "row_count": 3,
+        "ticket_count": 3,
+        "new_count": 3,
+        "file_errors": [],
+        "issues": [{"row": 2, "severity": "warning", "message": "x"}],
+        "unattributed": [],
+        "unknown_drivers": [],
+    }
+    r = JiraImportReport.model_validate(old)
+    assert [(f.filename, len(f.issues)) for f in r.files] == [("q1.csv", 1)]
 
 
 def test_drivers_preview_warns_and_blocks_duplicates():

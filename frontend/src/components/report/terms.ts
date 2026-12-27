@@ -1,0 +1,70 @@
+/**
+ * Terms and abbreviations (D-50): the help page's glossary, written for users from
+ * docs/GLOSSARY.md (a test checks every term is there). Each has an anchor
+ * (`/help#term-<id>`) so labels and tooltips can link to it. Words only: nothing here is
+ * computed.
+ */
+
+export interface Term {
+  id: string
+  term: string
+  /** An abbreviation's full name; `<Abbr>` shows it. */
+  full?: string
+  text: string
+}
+
+export const ABBREVIATIONS = [
+  { id: 'eol', term: 'EOL', full: 'End of life', text: 'Upstream support has ended for the version. The EOL status means the support end date is before the assessment date.' },
+  { id: 'obom', term: 'OBOM', full: 'Operational bill of materials', text: "A service's instances, the platform each runs on, the host's own software and the instance's software, with versions. The service page lists it; host software is there for completeness and never counts toward the service." },
+  { id: 'sbom', term: 'SBOM', full: 'Software bill of materials', text: 'The modules inside one application. An OBOM is its operational counterpart: what runs where.' },
+  { id: 'os', term: 'OS', full: 'Operating system', text: "A layered platform's base layer, such as RHEL. Platforms sort their OS layer first." },
+  { id: 'vm', term: 'VM', full: 'Virtual machine', text: 'A platform category; its ID ends in -vm.' },
+  { id: 'k3s', term: 'K3s', full: 'K3s, a lightweight Kubernetes distribution', text: 'Its versions carry a +k3sN revision. Support ends at the earlier of the vendor date and the N−2 rule date.' },
+  { id: 'rke2', term: 'RKE2', full: 'Rancher Kubernetes Engine 2', text: 'Its versions carry a +rke2rN revision; support dates follow the same rule as K3s.' },
+  { id: 'rgs', term: 'RGS', full: 'Rancher Government Solutions', text: 'Publishes the support tables TPS reads for Rancher products.' },
+  { id: 'oci', term: 'OCI', full: 'Open Container Initiative', text: 'A registry format some Helm charts are published in. TPS reads such a chart from an uploaded archive or from Artifact Hub.' },
+  { id: 'csv', term: 'CSV', full: 'Comma-separated values', text: 'The file format of a Jira export, uploaded on the Jira import page.' },
+  { id: 'jql', term: 'JQL', full: 'Jira Query Language', text: 'The search language of Jira. The Jira import page writes every query TPS needs.' },
+  { id: 'n-2', term: 'N−2', full: 'The newest minor version and the two before it', text: 'The Kubernetes support window K3s and RKE2 follow: a minor line loses support when a third newer one ships.' },
+] as const satisfies readonly Term[]
+
+export const TERMS = [
+  { id: 'platform', term: 'Platform', text: 'A host, cluster, appliance or external platform that software and services run on. Its risk is never inherited from the services it hosts.' },
+  { id: 'layered-platform', term: 'Layered platform', text: 'A platform whose OS and software layers are separate, such as RHEL with K3s. Each layer keeps its own evidence.' },
+  { id: 'integrated-platform', term: 'Integrated platform', text: 'A platform built on one suite, such as OpenShift. It does not expand into repeated rows.' },
+  { id: 'service', term: 'Service', text: 'A collection of software that provides something a user interacts with.' },
+  { id: 'instance', term: 'Instance', text: 'One installation of a service on a host platform, with its own versions and one environment.' },
+  { id: 'environment', term: 'Environment', text: 'Where an instance sits in the release path, such as production, picked from the list in Settings.' },
+  { id: 'software-product', term: 'Software product', text: 'A catalog entry: a name, purpose and evidence sources. It never holds an installed version.' },
+  { id: 'installation', term: 'Installation', text: 'One installed copy of a product on a platform or instance, with its recorded version.' },
+  { id: 'software-set', term: 'Software set', text: 'The software, versions and Helm charts an instance runs. Instances with the same versions share one set.' },
+  { id: 'chart-installation', term: 'Chart installation', text: 'A Helm release in a software set. It owns only the components chosen for it.' },
+  { id: 'custom-chart', term: 'Custom chart', text: 'A Helm chart with no release source in the catalog. Its software compares with its own upstream releases.' },
+  { id: 'version-provenance', term: 'Version provenance', text: 'Where a recorded version came from: chart default, imported values or manifest, or entered by hand. Imported configuration does not prove what is running.' },
+  { id: 'entered-by-hand', term: 'Entered by hand', text: 'A version typed in, kept when the chart changes. Changing the chart version asks to check it.' },
+  { id: 'stale-chart-context', term: 'Stale chart context', text: "Versions discovered from a chart whose version or repository has since changed. They count as Unknown until rediscovered." },
+  { id: 'lifecycle-status', term: 'Lifecycle status', text: 'The upstream support phase: Supported, Maintenance, Extended, EOL or Unknown. Separate from Support ends.' },
+  { id: 'support-ends', term: 'Support ends', text: 'The support end date and its status: EOL, Ends soon (within 6 calendar months), Supported or Unknown.' },
+  { id: 'extended-support', term: 'Extended support', text: 'A paid window after normal support. It counts only when the catalog marks it purchased.' },
+  { id: 'version-currency', term: 'Version currency', text: 'Whether a newer stable release exists. An update never means EOL or a vulnerability.' },
+  { id: 'maintained-line', term: 'Maintained line', text: 'An installed release line that still gets releases; its updates stay in the line.' },
+  { id: 'chart-upgrade', term: 'Chart upgrade', text: "For software a Helm chart installs, the version the chart's newest stable release brings. It is that software's update." },
+  { id: 'release-line-activity', term: 'Release line activity', text: 'With no lifecycle evidence: Quiet line after 6 months with no release in the line, Likely unsupported after 12, when a newer line exists. Inferred facts, never a status.' },
+  { id: 'findings', term: 'Findings', text: "An installation's most severe lifecycle fact: Support ended, EOL, Support ends within 6 months, or Extended." },
+  { id: 'where-to-focus', term: 'Where to focus', text: "Overview's rule-based suggestions, each citing its facts. Never effort or staffing." },
+  { id: 'missing-data', term: 'Missing data', text: 'What the report lacks, each gap with a link to its fix. An Unknown that comes from a gap is missing data, not a risk.' },
+  { id: 'jira-component', term: 'Jira component', text: 'The Jira component that links tickets to a platform or service. A ticket with a service and its host platform component counts for that instance.' },
+  { id: 'jira-projects', term: 'Jira projects', text: "The project keys the Jira import page's queries search, set in Settings. A ticket's project never sets its work type." },
+  { id: 'jira-work-type', term: 'Jira work type', text: 'Feature, Maintenance or Unplanned, from the Operations Portfolio Work Type field.' },
+  { id: 'jira-drivers', term: 'Jira drivers', text: 'Why the work was done, from the Operations Portfolio Drivers field. The list is edited in Settings.' },
+  { id: 'participation', term: 'Participation', text: 'Who was assignee or implementor on a ticket, each person once per ticket. Never proficiency, labour or capacity.' },
+] as const satisfies readonly Term[]
+
+export type AbbreviationId = (typeof ABBREVIATIONS)[number]['id']
+export type TermId = AbbreviationId | (typeof TERMS)[number]['id']
+
+export const termAnchor = (id: TermId) => `term-${id}`
+export const termHref = (id: TermId) => `/help#${termAnchor(id)}`
+
+const BY_ID: Record<string, Term> = Object.fromEntries([...ABBREVIATIONS, ...TERMS].map((t) => [t.id, t]))
+export const abbreviation = (id: AbbreviationId): Term => BY_ID[id]

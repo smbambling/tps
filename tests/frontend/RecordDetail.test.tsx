@@ -86,6 +86,7 @@ const SERVICE = {
     },
   ],
   work: WORK,
+  hosts: [],
 }
 
 test('service detail shows status, findings, focus, instances and work, with links', async () => {
@@ -159,6 +160,37 @@ test('instances sharing a software set show one software list headed by their na
   expect(within(set).getByRole('list', { name: 'Instances' })).toHaveTextContent(/irrd-sea.*IRRd AMS/)
   expect(within(set).getAllByRole('table')).toHaveLength(1)
   expect(screen.queryByText(/irrd-ams/)).not.toBeInTheDocument()
+})
+
+test('the OBOM lists each host platform and its software, then the instance software (D-50)', async () => {
+  const [one] = SERVICE.service.instances
+  const instances = [
+    { ...one, profile_shared_with: ['irrd-ams'] },
+    {
+      ...one,
+      instance_id: 'irrd-ams',
+      display_name: 'IRRd AMS',
+      hosting_platform_id: 'ams-vm',
+      hosting_platform_name: 'AMS VM',
+      profile_shared_with: ['irrd-sea'],
+    },
+  ]
+  const rhel = inst({ product_id: 'rhel', display_name: 'RHEL', recorded_version: '8.10' })
+  const hosts = [
+    { platform_id: 'sea-vm', display_name: 'SEA VM', category: 'vm', installations: [rhel] },
+    { platform_id: 'ams-vm', display_name: 'AMS VM', category: 'vm', installations: [rhel] },
+  ]
+  mockApi({ 'GET /report/services/irrd': () => ({ ...SERVICE, hosts, service: { ...SERVICE.service, instances } }) })
+  renderApp('/services/irrd')
+  const obom = await screen.findByRole('region', { name: 'Operational bill of materials (OBOM)' })
+  expect(within(obom).getByText('OBOM').tagName).toBe('ABBR')
+  expect(within(obom).getByText('OBOM')).toHaveAttribute('title', 'Operational bill of materials')
+  // One shared set on two hosts: each host is named with its instance, then the set's software once.
+  expect(within(obom).getByRole('table', { name: 'SEA VM host software' })).toHaveTextContent('8.10')
+  expect(within(obom).getByRole('table', { name: 'AMS VM host software' })).toBeInTheDocument()
+  expect(within(obom).getByText(/, for IRRd AMS/)).toBeInTheDocument()
+  expect(within(obom).getAllByRole('table', { name: /^Software on / })).toHaveLength(1)
+  expect(within(obom).getByText(/never counts toward this service/)).toBeInTheDocument()
 })
 
 test('hosted services show the support-ends band as a worded badge, not a bare shape (M22)', async () => {

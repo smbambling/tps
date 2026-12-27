@@ -81,3 +81,86 @@ export function FilePicker({
     </div>
   )
 }
+
+/**
+ * Several files in one drop zone (D-50: one Jira export per quarter): the chosen files as a
+ * list, each with Remove, and a button to add more. Choosing a file with a name already in
+ * the list replaces it.
+ */
+export function FilesPicker({
+  label,
+  accept,
+  files,
+  onChange,
+  disabled,
+  chooseLabel = 'Choose CSV files',
+}: {
+  label: string
+  accept?: string
+  files: File[]
+  onChange: (files: File[]) => void
+  disabled?: boolean
+  chooseLabel?: string
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const add = (list: FileList | null | undefined) => {
+    const added = Array.from(list ?? [])
+    if (added.length) onChange([...files.filter((f) => !added.some((a) => a.name === f.name)), ...added])
+    if (input.current) input.current.value = ''
+  }
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault()
+        setOver(false)
+        if (!disabled) add(e.dataTransfer.files)
+      }}
+      className={cn(
+        'flex min-h-16 flex-col gap-2 rounded-lg border border-dashed border-border-strong bg-surface px-4 py-3 transition-colors',
+        over && 'border-primary bg-primary-subtle',
+      )}
+    >
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept={accept}
+        aria-label={label}
+        disabled={disabled}
+        className="sr-only"
+        onChange={(e) => add(e.target.files)}
+      />
+      {files.length > 0 && (
+        <ul aria-label="Chosen files" className="flex flex-col gap-1">
+          {files.map((f) => (
+            <li key={f.name} className="flex items-center gap-2">
+              <FileTextIcon aria-hidden className="size-4 text-text-muted" />
+              <span className="min-w-0 truncate font-mono text-[13px]">{f.name}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onChange(files.filter((x) => x !== f))}
+                aria-label={`Remove ${f.name}`}
+                disabled={disabled}
+              >
+                <XIcon /> Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" variant="outline" onClick={() => input.current?.click()} disabled={disabled}>
+          <UploadIcon /> {files.length ? 'Add files' : chooseLabel}
+        </Button>
+        <span className="text-sm text-text-muted">or drop them here</span>
+      </div>
+    </div>
+  )
+}

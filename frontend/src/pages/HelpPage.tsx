@@ -6,6 +6,7 @@ import type { SupportEndsBand } from '@/api/types'
 import { PageHeader } from '@/components/page/Page'
 import { StatusBadge } from '@/components/report/Status'
 import { BAND_TONE } from '@/components/report/statusTone'
+import { ABBREVIATIONS, TERMS, termAnchor, type TermId } from '@/components/report/terms'
 import { HELP_SECTIONS, type HelpSection } from '@/components/report/tooltips'
 
 /**
@@ -41,6 +42,7 @@ export function HelpPage() {
       <ReleaseLine />
       <SoftwareSets />
       <WhereToFocus />
+      <TermsSection />
     </div>
   )
 }
@@ -228,6 +230,39 @@ function WhereToFocus() {
           [label('FocusRule', 'assessment_gap'), 'Business criticality Not assessed on a record with findings or 5 or more tickets, or High or Critical with other dimensions Not assessed.'],
         ]}
       />
+    </Section>
+  )
+}
+
+/** D-50: every term and abbreviation the site uses, each with its own anchor. */
+function TermsSection() {
+  const list = (items: readonly { id: TermId; term: string; full?: string; text: string }[], label: string) => (
+    <dl aria-label={label} className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
+      {items.map((t) => (
+        <div key={t.id} className="contents">
+          <dt id={termAnchor(t.id)} className="scroll-mt-6 font-medium">
+            {t.full ? (
+              <abbr title={t.full} className="no-underline">
+                {t.term}
+              </abbr>
+            ) : (
+              t.term
+            )}
+          </dt>
+          <dd className="text-text-muted">
+            {t.full && <span className="text-text">{t.full}. </span>}
+            {t.text}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+  return (
+    <Section id="terms">
+      <h3 className="font-medium">Abbreviations</h3>
+      {list(ABBREVIATIONS, 'Abbreviations')}
+      <h3 className="font-medium">Terms</h3>
+      {list(TERMS, 'Terms')}
     </Section>
   )
 }

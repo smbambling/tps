@@ -51,3 +51,21 @@ def test_home_orders_focus_across_platforms_and_services():
     ]
     net = home.home_view(s, team_id="net", focus_all=True)
     assert [i.item_id for i in net.where_to_focus] == ["net-vm"]
+
+
+def test_service_detail_obom_lists_hosts_without_counting_them():
+    """D-50: host platforms and their software are listed, never counted for the service."""
+    s = views()
+    d = report.service_detail(s, "irrd")
+    assert d is not None
+    [host] = d.hosts  # both instances run on old-vm: listed once
+    assert host.platform_id == "old-vm"
+    assert "rhel" in {i.product_id for i in host.installations}
+    # The host's EOL RHEL is in none of the service's findings, focus or rollups.
+    assert "rhel" not in {f.product_id for f in d.findings}
+    assert all(
+        "rhel" not in {i.product_id for i in inst.installations} for inst in d.service.instances
+    )
+    focus_facts = [f for sug in d.focus for f in sug.findings]
+    assert all(f.product_id != "rhel" for f in focus_facts)
+    assert d.service == next(x for x in s.services if x.service_id == "irrd")

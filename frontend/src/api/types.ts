@@ -171,7 +171,7 @@ export interface Service extends ServiceDraft {
 
 export type TargetType = 'platform' | 'service' | 'software_product' | 'team'
 /** Previews also cover settings edited outside the inventory pipeline (D-26). */
-export type PreviewTarget = TargetType | 'jira_drivers' | 'environments'
+export type PreviewTarget = TargetType | 'jira_drivers' | 'jira_projects' | 'environments'
 export type Operation = 'upsert' | 'remove'
 
 export interface FieldDiff {
@@ -675,15 +675,26 @@ export interface UnknownDriver {
   ticket_count: number
 }
 
-export interface JiraImportReport {
+export interface JiraUploadBatch {
+  files: JiraUpload[]
+}
+
+export interface JiraFileReport {
   filename: string
+  row_count: number
+  ticket_count: number
+  file_errors: string[]
+  issues: JiraRowIssue[]
+}
+
+/** One combined report for every file of an upload (D-50). */
+export interface JiraImportReport {
+  files: JiraFileReport[]
   row_count: number
   ticket_count: number
   new_count: number
   updated_count: number
   unchanged_count: number
-  file_errors: string[]
-  issues: JiraRowIssue[]
   unattributed: UnattributedTicket[]
   unknown_drivers: UnknownDriver[]
 }
@@ -707,6 +718,85 @@ export interface JiraDrivers {
   revision: number
   updated_by: string | null
   updated_at: string | null
+}
+
+// Jira projects and the Jira page's guidance (D-50): every query is built by the backend.
+
+export interface JiraProject {
+  key: string
+  purpose: string | null
+}
+
+export interface JiraFieldIds {
+  work_type: string | null
+  drivers: string | null
+  implementors: string | null
+}
+
+export interface JiraProjects {
+  projects: JiraProject[]
+  field_ids: JiraFieldIds
+  revision: number
+  updated_by: string | null
+  updated_at: string | null
+}
+
+export interface JiraProjectsChange {
+  base_revision: number
+  projects: JiraProject[]
+  field_ids: JiraFieldIds
+}
+
+export type JiraFieldKey = 'work_type' | 'drivers' | 'implementors'
+
+export interface JiraSeen {
+  project: string
+  last_seen: string | null
+}
+
+export interface JiraComponentNeed {
+  record_type: 'platform' | 'service'
+  record_id: string
+  display_name: string
+  jira_component: string | null
+  seen: JiraSeen[]
+  not_seen_in: string[]
+}
+
+export interface JiraFieldValue {
+  value: string
+  seen: JiraSeen[]
+  not_seen_in: string[]
+}
+
+export interface JiraFieldNeed {
+  field: JiraFieldKey
+  name: string
+  field_type: string
+  jql_ref: string
+  values: JiraFieldValue[]
+}
+
+export interface JiraQuery {
+  query_id: string
+  title: string
+  jql: string
+}
+
+export interface JiraExportQuery extends JiraQuery {
+  first_day: string
+  last_day: string
+}
+
+export interface JiraGuide {
+  assessment_date: string
+  projects: JiraProject[]
+  components: JiraComponentNeed[]
+  fields: JiraFieldNeed[]
+  setup_queries: JiraQuery[]
+  quality_queries: JiraQuery[]
+  export_queries: JiraExportQuery[]
+  export_columns: string[]
 }
 
 // --- Helm (schemas/helm.py) ---
@@ -941,12 +1031,21 @@ export interface PlatformDetail {
   hosted: HostedInstance[]
 }
 
+/** A host platform with its own software, for the OBOM (D-50); never counted for the service. */
+export interface ObomHost {
+  platform_id: string
+  display_name: string
+  category: string
+  installations: EvaluatedInstallation[]
+}
+
 export interface ServiceDetail {
   meta: SnapshotMeta
   service: EvaluatedService
   findings: Finding[]
   focus: FocusSuggestion[]
   work: CompletedWorkRow
+  hosts: ObomHost[]
 }
 
 export interface ProductDetail {

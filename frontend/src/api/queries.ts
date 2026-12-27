@@ -31,7 +31,10 @@ import type {
   JiraImport,
   JiraImportReport,
   JiraStatus,
-  JiraUpload,
+  JiraGuide,
+  JiraProjects,
+  JiraProjectsChange,
+  JiraUploadBatch,
   Labels,
   Platform,
   PlatformsView,
@@ -272,14 +275,24 @@ export const useJiraImports = () =>
 export const useJiraDrivers = () =>
   useQuery({ queryKey: [...keys.jira, 'drivers'], queryFn: () => api<JiraDrivers>('/jira/drivers') })
 
-export const previewJiraImport = (upload: JiraUpload) =>
+export const useJiraProjects = () =>
+  useQuery({ queryKey: [...keys.jira, 'projects'], queryFn: () => api<JiraProjects>('/jira/projects') })
+/** D-50: what Jira must have and every query, built by the backend. */
+export const useJiraGuide = () =>
+  useQuery({ queryKey: [...keys.jira, 'guide'], queryFn: () => api<JiraGuide>('/jira/guide') })
+export const previewJiraProjects = (body: JiraProjectsChange) =>
+  api<ChangePreview>('/jira/projects/preview', { method: 'POST', body })
+export const saveJiraProjects = (body: JiraProjectsChange) =>
+  api<SaveResult>('/jira/projects/save', { method: 'POST', body })
+
+export const previewJiraImport = (upload: JiraUploadBatch) =>
   api<JiraImportReport>('/jira/imports/preview', { method: 'POST', body: upload })
 
 /** Upsert by key, then the report rebuilds: Jira and report queries are refetched. */
 export function useJiraImport() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (upload: JiraUpload) => api<JiraImport>('/jira/imports', { method: 'POST', body: upload }),
+    mutationFn: (upload: JiraUploadBatch) => api<JiraImport>('/jira/imports', { method: 'POST', body: upload }),
     onSuccess: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: keys.jira }),

@@ -23,6 +23,7 @@ from tps.schemas.report import (
     Finding,
     FocusItem,
     HostedInstance,
+    ObomHost,
     Page,
     PlatformDetail,
     PlatformsView,
@@ -681,9 +682,22 @@ def service_detail(snap: ReportSnapshot, service_id: str) -> ServiceDetail | Non
         )
         for i in s.instances
     ]
+    platforms = {p.platform_id: p for p in snap.platforms}
+    host_ids = list(dict.fromkeys(i.hosting_platform_id for i in s.instances))
+    hosts = [
+        ObomHost(
+            platform_id=p.platform_id,
+            display_name=p.display_name,
+            category=p.category,
+            installations=p.installations,
+        )
+        for p in (platforms.get(h) for h in host_ids)
+        if p is not None
+    ]
     return ServiceDetail(
         meta=meta(snap),
         service=s,
+        hosts=hosts,
         findings=attention[0].findings if attention else [],
         focus=focus_items[0].suggestions if focus_items else [],
         work=_work_row(

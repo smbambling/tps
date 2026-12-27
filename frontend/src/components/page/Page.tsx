@@ -80,19 +80,22 @@ export { EmptyNothing as EmptyState } from './States'
 /** A titled block within a page. */
 export function Section({
   title,
+  label,
   description,
   actions,
   children,
   className,
 }: {
-  title: string
+  title: ReactNode
+  /** The accessible name when the title isn't plain text. */
+  label?: string
   description?: ReactNode
   actions?: ReactNode
   children: ReactNode
   className?: string
 }) {
   return (
-    <section aria-label={title} className={cn('space-y-3', className)}>
+    <section aria-label={label ?? (typeof title === 'string' ? title : undefined)} className={cn('space-y-3', className)}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold">{title}</h2>

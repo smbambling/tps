@@ -353,12 +353,25 @@ class PlatformDetail(StrictModel):
     hosted: list[HostedInstance]
 
 
+class ObomHost(StrictModel):
+    """A host platform of the service's instances, with its own software, for the
+    operational bill of materials (D-50). Listed for completeness only: risk is never
+    inherited, so these rows count in none of the service's rollups, findings, Where to
+    focus or Missing data."""
+
+    platform_id: str
+    display_name: str
+    category: str
+    installations: list[EvaluatedInstallation]
+
+
 class ServiceDetail(StrictModel):
     meta: SnapshotMeta
     service: EvaluatedService
     findings: list[Finding]
     focus: list[FocusSuggestion]
     work: CompletedWorkRow
+    hosts: list[ObomHost]  # each host platform once, in the order instances name them
 
 
 class ProductDetail(StrictModel):

@@ -22,7 +22,7 @@ def test_preview_import_and_completed_work(client, seeded, service_payload, db):
         },
         base=1,
     )
-    upload = {"filename": "q1.csv", "content": CSV}
+    upload = {"files": [{"filename": "q1.csv", "content": CSV}]}
     preview = client.post("/api/v1/jira/imports/preview", json=upload).json()
     assert (preview["new_count"], preview["ticket_count"]) == (3, 3)
     assert [u["key"] for u in preview["unattributed"]] == ["OPS-3"]
@@ -35,7 +35,8 @@ def test_preview_import_and_completed_work(client, seeded, service_payload, db):
     assert (again["new_count"], again["unchanged_count"]) == (0, 3)  # upsert by key
 
     status = client.get("/api/v1/jira/status").json()
-    assert status["ticket_count"] == 3 and status["last_import"]["report"]["filename"] == "q1.csv"
+    assert status["ticket_count"] == 3
+    assert status["last_import"]["report"]["files"][0]["filename"] == "q1.csv"
     assert len(client.get("/api/v1/jira/imports").json()) == 2
 
     rows = {r["record_id"]: r for r in client.get("/api/v1/report/completed-work").json()["rows"]}
@@ -49,9 +50,16 @@ def test_preview_import_and_completed_work(client, seeded, service_payload, db):
 
 def test_file_errors_block_import(client):
     bad = {"filename": "x.csv", "content": "Status\nDone\n"}
-    assert client.post("/api/v1/jira/imports/preview", json=bad).json()["file_errors"]
-    resp = client.post("/api/v1/jira/imports", json=bad)
-    assert resp.status_code == 422 and resp.json()["detail"]["report"]["file_errors"]
+    good = {"filename": "q1.csv", "content": CSV}
+    batch = {"files": [good, bad]}
+    files = client.post("/api/v1/jira/imports/preview", json=batch).json()["files"]
+    assert [(f["filename"], bool(f["file_errors"])) for f in files] == [
+        ("q1.csv", False),
+        ("x.csv", True),
+    ]
+    resp = client.post("/api/v1/jira/imports", json=batch)
+    assert resp.status_code == 422 and resp.json()["detail"]["report"]["files"][1]["file_errors"]
+    assert client.get("/api/v1/jira/status").json()["ticket_count"] == 0  # one import, or none
 
 
 def test_drivers_edit_flow_and_conflict(client):
@@ -67,3 +75,34 @@ def test_drivers_edit_flow_and_conflict(client):
     assert stale.status_code == 409
     dupes = {"base_revision": 1, "values": ["A", "a"]}
     assert client.post("/api/v1/jira/drivers/save", json=dupes).status_code == 422
+
+
+def test_projects_edit_flow_conflict_and_guide(client, seeded, service_payload):
+    seeded("service", "irrd", {**service_payload, "jira_component": "irrd"}, base=1)
+    current = client.get("/api/v1/jira/projects").json()
+    assert current["revision"] == 0 and current["projects"] == []
+    assert client.get("/api/v1/jira/guide").json()["export_queries"] == []  # no project yet
+
+    change = {
+        "base_revision": 0,
+        "projects": [{"key": "ops", "purpose": "Planned work"}, {"key": "OPSI"}],
+        "field_ids": {"work_type": "customfield_10101"},
+    }
+    preview = client.post("/api/v1/jira/projects/preview", json=change).json()
+    assert preview["target_type"] == "jira_projects" and preview["diffs"]
+    saved = client.post("/api/v1/jira/projects/save", json=change).json()
+    assert saved["revision"] == 1
+    stored = client.get("/api/v1/jira/projects").json()
+    assert [p["key"] for p in stored["projects"]] == ["OPS", "OPSI"]
+    assert stored["field_ids"]["work_type"] == "cf[10101]"
+    assert stored["updated_by"]
+    assert client.post("/api/v1/jira/projects/save", json=change).status_code == 409
+    bad = {**change, "base_revision": 1, "projects": [{"key": "9X"}]}
+    assert client.post("/api/v1/jira/projects/save", json=bad).status_code == 422
+
+    guide = client.get("/api/v1/jira/guide").json()
+    setup = {q["query_id"]: q["jql"] for q in guide["setup_queries"]}
+    assert setup["setup_components"] == 'project in ("OPS", "OPSI") AND component in ("irrd")'
+    assert "cf[10101] in" in setup["setup_work_types"]
+    assert len(guide["export_queries"]) == 4
+    assert {c["record_id"]: c["jira_component"] for c in guide["components"]}["irrd"] == "irrd"

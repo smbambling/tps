@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 
+import { ABBREVIATIONS, TERMS, termAnchor } from '@/components/report/terms'
 import { HELP_SECTIONS, TOOLTIPS, type Tip } from '@/components/report/tooltips'
 
 import { ASSESSMENT, inst, META, mockApi, renderApp, ROLLUP, SUMMARY } from './helpers'
@@ -115,4 +116,26 @@ test('a record page shows the Quiet line and copies the target version', async (
   await user.click(within(table).getByRole('button', { name: 'Copy 4.2.9' }))
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('4.2.9'))
   expect(await screen.findByText('Copied 4.2.9')).toBeInTheDocument()
+})
+
+// D-50: every term the help page explains is defined in docs/GLOSSARY.md (a bold entry).
+test('every help term and abbreviation is in GLOSSARY, each with its own anchor', async () => {
+  const { default: glossary } = await import('../../docs/GLOSSARY.md?raw')
+  const bold = [...glossary.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1].toLowerCase())
+  for (const t of [...ABBREVIATIONS, ...TERMS]) {
+    expect(bold.some((b) => b.includes(t.term.toLowerCase())), `${t.term} not in GLOSSARY.md`).toBe(true)
+  }
+  for (const id of ['eol', 'obom', 'sbom', 'os', 'vm', 'k3s', 'rke2', 'rgs', 'oci', 'csv', 'jql', 'n-2']) {
+    expect(ABBREVIATIONS.map((a) => a.id)).toContain(id)
+  }
+  mockApi({})
+  renderApp('/help#term-obom')
+  const section = await screen.findByRole('region', { name: 'Terms and abbreviations' })
+  const ids = [...ABBREVIATIONS, ...TERMS].map((t) => termAnchor(t.id))
+  expect(new Set(ids).size).toBe(ids.length)
+  for (const id of ids) expect(section.querySelector(`#${CSS.escape(id)}`)).not.toBeNull()
+  const obom = section.querySelector('#term-obom abbr')
+  expect(obom).toHaveTextContent('OBOM')
+  expect(obom).toHaveAttribute('title', 'Operational bill of materials')
+  expect(within(section).getByText(/^Operational bill of materials\.$/)).toBeInTheDocument()
 })
