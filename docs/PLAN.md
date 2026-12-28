@@ -314,3 +314,18 @@ Requested after M28: explain the site's terms (OBOM first), and make sure Jira i
 - [x] Tests: JQL per query type, setup facts, settings 409, multi-file preview, OBOM host rows shown and not counted, every help term in GLOSSARY, term anchors
 - [x] Docs: SPEC (Jira page, settings, OBOM), JIRA.md (the queries now come from the Jira page; two projects; components per project), DESIGN (Jira page layout, OBOM section, terms section), GLOSSARY (OBOM, SBOM, Jira projects), `.claude/rules/ui-design-system.md`; DECISIONS D-50 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Jira page, a service page with its OBOM, the terms section), the same dev data before and after (pending: no browser on this machine for screenshots; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+
+## Optional (not scheduled)
+Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
+
+### Roadmap by quarter with yearly goals (O-8)
+Deferred after M29: start only after TPS has been used with real data and the M27–M29 review checklists are closed. Facts only, every value computed in `domain/`; no effort, capacity or load numbers (D-14).
+- [ ] Resolve O-8's open questions with the user and record the result as a D-entry (replacing O-8)
+- [ ] Decide whether a deadlines-only quarter view (support ends by calendar quarter, no new data) ships first as its own milestone
+- [ ] Domain: `domain/roadmap.py` (pure): quarter placement, "planned after support ends" and "No plan" flags, goal progress counts, the "finding still present" check. Unit tests
+- [ ] Data: roadmap items and yearly goals (models, Alembic autogenerate migration), `created_by` / `updated_by` on every write
+- [ ] API: preview → save with a revision check (409) for items and goals; saving rebuilds the report snapshot
+- [ ] Page: Roadmap in the Report sidebar (quarters, deadlines, items, goals with progress); "Add to roadmap" from Where to focus and record pages; a "Planned for Q2 2027" chip on Where to focus
+- [ ] Tests: domain rules, endpoints (409), page states (DESIGN §7)
+- [ ] Docs: SPEC, DESIGN, GLOSSARY, `.claude/rules/ui-design-system.md`; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440

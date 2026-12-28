@@ -413,3 +413,11 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 
 - **O-6 Summary cards on Home and Overview:** resolved by D-46 (2026-12-27): the cards leave Home; Overview keeps them.
 - **O-7 OBOM export:** a per-service OBOM file in CycloneDX (which has an OBOM type since 1.5). D-6 rules out export in v1; revisit after v1.
+- **O-8 Roadmap by quarter with yearly goals (2026-12-28, user; optional, deferred):** a Report page placing work in calendar quarters, paired with yearly goals. Deferred until TPS has been used with real data (Missing data mostly cleared) and the M27–M29 review checklists are closed; it may never be built. Planned as the optional milestone "Roadmap (O-8)" in PLAN.md. Nothing may depend on it until it is resolved.
+  - **Chosen so far:**
+    - **Timeline = plans + deadlines:** the user creates roadmap items (from a Where to focus suggestion or a record) with a target quarter; support-end dates sit in their quarters as fixed deadlines; an item planned after its record's support end is flagged, and a deadline with no item shows "No plan".
+    - **Goals = statement + linked items:** a short goal per year; items link to a goal; progress as counts only ("4 of 9 items done; 3 records still have the finding").
+    - **Done = marked + checked:** the user marks an item done; TPS shows whether the linked finding is actually gone.
+    - Placement, flags, counts and the finding check live in `domain/`; edits go through preview → save with a revision check; no effort, capacity or per-quarter load warnings (D-14).
+  - **Still open:** (1) one record per item or several; (2) items with no quarter (a backlog); (3) an item not done when its quarter ends: shown overdue in place, or moved to the current quarter with a "was Q1" note; (4) which quarters show (past quarters, or only this year and next); (5) whether a deadlines-only quarter view (no items or goals, existing data) should ship first and be used before deciding on items and goals.
+  - **Not now:** links to Jira epics or tickets.
