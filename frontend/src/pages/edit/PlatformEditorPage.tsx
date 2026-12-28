@@ -11,7 +11,7 @@ import { EditorShell } from '@/components/inventory/EditorShell'
 import { RemoveDialog, SaveBar } from '@/components/inventory/editFlow'
 import { stripMeta, useEditorNav } from '@/components/inventory/editorState'
 import { AssessmentFields, SelectField, TextField } from '@/components/inventory/fields'
-import { newInstallation } from '@/components/inventory/installation'
+import { freeId, isDefaultId, newInstallation } from '@/components/inventory/installation'
 import { InstallationsEditor } from '@/components/inventory/InstallationsEditor'
 import { useInventoryRows } from '@/components/inventory/inventoryRows'
 import { RecordPager } from '@/components/inventory/RecordPager'
@@ -436,7 +436,13 @@ function OsLayerField({
             onChange={(e) => {
               const pid = e.target.value
               if (!pid) return setOs(null)
-              setOs(os ? { ...os, product_id: pid } : { ...newInstallation(pid), is_os_layer: true })
+              const others = rest.map((i) => i.installation_id)
+              if (!os) return setOs({ ...newInstallation(pid, others), is_os_layer: true })
+              setOs(
+                isDefaultId(os.installation_id, os.product_id)
+                  ? { ...os, product_id: pid, installation_id: freeId(pid, others) }
+                  : { ...os, product_id: pid },
+              )
             }}
           >
             <NativeSelectOption value="">None recorded</NativeSelectOption>

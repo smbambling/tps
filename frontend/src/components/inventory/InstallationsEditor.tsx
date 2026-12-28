@@ -190,7 +190,19 @@ export function InstallationsEditor({
                               size="sm"
                               aria-label="Runtime product"
                               value={dep.product_id}
-                              onChange={(e) => setDep(idx, d, { product_id: e.target.value })}
+                              onChange={(e) => {
+                                const product_id = e.target.value
+                                const others = inst.runtime_dependencies
+                                  .filter((_, j) => j !== d)
+                                  .map((o) => o.dependency_id)
+                                setDep(
+                                  idx,
+                                  d,
+                                  isDefaultId(dep.dependency_id, dep.product_id)
+                                    ? { product_id, dependency_id: freeId(product_id, others) }
+                                    : { product_id },
+                                )
+                              }}
                             >
                               {optionsFor(dep.product_id).map((o) => (
                                 <NativeSelectOption key={o.value} value={o.value}>
@@ -236,7 +248,10 @@ export function InstallationsEditor({
                               runtime_dependencies: [
                                 ...inst.runtime_dependencies,
                                 {
-                                  dependency_id: pid,
+                                  dependency_id: freeId(
+                                    pid,
+                                    inst.runtime_dependencies.map((o) => o.dependency_id),
+                                  ),
                                   product_id: pid,
                                   recorded_version: null,
                                   provenance: 'manual',

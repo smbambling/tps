@@ -205,3 +205,81 @@ test('Discard restores the record and keeps focus in the save bar (M22)', async 
   expect(await screen.findByLabelText('Name')).toHaveValue('SEA')
   expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus()
 })
+
+const stored = (over: Record<string, unknown>) => ({
+  installation_id: 'x',
+  product_id: 'x',
+  recorded_version: null,
+  provenance: 'manual',
+  evidence_validity: 'unverified',
+  owner_chart_installation_id: null,
+  is_os_layer: false,
+  recorded_lifecycle_phase: null,
+  runtime_dependencies: [],
+  assessment: ASSESSMENT,
+  ...over,
+})
+const dep = (dependency_id: string, product_id: string) => ({
+  dependency_id,
+  product_id,
+  recorded_version: null,
+  provenance: 'manual',
+  recorded_lifecycle_phase: null,
+})
+const ID_PRODUCTS = ['rhel', 'centos', 'docker', 'go', 'python'].map((p) => ({ product_id: p, display_name: p.toUpperCase(), package_type: 'software' }))
+
+async function savedInstallations(api: ReturnType<typeof mockApi>) {
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/preview')).toHaveLength(1))
+  return (api.find('POST', '/changes/preview')[0].body as { payload: { installations: Record<string, unknown>[] } }).payload.installations
+}
+
+test('changing the OS product renames a default installation ID and keeps a hand-typed one', async () => {
+  for (const [id, expected] of [['rhel', 'centos-2'], ['os-main', 'os-main']] as const) {
+    sessionStorage.clear()
+    const api = mockApi({
+      'GET /platforms/sea-vm': () => ({
+        ...PLATFORM,
+        installations: [stored({ installation_id: id, product_id: 'rhel', is_os_layer: true }), stored({ installation_id: 'centos', product_id: 'docker' })],
+      }),
+      'GET /products': () => ID_PRODUCTS,
+      'POST /changes/preview': () => preview(),
+      'POST /changes/save': saved,
+    })
+    const { unmount } = renderApp('/edit/platform/sea-vm?tab=software')
+    await screen.findAllByRole('option', { name: 'CENTOS' })
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Operating system' }), 'centos')
+    const installations = await savedInstallations(api)
+    expect(installations[0]).toMatchObject({ product_id: 'centos', installation_id: expected, is_os_layer: true })
+    unmount()
+  }
+})
+
+test('changing a runtime dependency product renames a default dependency ID and keeps a hand-typed one', async () => {
+  const api = mockApi({
+    'GET /platforms/sea-vm': () => ({
+      ...PLATFORM,
+      installations: [
+        stored({
+          installation_id: 'docker',
+          product_id: 'docker',
+          runtime_dependencies: [dep('go', 'go'), dep('python', 'python'), dep('py-main', 'python')],
+        }),
+      ],
+    }),
+    'GET /products': () => ID_PRODUCTS,
+    'POST /changes/preview': () => preview(),
+    'POST /changes/save': saved,
+  })
+  renderApp('/edit/platform/sea-vm?tab=software')
+  await screen.findAllByRole('option', { name: 'GO' })
+  const runtimes = () => screen.getAllByLabelText('Runtime product')
+  await userEvent.selectOptions(runtimes()[0], 'python')
+  await userEvent.selectOptions(runtimes()[2], 'go')
+  const installations = await savedInstallations(api)
+  expect(installations[0].runtime_dependencies).toMatchObject([
+    { dependency_id: 'python-2', product_id: 'python' },
+    { dependency_id: 'python', product_id: 'python' },
+    { dependency_id: 'py-main', product_id: 'go' },
+  ])
+})
