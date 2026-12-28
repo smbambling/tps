@@ -75,6 +75,9 @@ test('Missing data sits in the Manage sidebar with one section per group, each r
   expect(crit).toHaveTextContent('Observability, Documentation')
   expect(within(crit).getByRole('link', { name: 'Assess iad-okd-primary' })).toHaveAttribute('href', '/edit/platform/iad-okd?tab=assessment')
   const other = screen.getByRole('region', { name: /^High or Critical/ })
+  // Fit to width (M45): Team hides first in a narrow panel, and says so.
+  expect(within(other).getByRole('columnheader', { name: 'Team' })).toHaveClass('@max-xl:hidden')
+  expect(other).toHaveTextContent('Team hidden to fit')
   expect(other).toHaveTextContent('High')
   expect(other).toHaveTextContent('Single point of failure')
   // An empty section says so.

@@ -68,7 +68,7 @@ export function PlatformsPage() {
             <Table density={settings.density} {...settings.fit(['team'])}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-8" />
+                  <TableHead className="w-8 pr-0" />
                   <NameHead label="Platform" s={s} />
                   {show('team') && <TeamHead s={s} />}
                   <StatusHeads show={show} />
@@ -80,7 +80,7 @@ export function PlatformsPage() {
                   return (
                     <Fragment key={p.platform_id}>
                       <TableRow>
-                        <TableCell>
+                        <TableCell className="pr-0">
                           {p.expandable && p.installations.length > 0 && (
                             <ExpandButton open={isOpen} onToggle={() => t.toggle(p.platform_id)} label={p.display_name} />
                           )}

@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 
 import { useLabels, useMissingData } from '@/api/queries'
 import type { MissingAssessment, MissingDatesVersion, MissingGroupCount, MissingJira, RecordRef } from '@/api/types'
-import { NameLink } from '@/components/page/CellTip'
+import { CellTip, NameLink } from '@/components/page/CellTip'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, LoadFailed, SkeletonBlock } from '@/components/page/States'
 import { Panel } from '@/components/report/home'
@@ -48,7 +48,7 @@ const versionName = (v: MissingDatesVersion) => (v.version ? `${v.product_displa
 
 function DatesTable({ rows }: { rows: MissingDatesVersion[] }) {
   return (
-    <Table>
+    <Table className="table-fixed">
       <TableHeader>
         <TableRow>
           <TableHead>Version</TableHead>
@@ -65,7 +65,7 @@ function DatesTable({ rows }: { rows: MissingDatesVersion[] }) {
             <TableCell>
               <NameLink to={productHref(v.product_id)}>{versionName(v)}</NameLink>
             </TableCell>
-            <TableCell>
+            <TableCell className="whitespace-normal py-2">
               <Where records={v.records} />
             </TableCell>
             <TableCell className="font-mono text-xs tabular-nums">{v.installation_count}</TableCell>
@@ -90,45 +90,50 @@ function DatesTable({ rows }: { rows: MissingDatesVersion[] }) {
 function AssessmentTable({ rows, criticality }: { rows: MissingAssessment[]; criticality: boolean }) {
   const { label } = useLabels()
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Record</TableHead>
-          <TableHead className="w-24">Kind</TableHead>
-          <TableHead className="w-32">Team</TableHead>
-          {!criticality && <TableHead className="w-28">Criticality</TableHead>}
-          <TableHead>{criticality ? 'Also Not assessed' : 'Not assessed'}</TableHead>
-          <TableHead className="w-12">
-            <span className="sr-only">Fix</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r) => (
-          <TableRow key={`${r.kind}:${r.record_id}`}>
-            <TableCell>
-              <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
-            </TableCell>
-            <TableCell>{KIND[r.kind]}</TableCell>
-            <TableCell className="text-text-muted">{r.team_name}</TableCell>
-            {!criticality && <TableCell>{label('BusinessCriticality', r.business_criticality)}</TableCell>}
-            <TableCell className="text-text-muted">{r.not_assessed.join(', ') || 'Nothing else'}</TableCell>
-            <TableCell className="text-right">
-              <IconAction label={`Assess ${r.display_name}`} to={recordEditHref(r.kind, r.record_id, 'assessment')}>
-                <ClipboardCheckIcon />
-              </IconAction>
-            </TableCell>
+    <div className="@container">
+      <Table className="table-fixed">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Record</TableHead>
+            <TableHead className="w-20">Kind</TableHead>
+            <TableHead className="w-32 @max-xl:hidden">Team</TableHead>
+            {!criticality && <TableHead className="w-24">Criticality</TableHead>}
+            <TableHead>{criticality ? 'Also Not assessed' : 'Not assessed'}</TableHead>
+            <TableHead className="w-12">
+              <span className="sr-only">Fix</span>
+            </TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => (
+            <TableRow key={`${r.kind}:${r.record_id}`}>
+              <TableCell>
+                <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
+              </TableCell>
+              <TableCell>{KIND[r.kind]}</TableCell>
+              <TableCell className="text-text-muted @max-xl:hidden">{r.team_name}</TableCell>
+              {!criticality && <TableCell>{label('BusinessCriticality', r.business_criticality)}</TableCell>}
+              <TableCell className="text-text-muted">
+                <CellTip text={r.not_assessed.join(', ') || 'Nothing else'}>{r.not_assessed.join(', ') || 'Nothing else'}</CellTip>
+              </TableCell>
+              <TableCell className="text-right">
+                <IconAction label={`Assess ${r.display_name}`} to={recordEditHref(r.kind, r.record_id, 'assessment')}>
+                  <ClipboardCheckIcon />
+                </IconAction>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="mt-1 hidden text-xs text-text-muted @max-xl:block">Team hidden to fit</p>
+    </div>
   )
 }
 
 /** Records missing one Details field (Jira component, or a service's Customer-facing). */
 function JiraTable({ rows, fix }: { rows: MissingJira[]; fix: 'jira' | 'customer_facing' }) {
   return (
-    <Table>
+    <Table className="table-fixed">
       <TableHeader>
         <TableRow>
           <TableHead>Record</TableHead>

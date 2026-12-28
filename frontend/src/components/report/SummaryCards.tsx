@@ -46,7 +46,7 @@ function CardBody({ card }: { card: SummaryCard }) {
         <AbbrText text={label('SummaryStatus', card.status)} />
       </span>
       <span className="font-mono text-[26px] leading-8 font-medium text-text">{card.count}</span>
-      <span className="truncate text-xs text-text-muted" title={behind(card)}>
+      <span className="w-full truncate text-xs text-text-muted" title={behind(card)}>
         {behind(card)}
       </span>
       <span className="mt-1 block h-1 w-full overflow-hidden rounded-sm bg-neutral-subtle" aria-hidden>

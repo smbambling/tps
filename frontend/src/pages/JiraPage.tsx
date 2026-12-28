@@ -1,5 +1,5 @@
 import { CopyIcon, UploadIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -145,7 +145,13 @@ function Seen({ seen }: { seen: JiraSeen[] }) {
   if (seen.length === 0) return <span className="text-text-muted">Not yet</span>
   return (
     <span className="font-mono text-xs tabular-nums">
-      {seen.map((s) => `${s.project} ${s.last_seen ?? '(no date)'}`).join(', ')}
+      {seen.map((s, i) => (
+        <Fragment key={s.project}>
+          {i > 0 && ', '}
+          <span className="whitespace-nowrap">{s.project}</span>{' '}
+          <span className="whitespace-nowrap">{s.last_seen ?? '(no date)'}</span>
+        </Fragment>
+      ))}
     </span>
   )
 }
@@ -190,43 +196,46 @@ function JiraSetup({ guide }: { guide: JiraGuide }) {
 function ComponentsTable({ components }: { components: JiraComponentNeed[] }) {
   if (components.length === 0) return <p className="text-sm text-text-muted">No platforms or services yet.</p>
   return (
-    <Table aria-label="Components" className="table-fixed">
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-[28%]">Record</TableHead>
-          <TableHead className="w-20">Kind</TableHead>
-          <TableHead className="w-[22%]">Jira component</TableHead>
-          <TableHead>Seen in</TableHead>
-          <TableHead className="w-28">Not seen in</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {components.map((c) => (
-          <TableRow key={`${c.record_type}:${c.record_id}`}>
-            <TableCell className="truncate">
-              <Link
-                className="hover:underline"
-                to={c.record_type === 'platform' ? platformHref(c.record_id) : serviceHref(c.record_id)}
-              >
-                {c.display_name}
-              </Link>
-            </TableCell>
-            <TableCell className="text-xs capitalize">{c.record_type}</TableCell>
-            <TableCell className="truncate">
-              {c.jira_component ? (
-                <Mono>{c.jira_component}</Mono>
-              ) : (
-                <Link to={MISSING_DATA} className="text-xs text-primary underline underline-offset-4">
-                  None, see Missing data
-                </Link>
-              )}
-            </TableCell>
-            <TableCell className="truncate text-xs">{c.jira_component && <Seen seen={c.seen} />}</TableCell>
-            <TableCell className="truncate text-xs">{c.jira_component && <NotSeen projects={c.not_seen_in} />}</TableCell>
+    <div className="@container">
+      <Table aria-label="Components" className="table-fixed">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[28%] @max-xl:w-[30%]">Record</TableHead>
+            <TableHead className="w-20 @max-xl:hidden">Kind</TableHead>
+            <TableHead className="w-[22%] @max-xl:w-[24%]">Jira component</TableHead>
+            <TableHead>Seen in</TableHead>
+            <TableHead className="w-28 @max-xl:w-[20%]">Not seen in</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {components.map((c) => (
+            <TableRow key={`${c.record_type}:${c.record_id}`}>
+              <TableCell className="truncate">
+                <Link
+                  className="hover:underline"
+                  to={c.record_type === 'platform' ? platformHref(c.record_id) : serviceHref(c.record_id)}
+                >
+                  {c.display_name}
+                </Link>
+              </TableCell>
+              <TableCell className="text-xs capitalize @max-xl:hidden">{c.record_type}</TableCell>
+              <TableCell className="truncate">
+                {c.jira_component ? (
+                  <Mono>{c.jira_component}</Mono>
+                ) : (
+                  <Link to={MISSING_DATA} className="text-xs text-primary underline underline-offset-4">
+                    None, see Missing data
+                  </Link>
+                )}
+              </TableCell>
+              <TableCell className="py-2 text-xs whitespace-normal">{c.jira_component && <Seen seen={c.seen} />}</TableCell>
+              <TableCell className="py-2 text-xs whitespace-normal">{c.jira_component && <NotSeen projects={c.not_seen_in} />}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="mt-1 hidden text-xs text-text-muted @max-xl:block">Kind hidden to fit</p>
+    </div>
   )
 }
 

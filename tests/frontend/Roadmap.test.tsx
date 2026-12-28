@@ -17,6 +17,12 @@ test('the Support roadmap sits between the data gaps line and Where to focus, qu
   expect(regions.indexOf('support-roadmap')).toBeLessThan(regions.indexOf('where-to-focus'))
   const heads = within(panel.querySelector('thead')!).getAllByRole('columnheader').map((h) => h.textContent)
   expect(heads).toEqual(['Row', 'Q1', 'Q2', 'Q3', 'Q4', '2028+', 'Support ends'])
+  // Each layout's cells stay in the row with only their content hidden (M45): a hidden cell would
+  // shift the cells after it into the wrong columns.
+  const cells = within(panel.querySelector('thead')!).getAllByRole('columnheader')
+  expect(cells[1]).toHaveClass('@max-2xl:*:hidden')
+  expect(cells[6]).toHaveClass('@2xl:*:hidden')
+  expect(panel.querySelectorAll('col')).toHaveLength(7)
   expect(panel).toHaveTextContent('Services1 service')
   expect(panel).toHaveTextContent('Platforms by OS and orchestration8 platforms')
   expect(panel).toHaveTextContent('software past its end is in Where to focus')

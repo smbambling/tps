@@ -157,7 +157,7 @@ test('the Jira page lists setup, checks and exports in task order, each query wi
   ])
   const comps = within(setup).getByRole('table', { name: 'Components' })
   expect(within(comps).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
-  expect(within(comps).getByText('OPS 2026-05-01')).toBeInTheDocument()
+  expect(comps).toHaveTextContent('OPS 2026-05-01')
   expect(within(comps).getByRole('link', { name: 'None, see Missing data' })).toHaveAttribute('href', '/missing-data')
   expect(within(setup).getByRole('table', { name: 'Operations Portfolio Drivers values' })).toHaveTextContent('OPS (no date)')
   expect(within(setup).getByLabelText('Components query')).toHaveTextContent('component in ("irrd")')

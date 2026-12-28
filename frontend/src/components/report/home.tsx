@@ -180,8 +180,8 @@ export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: strin
               <th scope="col" className={cn(TH, 'text-right')}>
                 Ends soon
               </th>
-              <th scope="col" className={cn(TH, 'w-[28%] text-right')}>
-                Unplanned, {range}
+              <th scope="col" className={cn(TH, 'w-[28%] text-right leading-tight whitespace-normal')}>
+                Unplanned, <span className="whitespace-nowrap">{range}</span>
               </th>
             </tr>
           </thead>
@@ -215,7 +215,7 @@ export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: strin
                   ) : (
                     <>
                       <span className="font-mono tabular-nums">{r.work.unplanned_percent}%</span>{' '}
-                      <span className="font-mono text-text-muted tabular-nums">
+                      <span className="ml-1 font-mono text-text-muted tabular-nums">
                         {r.work.unplanned_count} of {r.work.ticket_count}
                       </span>
                     </>
@@ -329,10 +329,12 @@ export function DataGapsLine({ gaps }: { gaps: DataGaps }) {
   return (
     <Link
       to={MISSING_DATA}
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-surface-muted px-4 py-2.5 text-[13px] hover:bg-surface"
+      className="flex flex-wrap items-start gap-x-2 gap-y-1 rounded-lg border bg-surface-muted px-4 py-2.5 text-[13px] leading-5 hover:bg-surface"
     >
-      <StatusIcon tone="neutral" />
-      <span>
+      <span className="flex h-5 items-center">
+        <StatusIcon tone="neutral" />
+      </span>
+      <span className="min-w-[16rem] flex-1">
         <span className="font-mono font-semibold tabular-nums">{gaps.total}</span> data{' '}
         {gaps.total === 1 ? 'gap weakens' : 'gaps weaken'} this page: {parts.join(', ')}.
       </span>
@@ -454,7 +456,7 @@ function OwnSoftware({ row }: { row: ExposureRow }) {
     .filter(Boolean)
     .join(' ')
   return (
-    <CellTip inline text={hover} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', RISK_TEXT[row.support_ends_band])}>
+    <CellTip inline text={hover} className={cn('inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal', RISK_TEXT[row.support_ends_band])}>
       <StatusIcon tone={BAND_TONE[row.support_ends_band]} />
       <span className="font-mono tabular-nums">{n}</span> {band}
     </CellTip>
@@ -476,7 +478,7 @@ function HostPlatforms({ row }: { row: ExposureRow }) {
     <CellTip
       inline
       text={hover}
-      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', past > 0 ? RISK_TEXT.red : 'text-text-muted')}
+      className={cn('inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal', past > 0 ? RISK_TEXT.red : 'text-text-muted')}
     >
       {past > 0 && <StatusIcon tone="error" />}
       <span className="font-mono tabular-nums">{past}</span> of <span className="font-mono tabular-nums">{row.hosts.length}</span>{' '}
@@ -519,7 +521,7 @@ export function CustomerFacingPanel({ data, team_id }: { data: CustomerFacingExp
                   Service
                 </th>
                 <th scope="col" className={TH}>
-                  Own software
+                  <span className="block truncate">Own software</span>
                 </th>
                 <th scope="col" className={TH}>
                   <ColumnHeader tip={TOOLTIPS.customerFacingHosts}>Host platforms</ColumnHeader>

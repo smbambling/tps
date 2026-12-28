@@ -84,7 +84,7 @@ export function ServicesPage() {
             <Table density={settings.density} {...settings.fit(['team', 'software'])}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-8" />
+                  <TableHead className="w-8 pr-0" />
                   <NameHead label="Service / instance" s={s} />
                   {show('team') && <TeamHead s={s} />}
                   <StatusHeads show={show} software />
@@ -97,7 +97,7 @@ export function ServicesPage() {
                   return (
                     <Fragment key={sv.service_id}>
                       <TableRow>
-                        <TableCell>
+                        <TableCell className="pr-0">
                           {sv.instances.length > 0 && (
                             <ExpandButton open={sOpen} onToggle={() => t.toggle(sv.service_id)} label={sv.display_name} />
                           )}
@@ -190,7 +190,7 @@ function InstanceGroupRows({
   return (
     <>
       <TableRow className="bg-surface-muted">
-        <TableCell>
+        <TableCell className="pr-0">
           {first.installations.length > 0 && <ExpandButton open={open} onToggle={onToggle} label={names} />}
         </TableCell>
         <TableCell className="pl-6">

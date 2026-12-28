@@ -113,7 +113,8 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   expect(why).toHaveAttribute('tabindex', '0')
   expect(within(section).getByText('1 ends soon')).toBeInTheDocument()
   expect(within(section).getAllByLabelText(`${CENTOS}; ${DOCKER}`)).toHaveLength(4)
-  expect(within(section).getAllByText('Jun 2024, 29 mo')).toHaveLength(4)
+  // Oldest wraps between the month and its age (M45), so match the whole visible text.
+  expect(within(section).getAllByText((_, el) => el?.getAttribute('aria-hidden') === 'true' && el.textContent === 'Jun 2024, 29 mo')).toHaveLength(4)
   expect(section).toHaveTextContent('Showing the 5 most critical of 13 records')
   expect(within(section).queryByRole('navigation', { name: 'Pagination' })).toBeNull()
 })
@@ -334,8 +335,11 @@ test('a row reads across: Support counts, the likely unsupported count with its 
   // Thin documentation in the warning tone.
   expect(within(irrd).getByLabelText('Basic')).toHaveClass('text-warning')
   expect(within(irrd).getByLabelText('Basic (up/down)')).toBeInTheDocument()
-  // The narrow Assessment cell is there for container widths below 36rem.
-  expect(within(irrd).getByLabelText('Basic obs., Basic docs').closest('td')).toHaveClass('@max-xl:table-cell')
+  // The narrow Assessment cell is there for container widths below 48rem. Each layout's cells
+  // stay in the row with only their content hidden, so no cell shifts into another column (M45).
+  expect(within(irrd).getByLabelText('Basic obs., Basic docs').closest('td')).toHaveClass('@3xl:*:hidden')
+  expect(within(irrd).getByLabelText('Basic').closest('td')).toHaveClass('@max-3xl:*:hidden')
+  expect(within(irrd).getByLabelText('Basic').closest('td')).not.toHaveClass('@max-3xl:hidden')
   // A row with nothing cited: Documentation still shows (muted), Observability a dash.
   const vm = within(section).getByRole('row', { name: /^vm01/ })
   expect(within(vm).getByLabelText('Operational')).toHaveClass('text-text-muted')

@@ -86,7 +86,7 @@ export function SoftwarePage() {
             <Table density={settings.density} {...settings.fit(['installs'])}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-8" />
+                  <TableHead className="w-8 pr-0" />
                   <NameHead label="Product" s={s} />
                   {show('installs') &&
                     (s.enabled ? (
@@ -123,7 +123,7 @@ export function SoftwarePage() {
                   return (
                     <Fragment key={r.product_id}>
                       <TableRow>
-                        <TableCell>
+                        <TableCell className="pr-0">
                           <ExpandButton open={isOpen} onToggle={() => t.toggle(r.product_id)} label={r.display_name} />
                         </TableCell>
                         <TableCell className="font-medium">

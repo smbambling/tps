@@ -46,8 +46,14 @@ function sentence(v: RoadmapVersion, what: string): string {
 const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-2 text-left text-xs font-medium text-text-muted'
 const TD = 'border-t px-2 py-2 align-top'
 /** Quarter and later columns fold into one "Support ends" cell below 42rem (D-38, container widths). */
-const WIDE = '@max-2xl:hidden'
-const NARROW = '@2xl:hidden'
+/**
+ * Cells of the other layout stay in the row with their content hidden and no padding, over a
+ * zero-width column: a `display: none` cell shifts the cells after it into the wrong columns (M45).
+ */
+const WIDE = '@max-2xl:border-0 @max-2xl:p-0! @max-2xl:*:hidden'
+const NARROW = '@2xl:border-0 @2xl:p-0! @2xl:*:hidden'
+const WIDE_COL = '@max-2xl:w-0'
+const NARROW_COL = 'w-0 @max-2xl:w-auto'
 const SHOWN = 2 // versions a quarter cell names before "+N"
 
 const SORTS: { value: RoadmapSort; label: string }[] = [
@@ -110,10 +116,10 @@ export function SupportRoadmapPanel({
           <colgroup>
             <col className="w-[24%] @max-2xl:w-[40%]" />
             {data.quarters.map((q) => (
-              <col key={q.key} className={WIDE} />
+              <col key={q.key} className={WIDE_COL} />
             ))}
-            {later && <col className={cn(data.quarters.length > 0 && 'w-[9%]', WIDE)} />}
-            <col className={NARROW} />
+            {later && <col className={cn(data.quarters.length > 0 && 'w-[9%]', WIDE_COL)} />}
+            <col className={NARROW_COL} />
           </colgroup>
           <thead>
             <tr>
@@ -122,16 +128,16 @@ export function SupportRoadmapPanel({
               </th>
               {data.quarters.map((q) => (
                 <th key={q.key} scope="col" className={cn(TH, 'font-mono', WIDE)}>
-                  {q.label}
+                  <span>{q.label}</span>
                 </th>
               ))}
               {later && (
                 <th scope="col" className={cn(TH, 'font-mono', WIDE)}>
-                  {data.later_label}
+                  <span>{data.later_label}</span>
                 </th>
               )}
               <th scope="col" className={cn(TH, NARROW)}>
-                Support ends
+                <span>Support ends</span>
               </th>
             </tr>
           </thead>

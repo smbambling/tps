@@ -21,7 +21,7 @@ import { TOOLTIPS } from './tooltips'
  * Observability value (only when a rule cites it), the oldest end and its months, the counts, the first five and the paging all
  * come from domain/; this only lays them out.
  *
- * Fit to width (D-38): below 36rem the Criticality column folds into the Record cell as a
+ * Fit to width (D-38): below 48rem the Criticality column folds into the Record cell as a
  * short muted word, and Documentation and Observability fold into one Assessment cell.
  *
  * Folded rows (D-57): platforms alike share one row, titled by the versions they share
@@ -101,32 +101,32 @@ export function WhereToFocus({
         <div className="@container">
           <table className="w-full table-fixed text-[13px]">
             <colgroup>
-              <col className="w-[24%] @max-xl:w-[34%]" />
-              <col className="w-[11%] @max-xl:hidden" />
+              <col className="w-[22%] @max-3xl:w-[34%]" />
+              <col className="w-[10%] @max-3xl:w-0" />
               <col />
-              <col className="w-[13%] @max-xl:hidden" />
-              <col className="w-[14%] @max-xl:hidden" />
-              <col className="hidden @max-xl:table-column @max-xl:w-[22%]" />
-              <col className="w-[15%] @max-xl:w-[22%]" />
+              <col className="w-[17%] @max-3xl:w-0" />
+              <col className="w-[16%] @max-3xl:w-0" />
+              <col className="w-0 @max-3xl:w-[22%]" />
+              <col className="w-[13%] @max-3xl:w-[22%]" />
             </colgroup>
             <thead>
               <tr>
                 <th scope="col" className={TH}>
                   Record
                 </th>
-                <th scope="col" className={cn(TH, '@max-xl:hidden')}>
-                  Criticality
+                <th scope="col" className={cn(TH, WIDE_ONLY)}>
+                  <span>Criticality</span>
                 </th>
                 <th scope="col" className={TH}>
                   <ColumnHeader tip={TOOLTIPS.focusSupport}>Support</ColumnHeader>
                 </th>
-                <th scope="col" className={cn(TH, '@max-xl:hidden')}>
+                <th scope="col" className={cn(TH, WIDE_ONLY)}>
                   <ColumnHeader tip={TOOLTIPS.focusDocumentation}>Documentation</ColumnHeader>
                 </th>
-                <th scope="col" className={cn(TH, '@max-xl:hidden')}>
+                <th scope="col" className={cn(TH, WIDE_ONLY)}>
                   <ColumnHeader tip={TOOLTIPS.focusObservability}>Observability</ColumnHeader>
                 </th>
-                <th scope="col" className={cn(TH, 'hidden @max-xl:table-cell')}>
+                <th scope="col" className={cn(TH, NARROW_ONLY)}>
                   <ColumnHeader tip={TOOLTIPS.focusAssessment}>Assessment</ColumnHeader>
                 </th>
                 <th scope="col" className={TH}>
@@ -137,7 +137,7 @@ export function WhereToFocus({
             {groups.map((g) => (
               <tbody key={g.rule}>
                 <tr>
-                  <th scope="colgroup" colSpan={COLUMNS} className="border-t px-3 pt-3 pb-1 text-left text-xs font-semibold @max-xl:px-2">
+                  <th scope="colgroup" colSpan={COLUMNS} className="border-t px-3 pt-3 pb-1 text-left text-xs font-semibold @max-3xl:px-2">
                     <span>{label('FocusRule', g.rule)}</span>
                     <span className="ml-2 font-normal text-text-muted">
                       <span className="font-mono tabular-nums">{g.record_count}</span>{' '}
@@ -254,8 +254,14 @@ const COLUMNS = 7
 /** Rows before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
 const FIRST = 5
 
-const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-xl:px-2'
-const TD = 'border-t px-3 py-2 align-top @max-xl:px-2'
+const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-3xl:px-2'
+const TD = 'border-t px-3 py-2 align-top @max-3xl:px-2'
+/**
+ * Cells of the other layout stay in the row with their content hidden and no padding, over a
+ * zero-width column: a `display: none` cell shifts the cells after it into the wrong columns (M45).
+ */
+const WIDE_ONLY = '@max-3xl:border-0 @max-3xl:p-0! @max-3xl:*:hidden'
+const NARROW_ONLY = '@3xl:border-0 @3xl:p-0! @3xl:*:hidden'
 
 function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggle: () => void }) {
   const { label } = useLabels()
@@ -277,7 +283,7 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
               <CellTip inline text={r.members.map((m) => m.display_name).join(', ')}>
                 <span className="font-mono tabular-nums">{r.members.length}</span> platforms
               </CellTip>
-              <span className="@xl:hidden">, {criticality}</span>
+              <span className="@3xl:hidden">, {criticality}</span>
             </span>
           </>
         ) : (
@@ -287,12 +293,14 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
             </NameLink>
             <span className="block text-xs text-text-muted">
               {r.item_type === 'platform' ? 'Platform' : 'Service'}
-              <span className="@xl:hidden">, {criticality}</span>
+              <span className="@3xl:hidden">, {criticality}</span>
             </span>
           </>
         )}
       </th>
-      <td className={cn(TD, '@max-xl:hidden')}>{criticality}</td>
+      <td className={cn(TD, WIDE_ONLY)}>
+        <span>{criticality}</span>
+      </td>
       <td className={TD}>
         {r.why.length === 0 && !r.likely_unsupported ? (
           <None />
@@ -305,16 +313,16 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
           </div>
         )}
       </td>
-      <td className={cn(TD, 'text-xs @max-xl:hidden')}>
+      <td className={cn(TD, 'text-xs', WIDE_ONLY)}>
         <Level value={r.documentation} thin={r.documentation_thin} />
       </td>
-      <td className={cn(TD, 'text-xs @max-xl:hidden')}>
+      <td className={cn(TD, 'text-xs', WIDE_ONLY)}>
         <Cited value={r.observability} />
       </td>
-      <td className={cn(TD, 'hidden text-xs @max-xl:table-cell')}>
+      <td className={cn(TD, 'text-xs', NARROW_ONLY)}>
         <Level value={r.assessment_short} thin={!!r.observability || r.documentation_thin} />
       </td>
-      <td className={cn(TD, 'whitespace-nowrap text-xs')}>
+      <td className={cn(TD, 'text-xs')}>
         <Oldest row={r} />
       </td>
     </tr>
@@ -325,15 +333,15 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
 function MemberRow({ member: m }: { member: FocusMember }) {
   return (
     <tr className="hover:bg-surface-muted">
-      <th scope="row" className={cn(TD, 'pl-8 text-left font-normal @max-xl:pl-6')}>
+      <th scope="row" className={cn(TD, 'pl-8 text-left font-normal @max-3xl:pl-6')}>
         <NameLink to={itemHref('platform', m.item_id)}>{m.display_name}</NameLink>
       </th>
-      <td className={cn(TD, '@max-xl:hidden')} />
+      <td className={cn(TD, WIDE_ONLY)} />
       <td className={TD} />
-      <td className={cn(TD, '@max-xl:hidden')} />
-      <td className={cn(TD, '@max-xl:hidden')} />
-      <td className={cn(TD, 'hidden @max-xl:table-cell')} />
-      <td className={cn(TD, 'whitespace-nowrap text-xs')}>
+      <td className={cn(TD, WIDE_ONLY)} />
+      <td className={cn(TD, WIDE_ONLY)} />
+      <td className={cn(TD, NARROW_ONLY)} />
+      <td className={cn(TD, 'text-xs')}>
         <Oldest row={m} />
       </td>
     </tr>
@@ -400,8 +408,11 @@ export function Oldest({ row: r }: { row: Pick<FocusRow, 'oldest_end_date' | 'ol
     <span className="font-mono tabular-nums">
       <span className="sr-only">{spoken}</span>
       <span aria-hidden>
-        {month}, {r.oldest_past ? '' : 'in '}
-        {r.oldest_months} mo
+        <span className="whitespace-nowrap">{month},</span>{' '}
+        <span className="whitespace-nowrap">
+          {r.oldest_past ? '' : 'in '}
+          {r.oldest_months} mo
+        </span>
       </span>
     </span>
   )

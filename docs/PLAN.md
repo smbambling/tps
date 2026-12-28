@@ -252,7 +252,7 @@ Requested after M23: search beside the filter on each Overview tab, and Expand a
 - [x] Instances sharing a software set show once: one Overview Services row naming them with a ×N tag (one expansion key per set), one Overview Software usage row per service set, and one block on the service detail page; shared `groupBySoftwareSet`; tests
 - [x] Service matrix retired (D-45): its Software counts move to Overview Services (`ServicesView.software_counts`, service and instance rows); page, endpoint, schemas and tests removed; `/matrix` redirects to Overview Services; SPEC updated
 - [x] DESIGN updated
-- [ ] Screenshots at 768 and 1440 (toolbar wrap with a search chip, Services expanded with a shared set and the Software column, service detail with a shared set)
+- [x] Screenshots at 768 and 1440 (toolbar wrap with a search chip, Services expanded with a shared set and the Software column, service detail with a shared set). Done in M45
 
 ## M25: Leadership Home (D-46)
 Requested after M24: replace the whole Home page with the leadership view agreed in the mockup (https://claude.ai/artifact/7vMjDBzUrduRJ9utRNZpCa). Every number is computed in `backend/src/tps/domain/` and sent with `GET /report/home`; the page only renders it. Counts and dates only: no scores, no effort or staffing.
@@ -289,7 +289,7 @@ Requested after M26: the report is only as good as its data, and data entry come
 - [x] Overview headline: one line above the summary line, from the backend: the number of records with a default Where to focus suggestion, worded by the top rule ("5 critical records have lifecycle risk"), linking to Where to focus on the same page; hidden when 0. The summary line's "N of M installations have support dates" links to Missing data
 - [x] Tests: domain gaps (each group, counts, no double count of a shared software set), endpoint, Missing data page (sections, links, empty and failed states), Overview headline (wording, link, hidden at 0) and the support-dates link
 - [x] Docs: SPEC §4 (Overview headline) and a Missing data section, DESIGN §3 (Manage sidebar, page layout), GLOSSARY (Missing data), `.claude/rules/ui-design-system.md`; DECISIONS D-48 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Overview with the headline, Missing data with every section and with one empty), the same dev data before and after (pending: no browser tools in the M27 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Overview with the headline, Missing data with every section and with one empty), the same dev data before and after (pending: no browser tools in the M27 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45
 
 ## M28: Short help text, a version help page, upgrade links (D-49)
 Requested after M27 for SREs: tooltips are long (the Version tooltip is about 1,500 characters) and the upgrade target can't be copied or followed to its release notes. Counts, dates and versions only, as before.
@@ -300,7 +300,7 @@ Requested after M27 for SREs: tooltips are long (the Version tooltip is about 1,
 - [x] Quiet line: the chip shows on record pages only; list rows and expanded rows on Platforms, Services and Software drop it (Likely unsupported stays everywhere). Its facts stay in the Version hover
 - [x] Tests: tooltip length (a test fails on any entry over two sentences), help page anchors and the links into them, `update_to_url` per provider and in the snapshot, version link and copy button (clipboard mocked, accessible name), Quiet line shown on a record page and not on a list page
 - [x] Docs: SPEC §4 (presentation: help page, release notes link), DESIGN §4 and §5 (version cell, help page layout, the legend exception), GLOSSARY (help page pointer), `.claude/rules/ui-design-system.md` (tooltip length, help page); DECISIONS D-49 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a list page with a Version hover open, a record page with the copy button and release link, the help page), the same dev data before and after (pending: no browser on this machine for screenshots; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a list page with a Version hover open, a record page with the copy button and release link, the help page), the same dev data before and after (pending: no browser on this machine for screenshots; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45
 
 ## M29: OBOM, terms, Jira setup and export guidance (D-50)
 Requested after M28: explain the site's terms (OBOM first), and make sure Jira is set up and exported the way TPS reads it. Facts only, and TPS still never connects to Jira.
@@ -313,7 +313,7 @@ Requested after M28: explain the site's terms (OBOM first), and make sure Jira i
 - [x] Help page: "Terms and abbreviations" section, an anchor per term (`#term-…`), OBOM and SBOM included; `<abbr>` with the full name where an abbreviation is a label or header
 - [x] Tests: JQL per query type, setup facts, settings 409, multi-file preview, OBOM host rows shown and not counted, every help term in GLOSSARY, term anchors
 - [x] Docs: SPEC (Jira page, settings, OBOM), JIRA.md (the queries now come from the Jira page; two projects; components per project), DESIGN (Jira page layout, OBOM section, terms section), GLOSSARY (OBOM, SBOM, Jira projects), `.claude/rules/ui-design-system.md`; DECISIONS D-50 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Jira page, a service page with its OBOM, the terms section), the same dev data before and after (pending: no browser on this machine for screenshots; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Jira page, a service page with its OBOM, the terms section), the same dev data before and after (pending: no browser on this machine for screenshots; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45
 
 ## Bugfix: installation IDs follow their product
 Found 2026-12-28 while reviewing Where to focus: 6 installations and 1 runtime dependency have the ID `alertmanager` on other products (Docker on irrd.iad, irrd.sea, irrd-sjc; OpenShift on iad-, sjc-, cul-ops-okd-primary; Python under IRRd 4.2.9 in `irrd-iad-software`), and the irrd.iad OS layer is `rhel` on CentOS. Small; can run before or alongside M30.
@@ -332,7 +332,7 @@ Requested after M29: Where to focus is hard to read at a glance (one rule name r
 - [x] Headline (D-48) and the list pages' "N focus suggestions on Overview" line: check their wording against a record count (rename to "N records to focus on" if the panel no longer says suggestions) (headline unchanged, already records; list pages renamed)
 - [x] Tests: grouping and record counts match the headline, chips and hovers (accessible names), paging at 10, Show other rules adds groups and tags
 - [x] Docs: SPEC §4 (Where to focus), DESIGN §3 (Overview Where to focus layout), GLOSSARY (Where to focus: records, paging at 10), help page `#where-to-focus` text, `.claude/rules/ui-design-system.md`; DECISIONS D-51 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Overview Where to focus with Show other rules off and on), the same dev data before and after (pending: no browser in the M30 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Overview Where to focus with Show other rules off and on), the same dev data before and after (pending: no browser in the M30 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45 (Show other rules was removed in M38, D-58: reviewed as it is now)
 
 ## M31: Summary and Priorities pages (D-53)
 Requested after M30: Overview splits into Summary and Priorities, and the trend chart moves to Completed work. Mostly existing panels moved; every value is still computed in `domain/`. The roadmap, Upgrades due and the new Summary panels come in M32–M35, so until then Summary keeps Support ends, Status by service and Platforms most at risk.
@@ -344,7 +344,7 @@ Requested after M30: Overview splits into Summary and Priorities, and the trend 
 - [x] Links: the list pages' "N records to focus on" opens Priorities with the team; help page `#where-to-focus` and tooltips say Priorities
 - [x] Tests: navigation and active item, per-page team filter, Priorities view (top 5, Show all, gaps per team), Risk by criticality counts and links, chart on Completed work
 - [x] Docs: SPEC §4, DESIGN §3, GLOSSARY (Summary, Priorities), help page, `.claude/rules/ui-design-system.md` (report pages, Overview line); DECISIONS D-53 built note (M31 part)
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary, Priorities, Completed work with a team filter set), the same dev data before and after (pending: no browser in the M31 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary, Priorities, Completed work with a team filter set), the same dev data before and after (pending: no browser in the M31 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45
 
 ## M32: Support roadmap and Roadmap at a glance (D-53)
 Requested with D-53: where software past its support end sits, and which ends arrive in the next four quarters. Dates and counts only.
@@ -355,7 +355,7 @@ Requested with D-53: where software past its support end sits, and which ends ar
 - [x] Summary: Roadmap at a glance tiles, each linking to the Support roadmap; Support ends and Platforms most at risk removed
 - [x] Tests: grouping, quarter placement and the 2028+ cut, glance counts match the roadmap, Software filter, links
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Support roadmap, Orchestration), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities roadmap, Summary glance, a list page with a Software filter), the same dev data before and after (pending: no browser in the M32 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities roadmap, Summary glance, a list page with a Software filter), the same dev data before and after (pending: no browser in the M32 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45
 
 ## M33: Upgrades due (D-53)
 Requested with D-53: which versions to upgrade, to what, most urgent first. Bands come from existing rules; nothing new is ranked.
@@ -364,7 +364,7 @@ Requested with D-53: which versions to upgrade, to what, most urgent first. Band
 - [x] Priorities: Upgrades due panel (band shapes, target links, "All N upgrades on Software")
 - [x] Tests: bands and order, a shared software set counted once, link to the filtered Software page
 - [x] Docs: SPEC, DESIGN, help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Upgrades due, the Software page it links to), the same dev data before and after (pending: no browser in the M33 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Upgrades due, the Software page it links to), the same dev data before and after (pending: no browser in the M33 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45 (the Upgrades due panel was removed in M36, D-56: reviewed as the Other upgrade work group and the lists' Upgrades due filter)
 
 ## M34: By team and Unplanned work on Summary (D-53)
 Requested with D-53: whether one team carries the risk, and whether operations is mostly reacting. Counts only, no capacity numbers (D-14).
@@ -372,7 +372,7 @@ Requested with D-53: whether one team carries the risk, and whether operations i
 - [x] Summary: Unplanned work tile (links to Completed work) beside Roadmap at a glance; By team panel (rows open Priorities with the team; Unassigned names its records and links to their Details tab)
 - [x] Tests: team counts, the per-team ticket rule, links
 - [x] Docs: SPEC, DESIGN, help page, tooltips; DECISIONS built note (amends D-48)
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with By team and Unplanned work), the same dev data before and after (pending: no browser in the M34 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with By team and Unplanned work), the same dev data before and after (pending: no browser in the M34 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45
 
 ## M35: Customer-facing exposure (D-53)
 Requested with D-53: the customer-facing services, with their own status and their hosts' status side by side, never combined.
@@ -381,7 +381,7 @@ Requested with D-53: the customer-facing services, with their own status and the
 - [x] Summary: Customer-facing exposure panel (hovers with versions and the oldest end; empty state linking to Services); Status by service removed
 - [x] Tests: no inheritance either way, ordering, empty state, Missing data group
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Customer-facing), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with services marked and with none), the same dev data before and after (pending: no browser in the M35 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with services marked and with none), the same dev data before and after (pending: no browser in the M35 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots). Done in M45
 
 ## M36: Priorities by record (D-54)
 Requested after M35: upgrade work per service and platform instead of per product version, a roadmap that looks ahead only, and Where to focus narrowed by kind. No new data, no migration; every value computed in `domain/`.
@@ -396,7 +396,7 @@ Requested after M35: upgrade work per service and platform instead of per produc
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Upgrades due, Support roadmap), help page (`#support-roadmap`, `#upgrades-due`, `#where-to-focus`), tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-54 built note
 - [x] Summary without the headline and summary line (D-55, user, after M36): Roadmap at a glance opens the page. Tests, docs
 - [x] Upgrade work joins Where to focus (D-56, user, after M36): rule Other upgrade work, no Upgrades due panel, "Every record with upgrade work" links. Tests, docs
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Where to focus's Other upgrade work group and the Kind filter set, a list page with the Upgrades due filter, Summary without the headline and summary line), the same dev data before and after
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Where to focus's Other upgrade work group and the Kind filter set, a list page with the Upgrades due filter, Summary without the headline and summary line), the same dev data before and after. Done in M45
 
 ## M37: Fold identical platform rows in Where to focus (D-57)
 Requested after M36: one upgrade job across several hosts reads as one row. No new data, no migration; the fold, its key, counts and paging computed in `domain/`.
@@ -406,7 +406,7 @@ Requested after M36: one upgrade job across several hosts reads as one row. No n
 - [x] Priorities: a folded row shows the first name link, "and N more" as a focusable hover naming the rest, "N platforms" as its kind line, and an expand chevron opening one child row per member (link, Oldest); the expanded set kept with the view; the footer "Showing 5 of 6 rows (9 of 12 records)", "Show all 12"
 - [x] Tests: fold and unfold, the hover and the accessible names, expand kept in view state, footer and paging by rows, Kind Services shows no fold
 - [x] Docs: SPEC (Where to focus), DESIGN (Where to focus), GLOSSARY (Where to focus), help page (`#where-to-focus`), tooltips (`whereToFocus`), `.claude/rules/ui-design-system.md`; DECISIONS D-57 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with folded rows, one expanded, the Kind filter set), the same dev data before and after (pending: no browser in the M37 session; checklist run from code and tests, see the session report)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with folded rows, one expanded, the Kind filter set), the same dev data before and after (pending: no browser in the M37 session; checklist run from code and tests, see the session report). Done in M45
 
 ## M38: Where to focus without Show other rules (D-58)
 Requested after M37: every rule that says something no other page does is on view; the rest leave Where to focus. No new data, no migration; the rules, counts and order computed in `domain/`.
@@ -415,7 +415,7 @@ Requested after M37: every rule that says something no other page does is on vie
 - [x] Priorities: the checkbox removed; view state, `prioritiesHref` and the query lose `focus_all`; empty state "No record matches a rule."; record pages' Where to focus list unchanged in layout
 - [x] Tests: frontend (no checkbox, tags for resilience and Jira by default, empty states, old `focus_all` URLs load), list pages' "N records to focus on" with the new count
 - [x] Docs: SPEC (Where to focus, rules), DESIGN (Where to focus), GLOSSARY (Where to focus, Assessment incomplete if listed), help page (`#where-to-focus`: the rule lists), tooltips (`whereToFocus`, `focusCounts`), `.claude/rules/ui-design-system.md`; DECISIONS D-58 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with resilience and Jira tags, a folded row, the Kind filter set), the same dev data before and after (pending: no browser in the M38 session; checklist run from code and tests, see the session report)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with resilience and Jira tags, a folded row, the Kind filter set), the same dev data before and after (pending: no browser in the M38 session; checklist run from code and tests, see the session report). Done in M45 (Jira tags were removed in M39, rule tags in M40: reviewed as columns)
 
 ## M39: Where to focus without Heavy Jira activity (D-59)
 Requested after M38: the Jira rule placed one record, repeated facts as tags, and counted tickets with no time window. No new data, no migration; the rules, counts and order computed in `domain/`.
@@ -423,7 +423,7 @@ Requested after M38: the Jira rule placed one record, repeated facts as tags, an
 - [x] API: `FocusRule` without `jira_strain`; endpoint tests (no Jira facts in `focus_groups` or record pages' `focus`)
 - [x] Frontend: `FocusRule` type, test helpers and mocks without `jira_strain`; record pages' Where to focus list unchanged in layout. Tests (no Jira tags, a resilience row's facts in the Why cell)
 - [x] Docs: SPEC (Where to focus, rules), DESIGN (Where to focus), GLOSSARY (Where to focus), help page (`#where-to-focus`: the rule list), tooltips (`whereToFocus`), `.claude/rules/ui-design-system.md`; DECISIONS D-59 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities without Jira tags, a folded row, the Kind filter set; Summary's headings without band shapes), the same dev data before and after
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities without Jira tags, a folded row, the Kind filter set; Summary's headings without band shapes), the same dev data before and after. Done in M45
 
 ## M40: Where to focus columns instead of rule tags (D-60)
 Requested after M39: the tags named whole rules and hid their facts in the hover. No new data, no migration; every cell computed in `domain/`.
@@ -431,7 +431,7 @@ Requested after M39: the tags named whole rules and hid their facts in the hover
 - [x] API: `FocusRow` without `tags` / `facts_text`, with the new fields; endpoint tests (Priorities rows carry the columns; the new rule label)
 - [x] Frontend: Where to focus table with Record, Criticality, Support, SPOF, Observability, Oldest (widths set in DESIGN), header hovers for the new columns, the diamond on the likely unsupported count, the Resilience cell below 36rem; folded and child rows unchanged; types, helpers and mocks. Tests (columns and "—", the hover text, the narrow Resilience cell, no tags)
 - [x] Docs: SPEC (Where to focus), DESIGN (Where to focus: columns and widths), GLOSSARY (Where to focus), help page (`#where-to-focus`: the columns, the renamed rule), tooltips (`whereToFocus`, `focusWhy` → the Support column, new SPOF and Observability tips), `.claude/rules/ui-design-system.md`; DECISIONS D-60 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (IRRd with all columns filled, a folded row, a resilience-first row, the narrow Resilience cell), the same dev data before and after
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (IRRd with all columns filled, a folded row, a resilience-first row, the narrow Resilience cell), the same dev data before and after. Done in M45 (the Resilience cell became Assessment in M43, D-63)
 
 ## M41: Search and rule chips in Where to focus (D-61)
 Requested after M40: find a version or record in Where to focus as on Completed work. No new data, no migration; narrowing, counts and folding in `domain/`.
@@ -439,7 +439,7 @@ Requested after M40: find a version or record in Where to focus as on Completed 
 - [x] API: `GET /report/priorities` with `focus_q` and `focus_rule` (echoed; a bad rule is 422); endpoint tests
 - [x] Frontend: Priorities toolbar with the search (debounced), rule chips and + Filter (Team), active filters with Clear all; view state and URL (`focus_q`, `focus_rule`), reset to page 1 on change, reset by links from Summary and the list pages; the panel's no-matches state with Clear filters. Tests (search sent and kept, a chip toggles, the active filters, Clear all, the empty state, the roadmap untouched)
 - [x] Docs: SPEC (Priorities, Where to focus), DESIGN (Priorities toolbar), GLOSSARY (Where to focus), help page (`#where-to-focus`), tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-61 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a version search across a fold, a rule chip, no matches), the same dev data before and after (pending: no browser in the M41/M42 session; checklist run from code and tests, see the session report)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a version search across a fold, a rule chip, no matches), the same dev data before and after (pending: no browser in the M41/M42 session; checklist run from code and tests, see the session report). Done in M45
 
 ## M42: Support roadmap quarter chips and soonest-end sort (D-62)
 Requested after M40: scan a long roadmap one or a few quarters at a time. No new data, no migration; narrowing, order and counts in `domain/`.
@@ -447,7 +447,7 @@ Requested after M40: scan a long roadmap one or a few quarters at a time. No new
 - [x] API: `GET /report/priorities` with `roadmap_quarters` and `roadmap_sort` (echoed; a bad sort is 422); endpoint tests
 - [x] Frontend: quarter chips and "All" in the Support roadmap heading, the Sort select at its right; only the columns sent; the narrowed empty line; the narrow "Support ends" column; view state and URL (`roadmap_quarters`, `roadmap_sort`); Roadmap at a glance quarter tiles link with their quarter picked. Tests (a chip toggles and is sent, several chips, All clears, sort sent, the columns rendered, the empty line, the tile links)
 - [x] Docs: SPEC (Support roadmap, Roadmap at a glance), DESIGN (Support roadmap heading), help page (`#support-roadmap`), tooltips (`supportRoadmap`, a new one for the chips), `.claude/rules/ui-design-system.md`; DECISIONS D-62 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (one quarter, two quarters, soonest sort, the narrow layout, no ends in a quarter), the same dev data before and after (pending: no browser in the M41/M42 session; checklist run from code and tests, see the session report)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (one quarter, two quarters, soonest sort, the narrow layout, no ends in a quarter), the same dev data before and after (pending: no browser in the M41/M42 session; checklist run from code and tests, see the session report). Done in M45
 
 ## M43: Documentation replaces SPOF in Where to focus (D-63)
 Requested after M42: show each record's documentation level; a single point of failure alone is no longer a rule. No new data, no migration; every cell computed in `domain/`.
@@ -455,14 +455,31 @@ Requested after M42: show each record's documentation level; a single point of f
 - [x] API: `FocusRow` without `spof` / `resilience`; the new rule label and chip word; endpoint tests
 - [x] Frontend: Documentation column (13%) instead of SPOF, the Assessment narrow cell, header hovers; types, helpers and mocks. Tests (columns, tones, the narrow cell, no SPOF)
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Where to focus, SPOF), help page (`#where-to-focus`), tooltips, terms, `.claude/rules/ui-design-system.md`; DECISIONS D-63
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Documentation tones, the narrow Assessment cell, a folded row)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Documentation tones, the narrow Assessment cell, a folded row). Done in M45
 
 ## M44: Where to focus toolbar above its panel; quarter labels without the year (D-64)
 Requested after M43. No new data, no migration.
 - [x] Domain: `support_roadmap.quarters` labels "Q1" in the timeline's first year, "Q1 2028" later; unit tests
 - [x] Frontend: the search, rule chips and their active filters in a toolbar just above Where to focus, the Team filter alone at the top, each with its own Clear all; tests (placement, the two sets, each Clear all), mocks with the new labels
 - [x] Docs: SPEC, DESIGN, `.claude/rules/ui-design-system.md`; DECISIONS D-64
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the two toolbars, the quarter chips and columns)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the two toolbars, the quarter chips and columns). Done in M45
+
+## M45: Browser review of M24 and M27–M44
+Carries the unchecked browser items from M24 and M27–M44; no new features. M30–M44 reworked Where to focus and Priorities several times, so this reviews each page as it is now (as M22 did), and an item a later milestone removed is noted as superseded. Same method as M21: headless Chromium (Playwright container on the compose network), light theme, 768, 1024 and 1440, the same dev data before and after any fix.
+- [x] Review checklist (DESIGN.md §10) with screenshots: Summary, Priorities (Where to focus with its two toolbars, folds, search, rule chips, Kind filter; Support roadmap with quarter chips and soonest sort; Upgrades due), Platforms / Services / Software (search chip, Expand all, a shared set, Software and Upgrades due filters, Version hover), Missing data, Jira, help page, a platform and a service page (OBOM, copy button, release link, shared set). REVISE, fixed below; PASS after the fixes: no page scrolls sideways at 768, 1024 or 1440; nothing scrolls inside its box at 1024 or 1440 (Software and the service page no longer do); at 768 the list, record, Completed work and Jira Recent imports tables reach fit step 5 and scroll as before (§4). Scenarios: a version search across a fold, a rule chip, no matches with Clear filters, one and two quarters, Soonest end, a quarter with no ends, Kind Services with a team, Upgrades due and Software filters, a search chip, a Version hover open, a shared software set on the service page
+- [x] Fixes:
+  - Where to focus and the Support roadmap hid the other layout's cells with `display: none`, so every cell after one slid into the wrong column: at 768 Support and Assessment overlapped, the roadmap chip read "▲ 0."; wide, a blank column took the right edge and squeezed the shown ones ("4 Apr 21"). Those cells now stay in the row, empty and unpadded, over zero-width columns
+  - Where to focus headers overlapped at 1024 ("Documentation" ran into Observability): the narrow layout now starts below 48rem (was 36rem), widths rebalanced, Oldest wraps between month and age, column heads truncate with their hover instead of overlapping
+  - Summary cards: the names line ran past the card (and made Software scroll 29 px sideways at 1024); it truncates
+  - Summary: Customer-facing exposure clipped "2 Unknown" and "2 of 2 EOL" at 1024 (cells wrap, Own software head truncates); By team's "Unplanned, Oct–Dec 2026" head ran out of the table at 768 (wraps, the range on one line) and "31%5 of 16" lost its space
+  - Missing data: Not assessed pushed the Fix icons out of view at 768 and 1024 (fixed tables, Not assessed truncates with a tooltip, Runs on wraps, Team hides below 36rem with "Team hidden to fit")
+  - Jira setup Components: Seen in was 8 px wide at 768 (Kind hides below 36rem with a note; Seen in breaks between project and date, never inside a date)
+  - Completed work scrolled 398 px at 1024: it now hides Drivers, then Participants, to fit (Table settings names them)
+  - Instance software tables and Software scrolled at 1024: at fit step 3 the Support ends band badge keeps only its shape (its word stays in the accessible name), and the chevron column drops its right padding
+  - Data gaps line: the shape sat alone on its own line at 768; it stays beside the text
+- [x] Frontend tests (WhereToFocus, Roadmap, Missing data, Jira updated for the new cells and split text); typecheck and lint clean; DESIGN, SPEC and `.claude/rules/ui-design-system.md` updated (48rem)
+- [x] Check off the M24 and M27–M44 review items
+- [ ] Still open: headless Chromium hides scrollbars, so the visible scrollbar at fit step 5 was checked by its class, not by eye; "0 records, most critical first" reads oddly when filters match nothing (copy, not layout); keyboard and focus paths were not re-run (unchanged since M22)
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

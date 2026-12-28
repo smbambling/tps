@@ -178,7 +178,7 @@ export function CompletedWorkPage() {
           </EmptyNothing>
         )
       ) : (
-        <Table aria-label="Completed work" density={settings.density}>
+        <Table aria-label="Completed work" density={settings.density} {...settings.fit(['drivers', 'participants'])}>
           <TableHeader>
             <TableRow>
               <TableHead className="w-6" />

@@ -227,7 +227,7 @@ export function RunwayCell({
       {showDate && (
         <span className={cn('w-[10ch] font-mono text-xs', !date && 'text-text-muted')}>{date ?? 'No date'}</span>
       )}
-      <StatusBadge tone={BAND_TONE[band]} word={bandText} label={`Support ends: ${bandText}`} />
+      <StatusBadge tone={BAND_TONE[band]} word={bandText} label={`Support ends: ${bandText}`} fitIcon={showDate} />
     </>
   )
   const cls = 'inline-flex items-center gap-2 whitespace-nowrap'
@@ -484,12 +484,12 @@ export function ColumnHeader({ children, tip, name }: { children: ReactNode; tip
     <Tooltip>
       <TooltipTrigger
         render={<span />}
-        className="inline-flex cursor-help items-center gap-1"
+        className="inline-flex max-w-full min-w-0 cursor-help items-center gap-1"
         aria-label={`${name ?? (typeof children === 'string' ? children : '')}: ${tip.text}`.trim()}
         tabIndex={0}
       >
-        {children}
-        <InfoIcon aria-hidden className="size-3 text-text-muted" />
+        <span className="min-w-0 truncate">{children}</span>
+        <InfoIcon aria-hidden className="size-3 shrink-0 text-text-muted" />
       </TooltipTrigger>
       <TooltipContent className="max-w-sm">
         <TipBody text={tip.text} help={tip.help} />

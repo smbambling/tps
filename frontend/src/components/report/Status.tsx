@@ -60,12 +60,15 @@ export function StatusBadge({
   label,
   title,
   className,
+  fitIcon = false,
 }: {
   tone: StatusTone
   word: string
   label?: string
   title?: string
   className?: string
+  /** A secondary badge: shape only at fit step 3 (DESIGN §4); the word stays in the label. */
+  fitIcon?: boolean
 }) {
   return (
     <span
@@ -77,11 +80,14 @@ export function StatusBadge({
         'inline-flex h-5 items-center gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap',
         FILL[tone],
         TEXT[tone],
+        fitIcon && 'group-data-[fit-icons]/table:px-1',
         className,
       )}
     >
       <StatusIcon tone={tone} />
-      <span aria-hidden>{word}</span>
+      <span aria-hidden className={fitIcon ? 'group-data-[fit-icons]/table:hidden' : undefined}>
+        {word}
+      </span>
     </span>
   )
 }
