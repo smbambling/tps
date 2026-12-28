@@ -348,14 +348,14 @@ Requested after M30: Overview splits into Summary and Priorities, and the trend 
 
 ## M32: Support roadmap and Roadmap at a glance (D-53)
 Requested with D-53: where software past its support end sits, and which ends arrive in the next four quarters. Dates and counts only.
-- [ ] Data: catalog product flag **Orchestration** (model, Alembic autogenerate migration, Software page Details, preview → save with revision check, `updated_by`); set it on OpenShift, Docker and K3s in the dev data through the API, then `scripts/db_dump.sh`
-- [ ] Domain: `domain/support_roadmap.py` (pure): rows per service and per platform group (OS layer product, orchestration product, "Other platforms"), past-end count and oldest months, support ends placed in calendar quarters from the assessment date, 2028+; the glance counts (records past end, records per quarter). Platform groups use the platforms' own software only. Unit tests on dev-shaped data
-- [ ] List pages: a **Software** filter on Platforms and Services (product, optionally its version line), applied in the backend list views, shown as a removable filter chip
-- [ ] Priorities: Support roadmap panel, each row a link to the filtered list
-- [ ] Summary: Roadmap at a glance tiles, each linking to the Support roadmap; Support ends and Platforms most at risk removed
-- [ ] Tests: grouping, quarter placement and the 2028+ cut, glance counts match the roadmap, Software filter, links
-- [ ] Docs: SPEC, DESIGN, GLOSSARY (Support roadmap, Orchestration), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities roadmap, Summary glance, a list page with a Software filter), the same dev data before and after
+- [x] Data: catalog product flag **Orchestration** (model, Alembic autogenerate migration, Software page Details, preview → save with revision check, `updated_by`); set it on OpenShift, Docker and K3s in the dev data through the API, then `scripts/db_dump.sh`
+- [x] Domain: `domain/support_roadmap.py` (pure): rows per service and per platform group (OS layer product, orchestration product, "Other platforms"), past-end count and oldest months, support ends placed in calendar quarters from the assessment date, 2028+; the glance counts (records past end, records per quarter). Platform groups use the platforms' own software only. Unit tests on dev-shaped data
+- [x] List pages: a **Software** filter on Platforms and Services (product, optionally its version line), applied in the backend list views, shown as a removable filter chip
+- [x] Priorities: Support roadmap panel, each row a link to the filtered list
+- [x] Summary: Roadmap at a glance tiles, each linking to the Support roadmap; Support ends and Platforms most at risk removed
+- [x] Tests: grouping, quarter placement and the 2028+ cut, glance counts match the roadmap, Software filter, links
+- [x] Docs: SPEC, DESIGN, GLOSSARY (Support roadmap, Orchestration), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities roadmap, Summary glance, a list page with a Software filter), the same dev data before and after (pending: no browser in the M32 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
 
 ## M33: Upgrades due (D-53)
 Requested with D-53: which versions to upgrade, to what, most urgent first. Bands come from existing rules; nothing new is ranked.

@@ -11,6 +11,7 @@ export const HELP_SECTIONS = {
   'release-line': 'Likely unsupported and Quiet line',
   'software-sets': 'Software sets',
   'where-to-focus': 'Where to focus rules',
+  'support-roadmap': 'Support roadmap',
   terms: 'Terms and abbreviations',
 } as const
 
@@ -61,6 +62,14 @@ export const TOOLTIPS = {
   focusWhy: {
     text: "The first rule's findings counted by kind, with the versions in the hover, then the record's other rules as tags.",
   },
+  supportRoadmap: {
+    text: 'Where software past its support end sits today, and which support ends fall in the next four calendar quarters. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',
+    help: 'support-roadmap',
+  },
+  roadmapGlance: {
+    text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; each tile opens the Support roadmap on Priorities.',
+    help: 'support-roadmap',
+  },
   riskByCriticality: {
     text: 'Records counted by business criticality and by their own support-ends status, so you see how much risk sits on the systems that matter most. Each count opens the list filtered to it.',
     help: 'statuses',
@@ -84,18 +93,12 @@ export const TOOLTIPS = {
   missingJira: {
     text: "No Jira component, so no ticket is attributed to the record and its completed work reads as none. Set it on the record's Details tab.",
   },
-  homeSupportEnds: {
-    text: 'Each product version past its end of support by full calendar months, oldest first, then versions ending in the next 12 months and versions with no date. Bars are scaled to 36 months, with the months written beside each.',
-  },
   homeWork: {
     text: 'Jira tickets resolved in the last 12 calendar months, by work type, each counted once however many records it is attributed to. Counts only, never effort or staffing.',
   },
   homeServices: {
     text: 'The first services in the report order: lifecycle urgency, then the earliest support end. Software counts each product once, at its most-at-risk installation.',
     help: 'statuses',
-  },
-  homePlatforms: {
-    text: 'The first platforms in the report order: lifecycle urgency, OS layer, then the earliest support end. A platform never inherits risk from the services it hosts.',
   },
   software: {
     text: 'Software by support-ends status, each product counted once at its most-at-risk installation (for a service, across its instances). Expand the row for each product.',

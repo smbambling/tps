@@ -697,6 +697,7 @@ def build_snapshot(
                 package_type=p.package_type,
                 has_source=bool(p.lifecycle_source or p.release_source),
                 newest_line_policy_url=p.newest_line_policy_url if p.newest_line_only else None,
+                orchestration=p.orchestration,
                 **_chart_facts(ctx.evidence.releases.get(p.product_id, ())),
             )
             for p in products

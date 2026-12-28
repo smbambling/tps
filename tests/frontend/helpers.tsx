@@ -328,6 +328,93 @@ export const RISK = [
   riskRow('not_assessed', [cell('red', 1), cell('amber', 1), cell('green'), cell('gray')]),
 ]
 
+const rv = (product_id: string, name: string, version: string, band: string, end: string | null, count = 1, months: number | null = null) => ({
+  product_id,
+  product_display_name: name,
+  version,
+  support_ends_band: band,
+  support_end_date: end,
+  months_past_end: months,
+  record_count: count,
+})
+
+/** Roadmap at a glance (D-53): 10 records past end, OpenShift 4.20 in Q2 2027, two versions in Q4 2027. */
+export const GLANCE = [
+  { kind: 'past_end', label: 'Past end', record_count: 10, platform_count: 8, service_count: 2, versions: [rv('postgresql', 'PostgreSQL', '9.0', 'red', '2015-10-08', 1, 134), rv('centos', 'CentOS', '7.9', 'red', '2024-06-30', 5, 29)] },
+  { kind: 'quarter', label: 'Q1 2027', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
+  { kind: 'quarter', label: 'Q2 2027', record_count: 1, platform_count: 1, service_count: 0, versions: [rv('openshift', 'OpenShift', '4.20', 'amber', '2027-04-21')] },
+  { kind: 'quarter', label: 'Q3 2027', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
+  { kind: 'quarter', label: 'Q4 2027', record_count: 2, platform_count: 1, service_count: 1, versions: [rv('postgresql', 'PostgreSQL', '15', 'green', '2027-11-11'), rv('rhel', 'RHEL', '9.4', 'green', '2027-12-01')] },
+  { kind: 'later', label: '2028+', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
+]
+
+const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'].map((q, n) => ({
+  label: `${q} 2027`,
+  first_day: `2027-${String(n * 3 + 1).padStart(2, '0')}-01`,
+  last_day: ['2027-03-31', '2027-06-30', '2027-09-30', '2027-12-31'][n],
+}))
+
+const row = (over: Record<string, unknown>) => ({
+  business_criticality: null,
+  past_end_count: 0,
+  oldest_months_past_end: null,
+  no_date_count: 0,
+  past_end: [],
+  quarters: [[], [], [], []],
+  later: [],
+  ...over,
+})
+
+/** Support roadmap (D-53): IRRd (a service), CentOS (OS), OpenShift (orchestration), Other platforms. */
+export const ROADMAP = {
+  quarters: QUARTERS,
+  later_label: '2028+',
+  services: [
+    row({
+      kind: 'service',
+      key: 'irrd',
+      label: 'IRRd',
+      business_criticality: 'high',
+      records: [{ kind: 'service', record_id: 'irrd', display_name: 'IRRd' }],
+      past_end_count: 2,
+      oldest_months_past_end: 134,
+      no_date_count: 1,
+      past_end: [rv('postgresql', 'PostgreSQL', '9.0', 'red', '2015-10-08', 2, 134), rv('python', 'Python', '3.9', 'red', '2025-10-31', 2, 13)],
+      quarters: [[], [], [], [rv('postgresql', 'PostgreSQL', '15', 'green', '2027-11-11', 1)]],
+    }),
+  ],
+  platforms: [
+    row({
+      kind: 'os',
+      key: 'centos',
+      label: 'CentOS',
+      records: ['a', 'b', 'c'].map((x) => ({ kind: 'platform', record_id: x, display_name: x })),
+      past_end_count: 3,
+      oldest_months_past_end: 29,
+      past_end: [rv('centos', 'CentOS', '7.9', 'red', '2024-06-30', 3, 29)],
+    }),
+    row({
+      kind: 'orchestration',
+      key: 'openshift',
+      label: 'OpenShift',
+      records: ['o1', 'o2', 'o3', 'o4'].map((x) => ({ kind: 'platform', record_id: x, display_name: x })),
+      past_end_count: 3,
+      oldest_months_past_end: 25,
+      past_end: [rv('openshift', 'OpenShift', '4.13', 'red', '2025-11-17', 3, 25)],
+      quarters: [[], [rv('openshift', 'OpenShift', '4.20', 'amber', '2027-04-21'), rv('rhel', 'RHEL', '9.4', 'amber', '2027-05-31'), rv('etcd', 'etcd', '3.5', 'amber', '2027-06-01')], [], []],
+      later: [rv('openshift', 'OpenShift', '4.22', 'green', '2029-03-01', 2)],
+    }),
+    row({
+      kind: 'other',
+      key: 'other',
+      label: 'Other platforms',
+      records: [{ kind: 'platform', record_id: 'appliance', display_name: 'appliance' }],
+    }),
+  ],
+  platform_count: 8,
+  service_count: 1,
+}
+
 /** A Summary view (D-53) as `GET /report/home` sends it; override any part. */
 export function homeView(over: Record<string, unknown> = {}) {
   return {
@@ -346,63 +433,7 @@ export function homeView(over: Record<string, unknown> = {}) {
       installation_count: 20,
       dated_installation_count: 16,
     },
-    support_ends: {
-      ended: [
-        {
-          product_id: 'postgresql',
-          product_display_name: 'PostgreSQL',
-          version: '9.0',
-          support_ends_band: 'red',
-          support_end_date: '2015-10-08',
-          months_past_end: 134,
-          records: [{ kind: 'service', record_id: 'irrd', display_name: 'IRRd' }],
-          platform_count: 0,
-          service_count: 1,
-        },
-        {
-          product_id: 'centos',
-          product_display_name: 'CentOS',
-          version: '7.9',
-          support_ends_band: 'red',
-          support_end_date: '2024-06-30',
-          months_past_end: 29,
-          records: [
-            { kind: 'platform', record_id: 'irrd-sjc', display_name: 'irrd-sjc' },
-            { kind: 'platform', record_id: 'irrd.iad', display_name: 'irrd.iad' },
-          ],
-          platform_count: 2,
-          service_count: 0,
-        },
-      ],
-      upcoming: [
-        {
-          product_id: 'openshift',
-          product_display_name: 'OpenShift',
-          version: '4.20',
-          support_ends_band: 'amber',
-          support_end_date: '2027-04-21',
-          months_past_end: null,
-          records: [{ kind: 'platform', record_id: 'cul', display_name: 'cul-ops-okd-primary' }],
-          platform_count: 1,
-          service_count: 0,
-        },
-      ],
-      no_date: [
-        {
-          product_id: 'rrdp',
-          product_display_name: 'RRDP',
-          version: '1.0',
-          support_ends_band: 'gray',
-          support_end_date: null,
-          months_past_end: null,
-          records: [{ kind: 'service', record_id: 'rrdp', display_name: 'RRDP' }],
-          platform_count: 0,
-          service_count: 1,
-        },
-      ],
-      upcoming_months: 12,
-      scale_months: 36,
-    },
+    glance: GLANCE,
     risk_by_criticality: RISK,
     services: [
       {
@@ -422,24 +453,6 @@ export function homeView(over: Record<string, unknown> = {}) {
       },
     ],
     service_total: 1,
-    platforms: [
-      {
-        kind: 'platform',
-        record_id: 'irrd.iad',
-        display_name: 'irrd.iad',
-        team_name: 'Operations',
-        support_ends_band: 'red',
-        earliest_support_end_date: '2024-06-30',
-        software: { red_count: 2, amber_count: 0, green_count: 0, gray_count: 0, confirmed_update_count: 1 },
-        eol_versions: ['CentOS 7.9', 'Docker 26.1'],
-        oldest_end_date: '2024-06-30',
-        product_count: 2,
-        instance_count: 0,
-        ticket_count: 8,
-        unplanned_count: 3,
-      },
-    ],
-    platform_total: 8,
     ...over,
   }
 }
@@ -455,6 +468,7 @@ export function prioritiesView(over: Record<string, unknown> = {}) {
     focus_count: 0,
     focus_page: { page: 1, page_size: 5, total: 0 },
     focus_groups: [],
+    roadmap: ROADMAP,
     ...over,
   }
 }

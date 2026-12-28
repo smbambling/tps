@@ -107,3 +107,26 @@ def test_newest_line_policy_round_trips_and_needs_a_link(client):
     got = client.get("/api/v1/products/alertmanager").json()
     assert got["newest_line_only"] is True
     assert got["newest_line_policy_url"] == am["newest_line_policy_url"]
+
+
+def test_orchestration_flag_previews_saves_and_reaches_the_snapshot(client):
+    """D-53: the catalog's Orchestration flag, preview -> save with a revision check."""
+    docker = {"product_id": "docker", "display_name": "Docker", "purpose": "Containers"}
+    assert client.post("/api/v1/changes/save", json=change("software_product", "docker", docker))
+    docker["orchestration"] = True
+    preview = client.post(
+        "/api/v1/changes/preview", json=change("software_product", "docker", docker, base=1)
+    ).json()
+    assert [(d["path"], d["old_value"], d["new_value"]) for d in preview["diffs"]] == [
+        ("orchestration", False, True)
+    ]
+    saved = client.post(
+        "/api/v1/changes/save", json=change("software_product", "docker", docker, base=1)
+    )
+    assert saved.status_code == 200, saved.text
+    stale = client.post(
+        "/api/v1/changes/save", json=change("software_product", "docker", docker, base=1)
+    )
+    assert stale.status_code == 409
+    got = client.get("/api/v1/products/docker").json()
+    assert got["orchestration"] is True and got["meta"]["updated_by"] == "local-user"

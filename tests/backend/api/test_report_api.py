@@ -103,11 +103,9 @@ def test_home(client, seeded):
         "headline",
         "summary",
         "risk_by_criticality",
-        "support_ends",
+        "glance",
         "services",
         "service_total",
-        "platforms",
-        "platform_total",
     }
     assert h["headline"] is None  # nothing assessed: no default suggestion
     assert [s["status"] for s in h["summary"]["statuses"]] == [
@@ -116,13 +114,7 @@ def test_home(client, seeded):
         "update",
         "gray",
     ]
-    assert set(h["support_ends"]) == {
-        "ended",
-        "upcoming",
-        "no_date",
-        "upcoming_months",
-        "scale_months",
-    }
+    assert [t["kind"] for t in h["glance"]] == ["past_end", *["quarter"] * 4, "later"]
     # Nothing assessed: every record sits in the Not assessed row.
     risk = h["risk_by_criticality"]
     assert risk[-1]["business_criticality"] == "not_assessed"
@@ -142,7 +134,9 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "focus_count",
         "focus_page",
         "focus_groups",
+        "roadmap",
     }
+    assert len(p["roadmap"]["quarters"]) == 4
     assert p["focus_page"]["page_size"] == 5 and p["focus_expanded"] is False
     assert p["gaps"]["criticality"] == 3 and p["gaps"]["total"] >= 3
     k = client.get(
@@ -159,6 +153,23 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     assert crit.status_code == 200 and crit.json()["criticality"] == "not_assessed"
     bad = client.get("/api/v1/report/overview/platforms", params={"criticality": "x"})
     assert bad.status_code == 422
+
+
+def test_software_filter_on_platforms_and_services(client, seeded):
+    url = "/api/v1/report/overview/services"
+    got = client.get(url, params={"software": "postgresql", "version": "15.2"}).json()
+    assert got["software"] == {
+        "product_id": "postgresql",
+        "product_display_name": "PostgreSQL",
+        "version": "15.2",
+    }
+    assert [r["service_id"] for r in got["rows"]] == ["irrd"]
+    other = client.get(url, params={"software": "postgresql", "version": "9.6"}).json()
+    assert other["rows"] == []
+    # The hosts run none of it: a service's software never counts for its platforms.
+    plats = client.get("/api/v1/report/overview/platforms", params={"software": "postgresql"})
+    assert plats.json()["rows"] == [] and plats.json()["software"]["version"] is None
+    assert client.get(url).json()["software"] is None
 
 
 def test_missing_data(client, seeded):

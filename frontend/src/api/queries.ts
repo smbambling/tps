@@ -74,6 +74,9 @@ export interface PageParams {
   q?: string
   /** Platforms and Services only (D-53). */
   criticality?: string
+  /** Platforms and Services only (D-53): a product ID, optionally its version line. */
+  software?: string
+  version?: string
 }
 
 const keep = { placeholderData: keepPreviousData }

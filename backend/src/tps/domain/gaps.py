@@ -67,7 +67,7 @@ def missing_dates(snap: ReportSnapshot, team_id: str | None = None) -> list[Miss
     groups: dict[tuple[str, str | None], list[home.Placed]] = {}
     for w in where:
         if w.installation.support_end_date is None:
-            key = (w.installation.product_id, home.version_label(w.installation))
+            key = (w.installation.product_id, report.version_label(w.installation))
             groups.setdefault(key, []).append(w)
     out: list[MissingDatesVersion] = []
     for (product_id, version), items in groups.items():

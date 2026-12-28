@@ -34,6 +34,7 @@ PageSizeQ = Annotated[int, Query(ge=1, le=200)]
 StatusQ = Annotated[SummaryStatus | None, Query()]
 SearchQ = Annotated[str | None, Query(max_length=200)]
 CriticalityQ = Annotated[BusinessCriticality | None, Query()]
+SoftwareQ = Annotated[str | None, Query(max_length=200)]
 
 
 def _snapshot(session: SessionDep, user: UserDep) -> ReportSnapshot:
@@ -64,6 +65,8 @@ def overview_platforms(
     status: StatusQ = None,
     q: SearchQ = None,
     criticality: CriticalityQ = None,
+    software: SoftwareQ = None,
+    version: SoftwareQ = None,
 ) -> PlatformsView:
     return report.platforms_view(
         snap,
@@ -73,6 +76,7 @@ def overview_platforms(
         status=status,
         q=q,
         criticality=criticality,
+        software=report.software_filter(snap, software, version),
     )
 
 
@@ -85,6 +89,8 @@ def overview_services(
     status: StatusQ = None,
     q: SearchQ = None,
     criticality: CriticalityQ = None,
+    software: SoftwareQ = None,
+    version: SoftwareQ = None,
 ) -> ServicesView:
     return report.services_view(
         snap,
@@ -94,6 +100,7 @@ def overview_services(
         status=status,
         q=q,
         criticality=criticality,
+        software=report.software_filter(snap, software, version),
     )
 
 

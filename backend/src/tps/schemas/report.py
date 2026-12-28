@@ -164,11 +164,21 @@ class Page(StrictModel):
     total: int
 
 
+class SoftwareFilter(StrictModel):
+    """The list pages' Software filter (D-53): records whose own software includes the
+    product, optionally at one version line (major.minor)."""
+
+    product_id: str
+    product_display_name: str
+    version: str | None = None
+
+
 class PlatformsView(StrictModel):
     meta: SnapshotMeta
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
     criticality: BusinessCriticality | None = None
+    software: SoftwareFilter | None = None
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -189,6 +199,7 @@ class ServicesView(StrictModel):
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
     criticality: BusinessCriticality | None = None
+    software: SoftwareFilter | None = None
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -290,30 +301,6 @@ class RecordRef(StrictModel):
     display_name: str
 
 
-class SupportVersion(StrictModel):
-    """One product version (major.minor, else as recorded) and the records it runs on."""
-
-    product_id: str
-    product_display_name: str
-    version: str | None
-    support_ends_band: SupportEndsBand
-    support_end_date: date | None
-    months_past_end: int | None = Field(
-        default=None, description="Full calendar months from the end date to the assessment."
-    )
-    records: list[RecordRef]
-    platform_count: int
-    service_count: int
-
-
-class HomeSupportEnds(StrictModel):
-    ended: list[SupportVersion] = Field(description="Support ended, oldest end first.")
-    upcoming: list[SupportVersion] = Field(description="Ends within `upcoming_months`.")
-    no_date: list[SupportVersion] = Field(description="No support date (Unknown).")
-    upcoming_months: int
-    scale_months: int = Field(description="The bars' scale: longer runs are drawn full.")
-
-
 class WorkMonth(StrictModel):
     month: date  # first day of the month
     ticket_count: int
@@ -341,8 +328,86 @@ class WorkByMonth(StrictModel):
     quarters: list[WorkQuarter]
 
 
+class RoadmapVersion(StrictModel):
+    """One product version (major.minor, else as recorded) in a Support roadmap cell."""
+
+    product_id: str
+    product_display_name: str
+    version: str | None
+    support_ends_band: SupportEndsBand
+    support_end_date: date | None
+    months_past_end: int | None = Field(
+        default=None, description="Full calendar months from the end date to the assessment."
+    )
+    record_count: int = Field(
+        description="Platforms of the row running it (platform rows), or the service's "
+        "instances (service rows)."
+    )
+
+
+class RoadmapQuarter(StrictModel):
+    label: str = Field(description='"Q1 2027".')
+    first_day: date
+    last_day: date
+
+
+class RoadmapRow(StrictModel):
+    """One Support roadmap row (D-53): a service (its own software), or the platforms
+    grouped by their OS layer or orchestration product (their own software only)."""
+
+    kind: Literal["service", "os", "orchestration", "other"]
+    key: str = Field(description="Service ID, product ID, or `other`.")
+    label: str
+    business_criticality: BusinessCriticality | None = Field(
+        default=None, description="Service rows only."
+    )
+    records: list[RecordRef] = Field(description="The row's records (platform rows: platforms).")
+    past_end_count: int = Field(
+        description="Service rows: versions past end. Platform rows: platforms with any."
+    )
+    oldest_months_past_end: int | None
+    no_date_count: int = Field(
+        description="Service rows: versions with no support date. Platform rows: platforms."
+    )
+    past_end: list[RoadmapVersion] = Field(description="Versions past end, oldest first.")
+    quarters: list[list[RoadmapVersion]] = Field(
+        description="Per quarter of `SupportRoadmap.quarters`: versions ending in it, by date."
+    )
+    later: list[RoadmapVersion] = Field(description="Versions ending after the fourth quarter.")
+
+
+class SupportRoadmap(StrictModel):
+    """Support roadmap (D-53): where software past its end sits, and which support ends
+    fall in the next four calendar quarters. Dates and counts only."""
+
+    quarters: list[RoadmapQuarter] = Field(
+        description="The four calendar quarters after the assessment date's quarter; the "
+        "first also holds ends later in the assessment date's own quarter."
+    )
+    later_label: str = Field(description='"2028+".')
+    services: list[RoadmapRow] = Field(description="Each service, in the report's risk order.")
+    platforms: list[RoadmapRow] = Field(
+        description="OS layer groups, orchestration groups, then Other platforms."
+    )
+    platform_count: int
+    service_count: int
+
+
+class GlanceTile(StrictModel):
+    """One Roadmap at a glance tile: records (platforms and services, each once)."""
+
+    kind: Literal["past_end", "quarter", "later"]
+    label: str = Field(description='"Past end", "Q1 2027", "2028+".')
+    record_count: int
+    platform_count: int
+    service_count: int
+    versions: list[RoadmapVersion] = Field(
+        description="The versions behind it (record_count: records running each), by date."
+    )
+
+
 class HomeRecordRow(StrictModel):
-    """One row of Status by service or Platforms most at risk (top 5 by `sort_key`)."""
+    """One row of Status by service (top 5 by `sort_key`)."""
 
     kind: Literal["platform", "service"]
     record_id: str
@@ -387,8 +452,8 @@ class RiskRow(StrictModel):
 
 
 class HomeView(StrictModel):
-    """Summary (D-53): headline, summary line, Risk by criticality, and until M32-M35
-    Support ends, Status by service and Platforms most at risk."""
+    """Summary (D-53): headline, summary line, Roadmap at a glance, Risk by criticality,
+    and until M35 Status by service."""
 
     meta: SnapshotMeta
     headline: HomeHeadline | None = Field(
@@ -398,11 +463,11 @@ class HomeView(StrictModel):
     risk_by_criticality: list[RiskRow] = Field(
         description="Critical, High, Moderate, Low, then Not assessed; records by band."
     )
-    support_ends: HomeSupportEnds
+    glance: list[GlanceTile] = Field(
+        description="Past end, the roadmap's four quarters, then later (D-53)."
+    )
     services: list[HomeRecordRow]
     service_total: int
-    platforms: list[HomeRecordRow]
-    platform_total: int
 
 
 class DataGaps(StrictModel):
@@ -427,6 +492,7 @@ class PrioritiesView(StrictModel):
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")
     focus_page: Page = Field(description="Paging over records in Where to focus.")
     focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
+    roadmap: SupportRoadmap
 
 
 # --- Record detail pages (D-29): one record with everything already computed. ---

@@ -38,10 +38,18 @@ export type ListPage = 'platforms' | 'services' | 'software'
  */
 export function listHref(
   page: ListPage,
-  params: { status?: string; team_id?: string; criticality?: string } = {},
+  params: { status?: string; team_id?: string; criticality?: string; software?: string; version?: string } = {},
 ): string {
   // Empty values clear what the page had stored (usePreservedViewState).
   const q = new URLSearchParams({ status: params.status ?? '', team_id: params.team_id ?? '', q: '', page: '' })
-  if (page !== 'software') q.set('criticality', params.criticality ?? '')
+  if (page !== 'software') {
+    q.set('criticality', params.criticality ?? '')
+    q.set('software', params.software ?? '')
+    q.set('version', params.version ?? '')
+  }
   return `/${page}?${q}`
 }
+
+/** Priorities for a team at the Support roadmap (D-53), from Roadmap at a glance. */
+export const roadmapHref = (team_id: string) =>
+  `${PRIORITIES}?${new URLSearchParams({ team_id })}#support-roadmap`

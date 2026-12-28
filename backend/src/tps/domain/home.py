@@ -1,18 +1,17 @@
 """Summary, the leadership view (D-46, D-53): pure, every number a count or a date.
 
-Headline (D-48), summary line, Risk by criticality (records by business criticality and
-support-ends band), Support ends (ended versions by months past end, the next 12
-months, no date), Status by service and Platforms most at risk (top 5 by the report's
-`sort_key`). Where to focus is on Priorities (`domain/priorities.py`), Completed work by
-month on Completed work (`domain/work_months.py`). No scores, no effort or staffing.
+Headline (D-48), summary line, Roadmap at a glance (`domain/support_roadmap.py`), Risk by
+criticality (records by business criticality and support-ends band), and until M35 Status
+by service (top 5 by the report's `sort_key`). Where to focus is on Priorities
+(`domain/priorities.py`), Completed work by month on Completed work
+(`domain/work_months.py`). No scores, no effort or staffing.
 """
 
 from collections.abc import Iterable, Sequence
-from datetime import date
 from typing import Literal, NamedTuple
 
-from tps.domain import focus, policy, report
-from tps.domain.currency import months_between
+from tps.domain import focus, report, support_roadmap
+from tps.domain.report import version_name
 from tps.domain.work_months import tickets_in_window
 from tps.schemas.common import (
     BusinessCriticality,
@@ -28,12 +27,9 @@ from tps.schemas.report import (
     HomeRecordRow,
     HomeStatusCount,
     HomeSummary,
-    HomeSupportEnds,
     HomeView,
-    RecordRef,
     RiskCell,
     RiskRow,
-    SupportVersion,
 )
 from tps.schemas.snapshot import (
     EvaluatedInstallation,
@@ -43,9 +39,7 @@ from tps.schemas.snapshot import (
     SnapshotTicket,
 )
 
-TOP_RECORDS = 5  # Status by service, Platforms most at risk
-UPCOMING_MONTHS = 12  # Support ends: "Next 12 months"
-SCALE_MONTHS = 36  # Support ends bars: a longer run is drawn full
+TOP_RECORDS = 5  # Status by service
 
 Kind = Literal["platform", "service"]
 
@@ -81,19 +75,6 @@ def placed(
     return out
 
 
-def version_label(i: EvaluatedInstallation) -> str | None:
-    """major.minor of the recorded version (no leading v), else the version as recorded."""
-    if i.recorded_version is None:
-        return None
-    line = policy.minor_line(i.recorded_version.strip().removeprefix("v"))
-    return f"{line[0]}.{line[1]}" if line else i.recorded_version.strip().removeprefix("v")
-
-
-def version_name(i: EvaluatedInstallation) -> str:
-    v = version_label(i)
-    return f"{i.product_display_name} {v}" if v else i.product_display_name
-
-
 # --- Summary line ---
 
 
@@ -123,68 +104,6 @@ def summary(
         service_count=len(services),
         installation_count=len(where),
         dated_installation_count=sum(1 for w in where if w.installation.support_end_date),
-    )
-
-
-# --- Support ends ---
-
-
-def _versions(rows: Iterable[Placed], on: date) -> list[SupportVersion]:
-    """Group by product and version label; records in first-seen order."""
-    groups: dict[tuple[str, str | None], list[Placed]] = {}
-    for w in rows:
-        groups.setdefault((w.installation.product_id, version_label(w.installation)), []).append(w)
-    out: list[SupportVersion] = []
-    for (product_id, version), items in groups.items():
-        first = min(items, key=lambda w: w.installation.sort_key).installation
-        end = first.support_end_date
-        refs: dict[tuple[str, str], RecordRef] = {}
-        for w in items:
-            refs.setdefault(
-                (w.kind, w.record_id),
-                RecordRef(kind=w.kind, record_id=w.record_id, display_name=w.record_name),
-            )
-        records = list(refs.values())
-        out.append(
-            SupportVersion(
-                product_id=product_id,
-                product_display_name=first.product_display_name,
-                version=version,
-                support_ends_band=first.support_ends_band,
-                support_end_date=end,
-                months_past_end=months_between(end, on) if end and end < on else None,
-                records=records,
-                platform_count=sum(1 for r in records if r.kind == "platform"),
-                service_count=sum(1 for r in records if r.kind == "service"),
-            )
-        )
-    return out
-
-
-def _by_date_then_name(v: SupportVersion) -> tuple[date, str, str]:
-    return (v.support_end_date or date.max, v.product_display_name.casefold(), v.version or "")
-
-
-def support_ends(where: Sequence[Placed], on: date) -> HomeSupportEnds:
-    horizon = policy.add_calendar_months(on, UPCOMING_MONTHS)
-    ended = [w for w in where if w.installation.support_ends_band == SupportEndsBand.RED]
-    upcoming = [
-        w
-        for w in where
-        if (end := w.installation.support_end_date) is not None
-        and w.installation.support_ends_band != SupportEndsBand.RED
-        and on <= end <= horizon
-    ]
-    no_date = [w for w in where if w.installation.support_ends_band == SupportEndsBand.GRAY]
-    return HomeSupportEnds(
-        ended=sorted(_versions(ended, on), key=_by_date_then_name),
-        upcoming=sorted(_versions(upcoming, on), key=_by_date_then_name),
-        no_date=sorted(
-            _versions(no_date, on),
-            key=lambda v: (v.product_display_name.casefold(), v.version or ""),
-        ),
-        upcoming_months=UPCOMING_MONTHS,
-        scale_months=SCALE_MONTHS,
     )
 
 
@@ -233,7 +152,7 @@ def risk_by_criticality(
     return rows
 
 
-# --- Status by service, Platforms most at risk ---
+# --- Status by service (until M35) ---
 
 
 def _record_row(
@@ -275,17 +194,6 @@ def service_row(snap: ReportSnapshot, s: EvaluatedService) -> HomeRecordRow:
         tickets_in_window(snap, service_ids={s.service_id}, platform_ids=set()),
         record_id=s.service_id,
         instance_count=len(s.instances),
-    )
-
-
-def platform_row(snap: ReportSnapshot, p: EvaluatedPlatform) -> HomeRecordRow:
-    return _record_row(
-        "platform",
-        p,
-        p.installations,
-        tickets_in_window(snap, service_ids=set(), platform_ids={p.platform_id}),
-        record_id=p.platform_id,
-        instance_count=0,
     )
 
 
@@ -349,9 +257,7 @@ def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
         headline=headline(report.focus_items(snap, team_id=team_id)),
         summary=summary(platforms, services, where),
         risk_by_criticality=risk_by_criticality(platforms, services),
-        support_ends=support_ends(where, snap.assessment_date),
+        glance=support_roadmap.glance(snap, team_id=team_id),
         services=[service_row(snap, s) for s in services[:TOP_RECORDS]],
         service_total=len(services),
-        platforms=[platform_row(snap, p) for p in platforms[:TOP_RECORDS]],
-        platform_total=len(platforms),
     )

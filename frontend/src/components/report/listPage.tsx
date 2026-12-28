@@ -2,7 +2,7 @@ import { ChevronsDownUpIcon, ChevronsUpDownIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { useLabels } from '@/api/queries'
-import type { EvaluatedInstallation, SnapshotMeta, SummaryCard } from '@/api/types'
+import type { EvaluatedInstallation, SnapshotMeta, SoftwareFilter, SummaryCard } from '@/api/types'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, SkeletonCards } from '@/components/page/States'
 import { ColumnHeader, VersionCell } from '@/components/report/badges'
@@ -97,10 +97,13 @@ export function ListToolbar({
   settings,
   search,
   expandKeys,
+  software,
 }: {
   t: ListState
   meta: SnapshotMeta | undefined
   summary: SummaryCard[] | undefined
+  /** The view's Software filter as the backend named it (Platforms and Services, D-53). */
+  software?: SoftwareFilter | null
   of: string
   columns: ColumnDef[]
   settings: ReturnType<typeof useTableSettings>
@@ -130,6 +133,16 @@ export function ListToolbar({
       label: `Criticality: ${label('BusinessCriticality', t.criticality)}`,
       onRemove: () => t.update({ criticality: '', page: '1' }),
     })
+  if (t.software) {
+    // The backend names the product (D-53); until it answers, the ID stands in.
+    const name = software?.product_id === t.software ? software.product_display_name : t.software
+    const version = t.params.version
+    filters.push({
+      key: 'software',
+      label: `Software: ${name}${version ? ` ${version}` : ''}`,
+      onRemove: () => t.update({ software: '', version: '', page: '1' }),
+    })
+  }
   return (
     <>
       {summary ? (
@@ -188,7 +201,7 @@ export function ListToolbar({
 
 /** Nothing yet vs no matches (DESIGN.md §7). */
 export function ListEmpty({ t, nothing }: { t: ListState; nothing: ReactNode }) {
-  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
+  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality || t.software) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
   return <>{nothing}</>
 }
 

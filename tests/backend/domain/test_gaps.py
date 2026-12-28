@@ -138,11 +138,15 @@ def test_gap_counts_match_the_page_and_narrow_by_team():
     )
     view = gaps.missing_data_view(s)
     every = gaps.gap_counts(s, team_id=None)
-    assert (every.support_dates, every.criticality, every.other_dimensions) == (
-        view.support_dates.total,
-        view.criticality.total,
-        view.other_dimensions.total,
-    ) == (3, 2, 1)
+    assert (
+        (every.support_dates, every.criticality, every.other_dimensions)
+        == (
+            view.support_dates.total,
+            view.criticality.total,
+            view.other_dimensions.total,
+        )
+        == (3, 2, 1)
+    )
     assert every.jira_component == view.jira_component.total == 2
     assert every.total == 8
     net = gaps.gap_counts(s, team_id="net")

@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { useHome } from '@/api/queries'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
-import { Headline, PlatformsPanel, RiskByCriticalityPanel, ServicesPanel, SummaryLine, SupportEndsPanel } from '@/components/report/home'
+import { Headline, RiskByCriticalityPanel, ServicesPanel, SummaryLine } from '@/components/report/home'
+import { RoadmapGlancePanel } from '@/components/report/roadmap'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
@@ -11,8 +12,8 @@ import { formatDate } from '@/lib/format'
 
 /**
  * Summary, the leadership view (D-46, D-53): how exposed we are, and when it gets worse. The
- * headline, the summary line, Risk by criticality, then (until M32-M35 replace them) Support ends,
- * Status by service and Platforms most at risk. Every number comes from `GET /report/home`
+ * headline, the summary line, Roadmap at a glance, then Risk by criticality beside Status by
+ * service (until M35 replaces it). Every number comes from `GET /report/home`
  * (domain/home.py); this page only lays it out.
  */
 export function SummaryPage() {
@@ -61,12 +62,11 @@ export function SummaryPage() {
         ) : (
           <div aria-busy className="space-y-4">
             <Skeleton className="h-12 w-full" />
-            <SkeletonBlock lines={8} />
+            <SkeletonBlock lines={4} />
             <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
               <SkeletonBlock lines={8} />
               <SkeletonBlock lines={8} />
             </div>
-            <SkeletonBlock lines={6} />
           </div>
         )
       ) : data.summary.record_count === 0 ? (
@@ -88,12 +88,11 @@ export function SummaryPage() {
         <>
           <Headline headline={data.headline} team_id={state.team_id} />
           <SummaryLine summary={data.summary} team_id={state.team_id} />
+          <RoadmapGlancePanel tiles={data.glance} team_id={state.team_id} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <RiskByCriticalityPanel rows={data.risk_by_criticality} team_id={state.team_id} />
             <ServicesPanel rows={data.services} total={data.service_total} team_id={state.team_id} />
           </div>
-          <SupportEndsPanel data={data.support_ends} />
-          <PlatformsPanel rows={data.platforms} total={data.platform_total} team_id={state.team_id} />
         </>
       )}
     </div>

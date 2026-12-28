@@ -16,11 +16,11 @@ test('Summary opens with the summary line, not the four cards; each number links
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Summary')
   expect(document.title).toBe('Summary | TPS')
   // The search and page are cleared so the list holds what Summary counted.
-  expect(eol).toHaveAttribute('href', '/platforms?status=red&team_id=ops&q=&page=&criticality=')
+  expect(eol).toHaveAttribute('href', '/platforms?status=red&team_id=ops&q=&page=&criticality=&software=&version=')
   // Unknown is only a service here, so it opens the Services page.
   expect(screen.getByRole('link', { name: '1 Unknown: 0 platforms, 1 service' })).toHaveAttribute(
     'href',
-    '/services?status=gray&team_id=ops&q=&page=&criticality=',
+    '/services?status=gray&team_id=ops&q=&page=&criticality=&software=&version=',
   )
   expect(eol.parentElement).toHaveTextContent('of 11 records (8 platforms, 3 services)')
   expect(screen.getByText(/installations have support dates/)).toHaveTextContent('16 of 20 installations have support dates')
@@ -31,24 +31,35 @@ test('Summary opens with the summary line, not the four cards; each number links
   expect(screen.queryByRole('region', { name: /completed work by month/i })).toBeNull()
 })
 
-test('Support ends lists ended versions with months past end, the next 12 months and versions with no date', async () => {
+test('Roadmap at a glance: past end, four quarters and later, each tile a link to the Support roadmap (D-53)', async () => {
+  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
   await ready()
-  const panel = await screen.findByRole('region', { name: /^Support ends/ })
-  const rows = within(panel).getAllByRole('listitem')
-  expect(rows[0]).toHaveTextContent('PostgreSQL 9.0 IRRd')
-  expect(rows[0]).toHaveTextContent('PostgreSQL 9.0: support ended 2015-10-08, 134 mo past end')
-  expect(within(rows[0]).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
-  // Several records read as a count, with the names on hover or focus.
-  expect(rows[1]).toHaveTextContent('CentOS 7.9 2 platforms')
-  expect(within(rows[1]).getByLabelText('irrd-sjc, irrd.iad')).toBeInTheDocument()
-  expect(panel).toHaveTextContent('Next 12 months:OpenShift 4.20 on cul-ops-okd-primary ends 2027-04-21')
-  expect(panel).toHaveTextContent('No support dates:RRDP 1.0')
-  expect(panel).toHaveTextContent('Bars scaled to 36 months')
+  const panel = screen.getByRole('region', { name: /^Roadmap at a glance/ })
+  const tiles = within(panel).getAllByRole('listitem')
+  expect(tiles.map((t) => t.textContent)).toEqual([
+    'Past end10records2 versions',
+    'Q1 20270No support ends',
+    'Q2 20271recordOpenShift 4.20, Apr 21',
+    'Q3 20270No support ends',
+    'Q4 20272recordsPostgreSQL 15, Nov 11 and 1 more',
+    '2028+0No support ends',
+  ])
+  const past = within(panel).getByRole('link', { name: 'Past end: 10 records (8 platforms, 2 services). 2 versions' })
+  expect(past).toHaveAttribute('href', '/priorities?team_id=ops#support-roadmap')
+  expect(within(tiles[0]).getByText('10')).toHaveClass('text-error')
+  expect(within(tiles[2]).getByText('1')).toHaveClass('text-warning')
+  expect(within(panel).getByRole('link', { name: 'Support roadmap on Priorities' })).toHaveAttribute(
+    'href',
+    '/priorities?team_id=ops#support-roadmap',
+  )
+  // D-53: Support ends and Platforms most at risk are gone.
+  expect(screen.queryByRole('region', { name: /^Support ends/ })).toBeNull()
+  expect(screen.queryByRole('region', { name: /^Platforms most at risk/ })).toBeNull()
 })
 
-test('Status by service and Platforms most at risk show the backend\'s top 5 with their facts and totals', async () => {
+test('Status by service shows the backend\'s top 5 with their facts and total', async () => {
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
   await ready()
@@ -58,18 +69,7 @@ test('Status by service and Platforms most at risk show the backend\'s top 5 wit
   expect(within(services).getByRole('img', { name: 'Software: 2 EOL, 1 Unknown' })).toBeInTheDocument()
   expect(services).toHaveTextContent('2 EOL (PostgreSQL 9.0, Python 3.9), oldest ended 2015-10-08')
   expect(services).toHaveTextContent('17 tickets, 4 unplanned')
-  expect(within(services).getByRole('link', { name: 'All 1 shown' })).toHaveAttribute('href', '/services?status=&team_id=&q=&page=&criticality=')
-
-  const platforms = screen.getByRole('region', { name: /^Platforms most at risk/ })
-  expect(within(platforms).getByRole('link', { name: 'Top 1 of 8, all on Platforms' })).toHaveAttribute(
-    'href',
-    '/platforms?status=&team_id=&q=&page=&criticality=',
-  )
-  const [, row] = within(platforms).getAllByRole('row')
-  expect(within(row).getByRole('link', { name: 'irrd.iad' })).toHaveAttribute('href', '/platforms/irrd.iad')
-  expect(within(row).getByLabelText('Support ends: EOL 2024-06-30')).toBeInTheDocument()
-  expect(row).toHaveTextContent('2 EOLCentOS 7.9, Docker 26.1')
-  expect(within(row).getByLabelText('8 tickets, 3 unplanned')).toHaveTextContent('8 (3)')
+  expect(within(services).getByRole('link', { name: 'All 1 shown' })).toHaveAttribute('href', '/services?status=&team_id=&q=&page=&criticality=&software=&version=')
 })
 
 test('empty states: nothing yet, no matches for a team, failed with Retry', async () => {
@@ -139,15 +139,15 @@ test('Risk by criticality counts records by criticality and band; each count ope
   // A mixed cell opens Platforms (as the summary line does); its name gives both counts.
   expect(within(panel).getByRole('link', { name: '2 Critical EOL: 1 platform, 1 service' })).toHaveAttribute(
     'href',
-    '/platforms?status=red&team_id=ops&q=&page=&criticality=critical',
+    '/platforms?status=red&team_id=ops&q=&page=&criticality=critical&software=&version=',
   )
   expect(within(panel).getByRole('link', { name: '1 Critical Unknown: 0 platforms, 1 service' })).toHaveAttribute(
     'href',
-    '/services?status=gray&team_id=ops&q=&page=&criticality=critical',
+    '/services?status=gray&team_id=ops&q=&page=&criticality=critical&software=&version=',
   )
   expect(within(panel).getByRole('link', { name: '1 Moderate Supported: 1 platform, 0 services' })).toHaveAttribute(
     'href',
-    '/platforms?status=green&team_id=ops&q=&page=&criticality=moderate',
+    '/platforms?status=green&team_id=ops&q=&page=&criticality=moderate&software=&version=',
   )
   // Zero is muted text, never a link.
   expect(within(rows[3]).queryByRole('link')).toBeNull()

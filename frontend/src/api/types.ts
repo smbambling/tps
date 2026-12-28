@@ -115,6 +115,8 @@ export interface SoftwareProductDraft {
   newest_line_only: boolean
   /** Required with `newest_line_only`: the project's support policy. */
   newest_line_policy_url: string | null
+  /** D-53: a container orchestration product; the Support roadmap groups platforms by it. */
+  orchestration: boolean
   manual_lifecycle: ManualLifecycleEntry[]
   chart_repo_url: string | null
   chart_name: string | null
@@ -492,11 +494,19 @@ export interface Page {
   total: number
 }
 
+/** D-53: the list pages' Software filter, named by the backend. */
+export interface SoftwareFilter {
+  product_id: string
+  product_display_name: string
+  version: string | null
+}
+
 export interface PlatformsView {
   meta: SnapshotMeta
   summary: SummaryCard[]
   status: SummaryStatus | null
   criticality: string | null
+  software: SoftwareFilter | null
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -509,6 +519,7 @@ export interface ServicesView {
   summary: SummaryCard[]
   status: SummaryStatus | null
   criticality: string | null
+  software: SoftwareFilter | null
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -977,24 +988,61 @@ export interface RecordRef {
   display_name: string
 }
 
-export interface SupportVersion {
+/** D-53: one product version (major.minor) in a Support roadmap cell or glance tile. */
+export interface RoadmapVersion {
   product_id: string
   product_display_name: string
   version: string | null
   support_ends_band: SupportEndsBand
   support_end_date: string | null
   months_past_end: number | null
+  /** Platforms of the row (platform rows), instances (service rows), records (tiles). */
+  record_count: number
+}
+
+export interface RoadmapQuarter {
+  label: string
+  first_day: string
+  last_day: string
+}
+
+export type RoadmapRowKind = 'service' | 'os' | 'orchestration' | 'other'
+
+export interface RoadmapRow {
+  kind: RoadmapRowKind
+  /** Service ID, product ID, or `other`. */
+  key: string
+  label: string
+  business_criticality: string | null
   records: RecordRef[]
+  /** Service rows: versions past end. Platform rows: platforms with any. */
+  past_end_count: number
+  oldest_months_past_end: number | null
+  no_date_count: number
+  past_end: RoadmapVersion[]
+  /** One list per `SupportRoadmap.quarters`. */
+  quarters: RoadmapVersion[][]
+  later: RoadmapVersion[]
+}
+
+/** Support roadmap (D-53), on Priorities. */
+export interface SupportRoadmap {
+  quarters: RoadmapQuarter[]
+  later_label: string
+  services: RoadmapRow[]
+  platforms: RoadmapRow[]
   platform_count: number
   service_count: number
 }
 
-export interface HomeSupportEnds {
-  ended: SupportVersion[]
-  upcoming: SupportVersion[]
-  no_date: SupportVersion[]
-  upcoming_months: number
-  scale_months: number
+/** Roadmap at a glance (D-53), on Summary: records, each once. */
+export interface GlanceTile {
+  kind: 'past_end' | 'quarter' | 'later'
+  label: string
+  record_count: number
+  platform_count: number
+  service_count: number
+  versions: RoadmapVersion[]
 }
 
 export interface WorkMonth {
@@ -1065,11 +1113,10 @@ export interface HomeView {
   summary: HomeSummary
   /** Critical, High, Moderate, Low, then Not assessed. */
   risk_by_criticality: RiskRow[]
-  support_ends: HomeSupportEnds
+  /** Past end, the roadmap's four quarters, then later. */
+  glance: GlanceTile[]
   services: HomeRecordRow[]
   service_total: number
-  platforms: HomeRecordRow[]
-  platform_total: number
 }
 
 /** D-53: Missing data's counts for the team. */
@@ -1094,6 +1141,7 @@ export interface PrioritiesView {
   focus_count: number
   focus_page: Page
   focus_groups: FocusGroup[]
+  roadmap: SupportRoadmap
 }
 
 export interface PrioritiesParams {

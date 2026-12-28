@@ -602,3 +602,24 @@ test('Platforms and Services filter by criticality (D-53): a removable chip, sen
   expect(await screen.findByRole('menuitemradio', { name: 'Any status' })).toBeInTheDocument()
   expect(screen.queryByRole('menuitemradio', { name: 'Any criticality' })).toBeNull()
 })
+
+test('Platforms and Services filter by software (D-53): the backend names it in a removable chip; Clear all clears it', async () => {
+  const api = mockApi({
+    'GET /report/overview/platforms': (c) => ({
+      ...view,
+      software: c.params.get('software')
+        ? { product_id: 'openshift', product_display_name: 'OpenShift', version: c.params.get('version') }
+        : null,
+    }),
+    'GET /report/home': () => homeView(),
+  })
+  renderApp('/platforms?software=openshift&version=4.20')
+  await screen.findByRole('table')
+  const p = api.find('GET', '/report/overview/platforms').at(-1)!.params
+  expect([p.get('software'), p.get('version')]).toEqual(['openshift', '4.20'])
+  const active = screen.getByLabelText('Active filters')
+  expect(await within(active).findByText('Software: OpenShift 4.20')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Remove filter Software: OpenShift 4.20' }))
+  const last = api.find('GET', '/report/overview/platforms').at(-1)!.params
+  expect([last.get('software'), last.get('version')]).toEqual([null, null])
+})

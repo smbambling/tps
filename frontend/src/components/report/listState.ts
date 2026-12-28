@@ -10,8 +10,18 @@ export const LIST_PAGES: readonly ListPage[] = ['platforms', 'services', 'softwa
 /** D-47: one team filter for the three list pages; changing it sends each back to page 1. */
 export const LIST_TEAM: SharedViewState = { key: 'lists', fields: ['team_id'], pages: LIST_PAGES, reset: ['page'] }
 
-export const LIST_DEFAULTS = { q: '', team_id: '', status: '', criticality: '', page: '1', open: '', sort: '' }
-export const LIST_CLEARED = { q: '', team_id: '', status: '', criticality: '', page: '1' }
+export const LIST_DEFAULTS = {
+  q: '',
+  team_id: '',
+  status: '',
+  criticality: '',
+  software: '',
+  version: '',
+  page: '1',
+  open: '',
+  sort: '',
+}
+export const LIST_CLEARED = { q: '', team_id: '', status: '', criticality: '', software: '', version: '', page: '1' }
 /** The status filter's values: the cards' four, then Supported (no card; D-53). */
 export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray', 'green']
 /** Business criticality, for the Platforms and Services filter (D-53). */
@@ -24,14 +34,18 @@ export function useListState(page: ListPage) {
   const status = STATUSES.includes(state.status as SummaryStatus) ? (state.status as SummaryStatus) : undefined
   // Software has no criticality (D-53).
   const criticality = page !== 'software' && CRITICALITIES.includes(state.criticality) ? state.criticality : undefined
+  // Software (D-53, from the Support roadmap): a product, optionally its version line.
+  const software = page !== 'software' && state.software ? state.software : undefined
   const params = {
     team_id: state.team_id || undefined,
     page: Number(state.page) || 1,
     status,
     q: state.q.trim() || undefined,
     criticality,
+    software,
+    version: software && state.version ? state.version : undefined,
   }
-  return { state, update, open, toggle, params, status, criticality, page }
+  return { state, update, open, toggle, params, status, criticality, software, page }
 }
 
 export type ListState = ReturnType<typeof useListState>

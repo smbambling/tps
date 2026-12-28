@@ -161,6 +161,7 @@ class SnapshotProduct(StrictModel):
     chart_page_url: str | None = None
     # D-44 point 8: "Supported: newest release line only", with the project's policy link.
     newest_line_policy_url: str | None = None
+    orchestration: bool = False  # D-53: the Support roadmap groups platforms by it
 
 
 class ReportRollup(StrictModel):

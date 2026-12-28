@@ -26,6 +26,7 @@ const PRODUCT = {
   old_lines_maintained: false,
   newest_line_only: false,
   newest_line_policy_url: null,
+  orchestration: false,
   manual_lifecycle: [
     { version_line: '7', phase: null, maintenance_from: null, support_end_date: '2028-06-30', source_url: null, note: null },
   ],
@@ -45,6 +46,7 @@ const BLANK_DRAFT = {
   old_lines_maintained: false,
   newest_line_only: false,
   newest_line_policy_url: null,
+  orchestration: false,
   manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
@@ -418,4 +420,31 @@ test('a narrow catalog hides Type, and only Type, when that is enough; a table t
     if (container) Object.defineProperty(HTMLElement.prototype, 'clientWidth', container)
     if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offset)
   }
+})
+
+test('Details marks software as Orchestration (D-53); saving previews it with the revision', async () => {
+  const docker = { ...PRODUCT, product_id: 'docker', display_name: 'Docker', lifecycle_source: 'endoflife:docker-engine', manual_lifecycle: [] }
+  const api = mockApi({
+    'GET /products': () => [docker],
+    'GET /catalog/summary': () => [ENTRY],
+    'POST /changes/preview': () => ({ ...PREVIEW, target_id: 'docker', diffs: [{ path: 'orchestration', change_type: 'modified', old_value: false, new_value: true }] }),
+    'POST /changes/save': () => ({ ...SAVED, target_id: 'docker', revision: 3 }),
+  })
+  renderApp('/catalog/docker')
+  const box = await screen.findByRole('checkbox', { name: /^Orchestration/ })
+  expect(box).not.toBeChecked()
+  await userEvent.click(box)
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
+  const body = api.find('POST', '/changes/preview')[0].body as { base_revision: number; payload: { orchestration: boolean } }
+  expect([body.base_revision, body.payload.orchestration]).toEqual([2, true])
+})
+
+test('a Helm chart has no Orchestration flag', async () => {
+  const chart = { ...PRODUCT, product_id: 'kps', display_name: 'kube-prometheus-stack', package_type: 'helm-chart', lifecycle_source: null, manual_lifecycle: [] }
+  mockApi({ 'GET /products': () => [chart], 'GET /catalog/summary': () => [ENTRY] })
+  renderApp('/catalog/kps')
+  await screen.findByRole('heading', { name: 'kube-prometheus-stack' })
+  expect(screen.queryByRole('checkbox', { name: /^Orchestration/ })).toBeNull()
 })

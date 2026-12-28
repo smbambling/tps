@@ -36,6 +36,7 @@ from tps.schemas.report import (
     ServiceSoftwareCounts,
     ServicesView,
     SnapshotMeta,
+    SoftwareFilter,
     SoftwareRow,
     SoftwareUsage,
     SoftwareView,
@@ -74,6 +75,43 @@ def _criticality_ok(
 ) -> bool:
     """D-53: Summary's Risk by criticality opens the list at one criticality."""
     return criticality is None or r.assessment.business_criticality == criticality
+
+
+def version_label(i: EvaluatedInstallation) -> str | None:
+    """major.minor of the recorded version (no leading v), else the version as recorded."""
+    if i.recorded_version is None:
+        return None
+    line = policy.minor_line(i.recorded_version.strip().removeprefix("v"))
+    return f"{line[0]}.{line[1]}" if line else i.recorded_version.strip().removeprefix("v")
+
+
+def version_name(i: EvaluatedInstallation) -> str:
+    v = version_label(i)
+    return f"{i.product_display_name} {v}" if v else i.product_display_name
+
+
+def _software_ok(
+    installations: Iterable[EvaluatedInstallation], software: SoftwareFilter | None
+) -> bool:
+    """D-53: the Support roadmap opens a list at one product (optionally its version
+    line, major.minor). A record's own installations only, never its host's."""
+    return software is None or any(
+        i.product_id == software.product_id
+        and (software.version is None or version_label(i) == software.version)
+        for i in installations
+    )
+
+
+def software_filter(
+    snap: ReportSnapshot, product_id: str | None, version: str | None
+) -> SoftwareFilter | None:
+    """The list pages' Software filter, named from the catalog (the chip's text)."""
+    if not product_id:
+        return None
+    name = next((p.display_name for p in snap.products if p.product_id == product_id), product_id)
+    return SoftwareFilter(
+        product_id=product_id, product_display_name=name, version=(version or "").strip() or None
+    )
 
 
 def matches(q: str | None, *texts: str) -> bool:
@@ -344,13 +382,16 @@ def platforms_view(
     status: SummaryStatus | None = None,
     q: str | None = None,
     criticality: BusinessCriticality | None = None,
+    software: SoftwareFilter | None = None,
 ) -> PlatformsView:
     platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
     records = [platform_record(p) for p in platforms]
     shown = [
         p
         for p in filter_status(platforms, records, status)
-        if matches(q, *platform_texts(p)) and _criticality_ok(p, criticality)
+        if matches(q, *platform_texts(p))
+        and _criticality_ok(p, criticality)
+        and _software_ok(p.installations, software)
     ]
     pg, rows = paginate(shown, page, page_size)
     return PlatformsView(
@@ -358,6 +399,7 @@ def platforms_view(
         summary=summary_cards(records),
         status=status,
         criticality=criticality,
+        software=software,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
         focus_count=home_focus_count(snap, team_id=team_id),
@@ -391,13 +433,16 @@ def services_view(
     status: SummaryStatus | None = None,
     q: str | None = None,
     criticality: BusinessCriticality | None = None,
+    software: SoftwareFilter | None = None,
 ) -> ServicesView:
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     records = [service_record(s) for s in services]
     shown = [
         s
         for s in filter_status(services, records, status)
-        if matches(q, *service_texts(s)) and _criticality_ok(s, criticality)
+        if matches(q, *service_texts(s))
+        and _criticality_ok(s, criticality)
+        and _software_ok((i for inst in s.instances for i in inst.installations), software)
     ]
     pg, rows = paginate(shown, page, page_size)
     return ServicesView(
@@ -405,6 +450,7 @@ def services_view(
         summary=summary_cards(records),
         status=status,
         criticality=criticality,
+        software=software,
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
             i for s in services for inst in s.instances for i in inst.installations

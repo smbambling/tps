@@ -32,6 +32,7 @@ export function PlatformsPage() {
         t={t}
         meta={data?.meta}
         summary={data?.summary}
+        software={data?.software}
         of="platforms"
         columns={OWNER_COLUMNS}
         settings={settings}

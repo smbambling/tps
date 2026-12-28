@@ -5,6 +5,7 @@ import { usePriorities } from '@/api/queries'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
 import { DataGapsLine } from '@/components/report/home'
+import { SupportRoadmapPanel } from '@/components/report/roadmap'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
@@ -14,9 +15,9 @@ import { formatDate } from '@/lib/format'
 const DEFAULTS = { team_id: '', focus_all: '', focus_page: '1', focus_expanded: '' }
 
 /**
- * Priorities (D-53): what to fix first, and how. The data gaps line, then Where to focus (the first
- * five records, "Show all N" for the rest, paged at ten). The Support roadmap and Upgrades due join
- * in M32 and M33. Every number comes from `GET /report/priorities` (domain/priorities.py).
+ * Priorities (D-53): what to fix first, and how. The data gaps line, the Support roadmap, then Where
+ * to focus (the first five records, "Show all N" for the rest, paged at ten). Upgrades due joins in
+ * M33. Every number comes from `GET /report/priorities` (domain/priorities.py).
  */
 export function PrioritiesPage() {
   const [state, update] = usePreservedViewState('priorities', DEFAULTS)
@@ -70,6 +71,7 @@ export function PrioritiesPage() {
           <div aria-busy className="space-y-4">
             <Skeleton className="h-10 w-full" />
             <SkeletonBlock lines={8} />
+            <SkeletonBlock lines={8} />
           </div>
         )
       ) : data.record_count === 0 ? (
@@ -90,6 +92,7 @@ export function PrioritiesPage() {
       ) : (
         <>
           <DataGapsLine gaps={data.gaps} />
+          <SupportRoadmapPanel data={data.roadmap} team_id={state.team_id} />
           <WhereToFocus
             groups={data.focus_groups}
             count={data.focus_count}
@@ -106,7 +109,7 @@ export function PrioritiesPage() {
   )
 }
 
-/** A link such as Summary's headline lands on `#where-to-focus`: scroll there once the page has loaded. */
+/** Summary's headline lands on `#where-to-focus`, its glance tiles on `#support-roadmap`: scroll there once loaded. */
 function useHashScroll(ready: boolean) {
   const { hash, key } = useLocation()
   const done = useRef('')

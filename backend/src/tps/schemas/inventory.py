@@ -60,6 +60,9 @@ class SoftwareProductDraft(StrictModel):
     # entered by hand); each line ends when the next line's first stable release ships.
     newest_line_only: bool = False
     newest_line_policy_url: str | None = None
+    # D-53: a container orchestration product (OpenShift, Docker, K3s); the Support
+    # roadmap groups platforms by it, as by their OS layer product.
+    orchestration: bool = False
     manual_lifecycle: list[ManualLifecycleEntry] = Field(default_factory=list)
     chart_repo_url: str | None = None
     chart_name: str | None = None

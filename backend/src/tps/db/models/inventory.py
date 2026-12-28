@@ -49,6 +49,7 @@ class SoftwareProductRow(AuditMixin, Base):
     old_lines_maintained: Mapped[bool] = mapped_column(default=False, server_default="false")
     newest_line_only: Mapped[bool] = mapped_column(default=False, server_default="false")
     newest_line_policy_url: Mapped[str | None] = mapped_column(Text)
+    orchestration: Mapped[bool] = mapped_column(default=False, server_default="false")
     manual_lifecycle: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )

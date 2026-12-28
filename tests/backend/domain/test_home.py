@@ -11,7 +11,6 @@ from test_report_views import EV, fixture
 from tps.domain import home, report
 from tps.schemas.snapshot import ReportSnapshot
 
-
 CRIT = {"business_criticality": "critical"}
 
 
@@ -32,38 +31,6 @@ def test_summary_line_counts_records_by_status_and_installations_with_dates():
     # 3 OS layers; IRRD: the shared set (db + its runtime) once for two instances, iad (db, web).
     assert h.summary.installation_count == 7
     assert h.summary.dated_installation_count == 6  # nginx 1.20 is EOL with no date
-
-
-def test_support_ends_lists_versions_oldest_first_with_months_past_end():
-    se = home.home_view(fixture(), team_id=None).support_ends
-    assert [
-        (v.product_display_name, v.version, v.support_end_date, v.months_past_end) for v in se.ended
-    ] == [
-        ("PostgreSQL", "10.4", date(2022, 11, 10), 42),
-        ("RHEL", "7.9", date(2024, 6, 30), 23),
-    ]
-    [pg, _] = se.ended
-    # Two instances on one shared set: one service, named once.
-    assert [(r.kind, r.display_name) for r in pg.records] == [("service", "IRRD")]
-    assert [(v.product_display_name, v.support_end_date) for v in se.upcoming] == [
-        ("RHEL", date(2026, 9, 30))
-    ]
-    assert se.upcoming[0].months_past_end is None  # 15.2 ends in 2027-11, past 12 months
-    assert [(v.product_display_name, v.version) for v in se.no_date] == [("nginx", "1.20")]
-    assert (se.upcoming_months, se.scale_months) == (12, 36)
-
-
-def test_support_ends_groups_a_version_across_records_by_major_minor():
-    s = snap(
-        [
-            platform("a-vm", [inst("os", "rhel", "7.9.2", is_os_layer=True)]),
-            platform("b-vm", [inst("os", "rhel", "v7.9", is_os_layer=True)]),
-        ],
-        evidence=EV,
-    )
-    [v] = home.home_view(s, team_id=None).support_ends.ended
-    assert (v.version, v.platform_count, v.service_count) == ("7.9", 2, 0)
-    assert [r.record_id for r in v.records] == ["a-vm", "b-vm"]
 
 
 def _work_snap():
@@ -133,20 +100,13 @@ def test_records_carry_software_counts_eol_versions_and_last_12_months_tickets()
         1,
     )
     assert (irrd.ticket_count, irrd.unplanned_count) == (2, 1)  # A-1, A-2
-    old = next(p for p in h.platforms if p.record_id == "old-vm")
-    assert (old.ticket_count, old.unplanned_count) == (3, 0)  # A-2, A-3, A-4
-    assert (old.support_ends_band, old.earliest_support_end_date) == (
-        "red",
-        date(2024, 6, 30),
-    )
-    assert old.eol_versions == ["RHEL 7.9"] and old.instance_count == 0
 
 
 def test_team_filter_narrows_every_panel():
     h = home.home_view(_work_snap(), team_id="net")
-    assert [p.record_id for p in h.platforms] == ["net-vm"] and h.services == []
-    assert (h.platform_total, h.service_total, h.summary.record_count) == (1, 0, 1)
-    assert h.support_ends.ended == []
+    assert h.services == []
+    assert (h.service_total, h.summary.record_count) == (0, 1)
+    assert h.glance[0].record_count == 0  # net-vm runs RHEL 9.4
     assert report.completed_work(_work_snap(), team_id="net").by_month.ticket_count == 0
     assert report.completed_work(_work_snap(), team_id=None).by_month.ticket_count == 4
 
@@ -192,16 +152,17 @@ def test_risk_by_criticality_counts_records_by_criticality_and_band():
     assert sum(r.count for r in rows) == home.home_view(s, team_id=None).summary.record_count
 
 
-def test_top_five_in_report_order_with_totals():
-    platforms = [
-        platform(f"vm{k}", [inst("os", "rhel", v, is_os_layer=True)])
-        for k, v in enumerate(["9.4", "7.9", "8.10", "9.4", "7.9", "9.4", "8.10"])
+def test_top_five_services_in_report_order_with_totals():
+    versions = ["15.2", "10.4", "15.2", "15.2", "10.4", "15.2", "15.2"]
+    services = [
+        service(f"s{k}", {f"p{k}": [inst("db", "postgresql", v)]}, [(f"i{k}", "vm", f"p{k}")])
+        for k, v in enumerate(versions)
     ]
-    s = snap(platforms, evidence=EV)
+    s = snap([platform("vm")], services, evidence=EV)
     h = home.home_view(s, team_id=None)
-    assert h.platform_total == 7 and len(h.platforms) == home.TOP_RECORDS == 5
-    assert [p.record_id for p in h.platforms] == [p.platform_id for p in s.platforms[:5]]
-    assert [p.support_ends_band for p in h.platforms][:2] == ["red", "red"]
+    assert h.service_total == 7 and len(h.services) == home.TOP_RECORDS == 5
+    assert [r.record_id for r in h.services] == [r.service_id for r in s.services[:5]]
+    assert [r.support_ends_band for r in h.services][:2] == ["red", "red"]
 
 
 def test_a_snapshot_stored_before_m25_is_rebuilt():

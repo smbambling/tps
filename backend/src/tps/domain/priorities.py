@@ -1,13 +1,14 @@
 """Priorities (D-53): what to fix first, and how. Pure.
 
-The data gaps line (Missing data's counts for the team) and Where to focus: records
+The data gaps line (Missing data's counts for the team), the Support roadmap
+(`domain/support_roadmap.py`) and Where to focus: records
 grouped by first rule (D-51), the first 5, or every record paged at 10 once "Show all"
 is on. Counts and dates only (CLAUDE.md).
 """
 
 from collections import Counter
 
-from tps.domain import focus, gaps, report
+from tps.domain import focus, gaps, report, support_roadmap
 from tps.schemas.report import PrioritiesView
 from tps.schemas.snapshot import ReportSnapshot
 
@@ -41,4 +42,5 @@ def priorities_view(
         focus_count=len(shown),
         focus_page=pg,
         focus_groups=focus.groups(rows, totals),
+        roadmap=support_roadmap.support_roadmap(snap, team_id=team_id),
     )

@@ -39,6 +39,7 @@ const BLANK: SoftwareProductDraft = {
   old_lines_maintained: false,
   newest_line_only: false,
   newest_line_policy_url: null,
+  orchestration: false,
   manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
@@ -205,8 +206,8 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     {
       ...TABS[0],
       changed: !same(
-        [draft.package_type, draft.display_name, draft.purpose, draft.product_id, draft.chart_repo_url, draft.chart_name],
-        [initial.package_type, initial.display_name, initial.purpose, initial.product_id, initial.chart_repo_url, initial.chart_name],
+        [draft.package_type, draft.display_name, draft.purpose, draft.product_id, draft.chart_repo_url, draft.chart_name, draft.orchestration],
+        [initial.package_type, initial.display_name, initial.purpose, initial.product_id, initial.chart_repo_url, initial.chart_name, initial.orchestration],
       ),
     },
     { ...TABS[1], changed: dirty },
@@ -316,6 +317,22 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
             />
             {isChart && !fromArtifactHub && <ChartRepoFields draft={draft} set={set} />}
           </div>
+          {!isChart && (
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox
+                className="mt-0.5"
+                checked={draft.orchestration}
+                onCheckedChange={(c) => set({ orchestration: c === true })}
+              />
+              <span>
+                <span className="font-medium">Orchestration</span>
+                <span className="block text-xs text-text-muted">
+                  Runs containers on a platform, such as OpenShift, Docker or K3s. The Support roadmap groups platforms by
+                  it, as by their OS.
+                </span>
+              </span>
+            </label>
+          )}
           {isChart && fromArtifactHub && <FromArtifactHub draft={draft} />}
           {creating && !isChart && <EndoflifeMatch draft={draft} set={set} />}
           {creating && isChart && !fromArtifactHub && (

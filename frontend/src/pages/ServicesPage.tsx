@@ -39,6 +39,7 @@ export function ServicesPage() {
         t={t}
         meta={data?.meta}
         summary={data?.summary}
+        software={data?.software}
         of="services"
         columns={SERVICE_COLUMNS}
         settings={settings}

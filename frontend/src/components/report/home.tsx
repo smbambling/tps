@@ -9,20 +9,18 @@ import type {
   WorkByMonth,
   HomeRecordRow,
   HomeSummary,
-  HomeSupportEnds,
   ReportRollup,
   SummaryStatus,
   SupportEndsBand,
-  SupportVersion,
   WorkMixEntry,
 } from '@/api/types'
-import { CellTip, NameLink } from '@/components/page/CellTip'
-import { formatDate, formatMonth, formatMonthRange, plural } from '@/lib/format'
+import { NameLink } from '@/components/page/CellTip'
+import { formatMonth, formatMonthRange, plural } from '@/lib/format'
 import { itemHref, listHref, MISSING_DATA, prioritiesHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
-import { BandIcon, ColumnHeader } from './badges'
-import { StatusIcon, StatusText } from './Status'
+import { ColumnHeader } from './badges'
+import { StatusIcon } from './Status'
 import { BAND_TONE, WORK_FILL } from './statusTone'
 import { UpdateIcon } from './SummaryCards'
 import { TOOLTIPS, type Tip } from './tooltips'
@@ -226,90 +224,6 @@ export function DataGapsLine({ gaps }: { gaps: DataGaps }) {
   )
 }
 
-// --- Support ends ---
-
-function versionName(v: SupportVersion): string {
-  return v.version ? `${v.product_display_name} ${v.version}` : v.product_display_name
-}
-
-/** "IRRd" (a link) for one record, else "4 platforms" with the names on hover. */
-function Where({ v }: { v: SupportVersion }) {
-  if (v.records.length === 1) {
-    const r = v.records[0]
-    return (
-      <Link className="text-text-muted hover:underline" to={itemHref(r.kind, r.record_id)}>
-        {r.display_name}
-      </Link>
-    )
-  }
-  const text =
-    v.service_count === 0
-      ? plural(v.platform_count, 'platform')
-      : v.platform_count === 0
-        ? plural(v.service_count, 'service')
-        : `${plural(v.platform_count, 'platform')}, ${plural(v.service_count, 'service')}`
-  return (
-    <CellTip inline text={v.records.map((r) => r.display_name).join(', ')} className="text-text-muted">
-      {text}
-    </CellTip>
-  )
-}
-
-export function SupportEndsPanel({ data }: { data: HomeSupportEnds }) {
-  return (
-    <Panel id="home-support-ends" title="Support ends" tip={TOOLTIPS.homeSupportEnds} aside="Months past end of support, by product version">
-      {data.ended.length === 0 ? (
-        <p className="text-sm text-text-muted">No product version is past its end of support.</p>
-      ) : (
-        <ul className="grid grid-cols-[minmax(0,15rem)_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 text-sm">
-          {data.ended.map((v) => {
-            const months = v.months_past_end ?? 0
-            const width = Math.max(2, Math.round((Math.min(months, data.scale_months) / data.scale_months) * 100))
-            return (
-              <li key={`${v.product_id}:${v.version}`} className="contents">
-                <span className="min-w-0 truncate">
-                  <span className="font-medium">{versionName(v)}</span> <Where v={v} />
-                </span>
-                <span aria-hidden className="h-3 rounded-sm bg-error" style={{ width: `${width}%` }} />
-                <span className="text-right font-mono text-xs tabular-nums">
-                  <span className="sr-only">
-                    {versionName(v)}: support ended {formatDate(v.support_end_date)},{' '}
-                  </span>
-                  {months} mo
-                  <span className="sr-only"> past end</span>
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      <div className="flex flex-col gap-1 border-t pt-3 text-xs">
-        <p className="flex flex-wrap items-center gap-x-2">
-          <StatusIcon tone="warning" />
-          <span className="font-medium">Next {data.upcoming_months} months:</span>
-          {data.upcoming.length === 0 ? (
-            <span className="text-text-muted">no support ends</span>
-          ) : (
-            data.upcoming.map((v, n) => (
-              <span key={`${v.product_id}:${v.version}`}>
-                {versionName(v)} on <Where v={v} /> ends{' '}
-                <span className="font-mono tabular-nums">{formatDate(v.support_end_date)}</span>
-                {n < data.upcoming.length - 1 && ','}
-              </span>
-            ))
-          )}
-        </p>
-        <p className="flex flex-wrap items-center gap-x-2 text-text-muted">
-          <StatusIcon tone="neutral" />
-          <span>No support dates:</span>
-          <span>{data.no_date.length === 0 ? 'none' : data.no_date.map(versionName).join(', ')}</span>
-        </p>
-        {data.ended.length > 0 && <p className="text-text-muted">Bars scaled to {data.scale_months} months</p>}
-      </div>
-    </Panel>
-  )
-}
-
 // --- Completed work by month ---
 
 const WORK_ORDER: WorkMixEntry['work_type'][] = ['unplanned', 'maintenance', 'feature', 'unspecified']
@@ -395,7 +309,7 @@ export function CompletedWorkPanel({ data }: { data: WorkByMonth }) {
   )
 }
 
-// --- Status by service, Platforms most at risk ---
+// --- Status by service (until M35) ---
 
 const BANDS: [SupportEndsBand, keyof ReportRollup][] = [
   ['red', 'red_count'],
@@ -506,113 +420,3 @@ export function ServicesPanel({ rows, total, team_id }: { rows: HomeRecordRow[];
 
 const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-xl:px-2'
 const TD = 'h-10 truncate border-t px-3 @max-xl:px-2'
-// Below 36rem the Team column hides to fit (DESIGN §4); a note under the table says so.
-const TEAM = '@max-xl:hidden'
-
-export function PlatformsPanel({ rows, total, team_id }: { rows: HomeRecordRow[]; total: number; team_id: string }) {
-  const { label } = useLabels()
-  return (
-    <Panel
-      id="home-platforms"
-      title="Platforms most at risk"
-      tip={TOOLTIPS.homePlatforms}
-      className="p-0 pt-4 [&>div:first-child]:px-4"
-      aside={
-        total > 0 && (
-          <Link className="text-primary hover:underline" to={listHref('platforms', { team_id })}>
-            {topLink(rows.length, total, 'Platforms')}
-          </Link>
-        )
-      }
-    >
-      {rows.length === 0 ? (
-        <p className="px-4 pb-4 text-sm text-text-muted">No platforms.</p>
-      ) : (
-        <div className="@container">
-        <table className="w-full table-fixed text-[13px]">
-          <colgroup>
-            <col className="w-[22%] @max-xl:w-[26%]" />
-            <col className={cn('w-[14%]', TEAM)} />
-            <col className="w-[22%] @max-xl:w-[35%]" />
-            <col />
-            <col className="w-[13%] @max-xl:w-[15%]" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col" className={TH}>
-                Platform
-              </th>
-              <th scope="col" className={cn(TH, TEAM)}>
-                Team
-              </th>
-              <th scope="col" className={TH}>
-                <ColumnHeader tip={TOOLTIPS.supportEnds}>Support ends</ColumnHeader>
-              </th>
-              <th scope="col" className={TH}>
-                <ColumnHeader tip={TOOLTIPS.software}>Software</ColumnHeader>
-              </th>
-              <th scope="col" className={cn(TH, 'text-right')}>
-                <ColumnHeader tip={TOOLTIPS.homeWork}>Tickets</ColumnHeader>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const band = label('SupportEndsBand', r.support_ends_band)
-              const eol = r.software.red_count
-              const software =
-                eol > 0
-                  ? `${eol} EOL: ${r.eol_versions.join(', ')}`
-                  : BANDS.filter(([, k]) => r.software[k] > 0)
-                      .map(([b, k]) => `${r.software[k]} ${label('SupportEndsBand', b)}`)
-                      .join(', ') || 'No software'
-              return (
-                <tr key={r.record_id} className="hover:bg-surface-muted">
-                  <th scope="row" className={cn(TD, 'text-left font-medium')}>
-                    <NameLink to={itemHref('platform', r.record_id)}>{r.display_name}</NameLink>
-                    <span className="sr-only @xl:hidden">Team: {r.team_name}</span>
-                  </th>
-                  <td className={cn(TD, 'text-text-muted', TEAM)}>
-                    <CellTip text={r.team_name}>{r.team_name}</CellTip>
-                  </td>
-                  <td className={TD}>
-                    <span className="inline-flex items-center gap-1.5" aria-label={`Support ends: ${band} ${formatDate(r.earliest_support_end_date)}`}>
-                      <BandIcon band={r.support_ends_band} />
-                      <span aria-hidden className="font-medium">
-                        {band}
-                      </span>
-                      <span aria-hidden className="font-mono text-xs text-text-muted tabular-nums">
-                        {r.earliest_support_end_date ?? 'No date'}
-                      </span>
-                    </span>
-                  </td>
-                  <td className={TD}>
-                    <CellTip text={software}>
-                      {eol > 0 ? (
-                        <>
-                          <StatusText tone="error" className="mr-1.5">
-                            <span className="font-mono tabular-nums">{eol}</span> EOL
-                          </StatusText>
-                          <span className="text-text-muted">{r.eol_versions.join(', ')}</span>
-                        </>
-                      ) : (
-                        <span className="text-text-muted">{software}</span>
-                      )}
-                    </CellTip>
-                  </td>
-                  <td className={cn(TD, 'text-right font-mono tabular-nums')}>
-                    <span aria-label={`${plural(r.ticket_count, 'ticket')}, ${r.unplanned_count} unplanned`}>
-                      {r.ticket_count} ({r.unplanned_count})
-                    </span>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        <p className="hidden border-t px-2 py-2 text-xs text-text-muted @max-xl:block">Team hidden to fit; open a platform for its team.</p>
-        </div>
-      )}
-    </Panel>
-  )
-}

@@ -42,6 +42,7 @@ export function HelpPage() {
       <ReleaseLine />
       <SoftwareSets />
       <WhereToFocus />
+      <SupportRoadmapSection />
       <TermsSection />
     </div>
   )
@@ -234,6 +235,31 @@ function WhereToFocus() {
           [label('FocusRule', 'assessment_gap'), 'Business criticality Not assessed on a record with findings or 5 or more tickets, or High or Critical with other dimensions Not assessed.'],
         ]}
       />
+    </Section>
+  )
+}
+
+function SupportRoadmapSection() {
+  return (
+    <Section id="support-roadmap">
+      <p>
+        The Support roadmap, on Priorities, shows where software past its support end sits today and which support ends
+        fall in the next four calendar quarters, then later. Each service is a row of its own, counting only its own
+        software, never its hosts'. Platforms are grouped by their OS and by their orchestration software (products the
+        catalog marks Orchestration, such as OpenShift or Docker); a platform with neither sits under Other platforms, and
+        a platform can sit in several rows. A platform row counts only the platforms' own software, never the services
+        they host.
+      </p>
+      <p>
+        Past end counts versions past their support end for a service, and platforms with any for a platform row, with
+        the most months past end. Each quarter names the versions (major.minor) whose support ends in it, with the date;
+        an end later in the current quarter sits in the first column. A service row opens the service; a platform row
+        opens Platforms filtered to its software.
+      </p>
+      <p>
+        Roadmap at a glance, on Summary, counts records (platforms and services, each once) with software past end, then
+        records with a support end in each quarter of the roadmap. Each tile opens the Support roadmap.
+      </p>
     </Section>
   )
 }
