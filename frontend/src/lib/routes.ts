@@ -22,11 +22,11 @@ export const PRIORITIES = '/priorities'
 
 /**
  * Priorities for a team (D-53), at Where to focus; empty values clear what Priorities had
- * stored. Show all and Kind are reset too: the counts that link here are of every record
- * with a rule across platforms and services (D-41, D-54, D-58).
+ * stored. Show all, Kind, the search and the rule chip are reset too: the counts that link
+ * here are of every record with a rule across platforms and services (D-41, D-54, D-58, D-61).
  */
 export function prioritiesHref(team_id: string, hash = '#where-to-focus'): string {
-  return `${PRIORITIES}?${new URLSearchParams({ team_id, focus_page: '', focus_expanded: '', focus_kind: '' })}${hash}`
+  return `${PRIORITIES}?${new URLSearchParams({ team_id, focus_page: '', focus_expanded: '', focus_kind: '', focus_q: '', focus_rule: '' })}${hash}`
 }
 
 export type ListPage = 'platforms' | 'services' | 'software'
@@ -60,9 +60,12 @@ export function listHref(
   return `/${page}?${q}`
 }
 
-/** Priorities for a team at the Support roadmap (D-53), from Roadmap at a glance's quarter tiles. */
-export const roadmapHref = (team_id: string) =>
-  `${PRIORITIES}?${new URLSearchParams({ team_id })}#support-roadmap`
+/**
+ * Priorities for a team at the Support roadmap (D-53), from Roadmap at a glance: a quarter
+ * tile opens it with that column picked (D-62), the panel's link with every column.
+ */
+export const roadmapHref = (team_id: string, quarter = '') =>
+  `${PRIORITIES}?${new URLSearchParams({ team_id, roadmap_quarters: quarter })}#support-roadmap`
 
 /** Completed work for a team (D-53), from Summary's Unplanned work: its search and work type cleared. */
 export const workHref = (team_id: string) => `/work?${new URLSearchParams({ team_id, q: '', work_type: 'all' })}`

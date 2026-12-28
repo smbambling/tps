@@ -11,11 +11,10 @@ export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'exten
 export type FocusRule =
   | 'critical_lifecycle'
   | 'likely_unsupported'
-  | 'critical_resilience'
+  | 'critical_observability'
   | 'upgrade_work'
 export type FocusFactCode =
   | 'business_criticality'
-  | 'single_point_of_failure'
   | 'observability_coverage'
   | 'release_line'
 export type ReleaseLineTier = 'quiet' | 'likely_unsupported'
@@ -428,6 +427,8 @@ export interface FocusItem {
   item_id: string
   display_name: string
   business_criticality: string
+  /** D-63: the record's Documentation, shown on every Where to focus row. */
+  documentation_coverage: string
   suggestions: FocusSuggestion[]
 }
 
@@ -471,12 +472,14 @@ export interface FocusRow {
   why: FocusWhy[]
   /** D-60 Support, after the counts: null when no rule cites a Likely unsupported version. */
   likely_unsupported: FocusLikely | null
-  /** D-60: "Yes" only when a rule cites it. */
-  spof: string | null
+  /** D-63: the record's Documentation level on every row ("Basic", "Not assessed"); no rule uses it. */
+  documentation: string
+  /** D-63: Documentation None or Basic, shown in the warning tone. */
+  documentation_thin: boolean
   /** D-60: "None" or "Basic (up/down)" only when a rule cites it. */
   observability: string | null
-  /** D-60: the narrow Resilience cell, "SPOF, Basic obs."; null when neither is cited. */
-  resilience: string | null
+  /** D-63: the narrow Assessment cell, "Basic obs., Basic docs" (Observability only when cited). */
+  assessment_short: string
   /** D-57: a folded row's title, the versions its platforms share ("CentOS 7.9, Docker 26.1"); null for one record. */
   fold_label: string | null
   /** D-57: a folded row's platforms in report order, the first named by the row; empty for one record. */
@@ -1028,6 +1031,8 @@ export interface RoadmapVersion {
 }
 
 export interface RoadmapQuarter {
+  /** Stable column key (D-62): "2027-Q1". */
+  key: string
   label: string
   first_day: string
   last_day: string
@@ -1050,8 +1055,25 @@ export interface RoadmapRow {
 }
 
 /** Support roadmap (D-53, D-54), on Priorities: support ends ahead only; rows with none left out. */
+/** Support roadmap sort (D-62): today's order, or each group by its earliest shown end. */
+export type RoadmapSort = 'default' | 'soonest'
+
+/** One quarter chip (D-62): every column of the timeline, picked or not. */
+export interface RoadmapChip {
+  /** "2027-Q1", or `later`. */
+  key: string
+  label: string
+  picked: boolean
+}
+
 export interface SupportRoadmap {
+  /** Every column in order; none picked means All. */
+  chips: RoadmapChip[]
+  sort: RoadmapSort
+  /** The picked quarters only (every one when none is picked). */
   quarters: RoadmapQuarter[]
+  /** The later column is shown. */
+  later_shown: boolean
   later_label: string
   services: RoadmapRow[]
   platforms: RoadmapRow[]
@@ -1064,6 +1086,8 @@ export interface SupportRoadmap {
 /** Roadmap at a glance (D-53), on Summary: records, each once. */
 export interface GlanceTile {
   kind: 'past_end' | 'quarter' | 'later'
+  /** The Support roadmap column it opens (D-62); none for Past end. */
+  key: string | null
   label: string
   record_count: number
   platform_count: number
@@ -1205,6 +1229,10 @@ export interface PrioritiesView {
   focus_expanded: boolean
   /** Kind (D-54): narrows Where to focus before its counts and paging. */
   focus_kind: FocusKind
+  /** Search (D-61), as the backend applied it. */
+  focus_q: string
+  /** Rule chip (D-61): one first rule's group. */
+  focus_rule: FocusRule | null
   /** Records on view across every focus page (D-51). */
   focus_count: number
   /** Rows on view across every focus page: folded platforms count once (D-57). `focus_page` pages these. */
@@ -1224,6 +1252,11 @@ export interface PrioritiesParams {
   focus_page?: number
   focus_expanded?: boolean
   focus_kind?: FocusKind
+  focus_q?: string
+  focus_rule?: FocusRule
+  /** Comma-separated column keys (D-62). */
+  roadmap_quarters?: string
+  roadmap_sort?: RoadmapSort
 }
 
 // --- Record detail pages (D-29) ---

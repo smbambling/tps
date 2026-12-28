@@ -12,12 +12,12 @@ from tps.domain import policy
 from tps.domain.currency import months_between
 from tps.schemas.common import (
     BusinessCriticality,
+    DocumentationCoverage,
     FindingCode,
     FocusFactCode,
     FocusRule,
     ObservabilityCoverage,
     ReleaseLineTier,
-    SinglePointOfFailure,
     label,
 )
 from tps.schemas.inventory import OperationalAssessment
@@ -43,6 +43,8 @@ from tps.schemas.snapshot import (
 
 HIGH_PLUS = (BusinessCriticality.CRITICAL, BusinessCriticality.HIGH)  # rank order
 THIN_OBSERVABILITY = {ObservabilityCoverage.NONE, ObservabilityCoverage.BASIC}
+# D-63: Documentation shown in the warning tone (a fact only; no rule uses it).
+THIN_DOCUMENTATION = {DocumentationCoverage.NONE, DocumentationCoverage.BASIC}
 # D-56: findings that are upgrade work (the Upgrades due record bands; Extended is not).
 UPGRADE_FINDINGS = {FindingCode.SUPPORT_ENDED, FindingCode.EOL, FindingCode.SUPPORT_ENDS_SOON}
 RULE_ORDER = list(FocusRule)
@@ -154,19 +156,11 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
         fact, lines = _line_facts(x)
         out.append(_suggestion(FocusRule.LIKELY_UNSUPPORTED, [crit, fact], lines=lines))
 
-    # 2. High+ criticality with a single point of failure or thin observability.
-    if high:
-        facts: list[FocusFact] = []
-        if a.single_point_of_failure == SinglePointOfFailure.YES:
-            facts.append(
-                _fact(FocusFactCode.SINGLE_POINT_OF_FAILURE, label(a.single_point_of_failure))
-            )
-        if a.observability_coverage in THIN_OBSERVABILITY:
-            facts.append(
-                _fact(FocusFactCode.OBSERVABILITY_COVERAGE, label(a.observability_coverage))
-            )
-        if facts:
-            out.append(_suggestion(FocusRule.CRITICAL_RESILIENCE, [crit, *facts]))
+    # 2. High+ criticality with thin observability (D-63: a single point of failure alone
+    #    is no longer a rule; the Assessment tab shows it).
+    if high and a.observability_coverage in THIN_OBSERVABILITY:
+        obs = _fact(FocusFactCode.OBSERVABILITY_COVERAGE, label(a.observability_coverage))
+        out.append(_suggestion(FocusRule.CRITICAL_OBSERVABILITY, [crit, obs]))
 
     # 3. Other upgrade work (D-56): below High, the record's own software is past its
     #    support end or EOL, ends within 6 months, or is on a Likely unsupported line. High+
@@ -232,6 +226,7 @@ def focus(inputs: Iterable[FocusInput]) -> list[FocusItem]:
             item_id=x.item_id,
             display_name=x.display_name,
             business_criticality=x.assessment.business_criticality,
+            documentation_coverage=x.assessment.documentation_coverage,
             suggestions=s,
         )
         for x, s in scored
@@ -343,10 +338,17 @@ def likely(lines: Sequence[str]) -> FocusLikely | None:
     )
 
 
-# The narrow Resilience cell's words (D-60): "SPOF, Basic obs.".
-RESILIENCE_WORDS: dict[str, str] = {
+# The narrow Assessment cell's words (D-60, D-63): "Basic obs., Basic docs".
+OBSERVABILITY_WORDS: dict[str, str] = {
     label(ObservabilityCoverage.NONE): "No obs.",
     label(ObservabilityCoverage.BASIC): "Basic obs.",
+}
+DOCUMENTATION_WORDS: dict[DocumentationCoverage, str] = {
+    DocumentationCoverage.NOT_ASSESSED: "Docs not assessed",
+    DocumentationCoverage.NONE: "No docs",
+    DocumentationCoverage.BASIC: "Basic docs",
+    DocumentationCoverage.OPERATIONAL: "Operational docs",
+    DocumentationCoverage.COMPLETE_AND_CURRENT: "Complete docs",
 }
 
 
@@ -363,17 +365,17 @@ def _oldest(oldest: date | None, on: date) -> tuple[date | None, int | None, boo
 
 
 def row(item: FocusItem, on: date) -> FocusRow:
-    """One record on view, read across (D-60): Support (the rules' findings counted by
-    kind, then the Likely unsupported versions cited), SPOF and Observability when a rule
-    cites them, and the oldest support end."""
+    """One record on view, read across (D-60, D-63): Support (the rules' findings counted by
+    kind, then the Likely unsupported versions cited), Documentation (always), Observability
+    when a rule cites it, and the oldest support end."""
     findings = [f for s in item.suggestions for f in s.findings]
     lines = list(dict.fromkeys(v for s in item.suggestions for v in s.lines))
     found = chips(findings)
     ends = [c.support_end_date for c in found if c.support_end_date]
     oldest, months, past = _oldest(min(ends) if ends else None, on)
-    spof = _cited(item, FocusFactCode.SINGLE_POINT_OF_FAILURE)
     obs = _cited(item, FocusFactCode.OBSERVABILITY_COVERAGE)
-    resilience = [w for w in ("SPOF" if spof else None, RESILIENCE_WORDS.get(obs or "")) if w]
+    docs = item.documentation_coverage
+    short = [w for w in (OBSERVABILITY_WORDS.get(obs or ""), DOCUMENTATION_WORDS[docs]) if w]
     return FocusRow(
         item_type=item.item_type,
         item_id=item.item_id,
@@ -386,10 +388,38 @@ def row(item: FocusItem, on: date) -> FocusRow:
         oldest_past=past,
         why=why(findings),
         likely_unsupported=likely(lines),
-        spof=spof,
+        documentation=label(docs),
+        documentation_thin=docs in THIN_DOCUMENTATION,
         observability=obs,
-        resilience=", ".join(resilience) or None,
+        assessment_short=", ".join(short),
     )
+
+
+# --- Search (D-61) ---
+
+
+def _line_subject(sentence: str) -> str:
+    """A Likely unsupported sentence's version ("IRRd 4.2.1"), without its reason."""
+    return sentence.split(": ", 1)[0]
+
+
+def search_text(item: FocusItem) -> list[str]:
+    """What the search reads (D-61): the record's name and the software behind its row: the
+    findings' product names and versions (as the chips name them) and the Likely
+    unsupported versions."""
+    findings = [f for s in item.suggestions for f in s.findings]
+    return [
+        item.display_name,
+        *(f.product_display_name for f in findings),
+        *(chip_label(f) for f in findings),
+        *(_line_subject(v) for s in item.suggestions for v in s.lines),
+    ]
+
+
+def matches(item: FocusItem, q: str) -> bool:
+    """Case-insensitive; a blank search matches every record."""
+    needle = q.strip().casefold()
+    return not needle or any(needle in t.casefold() for t in search_text(item))
 
 
 # --- Folding identical platform rows (D-57) ---
@@ -399,7 +429,7 @@ FoldKey = tuple[
     BusinessCriticality,
     tuple[tuple[str, str], ...],
     tuple[str, ...],
-    str | None,
+    DocumentationCoverage,
     str | None,
 ]
 
@@ -407,15 +437,15 @@ FoldKey = tuple[
 def fold_key(item: FocusItem) -> FoldKey:
     """What must match for platforms to share a row (D-57, D-60): the first rule on view,
     criticality and every column's values: the versions behind the Support counts (as the
-    chips name them, each with its finding kind), the Likely unsupported versions, SPOF and
-    Observability."""
+    chips name them, each with its finding kind), the Likely unsupported versions,
+    Documentation and Observability (D-63)."""
     findings = [f for s in item.suggestions for f in s.findings]
     return (
         item.suggestions[0].rule,
         item.business_criticality,
         tuple(sorted((f.code.value, chip_label(f)) for f in findings)),
         tuple(sorted({v for s in item.suggestions for v in s.lines})),
-        _cited(item, FocusFactCode.SINGLE_POINT_OF_FAILURE),
+        item.documentation_coverage,
         _cited(item, FocusFactCode.OBSERVABILITY_COVERAGE),
     )
 

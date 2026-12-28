@@ -7,6 +7,7 @@ from pydantic import Field
 
 from .common import (
     BusinessCriticality,
+    DocumentationCoverage,
     FindingCode,
     FocusFactCode,
     FocusRule,
@@ -85,6 +86,10 @@ class FocusItem(StrictModel):
     item_id: str
     display_name: str
     business_criticality: BusinessCriticality
+    documentation_coverage: DocumentationCoverage = Field(
+        default=DocumentationCoverage.NOT_ASSESSED,
+        description="The record's Documentation (D-63), on every Where to focus row.",
+    )
     suggestions: list[FocusSuggestion]
 
 
@@ -148,16 +153,20 @@ class FocusRow(StrictModel):
         description="Support, after the counts (D-60): the Likely unsupported versions a rule "
         "cites; None when none is cited."
     )
-    spof: str | None = Field(
-        description='SPOF (D-60): "Yes" only when a rule cites it; None otherwise.'
+    documentation: str = Field(
+        description='Documentation (D-63): the record\'s assessed level on every row ("Basic", '
+        '"Not assessed"); no rule uses it.'
+    )
+    documentation_thin: bool = Field(
+        description="Documentation None or Basic (D-63): the warning tone."
     )
     observability: str | None = Field(
         description='Observability (D-60): "None" or "Basic (up/down)" only when a rule cites '
         "it; None otherwise."
     )
-    resilience: str | None = Field(
-        description='The narrow Resilience cell (D-60): "SPOF, Basic obs."; None when neither '
-        "SPOF nor Observability is cited."
+    assessment_short: str = Field(
+        description='The narrow Assessment cell (D-63): "Basic obs., Basic docs"; Observability '
+        "only when a rule cites it, Documentation always."
     )
     fold_label: str | None = Field(
         default=None,
@@ -397,7 +406,8 @@ class RoadmapVersion(StrictModel):
 
 
 class RoadmapQuarter(StrictModel):
-    label: str = Field(description='"Q1 2027".')
+    key: str = Field(description='Stable column key (D-62): "2027-Q1".')
+    label: str = Field(description='"Q1" in the year the timeline starts in, else "Q1 2028".')
     first_day: date
     last_day: date
 
@@ -420,17 +430,37 @@ class RoadmapRow(StrictModel):
     quarters: list[list[RoadmapVersion]] = Field(
         description="Per quarter of `SupportRoadmap.quarters`: versions ending in it, by date."
     )
-    later: list[RoadmapVersion] = Field(description="Versions ending after the fourth quarter.")
+    later: list[RoadmapVersion] = Field(
+        description="Versions ending after the fourth quarter (none when not shown)."
+    )
+
+
+RoadmapSort = Literal["default", "soonest"]
+LATER_KEY = "later"  # the Support roadmap's last column (D-62)
+
+
+class RoadmapChip(StrictModel):
+    """One quarter chip (D-62): every column of the timeline, picked or not."""
+
+    key: str = Field(description='"2027-Q1", or `later`.')
+    label: str = Field(description='"Q1", "Q1 2028", "2028+".')
+    picked: bool
 
 
 class SupportRoadmap(StrictModel):
-    """Support roadmap (D-53, D-54): which support ends fall in the next four calendar
-    quarters and later; rows with no support end ahead are left out. Dates and counts."""
+    """Support roadmap (D-53, D-54, D-62): which support ends fall in the next four
+    calendar quarters and later; rows with no support end ahead are left out. Narrowed to
+    the picked quarters (none picked: every column). Dates and counts."""
 
-    quarters: list[RoadmapQuarter] = Field(
-        description="The four calendar quarters after the assessment date's quarter; the "
-        "first also holds ends later in the assessment date's own quarter."
+    chips: list[RoadmapChip] = Field(
+        description="Every column in order, for the quarter chips (none picked: All)."
     )
+    sort: RoadmapSort = Field(description="`soonest`: each group by its earliest shown end.")
+    quarters: list[RoadmapQuarter] = Field(
+        description="The picked calendar quarters of the four after the assessment date's "
+        "quarter; the first also holds ends later in the assessment date's own quarter."
+    )
+    later_shown: bool = Field(description="The later column is picked (or nothing is).")
     later_label: str = Field(description='"2028+".')
     services: list[RoadmapRow] = Field(description="Each service, in the report's risk order.")
     platforms: list[RoadmapRow] = Field(
@@ -444,7 +474,11 @@ class GlanceTile(StrictModel):
     """One Roadmap at a glance tile: records (platforms and services, each once)."""
 
     kind: Literal["past_end", "quarter", "later"]
-    label: str = Field(description='"Past end", "Q1 2027", "2028+".')
+    key: str | None = Field(
+        description='The Support roadmap column it opens (D-62): "2027-Q2", `later`; none '
+        "for Past end."
+    )
+    label: str = Field(description='"Past end", "Q1", "2028+".')
     record_count: int
     platform_count: int
     service_count: int
@@ -589,6 +623,8 @@ class PrioritiesView(StrictModel):
     gaps: DataGaps
     focus_expanded: bool = Field(description='"Show all N": every record, paged at 10.')
     focus_kind: FocusKind = Field(description="Kind (D-54): platforms or services only.")
+    focus_q: str = Field(description="Search (D-61): name or software, before folding.")
+    focus_rule: FocusRule | None = Field(description="Rule chip (D-61): one first rule's group.")
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")
     focus_row_count: int = Field(
         description="Rows on view across all focus pages: folded platforms count once (D-57)."

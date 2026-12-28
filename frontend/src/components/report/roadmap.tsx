@@ -2,8 +2,9 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
-import type { GlanceTile, RoadmapRow, RoadmapVersion, SupportRoadmap } from '@/api/types'
+import type { GlanceTile, RoadmapRow, RoadmapSort, RoadmapVersion, SupportRoadmap } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { formatDate, formatMonth, plural } from '@/lib/format'
 import { listHref, prioritiesHref, roadmapHref, serviceHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
@@ -49,27 +50,69 @@ const WIDE = '@max-2xl:hidden'
 const NARROW = '@2xl:hidden'
 const SHOWN = 2 // versions a quarter cell names before "+N"
 
-export function SupportRoadmapPanel({ data, team_id }: { data: SupportRoadmap; team_id: string }) {
-  const cols = 1 + data.quarters.length + 1
+const SORTS: { value: RoadmapSort; label: string }[] = [
+  { value: 'default', label: 'Default order' },
+  { value: 'soonest', label: 'Soonest end' },
+]
+
+/** "Q1", "Q1 or Q2", "Q1, Q2 or 2028+". */
+function either(labels: string[]): string {
+  return labels.length < 2 ? (labels[0] ?? '') : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}`
+}
+
+export function SupportRoadmapPanel({
+  data,
+  team_id,
+  onQuarters,
+  onSort,
+}: {
+  data: SupportRoadmap
+  team_id: string
+  /** The picked column keys (D-62); empty is All. */
+  onQuarters?: (keys: string[]) => void
+  onSort?: (sort: RoadmapSort) => void
+}) {
+  const later = data.later_shown
+  const cols = 1 + data.quarters.length + (later ? 1 : 0) + 1
+  const picked = data.chips.filter((c) => c.picked)
   return (
     <section aria-labelledby="support-roadmap" className="flex min-w-0 scroll-mt-6 flex-col gap-3 rounded-lg border bg-surface p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 id="support-roadmap" className="text-base font-semibold">
           <ColumnHeader tip={TOOLTIPS.supportRoadmap}>Support roadmap</ColumnHeader>
         </h2>
-        <p className="text-xs text-text-muted">Each row opens the record, or Platforms filtered to its software</p>
+        {onQuarters && <QuarterChips data={data} onQuarters={onQuarters} />}
+        {onSort && (
+          <NativeSelect
+            size="sm"
+            aria-label="Sort the Support roadmap"
+            className="ml-auto"
+            value={data.sort}
+            onChange={(e) => onSort(e.target.value as RoadmapSort)}
+          >
+            {SORTS.map((o) => (
+              <NativeSelectOption key={o.value} value={o.value}>
+                {o.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
       </div>
       {data.services.length === 0 && data.platforms.length === 0 ? (
-        <p className="text-sm text-text-muted">No support ends ahead. Software already past its end is in Where to focus.</p>
+        <p className="text-sm text-text-muted">
+          {picked.length > 0
+            ? `No support ends in ${either(picked.map((c) => c.label))}.`
+            : 'No support ends ahead. Software already past its end is in Where to focus.'}
+        </p>
       ) : (
       <div className="@container">
         <table className="w-full table-fixed text-[13px]">
           <colgroup>
             <col className="w-[24%] @max-2xl:w-[40%]" />
             {data.quarters.map((q) => (
-              <col key={q.label} className={WIDE} />
+              <col key={q.key} className={WIDE} />
             ))}
-            <col className={cn('w-[9%]', WIDE)} />
+            {later && <col className={cn(data.quarters.length > 0 && 'w-[9%]', WIDE)} />}
             <col className={NARROW} />
           </colgroup>
           <thead>
@@ -78,13 +121,15 @@ export function SupportRoadmapPanel({ data, team_id }: { data: SupportRoadmap; t
                 Row
               </th>
               {data.quarters.map((q) => (
-                <th key={q.label} scope="col" className={cn(TH, 'font-mono', WIDE)}>
+                <th key={q.key} scope="col" className={cn(TH, 'font-mono', WIDE)}>
                   {q.label}
                 </th>
               ))}
-              <th scope="col" className={cn(TH, 'font-mono', WIDE)}>
-                {data.later_label}
-              </th>
+              {later && (
+                <th scope="col" className={cn(TH, 'font-mono', WIDE)}>
+                  {data.later_label}
+                </th>
+              )}
               <th scope="col" className={cn(TH, NARROW)}>
                 Support ends
               </th>
@@ -108,10 +153,52 @@ export function SupportRoadmapPanel({ data, team_id }: { data: SupportRoadmap; t
       </div>
       )}
       <p className="text-xs text-text-muted">
-        Support ends ahead only; software past its end is in Where to focus. A platform can sit in several rows. A service
-        counts only its own software, never its hosts'.
+        Support ends ahead only; software past its end is in Where to focus. Each row opens the record, or Platforms
+        filtered to its software. A platform can sit in several rows. A service counts only its own software, never its
+        hosts'.
       </p>
     </section>
+  )
+}
+
+/**
+ * Quarter chips (D-62): one toggle per column plus All, several on at once; `aria-pressed`
+ * buttons in the Kind control's style, never a tab bar. The backend says which are picked.
+ */
+function QuarterChips({ data, onQuarters }: { data: SupportRoadmap; onQuarters: (keys: string[]) => void }) {
+  const picked = new Set(data.chips.filter((c) => c.picked).map((c) => c.key))
+  const toggle = (key: string) => {
+    const next = new Set(picked)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    // Every column picked is All.
+    onQuarters(next.size === data.chips.length ? [] : data.chips.filter((c) => next.has(c.key)).map((c) => c.key))
+  }
+  const chip = (on: boolean) =>
+    cn(
+      'h-6 rounded-md px-2 text-xs transition-colors',
+      on ? 'bg-surface font-medium text-text shadow-raised' : 'text-text-muted hover:text-text',
+    )
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+      <ColumnHeader tip={TOOLTIPS.roadmapQuarters}>Quarters</ColumnHeader>
+      <span role="group" aria-label="Quarters" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-border p-0.5">
+        <button type="button" aria-pressed={picked.size === 0} onClick={() => picked.size > 0 && onQuarters([])} className={chip(picked.size === 0)}>
+          All
+        </button>
+        {data.chips.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            aria-pressed={picked.has(c.key)}
+            onClick={() => toggle(c.key)}
+            className={cn(chip(picked.has(c.key)), 'font-mono')}
+          >
+            {c.label}
+          </button>
+        ))}
+      </span>
+    </span>
   )
 }
 
@@ -163,13 +250,15 @@ function Row({ row: r, data, team_id }: { row: RoadmapRow; data: SupportRoadmap;
         <span className="block truncate text-xs text-text-muted">{kind}</span>
       </th>
       {r.quarters.map((vs, n) => (
-        <td key={data.quarters[n].label} className={cn(TD, WIDE)}>
+        <td key={data.quarters[n].key} className={cn(TD, WIDE)}>
           <Ends versions={vs} row={r} />
         </td>
       ))}
-      <td className={cn(TD, WIDE)}>
-        <Ends versions={r.later} row={r} later />
-      </td>
+      {data.later_shown && (
+        <td className={cn(TD, WIDE)}>
+          <Ends versions={r.later} row={r} later />
+        </td>
+      )}
       <td className={cn(TD, NARROW)}>
         <Folded row={r} data={data} />
       </td>
@@ -209,7 +298,7 @@ function Ends({ versions, row, later = false }: { versions: RoadmapVersion[]; ro
   )
 }
 
-/** Below 42rem: every upcoming end in one cell, "Q2 2027: OpenShift 4.20 Apr 21". */
+/** Below 42rem: every upcoming end in one cell, "Q2: OpenShift 4.20 Apr 21". */
 function Folded({ row: r, data }: { row: RoadmapRow; data: SupportRoadmap }) {
   const parts = [
     ...r.quarters.flatMap((vs, n) => vs.map((v) => ({ v, col: data.quarters[n].label, later: false }))),
@@ -242,7 +331,10 @@ function tileLine(t: GlanceTile): string {
   return rest.length ? `${text} and ${rest.length} more` : text
 }
 
-/** Six tiles in a row (three below 40rem): Past end opens Where to focus on Priorities (D-56), the others the Support roadmap. */
+/**
+ * Six tiles in a row (three below 40rem): Past end opens Where to focus on Priorities (D-56), the
+ * others the Support roadmap with their quarter picked (D-62).
+ */
 export function RoadmapGlancePanel({ tiles, team_id }: { tiles: GlanceTile[]; team_id: string }) {
   const to = roadmapHref(team_id)
   return (
@@ -265,7 +357,7 @@ export function RoadmapGlancePanel({ tiles, team_id }: { tiles: GlanceTile[]; te
             return (
               <li key={t.label} className="min-w-0">
                 <Link
-                  to={t.kind === 'past_end' ? prioritiesHref(team_id) : to}
+                  to={t.kind === 'past_end' ? prioritiesHref(team_id) : roadmapHref(team_id, t.key ?? '')}
                   aria-label={`${t.label}: ${plural(t.record_count, 'record')} (${plural(t.platform_count, 'platform')}, ${plural(t.service_count, 'service')}). ${line}`}
                   className={cn(
                     'flex h-full flex-col gap-1 rounded-lg border px-3 py-2.5 transition-colors hover:bg-surface-muted',

@@ -9,21 +9,20 @@ import { formatMonth, plural } from '@/lib/format'
 import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
-import { Abbr } from './Abbr'
 import { BandIcon, ColumnHeader, DiamondIcon } from './badges'
 import { ExpandButton, Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
 /**
- * Where to focus on Priorities as a compact table (D-51, D-53, D-56, D-60): Record, Criticality,
- * Support, SPOF, Observability and Oldest, so a row reads across; upgrade work below High is its
+ * Where to focus on Priorities as a compact table (D-51, D-53, D-56, D-60, D-63): Record,
+ * Criticality, Support, Documentation, Observability and Oldest, so a row reads across; upgrade work below High is its
  * last group ("Other upgrade work"); every rule is on view (D-58). The grouping by first rule,
- * the Support counts and their hovers, the SPOF and Observability values (only when a rule
- * cites them), the oldest end and its months, the counts, the first five and the paging all
+ * the Support counts and their hovers, the Documentation level (every row) and the
+ * Observability value (only when a rule cites it), the oldest end and its months, the counts, the first five and the paging all
  * come from domain/; this only lays them out.
  *
  * Fit to width (D-38): below 36rem the Criticality column folds into the Record cell as a
- * short muted word, and SPOF and Observability fold into one Resilience cell.
+ * short muted word, and Documentation and Observability fold into one Assessment cell.
  *
  * Folded rows (D-57): platforms alike share one row, titled by the versions they share
  * (`fold_label`, not one platform's name) over "3 platforms" naming them in its hover; the
@@ -42,6 +41,8 @@ export function WhereToFocus({
   onExpand,
   kind,
   onKind,
+  filtered = false,
+  onClear,
   upgrades,
   team_id,
 }: {
@@ -61,6 +62,9 @@ export function WhereToFocus({
   /** Kind (D-54): the backend narrows the records; the order is kept. */
   kind: FocusKind
   onKind: (k: FocusKind) => void
+  /** The toolbar's search or rule chip narrows the records (D-61). */
+  filtered?: boolean
+  onClear?: () => void
   /** Records with upgrade work, whatever their rule (D-56): links to the list pages' Upgrades due filter. */
   upgrades: { platforms: number; services: number }
   team_id: string
@@ -81,7 +85,18 @@ export function WhereToFocus({
         <KindSwitch kind={kind} onKind={onKind} />
       </div>
       {groups.length === 0 ? (
-        <p className="text-sm text-text-muted">No {NOUN[kind]} matches a rule.</p>
+        filtered ? (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-text-muted">
+            <span>No record matches these filters.</span>
+            {onClear && (
+              <Button size="sm" variant="outline" onClick={onClear}>
+                Clear filters
+              </Button>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-text-muted">No {NOUN[kind]} matches a rule.</p>
+        )
       ) : (
         <div className="@container">
           <table className="w-full table-fixed text-[13px]">
@@ -89,7 +104,7 @@ export function WhereToFocus({
               <col className="w-[24%] @max-xl:w-[34%]" />
               <col className="w-[11%] @max-xl:hidden" />
               <col />
-              <col className="w-[8%] @max-xl:hidden" />
+              <col className="w-[13%] @max-xl:hidden" />
               <col className="w-[14%] @max-xl:hidden" />
               <col className="hidden @max-xl:table-column @max-xl:w-[22%]" />
               <col className="w-[15%] @max-xl:w-[22%]" />
@@ -106,15 +121,13 @@ export function WhereToFocus({
                   <ColumnHeader tip={TOOLTIPS.focusSupport}>Support</ColumnHeader>
                 </th>
                 <th scope="col" className={cn(TH, '@max-xl:hidden')}>
-                  <ColumnHeader tip={TOOLTIPS.focusSpof} name="SPOF">
-                    <Abbr id="spof" />
-                  </ColumnHeader>
+                  <ColumnHeader tip={TOOLTIPS.focusDocumentation}>Documentation</ColumnHeader>
                 </th>
                 <th scope="col" className={cn(TH, '@max-xl:hidden')}>
                   <ColumnHeader tip={TOOLTIPS.focusObservability}>Observability</ColumnHeader>
                 </th>
                 <th scope="col" className={cn(TH, 'hidden @max-xl:table-cell')}>
-                  <ColumnHeader tip={TOOLTIPS.focusResilience}>Resilience</ColumnHeader>
+                  <ColumnHeader tip={TOOLTIPS.focusAssessment}>Assessment</ColumnHeader>
                 </th>
                 <th scope="col" className={TH}>
                   <ColumnHeader tip={TOOLTIPS.focusOldest}>Oldest</ColumnHeader>
@@ -235,7 +248,7 @@ function KindSwitch({ kind, onKind }: { kind: FocusKind; onKind: (k: FocusKind) 
   )
 }
 
-/** Every cell of a row, the narrow Resilience one included (only one of SPOF and Observability or it shows). */
+/** Every cell of a row, the narrow Assessment one included (only Documentation and Observability or it shows). */
 const COLUMNS = 7
 
 /** Rows before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
@@ -293,13 +306,13 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
         )}
       </td>
       <td className={cn(TD, 'text-xs @max-xl:hidden')}>
-        <Cited value={r.spof} />
+        <Level value={r.documentation} thin={r.documentation_thin} />
       </td>
       <td className={cn(TD, 'text-xs @max-xl:hidden')}>
         <Cited value={r.observability} />
       </td>
       <td className={cn(TD, 'hidden text-xs @max-xl:table-cell')}>
-        <Cited value={r.resilience} />
+        <Level value={r.assessment_short} thin={!!r.observability || r.documentation_thin} />
       </td>
       <td className={cn(TD, 'whitespace-nowrap text-xs')}>
         <Oldest row={r} />
@@ -354,6 +367,15 @@ function Cited({ value }: { value: string | null }) {
   if (!value) return <None />
   return (
     <CellTip text={value} className="font-medium text-warning">
+      {value}
+    </CellTip>
+  )
+}
+
+/** Documentation (D-63): every row's level, None or Basic in the warning tone, the rest muted. */
+function Level({ value, thin }: { value: string; thin: boolean }) {
+  return (
+    <CellTip text={value} className={thin ? 'font-medium text-warning' : 'text-text-muted'}>
       {value}
     </CellTip>
   )

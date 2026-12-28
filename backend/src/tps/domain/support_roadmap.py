@@ -12,6 +12,11 @@ date's own quarter fall in the first column, so nothing between today and the ti
 lost. A row with no support end ahead is left out (D-54): past-end software is listed by
 Upgrades due. Versions are major.minor (`report.version_label`), each counted once per
 row. The glance still counts the records with software past end.
+
+Quarter chips and the sort (D-62): each column has a stable key ("2027-Q1", `later`); the
+picked keys narrow the columns, the rows (those with an end in a picked column) and the
+counts; none picked, or all, is everything, and an unknown key is ignored. Soonest end
+orders each group by its earliest shown end, then the default order.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -23,10 +28,13 @@ from tps.domain import report
 from tps.domain.currency import months_between
 from tps.schemas.common import SupportEndsBand
 from tps.schemas.report import (
+    LATER_KEY,
     GlanceTile,
     RecordRef,
+    RoadmapChip,
     RoadmapQuarter,
     RoadmapRow,
+    RoadmapSort,
     RoadmapVersion,
     SupportRoadmap,
 )
@@ -54,15 +62,22 @@ def _quarter_start(year: int, q: int) -> date:
 
 def quarters(on: date) -> tuple[list[RoadmapQuarter], date, str]:
     """The four calendar quarters after `on`'s quarter, the first day after them and the
-    label for the rest ("2028+", or "Q2 2028+" when the cut is mid-year)."""
+    label for the rest ("2028+", or "Q2 2028+" when the cut is mid-year). A quarter in the
+    year the timeline starts in is labelled without its year ("Q1"); later years keep it
+    ("Q1 2028")."""
     current = (on.month - 1) // 3 + 1
+    first_year = _quarter_start(on.year, current + 1).year
     out: list[RoadmapQuarter] = []
     for n in range(1, QUARTERS + 1):
         start = _quarter_start(on.year, current + n)
         end = _quarter_start(on.year, current + n + 1) - timedelta(days=1)
+        q = f"Q{(start.month - 1) // 3 + 1}"
         out.append(
             RoadmapQuarter(
-                label=f"Q{(start.month - 1) // 3 + 1} {start.year}", first_day=start, last_day=end
+                key=f"{start.year}-{q}",
+                label=q if start.year == first_year else f"{q} {start.year}",
+                first_day=start,
+                last_day=end,
             )
         )
     later = out[-1].last_day + timedelta(days=1)
@@ -262,15 +277,56 @@ def _scope(
     return platforms, services
 
 
-def support_roadmap(snap: ReportSnapshot, *, team_id: str | None) -> SupportRoadmap:
+def picked_columns(qs: Sequence[RoadmapQuarter], picked: Iterable[str]) -> set[str]:
+    """The picked column keys on this timeline (D-62); none, or all of them, is every one."""
+    keys = [q.key for q in qs] + [LATER_KEY]
+    chosen = {k.strip() for k in picked} & set(keys)
+    return chosen or set(keys)
+
+
+def narrow(row: RoadmapRow, qs: Sequence[RoadmapQuarter], keys: set[str]) -> RoadmapRow:
+    """The row's ends in the picked columns only (D-62)."""
+    return row.model_copy(
+        update={
+            "quarters": [c for q, c in zip(qs, row.quarters, strict=True) if q.key in keys],
+            "later": row.later if LATER_KEY in keys else [],
+        }
+    )
+
+
+def by_soonest(rows: Sequence[RoadmapRow]) -> list[RoadmapRow]:
+    """Earliest shown end first; a stable sort keeps the default order on ties (D-62)."""
+    return sorted(rows, key=_earliest)
+
+
+def support_roadmap(
+    snap: ReportSnapshot,
+    *,
+    team_id: str | None,
+    picked: Iterable[str] = (),
+    sort: RoadmapSort = "default",
+) -> SupportRoadmap:
     on = snap.assessment_date
     qs, _, later_label = quarters(on)
+    keys = picked_columns(qs, picked)
+    everything = len(keys) == len(qs) + 1
     platforms, services = _scope(snap, team_id)
     orchestration = {p.product_id for p in snap.products if p.orchestration}
-    service_rows = [r for r in (service_row(s, on, qs) for s in services) if ahead(r)]
-    rows = platform_rows(platforms, orchestration, on, qs)
+
+    def shown(rows: Iterable[RoadmapRow]) -> list[RoadmapRow]:
+        out = [r for r in (narrow(r, qs, keys) for r in rows) if ahead(r)]
+        return by_soonest(out) if sort == "soonest" else out
+
+    service_rows = shown(r for r in (service_row(s, on, qs) for s in services) if ahead(r))
+    rows = shown(platform_rows(platforms, orchestration, on, qs))
     return SupportRoadmap(
-        quarters=qs,
+        chips=[
+            RoadmapChip(key=k, label=lbl, picked=not everything and k in keys)
+            for k, lbl in [*((q.key, q.label) for q in qs), (LATER_KEY, later_label)]
+        ],
+        sort=sort,
+        quarters=[q for q in qs if q.key in keys],
+        later_shown=LATER_KEY in keys,
         later_label=later_label,
         services=service_rows,
         platforms=rows,
@@ -284,6 +340,7 @@ def support_roadmap(snap: ReportSnapshot, *, team_id: str | None) -> SupportRoad
 
 def _tile(
     kind: Literal["past_end", "quarter", "later"],
+    key: str | None,
     label: str,
     owned: Sequence[tuple[RecordKey, EvaluatedInstallation]],
     keep: Callable[[EvaluatedInstallation], bool],
@@ -299,6 +356,7 @@ def _tile(
         v.records.add(f"{r[0]}:{r[1]}")
     return GlanceTile(
         kind=kind,
+        key=key,
         label=label,
         record_count=len(records),
         platform_count=sum(1 for k, _ in records if k == "platform"),
@@ -329,8 +387,13 @@ def glance(snap: ReportSnapshot, *, team_id: str | None) -> list[GlanceTile]:
 
     return [
         _tile(
-            "past_end", "Past end", owned, lambda i: i.support_ends_band == SupportEndsBand.RED, on
+            "past_end",
+            None,
+            "Past end",
+            owned,
+            lambda i: i.support_ends_band == SupportEndsBand.RED,
+            on,
         ),
-        *(_tile("quarter", q.label, owned, in_col(n), on) for n, q in enumerate(qs)),
-        _tile("later", later_label, owned, in_col(None), on),
+        *(_tile("quarter", q.key, q.label, owned, in_col(n), on) for n, q in enumerate(qs)),
+        _tile("later", LATER_KEY, later_label, owned, in_col(None), on),
     ]

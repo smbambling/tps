@@ -40,13 +40,14 @@ def _row(x: focus.FocusInput):
     return focus.row(item, TODAY)
 
 
-def test_a_high_record_fills_support_spof_and_observability():
+def test_a_high_record_fills_support_documentation_and_observability():
     r = _row(
         _input(
             [FINDING],
             business_criticality="high",
             single_point_of_failure="yes",
             observability_coverage="basic",
+            documentation_coverage="basic",
         )
     )
     assert r.rule == R.CRITICAL_LIFECYCLE
@@ -57,19 +58,31 @@ def test_a_high_record_fills_support_spof_and_observability():
         "1 likely unsupported version",
     )
     assert r.likely_unsupported.versions == ["IRRd 4.2.7: no 4.2 release in 14 months, newest 4.5"]
-    assert (r.spof, r.observability, r.resilience) == ("Yes", "Basic (up/down)", "SPOF, Basic obs.")
+    # D-63: SPOF is no column and no rule; Documentation shows on every row.
+    assert not hasattr(r, "spof")
+    assert (r.documentation, r.documentation_thin) == ("Basic", True)
+    assert (r.observability, r.assessment_short) == ("Basic (up/down)", "Basic obs., Basic docs")
 
 
 def test_no_observability_reads_no_obs_in_the_narrow_cell():
-    r = _row(_input(business_criticality="critical", observability_coverage="none"))
-    assert (r.spof, r.observability, r.resilience) == (None, "None", "No obs.")
+    r = _row(
+        _input(
+            business_criticality="critical",
+            observability_coverage="none",
+            documentation_coverage="complete_and_current",
+        )
+    )
+    assert (r.observability, r.assessment_short) == ("None", "No obs., Complete docs")
+    assert (r.documentation, r.documentation_thin) == ("Complete and current", False)
 
 
-def test_below_high_spof_is_not_cited():
-    """A Low record with SPOF Yes: no rule uses it, so the column shows "—" (None)."""
-    r = _row(_input([FINDING], business_criticality="low", single_point_of_failure="yes"))
+def test_below_high_observability_is_not_cited_documentation_always_shows():
+    """A Low record with thin observability: no rule uses it, so the column shows "—"
+    (None); Documentation is the record's level whatever the rule (D-63)."""
+    r = _row(_input([FINDING], business_criticality="low", observability_coverage="none"))
     assert r.rule == R.UPGRADE_WORK
-    assert (r.spof, r.observability, r.resilience) == (None, None, None)
+    assert (r.observability, r.documentation, r.documentation_thin) == (None, "Not assessed", False)
+    assert r.assessment_short == "Docs not assessed"
     # Below High with due findings, the line is not cited (D-56).
     assert r.likely_unsupported is None
 
@@ -80,19 +93,28 @@ def test_below_high_line_only_is_cited_in_support():
     assert r.likely_unsupported is not None and r.likely_unsupported.count == 1
 
 
-def test_a_resilience_first_row_has_an_empty_support():
-    s = snap(
+def test_a_spof_alone_is_no_rule_and_an_observability_first_row_has_an_empty_support():
+    """D-63: a single point of failure alone leaves Where to focus."""
+    spof = snap(
         [
             platform(
                 "a", assessment={"business_criticality": "high", "single_point_of_failure": "yes"}
             )
         ]
     )
+    assert focus.platform_focus(spof.platforms, []) == []
+    s = snap(
+        [
+            platform(
+                "a", assessment={"business_criticality": "high", "observability_coverage": "basic"}
+            )
+        ]
+    )
     [x] = focus.platform_inputs(s.platforms, [])
     r = _row(x)
-    assert r.rule == R.CRITICAL_RESILIENCE
+    assert r.rule == R.CRITICAL_OBSERVABILITY
     assert (r.why, r.likely_unsupported, r.chips) == ([], None, [])
-    assert r.spof == "Yes"
+    assert r.observability == "Basic (up/down)"
 
 
 def test_the_likely_unsupported_count_wording():

@@ -1,40 +1,93 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 
-import { usePriorities } from '@/api/queries'
-import type { FocusKind } from '@/api/types'
-import { PageHeader, Toolbar } from '@/components/page/Page'
+import { useLabels, usePriorities } from '@/api/queries'
+import type { FocusKind, FocusRule, RoadmapSort } from '@/api/types'
+import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
 import { DataGapsLine } from '@/components/report/home'
 import { SupportRoadmapPanel } from '@/components/report/roadmap'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
-import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
+import { ActiveFilters, AddFilter, FilterChip, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
 import { useExpandedRows, usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
-const DEFAULTS = { team_id: '', focus_page: '1', focus_expanded: '', focus_kind: '', focus_open: '' }
+const DEFAULTS = {
+  team_id: '',
+  focus_page: '1',
+  focus_expanded: '',
+  focus_kind: '',
+  focus_open: '',
+  focus_q: '',
+  focus_rule: '',
+  roadmap_quarters: '',
+  roadmap_sort: '',
+}
 const KINDS: FocusKind[] = ['platform', 'service']
 
 /**
  * Priorities (D-53, D-54, D-56): what to fix first, and how. The data gaps line, the Support roadmap
  * (support ends ahead), then Where to focus (the first five records, "Show all N" for the rest, paged
  * at ten, narrowed by Kind; upgrade work below High is its last group, with links to the list pages'
- * Upgrades due filter; platforms alike share a row, D-57, its open rows kept in the view state). Every number comes from `GET /report/priorities` (domain/priorities.py).
+ * Upgrades due filter; platforms alike share a row, D-57, its open rows kept in the view state). The
+ * search and rule chips, in a toolbar just above it, narrow Where to focus only (D-61; the team at the
+ * top narrows the whole page); the Support roadmap's quarter
+ * chips and sort narrow it only (D-62). Every number comes from `GET /report/priorities` (domain/priorities.py).
  */
 export function PrioritiesPage() {
   const [state, update] = usePreservedViewState('priorities', DEFAULTS)
+  const { label, options } = useLabels()
   const kind: FocusKind = KINDS.includes(state.focus_kind as FocusKind) ? (state.focus_kind as FocusKind) : 'all'
+  const [search, setSearch] = useState(state.focus_q)
+  // A link (Summary, the list pages) resets the stored search: follow it, but never undo typing.
+  const sent = useRef(state.focus_q)
+  useEffect(() => {
+    if (state.focus_q !== sent.current) {
+      sent.current = state.focus_q
+      setSearch(state.focus_q)
+    }
+  }, [state.focus_q])
+  useEffect(() => {
+    if (search === state.focus_q) return
+    const t = setTimeout(() => {
+      sent.current = search
+      update({ focus_q: search, focus_page: '1' })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [search, state.focus_q, update])
   const q = usePriorities({
     team_id: state.team_id || undefined,
     focus_page: Number(state.focus_page) || 1,
     focus_expanded: state.focus_expanded === '1',
     focus_kind: kind,
+    focus_q: state.focus_q || undefined,
+    focus_rule: (state.focus_rule || undefined) as FocusRule | undefined,
+    roadmap_quarters: state.roadmap_quarters || undefined,
+    roadmap_sort: (state.roadmap_sort || 'default') as RoadmapSort,
   })
   const [open, toggle] = useExpandedRows({ open: state.focus_open }, ({ open }) => update({ focus_open: open }))
   const data = q.data
   const teams = data?.meta.teams ?? []
   useHashScroll(!!data)
+  // The search and rule chips narrow Where to focus only (D-61): their toolbar sits just above it;
+  // the team, which narrows the whole page, stays at the top.
+  const focusActive: ActiveFilter[] = []
+  if (state.focus_q)
+    focusActive.push({
+      key: 'q',
+      label: `Search: ${state.focus_q}`,
+      onRemove: () => {
+        setSearch('')
+        update({ focus_q: '', focus_page: '1' })
+      },
+    })
+  if (state.focus_rule)
+    focusActive.push({
+      key: 'rule',
+      label: `Rule: ${label('FocusRuleChip', state.focus_rule)}`,
+      onRemove: () => update({ focus_rule: '', focus_page: '1' }),
+    })
   const active: ActiveFilter[] = []
   if (state.team_id)
     active.push({
@@ -43,6 +96,10 @@ export function PrioritiesPage() {
       onRemove: () => update({ team_id: '', focus_page: '1' }),
     })
   const clear = () => update({ team_id: '', focus_page: '1' })
+  const clearFocus = () => {
+    setSearch('')
+    update({ focus_q: '', focus_rule: '', focus_page: '1' })
+  }
   return (
     <div className="max-w-6xl space-y-4">
       <PageHeader
@@ -97,7 +154,32 @@ export function PrioritiesPage() {
       ) : (
         <>
           <DataGapsLine gaps={data.gaps} />
-          <SupportRoadmapPanel data={data.roadmap} team_id={state.team_id} />
+          <SupportRoadmapPanel
+            data={data.roadmap}
+            team_id={state.team_id}
+            onQuarters={(keys) => update({ roadmap_quarters: keys.join(',') })}
+            onSort={(s) => update({ roadmap_sort: s === 'default' ? '' : s })}
+          />
+          <div className="space-y-2">
+            <Toolbar>
+              <SearchInput
+                label="Search Where to focus"
+                placeholder="Search by record or version"
+                value={search}
+                onChange={setSearch}
+              />
+              {options('FocusRuleChip').map((o) => (
+                <FilterChip
+                  key={o.value}
+                  active={state.focus_rule === o.value}
+                  onClick={() => update({ focus_rule: state.focus_rule === o.value ? '' : o.value, focus_page: '1' })}
+                >
+                  {o.label}
+                </FilterChip>
+              ))}
+            </Toolbar>
+            <ActiveFilters filters={focusActive} onClearAll={clearFocus} label="Where to focus filters" />
+          </div>
           <WhereToFocus
             groups={data.focus_groups}
             count={data.focus_count}
@@ -110,6 +192,8 @@ export function PrioritiesPage() {
             onExpand={(v) => update({ focus_expanded: v ? '1' : '', focus_page: '1' })}
             kind={kind}
             onKind={(k) => update({ focus_kind: k === 'all' ? '' : k, focus_page: '1' })}
+            filtered={!!(data.focus_q || data.focus_rule)}
+            onClear={clearFocus}
             upgrades={{ platforms: data.upgrade_platform_count, services: data.upgrade_service_count }}
             team_id={state.team_id}
           />

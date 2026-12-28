@@ -102,10 +102,19 @@ export interface ActiveFilter {
 }
 
 /** Active filters as removable chips, then Clear all. Renders nothing when none apply. */
-export function ActiveFilters({ filters, onClearAll }: { filters: ActiveFilter[]; onClearAll: () => void }) {
+export function ActiveFilters({
+  filters,
+  onClearAll,
+  label = 'Active filters',
+}: {
+  filters: ActiveFilter[]
+  onClearAll: () => void
+  /** Accessible name; a page with a second, section-scoped set names it (Priorities, D-61). */
+  label?: string
+}) {
   if (filters.length === 0) return null
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+    <div className="flex flex-wrap items-center gap-2" aria-label={label}>
       {filters.map((f) => (
         <span
           key={f.key}

@@ -31,12 +31,17 @@ export const LABELS = {
   FocusRule: {
     critical_lifecycle: 'Critical with lifecycle risk',
     likely_unsupported: 'Support unknown, version likely unsupported',
-    critical_resilience: 'Critical with a single point of failure or thin observability',
+    critical_observability: 'Critical with thin observability',
+    upgrade_work: 'Other upgrade work',
+  },
+  FocusRuleChip: {
+    critical_lifecycle: 'Lifecycle risk',
+    likely_unsupported: 'Support unknown',
+    critical_observability: 'Observability',
     upgrade_work: 'Other upgrade work',
   },
   FocusFactCode: {
     business_criticality: 'Business criticality',
-    single_point_of_failure: 'Single point of failure',
     observability_coverage: 'Observability',
     release_line: 'Release line',
   },
@@ -351,16 +356,17 @@ const rv = (product_id: string, name: string, version: string, band: string, end
 
 /** Roadmap at a glance (D-53): 10 records past end, OpenShift 4.20 in Q2 2027, two versions in Q4 2027. */
 export const GLANCE = [
-  { kind: 'past_end', label: 'Past end', record_count: 10, platform_count: 8, service_count: 2, versions: [rv('postgresql', 'PostgreSQL', '9.0', 'red', '2015-10-08', 1, 134), rv('centos', 'CentOS', '7.9', 'red', '2024-06-30', 5, 29)] },
-  { kind: 'quarter', label: 'Q1 2027', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
-  { kind: 'quarter', label: 'Q2 2027', record_count: 1, platform_count: 1, service_count: 0, versions: [rv('openshift', 'OpenShift', '4.20', 'amber', '2027-04-21')] },
-  { kind: 'quarter', label: 'Q3 2027', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
-  { kind: 'quarter', label: 'Q4 2027', record_count: 2, platform_count: 1, service_count: 1, versions: [rv('postgresql', 'PostgreSQL', '15', 'green', '2027-11-11'), rv('rhel', 'RHEL', '9.4', 'green', '2027-12-01')] },
-  { kind: 'later', label: '2028+', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
+  { kind: 'past_end', key: null, label: 'Past end', record_count: 10, platform_count: 8, service_count: 2, versions: [rv('postgresql', 'PostgreSQL', '9.0', 'red', '2015-10-08', 1, 134), rv('centos', 'CentOS', '7.9', 'red', '2024-06-30', 5, 29)] },
+  { kind: 'quarter', key: '2027-Q1', label: 'Q1', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
+  { kind: 'quarter', key: '2027-Q2', label: 'Q2', record_count: 1, platform_count: 1, service_count: 0, versions: [rv('openshift', 'OpenShift', '4.20', 'amber', '2027-04-21')] },
+  { kind: 'quarter', key: '2027-Q3', label: 'Q3', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
+  { kind: 'quarter', key: '2027-Q4', label: 'Q4', record_count: 2, platform_count: 1, service_count: 1, versions: [rv('postgresql', 'PostgreSQL', '15', 'green', '2027-11-11'), rv('rhel', 'RHEL', '9.4', 'green', '2027-12-01')] },
+  { kind: 'later', key: 'later', label: '2028+', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
 ]
 
 const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'].map((q, n) => ({
-  label: `${q} 2027`,
+  key: `2027-${q}`,
+  label: q,
   first_day: `2027-${String(n * 3 + 1).padStart(2, '0')}-01`,
   last_day: ['2027-03-31', '2027-06-30', '2027-09-30', '2027-12-31'][n],
 }))
@@ -375,7 +381,10 @@ const row = (over: Record<string, unknown>) => ({
 
 /** Support roadmap (D-53, D-54): IRRd (a service), RHEL (OS), OpenShift (orchestration), Other platforms; ends ahead only. */
 export const ROADMAP = {
+  chips: [...QUARTERS.map((q) => ({ key: q.key, label: q.label, picked: false })), { key: 'later', label: '2028+', picked: false }],
+  sort: 'default',
   quarters: QUARTERS,
+  later_shown: true,
   later_label: '2028+',
   services: [
     row({
@@ -552,6 +561,8 @@ export function prioritiesView(over: Record<string, unknown> = {}) {
     gaps: { support_dates: 4, criticality: 2, other_dimensions: 9, jira_component: 0, total: 15 },
     focus_expanded: false,
     focus_kind: 'all',
+    focus_q: '',
+    focus_rule: null,
     focus_count: 0,
     // D-57: rows equal records unless a test folds some.
     focus_row_count: over.focus_count ?? 0,

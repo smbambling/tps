@@ -200,15 +200,23 @@ class FocusRule(StrEnum):
 
     CRITICAL_LIFECYCLE = "critical_lifecycle"
     LIKELY_UNSUPPORTED = "likely_unsupported"
-    CRITICAL_RESILIENCE = "critical_resilience"
+    CRITICAL_OBSERVABILITY = "critical_observability"
     UPGRADE_WORK = "upgrade_work"  # D-56: below High, software past end, ending or quiet
+
+
+class FocusRuleChip(StrEnum):
+    """Where to focus's rule chips (D-61): the same values as `FocusRule`, short words."""
+
+    CRITICAL_LIFECYCLE = "critical_lifecycle"
+    LIKELY_UNSUPPORTED = "likely_unsupported"
+    CRITICAL_OBSERVABILITY = "critical_observability"
+    UPGRADE_WORK = "upgrade_work"
 
 
 class FocusFactCode(StrEnum):
     """The kinds of fact a "Where to focus" suggestion cites."""
 
     BUSINESS_CRITICALITY = "business_criticality"
-    SINGLE_POINT_OF_FAILURE = "single_point_of_failure"
     OBSERVABILITY_COVERAGE = "observability_coverage"
     RELEASE_LINE = "release_line"
 
@@ -338,12 +346,17 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
     FocusRule: {
         "critical_lifecycle": "Critical with lifecycle risk",
         "likely_unsupported": "Support unknown, version likely unsupported",
-        "critical_resilience": "Critical with a single point of failure or thin observability",
+        "critical_observability": "Critical with thin observability",
+        "upgrade_work": "Other upgrade work",
+    },
+    FocusRuleChip: {
+        "critical_lifecycle": "Lifecycle risk",
+        "likely_unsupported": "Support unknown",
+        "critical_observability": "Observability",
         "upgrade_work": "Other upgrade work",
     },
     FocusFactCode: {
         "business_criticality": "Business criticality",
-        "single_point_of_failure": "Single point of failure",
         "observability_coverage": "Observability",
         "release_line": "Release line",
     },

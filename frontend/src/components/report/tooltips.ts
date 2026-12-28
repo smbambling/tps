@@ -56,7 +56,7 @@ export const TOOLTIPS = {
     help: 'versions',
   },
   whereToFocus: {
-    text: 'Records grouped under the first rule that fires for them, from High or Critical records with lifecycle risk through resilience to other upgrade work below High; no Jira counts. Platforms alike in rule, criticality and every column share one row; never effort or staffing.',
+    text: 'Records grouped under the first rule that fires for them, from High or Critical records with lifecycle risk through thin observability to other upgrade work below High; no Jira counts. Platforms alike in rule, criticality and every column share one row; never effort or staffing.',
     help: 'where-to-focus',
   },
   focusCounts: {
@@ -66,20 +66,24 @@ export const TOOLTIPS = {
     text: 'Findings counted by kind, then versions likely unsupported, with the versions and what to upgrade to in the hover.',
     help: 'where-to-focus',
   },
-  focusSpof: {
-    text: 'Single point of failure, shown only when a rule uses it (High or Critical records).',
+  focusDocumentation: {
+    text: "The record's assessed Documentation, on every row; None and Basic show in the warning tone. No rule uses it.",
     help: 'where-to-focus',
   },
   focusObservability: {
     text: 'Observability None or Basic, shown only when a rule uses it (High or Critical records).',
     help: 'where-to-focus',
   },
-  focusResilience: {
-    text: 'Single point of failure and thin observability in one cell, shown only when a rule uses them.',
+  focusAssessment: {
+    text: 'Documentation and, when a rule uses it, thin observability in one cell.',
     help: 'where-to-focus',
   },
   supportRoadmap: {
     text: 'Which support ends fall in the next four calendar quarters and later; software already past its end is in Where to focus. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',
+    help: 'support-roadmap',
+  },
+  roadmapQuarters: {
+    text: 'Shows only the picked quarters, and only the rows with a support end in them; the counts follow. All shows every column.',
     help: 'support-roadmap',
   },
   focusKind: {
@@ -87,7 +91,7 @@ export const TOOLTIPS = {
     help: 'where-to-focus',
   },
   roadmapGlance: {
-    text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; Past end opens Where to focus on Priorities, the others the Support roadmap.',
+    text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; Past end opens Where to focus on Priorities, the others the Support roadmap at that quarter.',
     help: 'support-roadmap',
   },
   unplannedWork: {

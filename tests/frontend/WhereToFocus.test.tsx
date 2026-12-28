@@ -30,9 +30,10 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   oldest_past: true,
   why: [{ code: 'support_ended', support_ends_band: 'red', count: 2, text: '2 past end', versions: [CENTOS, DOCKER] }],
   likely_unsupported: null,
-  spof: null,
+  documentation: 'Operational',
+  documentation_thin: false,
   observability: null,
-  resilience: null,
+  assessment_short: 'Operational docs',
   fold_label: null,
   members: [],
   ...over,
@@ -53,21 +54,23 @@ const LINE = 'IRRd 4.2.7: no 4.2 release in 14 months, newest 4.5'
 const IRRD_TAGGED = {
   ...IRRD,
   likely_unsupported: { count: 1, text: '1 likely unsupported version', versions: [LINE] },
-  spof: 'Yes',
+  documentation: 'Basic',
+  documentation_thin: true,
   observability: 'Basic (up/down)',
-  resilience: 'SPOF, Basic obs.',
+  assessment_short: 'Basic obs., Basic docs',
 }
 const RRDP = row('RRDP', {
   item_type: 'service',
   business_criticality: 'critical',
-  rule: 'critical_resilience',
+  rule: 'critical_observability',
   chips: [],
   why: [],
   oldest_end_date: null,
   oldest_months: null,
   oldest_past: false,
-  spof: 'Yes',
-  resilience: 'SPOF',
+  observability: 'None',
+  documentation: 'Not assessed',
+  assessment_short: 'No obs., Docs not assessed',
 })
 
 /** The backend groups (every rule on view, D-58), cuts to five and pages; the mock answers like it. */
@@ -77,7 +80,7 @@ function priorities(params: URLSearchParams) {
   const records = [IRRD_TAGGED, ...LIFECYCLE]
   const lifecycle = expanded ? (page === 1 ? records.slice(0, 10) : records.slice(10)) : records.slice(0, 5)
   const groups = [{ rule: 'critical_lifecycle', record_count: 12, rows: lifecycle }]
-  if (page === 2) groups.push({ rule: 'critical_resilience', record_count: 1, rows: [RRDP] })
+  if (page === 2) groups.push({ rule: 'critical_observability', record_count: 1, rows: [RRDP] })
   return prioritiesView({
     meta: { ...META, teams: [{ team_id: 'ops', display_name: 'Ops' }] },
     focus_expanded: expanded,
@@ -98,9 +101,10 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   const group = (await within(section).findByText('Critical with lifecycle risk')).closest('th')!
   expect(group).toHaveAttribute('scope', 'colgroup')
   expect(group).toHaveTextContent('12 records')
-  // D-60: a column per rule's facts (Resilience is the narrow cell); no Software chips column (D-53).
+  // D-60, D-63: Documentation replaces SPOF (Assessment is the narrow cell); no Software chips column (D-53).
   const head = within(section).getAllByRole('columnheader').map((h) => h.textContent)
-  expect(head.slice(0, 7)).toEqual(['Record', 'Criticality', 'Support', 'SPOF', 'Observability', 'Resilience', 'Oldest'])
+  expect(head.slice(0, 7)).toEqual(['Record', 'Criticality', 'Support', 'Documentation', 'Observability', 'Assessment', 'Oldest'])
+  expect(within(section).queryByRole('columnheader', { name: /SPOF/ })).toBeNull()
   expect(within(section).queryByRole('columnheader', { name: 'Software' })).toBeNull()
   expect(within(section).getAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(5)
   // A Why count's accessible name is the versions; it is focusable.
@@ -127,12 +131,13 @@ test('Show all pages at ten; groups are on view without a toggle (D-58), no Jira
 
   await userEvent.click(within(section).getByRole('button', { name: 'Next' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_page')).toBe('2')
-  const heading = await within(section).findByText('Critical with a single point of failure or thin observability', { selector: 'th *, th' })
+  const heading = await within(section).findByText('Critical with thin observability', { selector: 'th *, th' })
   expect(heading.closest('th')).toHaveTextContent('1 record')
-  // A resilience row (D-60): Support empty, SPOF filled, Observability "—"; Oldest None.
+  // An observability row (D-60, D-63): Support empty, Documentation always, Observability cited; Oldest None.
   const rrdp = within(section).getByRole('row', { name: /RRDP/ })
   const cells = within(rrdp).getAllByRole('cell')
-  expect(cells.map((c) => c.textContent)).toEqual(['Critical', '—None', 'Yes', '—None', 'SPOF', 'None'])
+  expect(cells.map((c) => c.textContent)).toEqual(['Critical', '—None', 'Not assessed', 'None', 'No obs., Docs not assessed', 'None'])
+  expect(within(rrdp).getByLabelText('Not assessed')).toHaveClass('text-text-muted')
   expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({
     focus_page: '2',
     focus_expanded: '1',
@@ -231,7 +236,7 @@ test('Priorities filters by team only, its own view state; changing it returns t
 test('a link from a list page or By team sets Priorities to its team, with the records it counted', async () => {
   sessionStorage.setItem('tps:view:priorities', JSON.stringify({ focus_all: '1', focus_page: '2', focus_expanded: '1', focus_kind: 'service' }))
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
-  renderApp('/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
+  renderApp('/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=#where-to-focus')
   await screen.findByRole('region', { name: /^Where to focus/ })
   const last = api.find('GET', '/report/priorities').at(-1)!.params
   expect([last.get('team_id'), last.get('focus_page')]).toEqual(['ops', '1'])
@@ -317,7 +322,7 @@ test('a folded row opens one child row per member with its link and Oldest, kept
   expect(await within(again).findByRole('row', { name: /^irrd\.sea/ })).toHaveTextContent('Jan 2023, 46 mo')
 })
 
-test('a row reads across: Support counts, the likely unsupported count with its diamond, SPOF and Observability, no tags (D-60)', async () => {
+test('a row reads across: Support counts, the likely unsupported count with its diamond, Documentation and Observability, no tags (D-60, D-63)', async () => {
   mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
   renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
@@ -326,15 +331,17 @@ test('a row reads across: Support counts, the likely unsupported count with its 
   expect(likely).toHaveTextContent('1 likely unsupported version')
   expect(likely).toHaveAttribute('tabindex', '0')
   expect(likely.querySelector('[data-shape="diamond"]')).not.toBeNull()
-  expect(within(irrd).getByLabelText('Yes')).toHaveClass('text-warning')
+  // Thin documentation in the warning tone.
+  expect(within(irrd).getByLabelText('Basic')).toHaveClass('text-warning')
   expect(within(irrd).getByLabelText('Basic (up/down)')).toBeInTheDocument()
-  // The narrow Resilience cell is there for container widths below 36rem.
-  expect(within(irrd).getByLabelText('SPOF, Basic obs.').closest('td')).toHaveClass('@max-xl:table-cell')
-  // A row with nothing cited shows a muted dash.
+  // The narrow Assessment cell is there for container widths below 36rem.
+  expect(within(irrd).getByLabelText('Basic obs., Basic docs').closest('td')).toHaveClass('@max-xl:table-cell')
+  // A row with nothing cited: Documentation still shows (muted), Observability a dash.
   const vm = within(section).getByRole('row', { name: /^vm01/ })
-  expect(within(vm).getAllByText('—')).toHaveLength(3)
-  expect(section).not.toHaveTextContent(/Single point of failure: Yes|Critical with a single point of failure or thin observability:/)
+  expect(within(vm).getByLabelText('Operational')).toHaveClass('text-text-muted')
+  expect(within(vm).getAllByText('—')).toHaveLength(1)
+  expect(section).not.toHaveTextContent(/SPOF|Single point of failure/)
   // The column hovers.
-  expect(within(section).getByLabelText(/^SPOF: Single point of failure, shown only when a rule uses it/)).toBeInTheDocument()
+  expect(within(section).getByLabelText(/^Documentation: The record's assessed Documentation, on every row/)).toBeInTheDocument()
   expect(within(section).getByLabelText(/^Support: Findings counted by kind/)).toBeInTheDocument()
 })

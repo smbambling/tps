@@ -36,20 +36,20 @@ test('Roadmap at a glance: past end, four quarters and later, Past end opens Whe
   const tiles = within(panel).getAllByRole('listitem')
   expect(tiles.map((t) => t.textContent)).toEqual([
     'Past end10records2 versions',
-    'Q1 20270No support ends',
-    'Q2 20271recordOpenShift 4.20, Apr 21',
-    'Q3 20270No support ends',
-    'Q4 20272recordsPostgreSQL 15, Nov 11 and 1 more',
+    'Q10No support ends',
+    'Q21recordOpenShift 4.20, Apr 21',
+    'Q30No support ends',
+    'Q42recordsPostgreSQL 15, Nov 11 and 1 more',
     '2028+0No support ends',
   ])
   const past = within(panel).getByRole('link', { name: 'Past end: 10 records (8 platforms, 2 services). 2 versions' })
   // D-56: Past end opens Where to focus; the quarters the Support roadmap.
-  expect(past).toHaveAttribute('href', '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
+  expect(past).toHaveAttribute('href', '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=#where-to-focus')
   expect(within(tiles[0]).getByText('10')).toHaveClass('text-error')
   expect(within(tiles[2]).getByText('1')).toHaveClass('text-warning')
   expect(within(panel).getByRole('link', { name: 'Support roadmap on Priorities' })).toHaveAttribute(
     'href',
-    '/priorities?team_id=ops#support-roadmap',
+    '/priorities?team_id=ops&roadmap_quarters=#support-roadmap',
   )
   // D-53: Support ends and Platforms most at risk are gone.
   expect(screen.queryByRole('region', { name: /^Support ends/ })).toBeNull()
@@ -194,7 +194,7 @@ test('By team: each team opens Priorities for it; Unassigned names its records w
   ])
   expect(within(panel).getByRole('link', { name: /^Ops: 8 records, 7 EOL, 1 Ends soon/ })).toHaveAttribute(
     'href',
-    '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=#where-to-focus',
+    '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=#where-to-focus',
   )
   expect(within(rows[0]).getByText('7')).toHaveClass('text-error')
   expect(within(rows[1]).getAllByText('0')[0]).toHaveClass('text-text-muted')

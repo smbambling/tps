@@ -143,6 +143,7 @@ export const usePriorities = (p: PrioritiesParams) =>
           ...p,
           focus_expanded: p.focus_expanded ? 'true' : undefined,
           focus_kind: p.focus_kind && p.focus_kind !== 'all' ? p.focus_kind : undefined,
+          roadmap_sort: p.roadmap_sort && p.roadmap_sort !== 'default' ? p.roadmap_sort : undefined,
         },
       }),
     ...keep,

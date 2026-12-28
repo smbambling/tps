@@ -219,10 +219,10 @@ function WhereToFocus() {
         most critical first, with the number of records in each group. It shows the first five; Show all lists every
         record, ten a page. A row reads across: the record's business criticality; Support, its findings counted by kind,
         such as "2 past end", most severe first, then "1 likely unsupported version" when a rule cites one (hover a count
-        for the versions and what to upgrade each to); SPOF and Observability, filled only when a rule uses them (a
-        single point of failure, or Observability None or Basic, on a High or Critical record), "—" otherwise; and the
-        oldest support end with the months past or until it. On a narrow screen SPOF and Observability share one
-        Resilience cell. Facts only, never effort or staffing. Every rule is always on view. The list
+        for the versions and what to upgrade each to); Documentation, the record's assessed level on every row (None and
+        Basic in the warning tone; no rule uses it); Observability, filled only when a rule uses it (None or Basic on a
+        High or Critical record), "—" otherwise; and the oldest support end with the months past or until it. On a
+        narrow screen Documentation and Observability share one Assessment cell. Facts only, never effort or staffing. Every rule is always on view. The list
         pages show how many records match a rule and link to Priorities. Assessment gaps are not a rule here: Missing
         data lists them. Jira tickets are not a rule either: Completed work, By team on Summary and each record page's
         Jira section show them.
@@ -234,8 +234,14 @@ function WhereToFocus() {
         Upgrades due filter.
       </p>
       <p>
+        The search above Priorities finds a record by its name or by the software behind its row, such as "CentOS 7.9"
+        or a likely unsupported "IRRd 4.2". The rule chips (Lifecycle risk, Support unknown, Observability, Other upgrade
+        work) show one rule's group. Both narrow Where to focus only, never the data gaps line or the Support roadmap; a
+        version search keeps platforms that share a row together, a name search keeps only the platform named.
+      </p>
+      <p>
         Platforms alike share one row: the same first rule, business criticality and values in every column (the
-        versions behind the Support counts with their kind, SPOF and Observability). The row is titled by the versions they share, such as "CentOS 7.9, Docker 26.1", over
+        versions behind the Support counts with their kind, Documentation and Observability). The row is titled by the versions they share, such as "CentOS 7.9, Docker 26.1", over
         "3 platforms" (hover for their names); its chevron lists each platform with its link and own oldest support end. Services never share
         a row. The headings and group counts stay records; the first five and the pages count rows, and the footer
         gives both.
@@ -245,7 +251,7 @@ function WhereToFocus() {
         items={[
           [label('FocusRule', 'critical_lifecycle'), 'High or Critical business criticality and a finding: support ended, EOL, support ends within 6 months, or Extended.'],
           [label('FocusRule', 'likely_unsupported'), 'High or Critical, no lifecycle evidence, and the installed line has had no stable release for 12 months while a newer line exists. For other criticality it is Other upgrade work.'],
-          [label('FocusRule', 'critical_resilience'), 'High or Critical with a single point of failure, or Observability None or Basic.'],
+          [label('FocusRule', 'critical_observability'), 'High or Critical with Observability None or Basic. A single point of failure alone is not a rule; the Assessment tab shows it.'],
           [label('FocusRule', 'upgrade_work'), 'Moderate, Low or Not assessed, and the record\'s own software is past its support end or EOL, ends within 6 months, or is on a Likely unsupported line. The last group, ordered past end first, then ends soon, then Likely unsupported, each by the earliest end.'],
         ]}
       />
@@ -271,9 +277,14 @@ function SupportRoadmapSection() {
         opens Platforms filtered to its software. The row's muted line also counts software with no support date.
       </p>
       <p>
+        The quarter chips show one or more quarters only (All shows every column): only the rows with a support end in
+        them, and only those ends; the group counts follow. Soonest end sorts services and platforms by their earliest
+        support end in the shown quarters.
+      </p>
+      <p>
         Roadmap at a glance, on Summary, counts records (platforms and services, each once) with software past end, then
         records with a support end in each quarter of the roadmap. Past end opens Where to focus on Priorities; the other
-        tiles open the Support roadmap.
+        tiles open the Support roadmap with that quarter picked.
       </p>
     </Section>
   )

@@ -56,18 +56,16 @@ def fired(x: focus.FocusInput) -> dict[R, dict[F, str]]:
         # Below High the same finding is Other upgrade work (D-56).
         (fx([FINDING], business_criticality="moderate", **FULL), {R.UPGRADE_WORK}),
         (fx([], business_criticality="critical", **FULL), set()),
-        # 2. critical_resilience
-        (
-            fx(business_criticality="high", **{**FULL, "single_point_of_failure": "yes"}),
-            {R.CRITICAL_RESILIENCE},
-        ),
+        # 2. critical_observability
+        # D-63: a single point of failure alone is no longer a rule.
+        (fx(business_criticality="high", **{**FULL, "single_point_of_failure": "yes"}), set()),
         (
             fx(business_criticality="high", **{**FULL, "observability_coverage": "basic"}),
-            {R.CRITICAL_RESILIENCE},
+            {R.CRITICAL_OBSERVABILITY},
         ),
         (
             fx(business_criticality="high", **{**FULL, "observability_coverage": "none"}),
-            {R.CRITICAL_RESILIENCE},
+            {R.CRITICAL_OBSERVABILITY},
         ),
         (
             fx(business_criticality="low", **{**FULL, "single_point_of_failure": "yes"}),
@@ -102,7 +100,7 @@ def test_rule_order_without_heavy_jira_activity():
     assert focus.RULE_ORDER == [
         R.CRITICAL_LIFECYCLE,
         R.LIKELY_UNSUPPORTED,
-        R.CRITICAL_RESILIENCE,
+        R.CRITICAL_OBSERVABILITY,
         R.UPGRADE_WORK,
     ]
 
@@ -121,12 +119,9 @@ def test_facts_cite_only_what_triggered():
         single_point_of_failure="no",
     )
     got = fired(x)
-    assert list(got) == [
-        R.CRITICAL_LIFECYCLE,
-        R.CRITICAL_RESILIENCE,
-    ]
+    assert list(got) == [R.CRITICAL_LIFECYCLE, R.CRITICAL_OBSERVABILITY]
     assert got[R.CRITICAL_LIFECYCLE] == {F.BUSINESS_CRITICALITY: "Critical"}
-    assert got[R.CRITICAL_RESILIENCE] == {
+    assert got[R.CRITICAL_OBSERVABILITY] == {
         F.BUSINESS_CRITICALITY: "Critical",
         F.OBSERVABILITY_COVERAGE: "Basic (up/down)",
     }
@@ -153,7 +148,7 @@ def test_order_by_rule_then_criticality_then_sort_key():
     later = (4, 0, date(9999, 12, 31), 1, "x")
     items = [
         item("upgrade", [FINDING]),
-        item("resilience", business_criticality="critical", single_point_of_failure="yes"),
+        item("resilience", business_criticality="critical", observability_coverage="basic"),
         item("high-life", [FINDING], business_criticality="high"),
         item("crit-life-late", [FINDING], key=later, business_criticality="critical"),
         item("crit-life", [FINDING], business_criticality="critical"),
@@ -187,7 +182,7 @@ def views():
                 assessment=CRIT,
             ),
             platform(
-                "net-vm", team_id="net", assessment={**CRIT, "single_point_of_failure": "yes"}
+                "net-vm", team_id="net", assessment={**CRIT, "observability_coverage": "none"}
             ),
         ],
         [
@@ -238,30 +233,30 @@ def test_platforms_view_uses_own_facts_and_team_filter():
     s = views()
     assert [(i.item_id, [x.rule for x in i.suggestions]) for i in _items(s, kind="platform")] == [
         ("old-vm", [R.CRITICAL_LIFECYCLE]),  # never inherits the service's Jira or findings
-        ("net-vm", [R.CRITICAL_RESILIENCE]),
+        ("net-vm", [R.CRITICAL_OBSERVABILITY]),
     ]
     assert [i.item_id for i in _items(s, team_id="net", kind="platform")] == ["net-vm"]
 
 
 def test_every_rule_on_view_resilience_included():
-    """D-58: no "Show other rules"; resilience rows keep their facts in columns (D-60)."""
+    """D-58: no "Show other rules"; observability rows keep their facts in columns (D-60, D-63)."""
     [d] = _items(views(), kind="service")
     assert [x.rule for x in d.suggestions] == [R.CRITICAL_LIFECYCLE]
     h = expanded(views(), team_id=None)
-    assert h.focus_count == 3  # old-vm, irrd and net-vm (resilience)
+    assert h.focus_count == 3  # old-vm, irrd and net-vm (thin observability)
     assert report.home_focus_count(views(), team_id=None) == 3
     rows = [r for g in h.focus_groups for r in g.rows]
-    assert [(r.item_id, r.rule, r.spof) for r in rows] == [
+    assert [(r.item_id, r.rule, r.observability) for r in rows] == [
         ("old-vm", R.CRITICAL_LIFECYCLE, None),
         ("irrd", R.CRITICAL_LIFECYCLE, None),
-        ("net-vm", R.CRITICAL_RESILIENCE, "Yes"),
+        ("net-vm", R.CRITICAL_OBSERVABILITY, "None"),
     ]
     [net] = [r for r in rows if r.item_id == "net-vm"]
-    assert (net.why, net.likely_unsupported, net.observability, net.resilience) == (
+    assert (net.why, net.likely_unsupported, net.documentation, net.assessment_short) == (
         [],
         None,
-        None,
-        "SPOF",
+        "Operational",
+        "No obs., Operational docs",
     )
 
 

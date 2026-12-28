@@ -46,7 +46,7 @@ def _item(
     )
     others = [
         FocusSuggestion(
-            rule=r, facts=[FocusFact(code=F.SINGLE_POINT_OF_FAILURE, value=v)], findings=[]
+            rule=r, facts=[FocusFact(code=F.OBSERVABILITY_COVERAGE, value=v)], findings=[]
         )
         for r, v in tags
     ]
@@ -105,18 +105,18 @@ def test_each_part_of_the_key_breaks_the_fold():
         _item("version", findings=[_finding(version="7.6")]),
         _item("kind", findings=[_finding(code=C.EOL)]),
         _item("two", findings=[_finding(), _finding(version="7.6")]),
-        _item("tags", tags=[(R.CRITICAL_RESILIENCE, "Yes")]),
+        _item("tags", tags=[(R.CRITICAL_OBSERVABILITY, "None")]),
     ]
     for other in others:
         assert len(focus.rows([base, other], TODAY)) == 2, other.item_id
     # A rule with no findings folds only on the same facts.
-    facts = [FocusFact(code=F.SINGLE_POINT_OF_FAILURE, value="Yes")]
-    same = [_item(i, rule=R.CRITICAL_RESILIENCE, findings=[], facts=facts) for i in "xy"]
+    facts = [FocusFact(code=F.OBSERVABILITY_COVERAGE, value="None")]
+    same = [_item(i, rule=R.CRITICAL_OBSERVABILITY, findings=[], facts=facts) for i in "xy"]
     assert _shape(folded := focus.rows(same, TODAY)) == [("x", ["x", "y"])]
     assert folded[0].fold_label == "X, Y"  # no versions: their names
     other = _item(
         "z",
-        rule=R.CRITICAL_RESILIENCE,
+        rule=R.CRITICAL_OBSERVABILITY,
         findings=[],
         facts=[FocusFact(code=F.OBSERVABILITY_COVERAGE, value="Basic (up/down)")],
     )
@@ -130,8 +130,7 @@ def test_services_never_fold():
 
 def test_a_folded_row_keeps_its_first_members_place():
     rows = focus.rows(
-        [_item("a"), _item("b", crit="critical"), _item("c"), _item("d", kind="service")],
-        TODAY,
+        [_item("a"), _item("b", crit="critical"), _item("c"), _item("d", kind="service")], TODAY
     )
     assert _shape(rows) == [("a", ["a", "c"]), ("b", []), ("d", [])]
 
@@ -186,15 +185,20 @@ def test_kind_services_shows_no_fold():
     assert all(r.members == [] for r in _rows(v))
 
 
-def test_folds_split_on_spof_and_observability():
-    """D-60: the fold key compares the columns' values: the same SPOF and Observability
-    fold, a different one keeps its own row."""
-    spof = {**CRIT, "single_point_of_failure": "yes"}
+def test_folds_split_on_documentation_and_observability():
+    """D-60, D-63: the fold key compares the columns' values: the same Documentation and
+    Observability fold, a different one keeps its own row; SPOF is no column."""
+    spof = {**CRIT, "documentation_coverage": "basic", "single_point_of_failure": "yes"}
     s = snap(
         [
             platform("a", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
             platform("b", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
             platform("c", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT),
+            platform(
+                "e",
+                [inst("os", "rhel", "7.9", is_os_layer=True)],
+                assessment={**spof, "single_point_of_failure": "no"},
+            ),
             platform(
                 "d",
                 [inst("os", "rhel", "7.9", is_os_layer=True)],
@@ -205,10 +209,11 @@ def test_folds_split_on_spof_and_observability():
     )
     v = priorities.priorities_view(s, team_id=None)
     assert [
-        ([m.item_id for m in r.members], r.spof, r.observability, r.resilience) for r in _rows(v)
+        ([m.item_id for m in r.members], r.documentation, r.observability, r.assessment_short)
+        for r in _rows(v)
     ] == [
-        (["a", "b"], "Yes", None, "SPOF"),
-        ([], None, None, None),
-        ([], "Yes", "Basic (up/down)", "SPOF, Basic obs."),
+        (["a", "b", "e"], "Basic", None, "Basic docs"),  # SPOF differs: still one row
+        ([], "Not assessed", None, "Docs not assessed"),
+        ([], "Basic", "Basic (up/down)", "Basic obs., Basic docs"),
     ]
-    assert (v.focus_count, v.focus_row_count) == (4, 3)
+    assert (v.focus_count, v.focus_row_count) == (5, 3)

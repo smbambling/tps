@@ -4,7 +4,9 @@ import pytest
 from report_fixtures import inst, platform, service, snap
 from test_report_views import EV
 
-from tps.domain import gaps, priorities, report
+from tps.domain import focus, gaps, priorities, report
+from tps.schemas.common import FocusRule
+from tps.schemas.report import FocusItem, FocusSuggestion
 
 CRIT = {"business_criticality": "critical"}
 
@@ -89,3 +91,104 @@ def test_kind_narrows_focus_before_counts_and_paging():
     assert plat.gaps == every.gaps and plat.roadmap == every.roadmap
     assert (plat.upgrade_platform_count, plat.upgrade_service_count) == (12, 3)
     assert (every.upgrade_platform_count, every.upgrade_service_count) == (12, 3)
+
+
+# --- Search and rule chips (D-61) ---
+
+
+def _fold_snap():
+    """Three critical RHEL 7.9 platforms fold into one row (D-57); one critical RHEL 8.10;
+    a moderate PostgreSQL 10.4 platform (Other upgrade work); team net holds a 7.9 too."""
+    rhel79 = [inst("os", "rhel", "7.9", is_os_layer=True)]
+    return snap(
+        [
+            platform("web-a", rhel79, assessment=CRIT),
+            platform("web-b", rhel79, assessment=CRIT),
+            platform("web-c", rhel79, assessment=CRIT),
+            platform("soon", [inst("os", "rhel", "8.10", is_os_layer=True)], assessment=CRIT),
+            platform(
+                "db",
+                [inst("db", "postgresql", "10.4")],
+                assessment={"business_criticality": "moderate"},
+            ),
+            platform("net-a", rhel79, team_id="net", assessment=CRIT),
+        ],
+        evidence=EV,
+    )
+
+
+def _members(view):
+    return [
+        [m.item_id for m in r.members] or [r.item_id] for g in view.focus_groups for r in g.rows
+    ]
+
+
+def test_a_version_search_keeps_a_whole_fold():
+    v = priorities.priorities_view(_fold_snap(), team_id="ops", focus_q="rhel 7.9")
+    assert v.focus_q == "rhel 7.9"
+    assert _members(v) == [["web-a", "web-b", "web-c"]]
+    assert (v.focus_count, v.focus_row_count, v.focus_page.total) == (3, 1, 1)
+    assert v.focus_groups[0].record_count == 3
+    # The product name alone matches every RHEL row, case-insensitive.
+    assert (
+        priorities.priorities_view(_fold_snap(), team_id="ops", focus_q="  RHEL ").focus_count == 4
+    )
+
+
+def test_a_name_search_keeps_one_member_of_a_fold():
+    v = priorities.priorities_view(_fold_snap(), team_id="ops", focus_q="web-b")
+    assert _members(v) == [["web-b"]] and v.focus_count == 1
+    assert v.focus_groups[0].rows[0].members == []
+
+
+def test_a_rule_narrows_to_its_group_with_its_counts():
+    s = _fold_snap()
+    every = priorities.priorities_view(s, team_id="ops")
+    up = priorities.priorities_view(s, team_id="ops", focus_rule=FocusRule.UPGRADE_WORK)
+    assert up.focus_rule == FocusRule.UPGRADE_WORK
+    assert [g.rule for g in up.focus_groups] == [FocusRule.UPGRADE_WORK]
+    assert _ids(up) == ["db"] and up.focus_count == 1
+    assert every.focus_count == 5
+    life = priorities.priorities_view(s, team_id="ops", focus_rule=FocusRule.CRITICAL_LIFECYCLE)
+    assert life.focus_count == 4 and life.focus_groups[0].record_count == 4
+
+
+def test_search_and_rule_combine_with_kind_and_team_and_leave_the_rest():
+    s = _fold_snap()
+    every = priorities.priorities_view(s, team_id=None)
+    both = priorities.priorities_view(
+        s, team_id="net", focus_q="7.9", focus_rule=FocusRule.CRITICAL_LIFECYCLE
+    )
+    assert _ids(both) == ["net-a"]
+    none = priorities.priorities_view(s, team_id=None, focus_q="7.9", focus_kind="service")
+    assert none.focus_groups == [] and none.focus_count == 0 and none.focus_row_count == 0
+    v = priorities.priorities_view(
+        s, team_id=None, focus_q="nothing", focus_rule=FocusRule.UPGRADE_WORK
+    )
+    assert v.focus_groups == [] and v.focus_page.page == 1
+    # The data gaps, roadmap and upgrade counts stay team-wide.
+    assert (v.gaps, v.roadmap) == (every.gaps, every.roadmap)
+    assert (v.upgrade_platform_count, v.upgrade_service_count) == (
+        every.upgrade_platform_count,
+        every.upgrade_service_count,
+    )
+    assert v.record_count == every.record_count
+
+
+def test_search_reads_likely_unsupported_versions():
+    item = FocusItem(
+        item_type="service",
+        item_id="irrd",
+        display_name="IRRd",
+        business_criticality="high",
+        suggestions=[
+            FocusSuggestion(
+                rule=FocusRule.LIKELY_UNSUPPORTED,
+                facts=[],
+                lines=["IRRd 4.2.1: no 4.2 release in 14 months, newest 4.4"],
+            )
+        ],
+    )
+    assert focus.matches(item, "irrd 4.2") and focus.matches(item, "")
+    # Only the version, never the reason's words.
+    assert not focus.matches(item, "newest") and not focus.matches(item, "months")

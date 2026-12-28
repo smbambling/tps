@@ -82,7 +82,7 @@ def test_default_view_groups_nine_records_under_one_rule():
     assert [w.text for w in gap.why] == ["1 past end"] and gap.likely_unsupported is None
     # Critical first, then High; irrd's unplanned tickets add no tag (D-59).
     assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
-    assert all(r.spof is None and r.observability is None for r in rows(v)[:9])
+    assert all(r.observability is None for r in rows(v)[:9])
     rhel = [r for r in rows(v)[:9] if any(c.label.startswith("RHEL 7.") for c in r.chips)]
     assert len(rhel) == 5 and {r.business_criticality for r in rhel} == {"high"}
 
@@ -116,10 +116,10 @@ def test_every_rule_on_view_gives_columns_and_groups():
     ]
     assert v.focus_count == 10
     irrd = next(r for r in rows(v) if r.item_id == "irrd")
-    assert irrd.spof is None and irrd.resilience is None
+    assert irrd.observability is None and irrd.documentation == "Operational"
     [gap] = v.focus_groups[1].rows
     assert gap.item_id == "gap-vm" and [c.label for c in gap.chips] == ["RHEL 7.9"]
-    assert gap.likely_unsupported is None and gap.spof is None
+    assert gap.likely_unsupported is None and gap.observability is None
     # Where to focus's "Why": the first rule's findings counted by kind (D-53).
     vm1 = next(r for r in rows(v) if r.item_id == "vm1")
     assert [(w.code, w.text, w.support_ends_band) for w in vm1.why] == [

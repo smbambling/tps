@@ -8,7 +8,13 @@ from tps.db.session import get_session
 from tps.domain import gaps, home, priorities, report
 from tps.domain import upgrades as upgrades_domain
 from tps.reporting import snapshot_builder
-from tps.schemas.common import LABELS, BusinessCriticality, SummaryStatus, WorkFilter
+from tps.schemas.common import (
+    LABELS,
+    BusinessCriticality,
+    FocusRule,
+    SummaryStatus,
+    WorkFilter,
+)
 from tps.schemas.report import (
     CompletedWorkSort,
     CompletedWorkView,
@@ -20,6 +26,7 @@ from tps.schemas.report import (
     PrioritiesView,
     ProductDetail,
     RecordStatuses,
+    RoadmapSort,
     ServiceDetail,
     ServicesView,
     SnapshotMeta,
@@ -147,14 +154,24 @@ def priorities_page(
     focus_page: PageQ = 1,
     focus_expanded: bool = False,
     focus_kind: FocusKind = "all",
+    focus_q: Annotated[str, Query(max_length=200)] = "",
+    focus_rule: FocusRule | None = None,
+    roadmap_quarters: Annotated[str, Query(max_length=200)] = "",
+    roadmap_sort: RoadmapSort = "default",
 ) -> PrioritiesView:
-    """Priorities (D-53): data gaps, Support roadmap, Where to focus, Upgrades due."""
+    """Priorities (D-53): data gaps, Support roadmap, Where to focus, Upgrades due.
+    `focus_q` / `focus_rule` narrow Where to focus (D-61); `roadmap_quarters` (comma-separated
+    column keys, unknown ones ignored) and `roadmap_sort` the Support roadmap (D-62)."""
     return priorities.priorities_view(
         snap,
         team_id=team_id,
         focus_page=focus_page,
         focus_expanded=focus_expanded,
         focus_kind=focus_kind,
+        focus_q=focus_q,
+        focus_rule=focus_rule,
+        roadmap_quarters=[k for k in roadmap_quarters.split(",") if k.strip()],
+        roadmap_sort=roadmap_sort,
     )
 
 

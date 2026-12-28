@@ -6,9 +6,10 @@ def test_labels_include_focus_rules(client):
         labels["FocusRule"]["likely_unsupported"] == "Support unknown, version likely unsupported"
     )
     assert "jira_strain" not in labels["FocusRule"]  # D-59
+    # D-63: a single point of failure is no longer a rule.
+    assert labels["FocusRule"]["critical_observability"] == "Critical with thin observability"
     assert set(labels["FocusFactCode"]) == {
         "business_criticality",
-        "single_point_of_failure",
         "observability_coverage",
         "release_line",
     }
@@ -173,6 +174,8 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "gaps",
         "focus_expanded",
         "focus_kind",
+        "focus_q",
+        "focus_rule",
         "focus_count",
         "focus_row_count",
         "focus_page",
@@ -201,6 +204,32 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     assert svc["focus_kind"] == "service"
     assert {r["item_type"] for g in svc["focus_groups"] for r in g["rows"]} <= {"service"}
     bad = client.get("/api/v1/report/priorities", params={"focus_kind": "software"})
+    assert bad.status_code == 422
+    # D-61: search and a rule chip narrow Where to focus, echoed; a bad rule is 422.
+    assert (p["focus_q"], p["focus_rule"]) == ("", None)
+    f = client.get(
+        "/api/v1/report/priorities",
+        params={"team_id": "ops", "focus_q": " RHEL ", "focus_rule": "critical_lifecycle"},
+    ).json()
+    assert (f["focus_q"], f["focus_rule"]) == ("RHEL", "critical_lifecycle")
+    assert {g["rule"] for g in f["focus_groups"]} <= {"critical_lifecycle"}
+    assert f["focus_count"] <= p["focus_count"] and f["roadmap"] == p["roadmap"]
+    bad = client.get("/api/v1/report/priorities", params={"focus_rule": "jira_strain"})
+    assert bad.status_code == 422
+    # D-62: quarter chips and the sort narrow the Support roadmap only; a bad sort is 422.
+    chips = p["roadmap"]["chips"]
+    assert len(chips) == 5 and chips[-1]["key"] == "later"
+    assert not any(c["picked"] for c in chips) and p["roadmap"]["sort"] == "default"
+    first = chips[0]["key"]
+    r = client.get(
+        "/api/v1/report/priorities",
+        params={"team_id": "ops", "roadmap_quarters": f"{first},nope", "roadmap_sort": "soonest"},
+    ).json()
+    assert [q["key"] for q in r["roadmap"]["quarters"]] == [first]
+    assert r["roadmap"]["later_shown"] is False and r["roadmap"]["sort"] == "soonest"
+    assert [c["key"] for c in r["roadmap"]["chips"] if c["picked"]] == [first]
+    assert r["focus_groups"] == p["focus_groups"]
+    bad = client.get("/api/v1/report/priorities", params={"roadmap_sort": "latest"})
     assert bad.status_code == 422
     w = client.get("/api/v1/report/completed-work", params={"team_id": "ops"}).json()
     assert len(w["by_month"]["months"]) == 12 and len(w["by_month"]["quarters"]) == 4
