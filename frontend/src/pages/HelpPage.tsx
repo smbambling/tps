@@ -229,6 +229,13 @@ function WhereToFocus() {
         Support roadmap. Under the table, Every record with upgrade work links to Platforms and Services with their
         Upgrades due filter.
       </p>
+      <p>
+        Platforms alike share one row: the same first rule, business criticality, versions behind the Why counts (with
+        their kind) and other rules. The row is titled by the versions they share, such as "CentOS 7.9, Docker 26.1", over
+        "3 platforms" (hover for their names); its chevron lists each platform with its link and own oldest support end. Services never share
+        a row. The headings and group counts stay records; the first five and the pages count rows, and the footer
+        gives both.
+      </p>
       <h3 className="font-medium">Shown by default</h3>
       <Terms
         items={[

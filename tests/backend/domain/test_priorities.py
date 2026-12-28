@@ -9,11 +9,12 @@ from tps.domain import gaps, priorities, report
 CRIT = {"business_criticality": "critical"}
 
 
-def _many(n: int, team_id: str = "ops"):
+def _many(n: int, team_id: str = "ops", start: int = 0):
     return [
         platform(
             f"{team_id}-vm{k:02}",
-            [inst("os", "rhel", "7.9", is_os_layer=True)],
+            # A version each, so no two fold into one row (D-57).
+            [inst("os", "rhel", f"7.{start + k}", is_os_layer=True)],
             team_id=team_id,
             assessment=CRIT,
         )
@@ -26,7 +27,7 @@ def _ids(view):
 
 
 def test_first_five_records_then_show_all_pages_at_ten():
-    s = snap([*_many(12), *_many(2, "net")], evidence=EV)
+    s = snap([*_many(12), *_many(2, "net", start=20)], evidence=EV)
     first = priorities.priorities_view(s, team_id=None)
     assert not first.focus_expanded
     assert first.focus_page.page_size == priorities.FOCUS_FIRST == 5
@@ -47,7 +48,7 @@ def test_first_five_records_then_show_all_pages_at_ten():
 
 @pytest.mark.parametrize("team_id", [None, "ops", "net"])
 def test_team_filter_narrows_focus_and_gaps(team_id):
-    s = snap([*_many(3), *_many(2, "net")], evidence=EV)
+    s = snap([*_many(3), *_many(2, "net", start=20)], evidence=EV)
     v = priorities.priorities_view(s, team_id=team_id)
     assert v.record_count == {None: 5, "ops": 3, "net": 2}[team_id]
     assert v.focus_count == report.home_focus_count(s, team_id=team_id)

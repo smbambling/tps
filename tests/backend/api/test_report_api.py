@@ -136,6 +136,7 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "focus_expanded",
         "focus_kind",
         "focus_count",
+        "focus_row_count",
         "focus_page",
         "focus_groups",
         "roadmap",
@@ -144,6 +145,8 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     }
     assert len(p["roadmap"]["quarters"]) == 4
     assert p["focus_kind"] == "all"
+    # D-57: every row carries its members (empty for one record).
+    assert all("members" in r for g in p["focus_groups"] for r in g["rows"])
     assert p["focus_page"]["page_size"] == 5 and p["focus_expanded"] is False
     assert p["gaps"]["criticality"] == 3 and p["gaps"]["total"] >= 3
     k = client.get(

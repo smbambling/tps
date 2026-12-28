@@ -31,6 +31,8 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   facts_text: null,
   why: [{ code: 'support_ended', support_ends_band: 'red', count: 2, text: '2 past end', versions: [CENTOS, DOCKER] }],
   tags: [],
+  fold_label: null,
+  members: [],
   ...over,
 })
 
@@ -230,4 +232,72 @@ test('a link from a list page or By team sets Priorities to its team, with the r
   expect(last.get('focus_expanded')).toBeNull()
   expect(last.get('focus_kind')).toBeNull()
   expect(screen.getByRole('checkbox', { name: 'Show other rules' })).not.toBeChecked()
+})
+
+const member = (id: string, oldest = '2024-06-30', months = 29) => ({
+  item_id: id,
+  display_name: id,
+  oldest_end_date: oldest,
+  oldest_months: months,
+  oldest_past: true,
+})
+const fold = (ids: string[], fold_label: string) =>
+  row(ids[0], { fold_label, members: ids.map((id, n) => (n === 2 ? member(id, '2023-01-31', 46) : member(id))) })
+const IRRD_FLEET = fold(['irrd-sjc', 'irrd.iad', 'irrd.sea'], 'CentOS 7.9, Docker 26.1')
+const PROM_FLEET = fold(['prom1.iad', 'prom1.sea', 'prom1.sjc'], 'CentOS 7.9, K3s 1.31')
+
+/** D-57: 6 rows for 12 records; the first five rows hold 9 records. */
+function folded() {
+  return prioritiesView({
+    focus_count: 12,
+    focus_row_count: 6,
+    focus_page: { page: 1, page_size: 5, total: 6 },
+    focus_groups: [{ rule: 'critical_lifecycle', record_count: 12, rows: [IRRD_FLEET, PROM_FLEET, ...LIFECYCLE.slice(0, 3)] }],
+  })
+}
+
+test('platforms alike share a row titled by the versions they share, "N platforms" naming them, and a footer in rows and records (D-57)', async () => {
+  mockApi({ 'GET /report/priorities': () => folded() })
+  renderApp('/priorities')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(screen.getByRole('heading', { name: /^Where to focus/ })).toHaveTextContent('12 records, most critical first')
+  const fleet = within(section).getByRole('row', { name: /^CentOS 7\.9, Docker 26\.1/ })
+  // No one platform names the row, and nothing in its Record cell links to one of them.
+  expect(within(fleet).queryByRole('link')).toBeNull()
+  expect(fleet).not.toHaveTextContent('irrd-sjc')
+  const names = within(fleet).getByLabelText('irrd-sjc, irrd.iad, irrd.sea')
+  expect(names).toHaveTextContent('3 platforms')
+  expect(names).toHaveAttribute('tabindex', '0')
+  // The Why count is per record, the same for every member.
+  expect(within(fleet).getByText('2 past end')).toBeInTheDocument()
+  // One record keeps its kind line and no chevron.
+  const one = within(section).getByRole('row', { name: /^vm01/ })
+  expect(one).toHaveTextContent('Platform')
+  expect(within(one).queryByRole('button')).toBeNull()
+  expect(section).toHaveTextContent('Showing 5 of 6 rows (9 of 12 records)')
+  expect(within(section).getByRole('button', { name: 'Show all 12' })).toBeInTheDocument()
+})
+
+test('a folded row opens one child row per member with its link and Oldest, kept in view state (D-57)', async () => {
+  mockApi({ 'GET /report/priorities': () => folded() })
+  const { unmount } = renderApp('/priorities')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(within(section).queryByRole('row', { name: /^irrd\.iad/ })).toBeNull()
+  const expand = within(section).getByRole('button', { name: 'Expand CentOS 7.9, Docker 26.1 on 3 platforms' })
+  expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(expand)
+  expect(within(section).getByRole('button', { name: 'Collapse CentOS 7.9, Docker 26.1 on 3 platforms' })).toHaveAttribute('aria-expanded', 'true')
+  const children = ['irrd-sjc', 'irrd.iad', 'irrd.sea'].map((id) => within(section).getByRole('row', { name: new RegExp(`^${id.replace('.', '\\.')}`) }))
+  for (const [n, c] of children.entries()) {
+    expect(within(c).getByRole('link')).toHaveAttribute('href', `/platforms/${['irrd-sjc', 'irrd.iad', 'irrd.sea'][n]}`)
+  }
+  expect(children[2]).toHaveTextContent('Jan 2023, 46 mo')
+  expect(children[1]).toHaveTextContent('Jun 2024, 29 mo')
+  // The other folded row stays closed.
+  expect(within(section).queryByRole('row', { name: /^prom1\.sea/ })).toBeNull()
+  expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({ focus_open: 'irrd-sjc' })
+  unmount()
+  renderApp('/priorities')
+  const again = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(await within(again).findByRole('row', { name: /^irrd\.sea/ })).toHaveTextContent('Jan 2023, 46 mo')
 })

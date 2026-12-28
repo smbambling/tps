@@ -550,6 +550,8 @@ export function prioritiesView(over: Record<string, unknown> = {}) {
     focus_expanded: false,
     focus_kind: 'all',
     focus_count: 0,
+    // D-57: rows equal records unless a test folds some.
+    focus_row_count: over.focus_count ?? 0,
     focus_page: { page: 1, page_size: 5, total: 0 },
     focus_groups: [],
     roadmap: ROADMAP,

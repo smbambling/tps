@@ -400,13 +400,22 @@ Requested after M35: upgrade work per service and platform instead of per produc
 
 ## M37: Fold identical platform rows in Where to focus (D-57)
 Requested after M36: one upgrade job across several hosts reads as one row. No new data, no migration; the fold, its key, counts and paging computed in `domain/`.
-- [ ] Domain: `domain/focus.py` folds platforms with the same first rule on view, criticality, Why versions (product, version, finding kind) and tag rules into one row (`FocusRow.members`: each member's ID, name and oldest end; the row's oldest end the earliest); never services; applied after Kind and Show other rules; a folded row keeps its first member's place. Unit tests (a fold, each key part breaking it, services never fold, order kept)
-- [ ] Domain: `domain/priorities.py` cuts the first 5 and pages of 10 by rows; `focus_count` and group counts stay records; add the row count for the footer. Unit tests (a fold never splits across pages, counts are records, the last page clamps)
-- [ ] API: `PrioritiesView` gains `focus_row_count`; `FocusRow` gains `members` (empty for one record)
-- [ ] Priorities: a folded row shows the first name link, "and N more" as a focusable hover naming the rest, "N platforms" as its kind line, and an expand chevron opening one child row per member (link, Oldest); the expanded set kept with the view; the footer "Showing 5 of 6 rows (9 of 12 records)", "Show all 12"
-- [ ] Tests: fold and unfold, the hover and the accessible names, expand kept in view state, footer and paging by rows, Kind Services shows no fold
-- [ ] Docs: SPEC (Where to focus), DESIGN (Where to focus), GLOSSARY (Where to focus), help page (`#where-to-focus`), tooltips (`whereToFocus`), `.claude/rules/ui-design-system.md`; DECISIONS D-57 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with folded rows, one expanded, the Kind filter set), the same dev data before and after
+- [x] Domain: `domain/focus.py` folds platforms with the same first rule on view, criticality, Why versions (product, version, finding kind) and tag rules into one row (`FocusRow.members`: each member's ID, name and oldest end; the row's oldest end the earliest); never services; applied after Kind and Show other rules; a folded row keeps its first member's place. Unit tests (a fold, each key part breaking it, services never fold, order kept)
+- [x] Domain: `domain/priorities.py` cuts the first 5 and pages of 10 by rows; `focus_count` and group counts stay records; add the row count for the footer. Unit tests (a fold never splits across pages, counts are records, the last page clamps)
+- [x] API: `PrioritiesView` gains `focus_row_count`; `FocusRow` gains `members` (empty for one record)
+- [x] Priorities: a folded row shows the first name link, "and N more" as a focusable hover naming the rest, "N platforms" as its kind line, and an expand chevron opening one child row per member (link, Oldest); the expanded set kept with the view; the footer "Showing 5 of 6 rows (9 of 12 records)", "Show all 12"
+- [x] Tests: fold and unfold, the hover and the accessible names, expand kept in view state, footer and paging by rows, Kind Services shows no fold
+- [x] Docs: SPEC (Where to focus), DESIGN (Where to focus), GLOSSARY (Where to focus), help page (`#where-to-focus`), tooltips (`whereToFocus`), `.claude/rules/ui-design-system.md`; DECISIONS D-57 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with folded rows, one expanded, the Kind filter set), the same dev data before and after (pending: no browser in the M37 session; checklist run from code and tests, see the session report)
+
+## M38: Where to focus without Show other rules (D-58)
+Requested after M37: every rule that says something no other page does is on view; the rest leave Where to focus. No new data, no migration; the rules, counts and order computed in `domain/`.
+- [ ] Domain: `domain/focus.py` drops Assessment incomplete (`FocusRule.ASSESSMENT_GAP`, its label and fact use), fires Support unknown, release line likely unsupported for High+ only, and removes `DEFAULT_VISIBLE`, `default_visible` and the show-all filter in `shown`; `domain/priorities.py` and `report.home_focus_count` lose `focus_all`. Unit tests (resilience and Jira rows and tags on view, no assessment rule, a below-High quiet line only under Other upgrade work, folds meeting the new tags, rule order kept)
+- [ ] API: `GET /report/priorities` drops `focus_all` (ignored if sent); `PrioritiesView.focus_all` and `FocusSuggestion.default_visible` removed. Endpoint tests
+- [ ] Priorities: the checkbox removed; view state, `prioritiesHref` and the query lose `focus_all`; empty state "No record matches a rule."; record pages' Where to focus list unchanged in layout
+- [ ] Tests: frontend (no checkbox, tags for resilience and Jira by default, empty states, old `focus_all` URLs load), list pages' "N records to focus on" with the new count
+- [ ] Docs: SPEC (Where to focus, rules), DESIGN (Where to focus), GLOSSARY (Where to focus, Assessment incomplete if listed), help page (`#where-to-focus`: the rule lists), tooltips (`whereToFocus`, `focusCounts`), `.claude/rules/ui-design-system.md`; DECISIONS D-58 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with resilience and Jira tags, a folded row, the Kind filter set), the same dev data before and after
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

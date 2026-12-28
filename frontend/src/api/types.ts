@@ -452,7 +452,16 @@ export interface FocusTag {
   text: string
 }
 
-/** D-51: one record in Where to focus, under its first rule. Everything is the backend's. */
+/** D-57: one platform of a folded Where to focus row, with its own oldest end. */
+export interface FocusMember {
+  item_id: string
+  display_name: string
+  oldest_end_date: string | null
+  oldest_months: number | null
+  oldest_past: boolean
+}
+
+/** D-51: one record in Where to focus, under its first rule; or platforms alike folded into one row (D-57). Everything is the backend's. */
 export interface FocusRow {
   item_type: 'platform' | 'service'
   item_id: string
@@ -467,6 +476,10 @@ export interface FocusRow {
   /** D-53: the first rule's findings counted by kind, most severe first. */
   why: FocusWhy[]
   tags: FocusTag[]
+  /** D-57: a folded row's title, the versions its platforms share ("CentOS 7.9, Docker 26.1"); null for one record. */
+  fold_label: string | null
+  /** D-57: a folded row's platforms in report order, the first named by the row; empty for one record. */
+  members: FocusMember[]
 }
 
 /** D-53: "2 past end", its versions for the hover. */
@@ -1194,6 +1207,8 @@ export interface PrioritiesView {
   focus_kind: FocusKind
   /** Records on view across every focus page (D-51). */
   focus_count: number
+  /** Rows on view across every focus page: folded platforms count once (D-57). `focus_page` pages these. */
+  focus_row_count: number
   focus_page: Page
   focus_groups: FocusGroup[]
   roadmap: SupportRoadmap

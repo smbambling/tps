@@ -279,11 +279,12 @@ def test_shown_filters_to_default_rules_unless_show_all():
     assert all_rules.focus_all and all_rules.focus_count == 3  # adds net-vm
 
 
-def _many(n: int, team_id: str):
+def _many(n: int, team_id: str, start: int = 0):
     return [
         platform(
             f"{team_id}-vm{k:02}",
-            [inst("os", "rhel", "7.9", is_os_layer=True)],
+            # A version each, so no two fold into one row (D-57).
+            [inst("os", "rhel", f"7.{start + k}", is_os_layer=True)],
             team_id=team_id,
             assessment=CRIT,
         )
@@ -295,7 +296,7 @@ def _many(n: int, team_id: str):
 def test_home_shows_the_first_ten_focus_records_and_pages_the_rest(team_id, total):
     """D-51: the first 10 records, with the total; focus_page reaches the rest."""
     s = snap(
-        [*_many(12, "ops"), *_many(2, "net")],
+        [*_many(12, "ops"), *_many(2, "net", start=20)],
         [
             service(
                 "irrd",

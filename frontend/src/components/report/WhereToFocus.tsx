@@ -1,7 +1,8 @@
+import { Fragment } from 'react'
 import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
-import type { FocusGroup, FocusKind, FocusRow, FocusTag, FocusWhy, Page } from '@/api/types'
+import type { FocusGroup, FocusKind, FocusMember, FocusRow, FocusTag, FocusWhy, Page } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -10,7 +11,7 @@ import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { BandIcon, ColumnHeader } from './badges'
-import { Pager } from './controls'
+import { ExpandButton, Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
 /**
@@ -22,10 +23,18 @@ import { TOOLTIPS } from './tooltips'
  *
  * Fit to width (D-38): below 36rem the Criticality column folds into the Record cell as a
  * short muted word.
+ *
+ * Folded rows (D-57): platforms alike share one row, titled by the versions they share
+ * (`fold_label`, not one platform's name) over "3 platforms" naming them in its hover; the
+ * chevron opens one child row per member, kept in the view state (`open`). The first five
+ * and the pages count rows, the headings records; the footer says both.
  */
 export function WhereToFocus({
   groups,
   count,
+  rowCount,
+  open,
+  onToggle,
   page,
   onPage,
   showAll,
@@ -40,6 +49,11 @@ export function WhereToFocus({
   groups: FocusGroup[]
   /** Records on view across every page. */
   count: number
+  /** Rows on view across every page: folded platforms count once (D-57). */
+  rowCount: number
+  /** Folded rows opened, by their first member's ID (view state). */
+  open: Set<string>
+  onToggle: (id: string) => void
   page: Page
   onPage: (n: number) => void
   showAll: boolean
@@ -55,7 +69,9 @@ export function WhereToFocus({
   team_id: string
 }) {
   const { label } = useLabels()
-  const shown = groups.reduce((n, g) => n + g.rows.length, 0)
+  const rows = groups.flatMap((g) => g.rows)
+  const shown = rows.length
+  const shownRecords = rows.reduce((n, r) => n + Math.max(1, r.members.length), 0)
   return (
     <section aria-labelledby="where-to-focus" className="flex min-w-0 scroll-mt-6 flex-col gap-3 rounded-lg border bg-surface p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -114,7 +130,10 @@ export function WhereToFocus({
                   </th>
                 </tr>
                 {g.rows.map((r) => (
-                  <Row key={`${r.item_type}:${r.item_id}`} row={r} />
+                  <Fragment key={`${r.item_type}:${r.item_id}`}>
+                    <Row row={r} open={open.has(r.item_id)} onToggle={() => onToggle(r.item_id)} />
+                    {r.members.length > 0 && open.has(r.item_id) && r.members.map((m) => <MemberRow key={m.item_id} member={m} />)}
+                  </Fragment>
                 ))}
               </tbody>
             ))}
@@ -131,12 +150,21 @@ export function WhereToFocus({
           </span>
         </div>
       ) : (
-        count > shown && (
+        rowCount > shown && (
           <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
-            <span>
-              Showing the <span className="font-mono tabular-nums">{shown}</span> most critical of{' '}
-              <span className="font-mono tabular-nums">{count}</span> records
-            </span>
+            {rowCount === count ? (
+              <span>
+                Showing the <span className="font-mono tabular-nums">{shown}</span> most critical of{' '}
+                <span className="font-mono tabular-nums">{count}</span> records
+              </span>
+            ) : (
+              <span>
+                Showing <span className="font-mono tabular-nums">{shown}</span> of{' '}
+                <span className="font-mono tabular-nums">{rowCount}</span> rows (
+                <span className="font-mono tabular-nums">{shownRecords}</span> of{' '}
+                <span className="font-mono tabular-nums">{count}</span> records)
+              </span>
+            )}
             <Button size="sm" variant="outline" onClick={() => onExpand(true)}>
               Show all {count}
             </Button>
@@ -204,25 +232,46 @@ function KindSwitch({ kind, onKind }: { kind: FocusKind; onKind: (k: FocusKind) 
   )
 }
 
-/** Records before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
+/** Rows before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
 const FIRST = 5
 
 const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-xl:px-2'
 const TD = 'border-t px-3 py-2 align-top @max-xl:px-2'
 
-function Row({ row: r }: { row: FocusRow }) {
+function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggle: () => void }) {
   const { label } = useLabels()
   const criticality = label('BusinessCriticality', r.business_criticality)
+  const folded = r.members.length > 0
+  const title = r.fold_label ?? r.display_name
   return (
     <tr className="hover:bg-surface-muted">
       <th scope="row" className={cn(TD, 'text-left font-normal')}>
-        <NameLink className="font-medium" to={itemHref(r.item_type, r.item_id)}>
-          {r.display_name}
-        </NameLink>
-        <span className="block text-xs text-text-muted">
-          {r.item_type === 'platform' ? 'Platform' : 'Service'}
-          <span className="@xl:hidden">, {criticality}</span>
-        </span>
+        {folded ? (
+          <>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <CellTip text={title} className="font-medium">
+                {title}
+              </CellTip>
+              <ExpandButton open={open} onToggle={onToggle} label={`${title} on ${r.members.length} platforms`} />
+            </span>
+            <span className="block text-xs text-text-muted">
+              <CellTip inline text={r.members.map((m) => m.display_name).join(', ')}>
+                <span className="font-mono tabular-nums">{r.members.length}</span> platforms
+              </CellTip>
+              <span className="@xl:hidden">, {criticality}</span>
+            </span>
+          </>
+        ) : (
+          <>
+            <NameLink className="font-medium" to={itemHref(r.item_type, r.item_id)}>
+              {r.display_name}
+            </NameLink>
+            <span className="block text-xs text-text-muted">
+              {r.item_type === 'platform' ? 'Platform' : 'Service'}
+              <span className="@xl:hidden">, {criticality}</span>
+            </span>
+          </>
+        )}
       </th>
       <td className={cn(TD, '@max-xl:hidden')}>{criticality}</td>
       <td className={TD}>
@@ -242,6 +291,22 @@ function Row({ row: r }: { row: FocusRow }) {
       </td>
       <td className={cn(TD, 'whitespace-nowrap text-xs')}>
         <Oldest row={r} />
+      </td>
+    </tr>
+  )
+}
+
+/** A folded row's member (D-57): its own link and Oldest, under the row. */
+function MemberRow({ member: m }: { member: FocusMember }) {
+  return (
+    <tr className="hover:bg-surface-muted">
+      <th scope="row" className={cn(TD, 'pl-8 text-left font-normal @max-xl:pl-6')}>
+        <NameLink to={itemHref('platform', m.item_id)}>{m.display_name}</NameLink>
+      </th>
+      <td className={cn(TD, '@max-xl:hidden')} />
+      <td className={TD} />
+      <td className={cn(TD, 'whitespace-nowrap text-xs')}>
+        <Oldest row={m} />
       </td>
     </tr>
   )

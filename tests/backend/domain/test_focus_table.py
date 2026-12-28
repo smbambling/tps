@@ -35,9 +35,13 @@ def dev_like():
     Other upgrade work by default (D-56), Assessment incomplete under Show other rules."""
     vms = [
         platform("vm1", [OS, inst("db", "postgresql", "10.4")], assessment=HIGH),
-        *(platform(f"vm{n}", [OS], assessment=HIGH) for n in range(2, 6)),
+        # A version each, so no two fold into one row (D-57).
+        *(
+            platform(f"vm{n}", [inst("os", "rhel", f"7.{n}", is_os_layer=True)], assessment=HIGH)
+            for n in range(2, 6)
+        ),
         platform("crit1", [inst("db", "postgresql", "10.4")], assessment=CRIT),
-        platform("crit2", [inst("db", "postgresql", "10.4")], assessment=CRIT),
+        platform("crit2", [inst("db", "postgresql", "10.5")], assessment=CRIT),
         platform("gap-vm", [OS]),
     ]
     services = [
@@ -79,7 +83,7 @@ def test_default_view_groups_nine_records_under_one_rule():
     # Critical first, then High; each row has its criticality and no tags by default.
     assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
     assert all(r.tags == [] and r.facts_text is None for r in rows(v)[:9])
-    rhel = [r for r in rows(v)[:9] if any(c.label == "RHEL 7.9" for c in r.chips)]
+    rhel = [r for r in rows(v)[:9] if any(c.label.startswith("RHEL 7.") for c in r.chips)]
     assert len(rhel) == 5 and {r.business_criticality for r in rhel} == {"high"}
 
 
@@ -130,7 +134,10 @@ def test_show_other_rules_adds_tags_and_groups():
 
 def test_paging_at_ten_keeps_group_totals_across_pages():
     s = snap(
-        [platform(f"vm{n:02}", [OS], assessment=HIGH) for n in range(12)],
+        [
+            platform(f"vm{n:02}", [inst("os", "rhel", f"7.{n}", is_os_layer=True)], assessment=HIGH)
+            for n in range(12)
+        ],
         evidence=EV,
     )
     first = expanded(s, team_id=None)

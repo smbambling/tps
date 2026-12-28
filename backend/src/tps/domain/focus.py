@@ -31,6 +31,7 @@ from tps.schemas.report import (
     FocusFact,
     FocusGroup,
     FocusItem,
+    FocusMember,
     FocusRow,
     FocusSuggestion,
     FocusTag,
@@ -409,13 +410,20 @@ def facts_text(s: FocusSuggestion) -> str:
     )
 
 
+def _oldest(oldest: date | None, on: date) -> tuple[date | None, int | None, bool]:
+    """The oldest support end, its full months past or until, and whether it is past."""
+    if oldest is None:
+        return (None, None, False)
+    return (oldest, months_between(min(oldest, on), max(oldest, on)), oldest < on)
+
+
 def row(item: FocusItem, on: date) -> FocusRow:
     """One record on view: its first rule's findings as chips (or its facts as text when
     the rule has none), the oldest support end, and its other rules as tags."""
     first, *others = item.suggestions
     found = chips(first.findings)
     ends = [c.support_end_date for c in found if c.support_end_date]
-    oldest = min(ends) if ends else None
+    oldest, months, past = _oldest(min(ends) if ends else None, on)
     return FocusRow(
         item_type=item.item_type,
         item_id=item.item_id,
@@ -424,18 +432,98 @@ def row(item: FocusItem, on: date) -> FocusRow:
         rule=first.rule,
         chips=found,
         oldest_end_date=oldest,
-        oldest_months=(
-            None if oldest is None else months_between(min(oldest, on), max(oldest, on))
-        ),
-        oldest_past=oldest is not None and oldest < on,
+        oldest_months=months,
+        oldest_past=past,
         facts_text=None if first.findings else facts_text(first),
         why=why(first.findings),
         tags=[FocusTag(rule=s.rule, text=facts_text(s)) for s in others],
     )
 
 
+# --- Folding identical platform rows (D-57) ---
+
+FoldKey = tuple[
+    FocusRule,
+    BusinessCriticality,
+    tuple[tuple[str, str], ...],
+    str | None,
+    tuple[tuple[FocusRule, str], ...],
+]
+
+
+def fold_key(item: FocusItem) -> FoldKey:
+    """What must match for platforms to share a row: the first rule on view, criticality,
+    the versions behind the Why counts (as the chips name them, each with its finding
+    kind), the rule's facts when it has no findings, and the other rules as tags."""
+    first, *others = item.suggestions
+    return (
+        first.rule,
+        item.business_criticality,
+        tuple(sorted((f.code.value, chip_label(f)) for f in first.findings)),
+        None if first.findings else facts_text(first),
+        tuple((s.rule, facts_text(s)) for s in others),
+    )
+
+
+def _member(r: FocusRow) -> FocusMember:
+    return FocusMember(
+        item_id=r.item_id,
+        display_name=r.display_name,
+        oldest_end_date=r.oldest_end_date,
+        oldest_months=r.oldest_months,
+        oldest_past=r.oldest_past,
+    )
+
+
+def _merged(members: Sequence[FocusRow], on: date) -> FocusRow:
+    """The first member's row naming every member: titled by the versions they share (their
+    names for a rule with no findings), the earliest oldest end, and each Why count's hover
+    naming every distinct version sentence (the counts are the same)."""
+    head = members[0]
+    if len(members) == 1:
+        return head
+    ends = [m.oldest_end_date for m in members if m.oldest_end_date]
+    oldest, months, past = _oldest(min(ends) if ends else None, on)
+    whys: list[FocusWhy] = []
+    for w in head.why:
+        versions = list(
+            dict.fromkeys(v for m in members for x in m.why if x.code == w.code for v in x.versions)
+        )
+        whys.append(w.model_copy(update={"versions": versions}))
+    return head.model_copy(
+        update={
+            "oldest_end_date": oldest,
+            "oldest_months": months,
+            "oldest_past": past,
+            "why": whys,
+            "fold_label": ", ".join(
+                dict.fromkeys(c.label for c in head.chips) or (m.display_name for m in members)
+            ),
+            "members": [_member(m) for m in members],
+        }
+    )
+
+
+def rows(items: Iterable[FocusItem], on: date) -> list[FocusRow]:
+    """Every record on view as a row, in order; platforms with the same fold key share one
+    row at the first one's place (D-57). Services never fold."""
+    folds: list[list[FocusRow]] = []
+    at: dict[FoldKey, int] = {}
+    for item in items:
+        r = row(item, on)
+        if item.item_type == "platform":
+            key = fold_key(item)
+            if key in at:
+                folds[at[key]].append(r)
+                continue
+            at[key] = len(folds)
+        folds.append([r])
+    return [_merged(f, on) for f in folds]
+
+
 def groups(rows: Sequence[FocusRow], totals: Mapping[FocusRule, int]) -> list[FocusGroup]:
-    """Consecutive rows with one first rule form a group; `totals` counts every page."""
+    """Consecutive rows with one first rule form a group; `totals` counts records on every
+    page (a folded row's members each count, D-57)."""
     out: list[FocusGroup] = []
     for r in rows:
         if out and out[-1].rule == r.rule:

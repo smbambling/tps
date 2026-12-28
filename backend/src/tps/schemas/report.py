@@ -113,8 +113,19 @@ class FocusWhy(StrictModel):
     versions: list[str] = Field(description="The chips' hover sentences, for the cell's hover.")
 
 
+class FocusMember(StrictModel):
+    """One platform of a folded Where to focus row (D-57), with its own oldest end."""
+
+    item_id: str
+    display_name: str
+    oldest_end_date: date | None
+    oldest_months: int | None
+    oldest_past: bool
+
+
 class FocusRow(StrictModel):
-    """One record in Where to focus (D-51), under its first rule."""
+    """One record in Where to focus (D-51), under its first rule; or several platforms with
+    the same rule, criticality, Why versions and tags folded into one row (D-57)."""
 
     item_type: Literal["platform", "service"]
     item_id: str
@@ -132,6 +143,17 @@ class FocusRow(StrictModel):
         description="The first rule's findings counted by kind (D-53), most severe first."
     )
     tags: list[FocusTag] = Field(description="The record's other rules on view, in rule order.")
+    fold_label: str | None = Field(
+        default=None,
+        description="A folded row's title (D-57): the versions its platforms share, as the chips "
+        'name them ("CentOS 7.9, Docker 26.1"), or their names for a rule with no findings; '
+        "None for one record.",
+    )
+    members: list[FocusMember] = Field(
+        default_factory=list[FocusMember],
+        description="A folded row's platforms in report order, the first one named by the row "
+        "(D-57); empty for one record.",
+    )
 
 
 class FocusGroup(StrictModel):
@@ -553,7 +575,10 @@ class PrioritiesView(StrictModel):
     focus_expanded: bool = Field(description='"Show all N": every record, paged at 10.')
     focus_kind: FocusKind = Field(description="Kind (D-54): platforms or services only.")
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")
-    focus_page: Page = Field(description="Paging over records in Where to focus.")
+    focus_row_count: int = Field(
+        description="Rows on view across all focus pages: folded platforms count once (D-57)."
+    )
+    focus_page: Page = Field(description="Paging over rows in Where to focus (D-57).")
     focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
     roadmap: SupportRoadmap
     upgrade_platform_count: int = Field(

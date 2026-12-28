@@ -4,7 +4,8 @@ The data gaps line (Missing data's counts for the team), the Support roadmap
 (`domain/support_roadmap.py`) and Where to focus (records grouped by first rule, D-51: the
 first 5, or every record paged at 10 once "Show all" is on; its Kind narrows the records
 before the counts and paging, D-54; upgrade work below High is the "Other upgrade work"
-rule, D-56), with the counts of records the list pages' Upgrades due filter holds.
+rule, D-56; identical platforms fold into one row and the cut and paging count rows, the
+headings records, D-57), with the counts of records the list pages' Upgrades due filter holds.
 Counts and dates only (CLAUDE.md).
 """
 
@@ -14,8 +15,8 @@ from tps.domain import focus, gaps, report, support_roadmap, upgrades
 from tps.schemas.report import FocusKind, PrioritiesView
 from tps.schemas.snapshot import ReportSnapshot
 
-FOCUS_FIRST = 5  # Where to focus before "Show all N"
-FOCUS_PAGE_SIZE = 10  # Where to focus: records a page once expanded (D-51)
+FOCUS_FIRST = 5  # Where to focus: rows before "Show all N" (D-57)
+FOCUS_PAGE_SIZE = 10  # Where to focus: rows a page once expanded (D-51, D-57)
 
 
 def priorities_view(
@@ -33,10 +34,10 @@ def priorities_view(
     shown = focus.shown(items, show_all=focus_all)
     size = FOCUS_PAGE_SIZE if focus_expanded else FOCUS_FIRST
     page = focus_page if focus_expanded else 1
-    last = max(1, -(-len(shown) // size))
-    pg, page_items = report.paginate(shown, min(page, last), size)
+    rows = focus.rows(shown, snap.assessment_date)
+    last = max(1, -(-len(rows) // size))
+    pg, page_rows = report.paginate(rows, min(page, last), size)
     totals = Counter(i.suggestions[0].rule for i in shown)
-    rows = [focus.row(i, snap.assessment_date) for i in page_items]
     return PrioritiesView(
         meta=report.meta(snap),
         record_count=sum(
@@ -47,8 +48,9 @@ def priorities_view(
         focus_expanded=focus_expanded,
         focus_kind=focus_kind,
         focus_count=len(shown),
+        focus_row_count=len(rows),
         focus_page=pg,
-        focus_groups=focus.groups(rows, totals),
+        focus_groups=focus.groups(page_rows, totals),
         roadmap=support_roadmap.support_roadmap(snap, team_id=team_id),
         upgrade_platform_count=sum(
             1

@@ -56,7 +56,7 @@ export const TOOLTIPS = {
     help: 'versions',
   },
   whereToFocus: {
-    text: 'Records grouped under the first rule that fires for them: High or Critical records with lifecycle risk, then other upgrade work below High; never effort or staffing. Show other rules adds resilience, Jira and assessment rules.',
+    text: 'Records grouped under the first rule that fires for them (High or Critical records with lifecycle risk, then other upgrade work below High), with platforms alike in rule, criticality, versions and tags sharing one row; never effort or staffing. Show other rules adds resilience, Jira and assessment rules.',
     help: 'where-to-focus',
   },
   focusCounts: {

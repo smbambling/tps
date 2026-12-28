@@ -10,17 +10,17 @@ import { SupportRoadmapPanel } from '@/components/report/roadmap'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
-import { usePreservedViewState } from '@/hooks/usePreservedViewState'
+import { useExpandedRows, usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
-const DEFAULTS = { team_id: '', focus_all: '', focus_page: '1', focus_expanded: '', focus_kind: '' }
+const DEFAULTS = { team_id: '', focus_all: '', focus_page: '1', focus_expanded: '', focus_kind: '', focus_open: '' }
 const KINDS: FocusKind[] = ['platform', 'service']
 
 /**
  * Priorities (D-53, D-54, D-56): what to fix first, and how. The data gaps line, the Support roadmap
  * (support ends ahead), then Where to focus (the first five records, "Show all N" for the rest, paged
  * at ten, narrowed by Kind; upgrade work below High is its last group, with links to the list pages'
- * Upgrades due filter). Every number comes from `GET /report/priorities` (domain/priorities.py).
+ * Upgrades due filter; platforms alike share a row, D-57, its open rows kept in the view state). Every number comes from `GET /report/priorities` (domain/priorities.py).
  */
 export function PrioritiesPage() {
   const [state, update] = usePreservedViewState('priorities', DEFAULTS)
@@ -32,6 +32,7 @@ export function PrioritiesPage() {
     focus_expanded: state.focus_expanded === '1',
     focus_kind: kind,
   })
+  const [open, toggle] = useExpandedRows({ open: state.focus_open }, ({ open }) => update({ focus_open: open }))
   const data = q.data
   const teams = data?.meta.teams ?? []
   useHashScroll(!!data)
@@ -101,6 +102,9 @@ export function PrioritiesPage() {
           <WhereToFocus
             groups={data.focus_groups}
             count={data.focus_count}
+            rowCount={data.focus_row_count}
+            open={open}
+            onToggle={toggle}
             page={data.focus_page}
             onPage={(n) => update({ focus_page: String(n) })}
             showAll={state.focus_all === '1'}
