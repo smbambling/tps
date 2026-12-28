@@ -99,7 +99,7 @@ export function OverviewPage() {
           </div>
           <PlatformsPanel rows={data.platforms} total={data.platform_total} team_id={state.team_id} />
           <WhereToFocus
-            items={data.where_to_focus}
+            groups={data.focus_groups}
             count={data.focus_count}
             page={data.focus_page}
             onPage={(n) => update({ focus_page: String(n) })}

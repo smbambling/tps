@@ -1,0 +1,159 @@
+"""Where to focus as a compact table (D-51): rows grouped by first rule, chips, the
+oldest support end, other-rule tags and record counts. Display only: the rules are
+tested in test_focus.py."""
+
+from datetime import date
+
+from report_fixtures import TODAY, inst, lifecycle, platform, service, snap, ticket
+
+from tps.domain import focus, home, report
+from tps.domain.evaluate import EvidenceIndex
+from tps.schemas.common import FocusFactCode as F
+from tps.schemas.common import FocusRule as R
+from tps.schemas.report import Finding, FocusFact, FocusItem, FocusSuggestion
+
+FULL = {
+    "observability_coverage": "operational",
+    "documentation_coverage": "operational",
+    "staff_proficiency": "proficient",
+    "single_point_of_failure": "no",
+}
+HIGH = {"business_criticality": "high", **FULL}
+CRIT = {"business_criticality": "critical", **FULL}
+EV = EvidenceIndex(
+    lifecycle={
+        "rhel": [lifecycle("rhel", "7", date(2024, 6, 30))],
+        "postgresql": [lifecycle("postgresql", "10", date(2022, 11, 10))],
+    }
+)
+OS = inst("os", "rhel", "7.9", is_os_layer=True)
+
+
+def dev_like():
+    """9 records with a default suggestion (RHEL 7.9 on 5 platforms), one record with a
+    second, hidden rule (irrd: Heavy Jira activity) and one hidden-only record (gap-vm)."""
+    vms = [
+        platform("vm1", [OS, inst("db", "postgresql", "10.4")], assessment=HIGH),
+        *(platform(f"vm{n}", [OS], assessment=HIGH) for n in range(2, 6)),
+        platform("crit1", [inst("db", "postgresql", "10.4")], assessment=CRIT),
+        platform("crit2", [inst("db", "postgresql", "10.4")], assessment=CRIT),
+        platform("gap-vm", [OS]),
+    ]
+    services = [
+        service(
+            sid,
+            {"shared": [inst("db", "postgresql", "10.4")]},
+            [(f"{sid}-sea", "vm2", "shared"), (f"{sid}-ams", "vm3", "shared")],
+            jira=sid,
+            assessment=HIGH,
+        )
+        for sid in ("irrd", "mon")
+    ]
+    tickets = [ticket(f"OPS-{n}", ["irrd"], "unplanned", "ann") for n in range(5)]
+    return snap(vms, services, evidence=EV, tickets=tickets)
+
+
+def rows(view):
+    return [r for g in view.focus_groups for r in g.rows]
+
+
+def test_default_view_groups_nine_records_under_one_rule():
+    s = dev_like()
+    v = home.home_view(s, team_id=None)
+    assert [(g.rule, g.record_count, len(g.rows)) for g in v.focus_groups] == [
+        (R.CRITICAL_LIFECYCLE, 9, 9)
+    ]
+    # Counts are records, matching the headline and the list pages' line (D-48, D-51).
+    assert v.focus_count == 9 == v.headline.record_count  # type: ignore[union-attr]
+    assert report.home_focus_count(s, team_id=None) == 9
+    assert v.focus_page.page_size == home.FOCUS_PAGE_SIZE == 10 and v.focus_page.total == 9
+    # Critical first, then High; each row has its criticality and no tags by default.
+    assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
+    assert all(r.tags == [] and r.facts_text is None for r in rows(v))
+    rhel = [r for r in rows(v) if any(c.label == "RHEL 7.9" for c in r.chips)]
+    assert len(rhel) == 5 and {r.business_criticality for r in rhel} == {"high"}
+
+
+def test_chips_are_most_severe_then_earliest_with_the_sentence_and_oldest_end():
+    v = home.home_view(dev_like(), team_id=None)
+    vm1 = next(r for r in rows(v) if r.item_id == "vm1")
+    assert [c.label for c in vm1.chips] == ["PostgreSQL 10.4", "RHEL 7.9"]  # 2022 before 2024
+    assert vm1.chips[1].text == "RHEL 7.9: Support ended (2024-06-30)"
+    assert {c.support_ends_band for c in vm1.chips} == {"red"}
+    assert (vm1.oldest_end_date, vm1.oldest_months, vm1.oldest_past) == (
+        date(2022, 11, 10),
+        42,
+        True,
+    )
+    vm2 = next(r for r in rows(v) if r.item_id == "vm2")
+    assert (vm2.oldest_end_date, vm2.oldest_months) == (date(2024, 6, 30), 23)
+    irrd = next(r for r in rows(v) if r.item_id == "irrd")
+    # Instance names included (D-46 wording).
+    assert irrd.chips[0].text == "PostgreSQL 10.4: Support ended (2022-11-10) on IRRD-SEA, IRRD-AMS"
+
+
+def test_show_other_rules_adds_tags_and_groups():
+    s = dev_like()
+    v = home.home_view(s, team_id=None, focus_all=True)
+    assert [(g.rule, g.record_count) for g in v.focus_groups] == [
+        (R.CRITICAL_LIFECYCLE, 9),
+        (R.ASSESSMENT_GAP, 1),
+    ]
+    assert v.focus_count == 10
+    irrd = next(r for r in rows(v) if r.item_id == "irrd")
+    assert [(t.rule, t.text) for t in irrd.tags] == [
+        (R.JIRA_STRAIN, "Tickets: 5; Unplanned: 5 of 5 (100%); Participants: 1")
+    ]
+    [gap] = v.focus_groups[1].rows
+    assert gap.item_id == "gap-vm" and gap.chips == [] and gap.oldest_end_date is None
+    assert gap.facts_text is not None and gap.facts_text.startswith("Findings: 1; Not assessed: ")
+    # The headline ignores Show other rules (D-48).
+    assert v.headline is not None and v.headline.record_count == 9
+
+
+def test_paging_at_ten_keeps_group_totals_across_pages():
+    s = snap(
+        [platform(f"vm{n:02}", [OS], assessment=HIGH) for n in range(12)],
+        evidence=EV,
+    )
+    first = home.home_view(s, team_id=None)
+    second = home.home_view(s, team_id=None, focus_page=2)
+    assert [len(g.rows) for g in first.focus_groups] == [10]
+    assert [len(g.rows) for g in second.focus_groups] == [2]
+    assert first.focus_groups[0].record_count == second.focus_groups[0].record_count == 12
+    assert {r.item_id for r in rows(first)}.isdisjoint(r.item_id for r in rows(second))
+
+
+def test_a_future_end_counts_months_until_it():
+    f = Finding(
+        code="support_ends_soon",
+        installation_id="os",
+        product_id="rhel",
+        product_display_name="RHEL",
+        recorded_version="v9.4",
+        lifecycle_status="supported",
+        support_ends_band="amber",
+        support_end_date=date(2026, 9, 15),
+        support_end_rule="vendor",
+        installation_count=3,
+    )
+    item = FocusItem(
+        item_type="platform",
+        item_id="p",
+        display_name="P",
+        business_criticality="critical",
+        suggestions=[
+            FocusSuggestion(
+                rule=R.CRITICAL_LIFECYCLE,
+                default_visible=True,
+                facts=[FocusFact(code=F.BUSINESS_CRITICALITY, value="Critical")],
+                findings=[f],
+            )
+        ],
+    )
+    r = focus.row(item, TODAY)
+    assert (r.oldest_months, r.oldest_past) == (3, False)
+    assert r.chips[0].label == "RHEL 9.4"  # no leading v, major.minor
+    assert r.chips[0].text == (
+        "RHEL 9.4: Support ends within 6 months (2026-09-15) in 3 installations"
+    )

@@ -211,9 +211,12 @@ function WhereToFocus() {
   return (
     <Section id="where-to-focus">
       <p>
-        Overview's Where to focus lists rule-based suggestions, five records a page, each citing the facts that triggered
-        it. Facts only, never effort or staffing. The list pages show how many default suggestions there are and link to
-        Overview.
+        Overview's Where to focus is a table of records, ten a page, grouped under the first rule below that fires for
+        each, with the number of records in each group. A row shows the record's business criticality, one chip per
+        finding (product and version, most severe first; hover a chip for the full finding), the oldest support end with
+        the months past or until it, and the record's other rules as small tags whose hover gives their facts. A rule with
+        no findings shows its facts in place of the chips. Facts only, never effort or staffing. The list pages show how
+        many records have a default suggestion and link to Overview.
       </p>
       <h3 className="font-medium">Shown by default</h3>
       <Terms

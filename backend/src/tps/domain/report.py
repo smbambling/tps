@@ -621,9 +621,9 @@ def focus_items(snap: ReportSnapshot, *, team_id: str | None) -> list[FocusItem]
 
 
 def home_focus_count(snap: ReportSnapshot, *, team_id: str | None) -> int:
-    """The default suggestions on Home for this team: Overview's way-back line."""
-    shown = focus.shown(focus_items(snap, team_id=team_id), show_all=False)
-    return sum(len(i.suggestions) for i in shown)
+    """Records with a default suggestion for this team (D-51): the list pages' line back
+    to Overview, the same count as the headline and Where to focus."""
+    return len(focus.shown(focus_items(snap, team_id=team_id), show_all=False))
 
 
 # --- Record detail pages (D-29) ---

@@ -3,9 +3,11 @@
 Summary line, Support ends (ended versions by months past end, the next 12 months, no
 date), Completed work by month (last 12 calendar months, each ticket once), Status by
 service and Platforms most at risk (top 5 by the report's `sort_key`), and the first
-records of Where to focus. No scores, no effort or staffing (CLAUDE.md).
+records of Where to focus, grouped by first rule (D-51). No scores, no effort or
+staffing (CLAUDE.md).
 """
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Literal, NamedTuple
@@ -37,7 +39,7 @@ from tps.schemas.snapshot import (
 )
 
 TOP_RECORDS = 5  # Status by service, Platforms most at risk
-FOCUS_PAGE_SIZE = 5  # Where to focus: the first records, then paging
+FOCUS_PAGE_SIZE = 10  # Where to focus: records a page (D-51)
 UPCOMING_MONTHS = 12  # Support ends: "Next 12 months"
 WORK_MONTHS = 12  # Completed work by month
 QUARTER_MONTHS = 3
@@ -385,7 +387,9 @@ def home_view(
     items = report.focus_items(snap, team_id=team_id)
     shown = focus.shown(items, show_all=focus_all)
     last = max(1, -(-len(shown) // FOCUS_PAGE_SIZE))
-    pg, focus_rows = report.paginate(shown, min(focus_page, last), FOCUS_PAGE_SIZE)
+    pg, page_items = report.paginate(shown, min(focus_page, last), FOCUS_PAGE_SIZE)
+    totals = Counter(i.suggestions[0].rule for i in shown)
+    focus_rows = [focus.row(i, snap.assessment_date) for i in page_items]
     return HomeView(
         meta=report.meta(snap),
         headline=headline(items),
@@ -397,7 +401,7 @@ def home_view(
         platforms=[platform_row(snap, p) for p in platforms[:TOP_RECORDS]],
         platform_total=len(platforms),
         focus_all=focus_all,
-        focus_count=sum(len(i.suggestions) for i in shown),
+        focus_count=len(shown),
         focus_page=pg,
-        where_to_focus=focus_rows,
+        focus_groups=focus.groups(focus_rows, totals),
     )

@@ -3,13 +3,17 @@ findings and Jira facts. Each suggestion cites the facts that
 triggered it. Facts only (D-14): never effort, staffing or capacity.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 
+from tps.domain import policy
+from tps.domain.currency import months_between
 from tps.schemas.common import (
     BusinessCriticality,
     DocumentationCoverage,
+    FindingCode,
     FocusFactCode,
     FocusRule,
     ObservabilityCoverage,
@@ -20,7 +24,17 @@ from tps.schemas.common import (
 )
 from tps.schemas.evidence import JiraWorkSummary
 from tps.schemas.inventory import OperationalAssessment
-from tps.schemas.report import AttentionItem, Finding, FocusFact, FocusItem, FocusSuggestion
+from tps.schemas.report import (
+    AttentionItem,
+    Finding,
+    FocusChip,
+    FocusFact,
+    FocusGroup,
+    FocusItem,
+    FocusRow,
+    FocusSuggestion,
+    FocusTag,
+)
 from tps.schemas.snapshot import (
     EvaluatedInstallation,
     EvaluatedPlatform,
@@ -221,7 +235,11 @@ def focus(inputs: Iterable[FocusInput]) -> list[FocusItem]:
     scored.sort(key=lambda p: _order(*p))
     return [
         FocusItem(
-            item_type=x.item_type, item_id=x.item_id, display_name=x.display_name, suggestions=s
+            item_type=x.item_type,
+            item_id=x.item_id,
+            display_name=x.display_name,
+            business_criticality=x.assessment.business_criticality,
+            suggestions=s,
         )
         for x, s in scored
     ]
@@ -235,6 +253,102 @@ def shown(items: Iterable[FocusItem], *, show_all: bool) -> list[FocusItem]:
         kept = [s for s in item.suggestions if show_all or s.default_visible]
         if kept:
             out.append(item.model_copy(update={"suggestions": kept}))
+    return out
+
+
+# --- The compact table (D-51): rows grouped by their first rule ---
+
+FINDING_ORDER = list(FindingCode)  # most severe first
+
+
+def _shown_version(v: str) -> str:
+    """Display text drops a leading `v` (D-37)."""
+    v = v.strip()
+    return v[1:] if v[:1] in {"v", "V"} and v[1:2].isdigit() else v
+
+
+def chip_label(f: Finding) -> str:
+    """Product and major.minor line, as Support ends names versions ("CentOS 7.9")."""
+    if f.recorded_version is None:
+        return f.product_display_name
+    shown = _shown_version(f.recorded_version)
+    line = policy.minor_line(shown)
+    return f"{f.product_display_name} {f'{line[0]}.{line[1]}' if line else shown}"
+
+
+def finding_sentence(f: Finding) -> str:
+    """D-46 wording: "Prometheus 3.9.1: Support ended (2026-02-17) on PROM1 IAD"."""
+    version = f" {_shown_version(f.recorded_version)}" if f.recorded_version else ""
+    text = f"{f.product_display_name}{version}: {label(f.code)}"
+    if f.support_end_date:
+        text += f" ({f.support_end_date.isoformat()})"
+    names = f.instance_names or f.instance_ids
+    if names:
+        text += f" on {', '.join(names)}"
+    elif f.installation_count > 1:
+        text += f" in {f.installation_count} installations"
+    return text
+
+
+def chips(findings: Iterable[Finding]) -> list[FocusChip]:
+    """Most severe finding first, then the earliest support end (undated last)."""
+    ordered = sorted(
+        findings,
+        key=lambda f: (FINDING_ORDER.index(f.code), f.support_end_date or date.max),
+    )
+    return [
+        FocusChip(
+            installation_id=f.installation_id,
+            label=chip_label(f),
+            support_ends_band=f.support_ends_band,
+            support_end_date=f.support_end_date,
+            text=finding_sentence(f),
+        )
+        for f in ordered
+    ]
+
+
+def facts_text(s: FocusSuggestion) -> str:
+    """The rule's facts as short text; criticality has its own column, so it is left out."""
+    return "; ".join(
+        f"{label(f.code)}: {f.value}"
+        for f in s.facts
+        if f.code != FocusFactCode.BUSINESS_CRITICALITY
+    )
+
+
+def row(item: FocusItem, on: date) -> FocusRow:
+    """One record on view: its first rule's findings as chips (or its facts as text when
+    the rule has none), the oldest support end, and its other rules as tags."""
+    first, *others = item.suggestions
+    found = chips(first.findings)
+    ends = [c.support_end_date for c in found if c.support_end_date]
+    oldest = min(ends) if ends else None
+    return FocusRow(
+        item_type=item.item_type,
+        item_id=item.item_id,
+        display_name=item.display_name,
+        business_criticality=item.business_criticality,
+        rule=first.rule,
+        chips=found,
+        oldest_end_date=oldest,
+        oldest_months=(
+            None if oldest is None else months_between(min(oldest, on), max(oldest, on))
+        ),
+        oldest_past=oldest is not None and oldest < on,
+        facts_text=None if first.findings else facts_text(first),
+        tags=[FocusTag(rule=s.rule, text=facts_text(s)) for s in others],
+    )
+
+
+def groups(rows: Sequence[FocusRow], totals: Mapping[FocusRule, int]) -> list[FocusGroup]:
+    """Consecutive rows with one first rule form a group; `totals` counts every page."""
+    out: list[FocusGroup] = []
+    for r in rows:
+        if out and out[-1].rule == r.rule:
+            out[-1].rows.append(r)
+        else:
+            out.append(FocusGroup(rule=r.rule, record_count=totals.get(r.rule, 0), rows=[r]))
     return out
 
 

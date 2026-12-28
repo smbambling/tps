@@ -111,7 +111,7 @@ def test_home(client, seeded):
         "focus_all",
         "focus_count",
         "focus_page",
-        "where_to_focus",
+        "focus_groups",
     }
     assert h["headline"] is None  # nothing assessed: no default suggestion
     assert [s["status"] for s in h["summary"]["statuses"]] == [
@@ -128,7 +128,7 @@ def test_home(client, seeded):
         "scale_months",
     }
     assert len(h["completed_work"]["months"]) == 12 and len(h["completed_work"]["quarters"]) == 4
-    assert h["focus_page"]["page_size"] == 5
+    assert h["focus_page"]["page_size"] == 10
     k = client.get(
         "/api/v1/report/home",
         params={"team_id": "ops", "focus_page": 2, "focus_all": "true"},

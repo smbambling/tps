@@ -423,7 +423,45 @@ export interface FocusItem {
   item_type: 'platform' | 'service'
   item_id: string
   display_name: string
+  business_criticality: string
   suggestions: FocusSuggestion[]
+}
+
+/** D-51: one finding as a short chip; `text` is the full sentence for the hover. */
+export interface FocusChip {
+  installation_id: string
+  label: string
+  support_ends_band: SupportEndsBand
+  support_end_date: string | null
+  text: string
+}
+
+/** D-51: another rule that fires for the record; `text` is its facts (may be empty). */
+export interface FocusTag {
+  rule: FocusRule
+  text: string
+}
+
+/** D-51: one record in Where to focus, under its first rule. Everything is the backend's. */
+export interface FocusRow {
+  item_type: 'platform' | 'service'
+  item_id: string
+  display_name: string
+  business_criticality: string
+  rule: FocusRule
+  chips: FocusChip[]
+  oldest_end_date: string | null
+  oldest_months: number | null
+  oldest_past: boolean
+  facts_text: string | null
+  tags: FocusTag[]
+}
+
+/** D-51: records whose first rule is `rule`; `record_count` counts every page. */
+export interface FocusGroup {
+  rule: FocusRule
+  record_count: number
+  rows: FocusRow[]
 }
 
 /** One summary card (D-30); every number is the backend's. */
@@ -1000,9 +1038,10 @@ export interface HomeView {
   platforms: HomeRecordRow[]
   platform_total: number
   focus_all: boolean
+  /** Records on view across every focus page (D-51). */
   focus_count: number
   focus_page: Page
-  where_to_focus: FocusItem[]
+  focus_groups: FocusGroup[]
 }
 
 export interface HomeParams {

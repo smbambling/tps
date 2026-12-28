@@ -77,7 +77,53 @@ class FocusItem(StrictModel):
     item_type: Literal["platform", "service"]
     item_id: str
     display_name: str
+    business_criticality: BusinessCriticality
     suggestions: list[FocusSuggestion]
+
+
+class FocusChip(StrictModel):
+    """One finding as a short chip on a Where to focus row (D-51)."""
+
+    installation_id: str
+    label: str = Field(description='Product and version line, e.g. "CentOS 7.9".')
+    support_ends_band: SupportEndsBand
+    support_end_date: date | None
+    text: str = Field(
+        description='The full sentence for the hover: "CentOS 7.9: Support ended (2024-06-30)".'
+    )
+
+
+class FocusTag(StrictModel):
+    """Another rule that fires for the record (D-51), its facts for the hover."""
+
+    rule: FocusRule
+    text: str = Field(description="The rule's facts, criticality left out; may be empty.")
+
+
+class FocusRow(StrictModel):
+    """One record in Where to focus (D-51), under its first rule."""
+
+    item_type: Literal["platform", "service"]
+    item_id: str
+    display_name: str
+    business_criticality: BusinessCriticality
+    rule: FocusRule = Field(description="The first rule in rule order: the row's group.")
+    chips: list[FocusChip] = Field(description="Most severe first, then earliest end.")
+    oldest_end_date: date | None = Field(description="Earliest support end among the chips.")
+    oldest_months: int | None = Field(description="Full months past or until that date.")
+    oldest_past: bool = Field(description="True when the oldest end is before the assessment date.")
+    facts_text: str | None = Field(
+        description="A rule with no findings: its facts as short text (criticality left out)."
+    )
+    tags: list[FocusTag] = Field(description="The record's other rules on view, in rule order.")
+
+
+class FocusGroup(StrictModel):
+    """Records whose first rule is `rule`; `record_count` counts every page."""
+
+    rule: FocusRule
+    record_count: int
+    rows: list[FocusRow]
 
 
 class SummaryPart(StrictModel):
@@ -111,7 +157,7 @@ class PlatformsView(StrictModel):
     status: SummaryStatus | None = None
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
-    focus_count: int = Field(description="Default focus suggestions on Home for this team (D-46).")
+    focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
     page: Page
     rows: list[EvaluatedPlatform]
 
@@ -130,7 +176,7 @@ class ServicesView(StrictModel):
     status: SummaryStatus | None = None
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
-    focus_count: int = Field(description="Default focus suggestions on Home for this team (D-46).")
+    focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
     page: Page
     rows: list[EvaluatedService]
     software_counts: dict[str, ServiceSoftwareCounts] = Field(
@@ -171,7 +217,7 @@ class SoftwareView(StrictModel):
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
     installation_rollup: ReportRollup
-    focus_count: int = Field(description="Default focus suggestions on Home for this team (D-46).")
+    focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
     page: Page
     rows: list[SoftwareRow]
 
@@ -325,9 +371,9 @@ class HomeView(StrictModel):
     platforms: list[HomeRecordRow]
     platform_total: int
     focus_all: bool = Field(description='"Show other rules": every rule, not only defaults.')
-    focus_count: int = Field(description="Suggestions on view across all focus pages.")
-    focus_page: Page = Field(description="Paging over records in Where to focus.")
-    where_to_focus: list[FocusItem]
+    focus_count: int = Field(description="Records on view across all focus pages (D-51).")
+    focus_page: Page = Field(description="Paging over records in Where to focus, 10 a page.")
+    focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
 
 
 # --- Record detail pages (D-29): one record with everything already computed. ---

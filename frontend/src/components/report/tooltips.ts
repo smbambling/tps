@@ -52,11 +52,14 @@ export const TOOLTIPS = {
     help: 'versions',
   },
   whereToFocus: {
-    text: 'Rule-based suggestions, each citing the facts that triggered it; facts only, never effort or staffing. Shown by default for High or Critical records with lifecycle risk or a likely unsupported line; Show other rules lists the rest.',
+    text: 'Records grouped under the first rule that fires for them, each finding a chip whose hover gives the facts; never effort or staffing. Shown by default for High or Critical records with lifecycle risk or a likely unsupported line; Show other rules lists the rest.',
     help: 'where-to-focus',
   },
   focusCounts: {
-    text: 'Default Where to focus suggestions on Overview for this team, across platforms and services, whatever the status filter or search.',
+    text: 'Records with a default Where to focus suggestion on Overview for this team, across platforms and services, whatever the status filter or search.',
+  },
+  focusOldest: {
+    text: 'The earliest support end among the record\'s findings, with the full months past it (or until it), as Support ends counts them.',
   },
   missingDates: {
     text: "Installations with no support end date, by product version, each counted once: the ones Overview counts as without support dates. Fix them in the product's Sources: Find sources when it has none, else check the source it names.",

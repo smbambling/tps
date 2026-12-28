@@ -44,13 +44,13 @@ def test_product_detail_and_unknown_ids():
 def test_home_orders_focus_across_platforms_and_services():
     s = views()
     h = home.home_view(s, team_id=None, focus_all=True)
-    assert [(i.item_type, i.item_id) for i in h.where_to_focus] == [
+    assert [(i.item_type, i.item_id) for g in h.focus_groups for i in g.rows] == [
         ("platform", "old-vm"),  # one ordering across both record types
         ("service", "irrd"),
         ("platform", "net-vm"),  # critical_resilience ranks after critical_lifecycle
     ]
     net = home.home_view(s, team_id="net", focus_all=True)
-    assert [i.item_id for i in net.where_to_focus] == ["net-vm"]
+    assert [i.item_id for g in net.focus_groups for i in g.rows] == ["net-vm"]
 
 
 def test_service_detail_obom_lists_hosts_without_counting_them():

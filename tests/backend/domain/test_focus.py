@@ -261,9 +261,9 @@ def test_shown_filters_to_default_rules_unless_show_all():
     [d] = _items(views(), kind="service", show_all=False)
     assert [x.rule for x in d.suggestions] == [R.CRITICAL_LIFECYCLE]
     h = home.home_view(views(), team_id=None)
-    assert not h.focus_all and h.focus_count == 2  # old-vm and irrd, defaults only
+    assert not h.focus_all and h.focus_count == 2  # records: old-vm and irrd, defaults only
     all_rules = home.home_view(views(), team_id=None, focus_all=True)
-    assert all_rules.focus_all and all_rules.focus_count == 4
+    assert all_rules.focus_all and all_rules.focus_count == 3  # adds net-vm
 
 
 def _many(n: int, team_id: str):
@@ -279,8 +279,8 @@ def _many(n: int, team_id: str):
 
 
 @pytest.mark.parametrize(("team_id", "total"), [(None, 15), ("net", 2), ("ops", 13)])
-def test_home_shows_the_first_five_focus_records_and_pages_the_rest(team_id, total):
-    """D-46: the first 5 records on Home, with the total; focus_page reaches the rest."""
+def test_home_shows_the_first_ten_focus_records_and_pages_the_rest(team_id, total):
+    """D-51: the first 10 records, with the total; focus_page reaches the rest."""
     s = snap(
         [*_many(12, "ops"), *_many(2, "net")],
         [
@@ -294,14 +294,15 @@ def test_home_shows_the_first_five_focus_records_and_pages_the_rest(team_id, tot
         evidence=EV,
     )
     first = home.home_view(s, team_id=team_id)
-    assert first.focus_page.page_size == home.FOCUS_PAGE_SIZE == 5
+    assert first.focus_page.page_size == home.FOCUS_PAGE_SIZE == 10
     assert first.focus_page.total == total
-    assert len(first.where_to_focus) == min(5, total)
-    pages = -(-total // 5)
+    assert sum(len(g.rows) for g in first.focus_groups) == min(10, total)
+    pages = -(-total // 10)
     seen = [
-        i.item_id
+        r.item_id
         for n in range(1, pages + 1)
-        for i in home.home_view(s, team_id=team_id, focus_page=n).where_to_focus
+        for g in home.home_view(s, team_id=team_id, focus_page=n).focus_groups
+        for r in g.rows
     ]
     assert len(seen) == len(set(seen)) == total
     assert home.home_view(s, team_id=team_id, focus_page=99).focus_page.page == pages

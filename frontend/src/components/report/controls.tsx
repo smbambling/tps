@@ -78,16 +78,15 @@ export function SharedSetTag({ count, text }: { count: number; text: string }) {
 }
 
 /**
- * D-46, D-47: a list page's way back to Overview's Where to focus, with the default
- * suggestions the backend counted for the same team. Hidden when 0.
+ * D-46, D-47, D-51: a list page's way back to Overview's Where to focus, with the records
+ * the backend counted (a default suggestion) for the same team. Hidden when 0.
  */
 export function FocusCounts({ focus, team_id }: { focus: number; team_id: string }) {
   if (focus === 0) return null
   return (
     <p className="flex items-center gap-1 text-xs">
       <Link className="hover:underline" to={overviewHref(team_id)}>
-        <span className="font-mono tabular-nums">{focus}</span> {focus === 1 ? 'focus suggestion' : 'focus suggestions'} on
-        Overview
+        <span className="font-mono tabular-nums">{focus}</span> {focus === 1 ? 'record' : 'records'} to focus on
       </Link>
       <Tooltip>
         <TooltipTrigger

@@ -415,8 +415,8 @@ export function homeView(over: Record<string, unknown> = {}) {
     platform_total: 8,
     focus_all: false,
     focus_count: 0,
-    focus_page: { page: 1, page_size: 5, total: 0 },
-    where_to_focus: [],
+    focus_page: { page: 1, page_size: 10, total: 0 },
+    focus_groups: [],
     ...over,
   }
 }

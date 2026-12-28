@@ -289,7 +289,7 @@ test('list pages have no attention panels; one line links to Overview with the f
   await screen.findByRole('table')
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
   expect(screen.queryByRole('region', { name: /where to focus/i })).toBeNull()
-  const link = screen.getByRole('link', { name: '2 focus suggestions on Overview' })
+  const link = screen.getByRole('link', { name: '2 records to focus on' })
   expect(link).toHaveAttribute('href', '/?team_id=ops&focus_all=&focus_page=')
   expect(screen.getByLabelText(/^About these counts:/)).toBeInTheDocument()
 })
@@ -309,7 +309,7 @@ test('the Overview line names one suggestion from Software and is hidden when th
     'GET /report/overview/platforms': () => view,
   })
   renderApp('/software')
-  const link = await screen.findByRole('link', { name: '1 focus suggestion on Overview' })
+  const link = await screen.findByRole('link', { name: '1 record to focus on' })
   expect(link).toHaveAttribute('href', '/?team_id=&focus_all=&focus_page=')
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Reports' })).getByRole('link', { name: 'Platforms' }))
   await screen.findByRole('table')
