@@ -134,6 +134,15 @@ class SinglePointOfFailure(StrEnum):
     YES = "yes"
 
 
+class CustomerFacing(StrEnum):
+    """D-53: whether a service is used directly by customers (Summary's Customer-facing
+    exposure). A service field, not an assessment dimension."""
+
+    NOT_ASSESSED = "not_assessed"
+    NO = "no"
+    YES = "yes"
+
+
 class JiraWorkType(StrEnum):
     FEATURE = "feature"
     MAINTENANCE = "maintenance"
@@ -270,6 +279,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "expert": "Expert",
     },
     SinglePointOfFailure: {"not_assessed": "Not assessed", "no": "No", "yes": "Yes"},
+    CustomerFacing: {"not_assessed": "Not assessed", "no": "No", "yes": "Yes"},
     JiraWorkType: {"feature": "Feature", "maintenance": "Maintenance", "unplanned": "Unplanned"},
     SummaryStatus: {
         "red": "EOL",

@@ -87,25 +87,10 @@ def test_completed_work_by_month_counts_each_ticket_once_in_the_last_12_months()
     ]
 
 
-def test_records_carry_software_counts_eol_versions_and_last_12_months_tickets():
-    h = home.home_view(_work_snap(), team_id=None)
-    [irrd] = h.services
-    assert (irrd.eol_versions, irrd.oldest_end_date) == (
-        ["PostgreSQL 10.4"],
-        date(2022, 11, 10),
-    )
-    assert (irrd.software.red_count, irrd.product_count, irrd.instance_count) == (
-        1,
-        1,
-        1,
-    )
-    assert (irrd.ticket_count, irrd.unplanned_count) == (2, 1)  # A-1, A-2
-
-
 def test_team_filter_narrows_every_panel():
     h = home.home_view(_work_snap(), team_id="net")
-    assert h.services == []
-    assert (h.service_total, h.summary.record_count) == (0, 1)
+    assert h.customer_facing.service_count == 0
+    assert h.summary.record_count == 1
     assert h.glance[0].record_count == 0  # net-vm runs RHEL 9.4
     assert report.completed_work(_work_snap(), team_id="net").by_month.ticket_count == 0
     assert report.completed_work(_work_snap(), team_id=None).by_month.ticket_count == 4
@@ -152,17 +137,78 @@ def test_risk_by_criticality_counts_records_by_criticality_and_band():
     assert sum(r.count for r in rows) == home.home_view(s, team_id=None).summary.record_count
 
 
-def test_top_five_services_in_report_order_with_totals():
-    versions = ["15.2", "10.4", "15.2", "15.2", "10.4", "15.2", "15.2"]
-    services = [
-        service(f"s{k}", {f"p{k}": [inst("db", "postgresql", v)]}, [(f"i{k}", "vm", f"p{k}")])
-        for k, v in enumerate(versions)
-    ]
-    s = snap([platform("vm")], services, evidence=EV)
-    h = home.home_view(s, team_id=None)
-    assert h.service_total == 7 and len(h.services) == home.TOP_RECORDS == 5
-    assert [r.record_id for r in h.services] == [r.service_id for r in s.services[:5]]
-    assert [r.support_ends_band for r in h.services][:2] == ["red", "red"]
+def _exposure_snap(**irrd):
+    """IRRD (own PostgreSQL 15.2, Supported) on two EOL hosts; NTP (own PostgreSQL 10.4,
+    EOL) on one Supported host."""
+    return snap(
+        [
+            platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)]),
+            platform("old-2", [inst("os", "rhel", "7.9", is_os_layer=True)], team_id="net"),
+            platform("new-vm", [inst("os", "rhel", "9.4", is_os_layer=True)]),
+        ],
+        [
+            service(
+                "irrd",
+                {"p": [inst("db", "postgresql", "15.2")]},
+                [("irrd-a", "old-vm", "p"), ("irrd-b", "old-2", "p"), ("irrd-c", "old-vm", "p")],
+                **irrd,
+            ),
+            service(
+                "ntp",
+                {"q": [inst("db", "postgresql", "10.4")]},
+                [("ntp-a", "new-vm", "q")],
+                customer_facing="yes",
+                assessment={"business_criticality": "high"},
+            ),
+            service("dns", {"r": []}, [("dns-a", "old-vm", "r")], customer_facing="no"),
+            service("mail", {"m": []}, [("mail-a", "old-vm", "m")]),
+        ],
+        evidence=EV,
+    )
+
+
+def test_customer_facing_keeps_own_software_and_hosts_apart():
+    cf = home.home_view(_exposure_snap(customer_facing="yes", assessment=CRIT), team_id=None)
+    cf = cf.customer_facing
+    assert (cf.service_count, cf.not_assessed_count) == (4, 1)  # mail
+    irrd, ntp = cf.rows  # dns (No) and mail (Not assessed) are left out
+    # Host software never counts against the service: IRRD's own software is Supported...
+    assert irrd.service_id == "irrd" and irrd.support_ends_band == "green"
+    assert (irrd.software.red_count, irrd.software.green_count) == (0, 1)
+    assert [v.name for v in irrd.versions] == ["PostgreSQL 15.2"]
+    # ...and its hosts, each once, are both past end: "2 of 2 EOL".
+    assert [h.platform_id for h in irrd.hosts] == ["old-2", "old-vm"]
+    assert irrd.host_past_end_count == 2
+    assert [v.name for v in irrd.hosts[0].past_end] == ["RHEL 7.9"]
+    # The other way: an EOL service never makes its Supported host EOL.
+    assert ntp.support_ends_band == "red" and ntp.software.red_count == 1
+    assert (ntp.host_past_end_count, ntp.hosts[0].support_ends_band) == (0, "green")
+    assert ntp.hosts[0].past_end == []
+
+
+def test_customer_facing_orders_by_criticality_then_own_status():
+    rows = home.home_view(_exposure_snap(customer_facing="yes"), team_id=None).customer_facing.rows
+    # NTP (High) before IRRD (Not assessed), though IRRD's hosts are EOL.
+    assert [r.service_id for r in rows] == ["ntp", "irrd"]
+    same = home.home_view(
+        _exposure_snap(customer_facing="yes", assessment={"business_criticality": "high"}),
+        team_id=None,
+    ).customer_facing.rows
+    # Both High: NTP's own EOL software comes first; IRRD's EOL hosts never move it up.
+    assert [r.service_id for r in same] == ["ntp", "irrd"]
+
+
+def test_customer_facing_is_empty_when_no_service_is_marked():
+    s = snap(
+        [platform("vm")],
+        [service("dns", {"r": []}, [("dns-a", "vm", "r")], customer_facing="no")],
+        evidence=EV,
+    )
+    cf = home.home_view(s, team_id=None).customer_facing
+    assert (cf.rows, cf.service_count, cf.not_assessed_count) == ([], 1, 0)
+    # The team filter narrows the services; a host of another team still shows.
+    cf = home.home_view(_exposure_snap(customer_facing="yes"), team_id="ops").customer_facing
+    assert "OLD-2" in [h.display_name for h in cf.rows[1].hosts]
 
 
 def test_a_snapshot_stored_before_m25_is_rebuilt():

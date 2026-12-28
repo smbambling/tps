@@ -11,14 +11,16 @@ import type {
   UnplannedWork,
   WorkByMonth,
   WorkQuarter,
-  HomeRecordRow,
+  CustomerFacingExposure,
+  ExposureRow,
+  ExposureVersion,
   HomeSummary,
   ReportRollup,
   SummaryStatus,
   SupportEndsBand,
   WorkMixEntry,
 } from '@/api/types'
-import { NameLink } from '@/components/page/CellTip'
+import { CellTip, NameLink } from '@/components/page/CellTip'
 import { formatMonth, formatMonthRange, plural } from '@/lib/format'
 import { itemHref, listHref, MISSING_DATA, prioritiesHref, recordEditHref, workHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
@@ -492,110 +494,130 @@ export function CompletedWorkPanel({ data }: { data: WorkByMonth }) {
   )
 }
 
-// --- Status by service (until M35) ---
+// --- Customer-facing exposure (D-53) ---
 
 const BANDS: [SupportEndsBand, keyof ReportRollup][] = [
   ['red', 'red_count'],
   ['amber', 'amber_count'],
-  ['green', 'green_count'],
   ['gray', 'gray_count'],
+  ['green', 'green_count'],
 ]
-const BAND_FILL: Record<SupportEndsBand, string> = {
-  red: 'bg-error',
-  amber: 'bg-warning',
-  green: 'bg-success',
-  gray: 'bg-neutral/40',
+
+/** "PostgreSQL 9.0 ended 2015-10-08" or "nginx 1.20, no date". */
+function versionText(v: ExposureVersion, past: boolean) {
+  if (!v.support_end_date) return `${v.name}, no date`
+  return `${v.name} ${past ? 'ended' : 'ends'} ${v.support_end_date}`
 }
 
-/** "2 EOL (PostgreSQL 9.0, Python 3.9), oldest ended 2015-10-08  1 Unknown". */
-function SoftwareFacts({ row }: { row: HomeRecordRow }) {
+/** The service's own status: its band and the products in it; the versions in the hover. */
+function OwnSoftware({ row }: { row: ExposureRow }) {
   const { label } = useLabels()
-  const parts = BANDS.filter(([, k]) => row.software[k] > 0)
-  if (parts.length === 0) return <span className="text-text-muted">No software</span>
+  if (row.versions.length === 0) return <span className="text-text-muted">No software</span>
+  const n = row.software[BANDS.find(([b]) => b === row.support_ends_band)![1]]
+  const band = label('SupportEndsBand', row.support_ends_band)
+  const hover = BANDS.map(([b]) => {
+    const vs = row.versions.filter((v) => v.support_ends_band === b)
+    return vs.length ? `${label('SupportEndsBand', b)}: ${vs.map((v) => versionText(v, b === 'red')).join(', ')}.` : ''
+  })
+    .filter(Boolean)
+    .join(' ')
   return (
-    <>
-      {parts.map(([band, k]) => (
-        <span key={band} className="flex items-start gap-1">
-          <StatusIcon tone={BAND_TONE[band]} className="mt-0.5" />
-          <span>
-            <span className="font-mono tabular-nums">{row.software[k]}</span> {label('SupportEndsBand', band)}
-            {band === 'red' && row.eol_versions.length > 0 && (
-              <span className="text-text-muted"> ({row.eol_versions.join(', ')})</span>
-            )}
-            {band === 'red' && row.oldest_end_date && (
-              <span className="text-text-muted">
-                , oldest ended <span className="font-mono tabular-nums">{row.oldest_end_date}</span>
-              </span>
-            )}
-          </span>
-        </span>
-      ))}
-    </>
+    <CellTip inline text={hover} className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', RISK_TEXT[row.support_ends_band])}>
+      <StatusIcon tone={BAND_TONE[row.support_ends_band]} />
+      <span className="font-mono tabular-nums">{n}</span> {band}
+    </CellTip>
   )
 }
 
-/** The software counts as one stacked bar; its accessible name carries the counts. */
-function SoftwareBar({ rollup }: { rollup: ReportRollup }) {
-  const { label } = useLabels()
-  const parts = BANDS.filter(([, k]) => rollup[k] > 0)
-  if (parts.length === 0) return null
+/** "2 of 2 EOL": hosts whose own software is past end, never added to the service's status. */
+function HostPlatforms({ row }: { row: ExposureRow }) {
+  if (row.hosts.length === 0) return <span className="text-text-muted">No instances</span>
+  const past = row.host_past_end_count
+  const hover = row.hosts
+    .map((h) =>
+      h.past_end.length
+        ? `${h.display_name}: ${h.past_end.map((v) => versionText(v, true)).join(', ')}.`
+        : `${h.display_name}: nothing past end.`,
+    )
+    .join(' ')
   return (
-    <span
-      role="img"
-      aria-label={`Software: ${parts.map(([b, k]) => `${rollup[k]} ${label('SupportEndsBand', b)}`).join(', ')}`}
-      className="flex h-3.5 gap-0.5 overflow-hidden rounded-sm"
+    <CellTip
+      inline
+      text={hover}
+      className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', past > 0 ? RISK_TEXT.red : 'text-text-muted')}
     >
-      {parts.map(([band, k]) => (
-        <span key={band} className={BAND_FILL[band]} style={{ flexGrow: rollup[k] }} />
-      ))}
-    </span>
+      {past > 0 && <StatusIcon tone="error" />}
+      <span className="font-mono tabular-nums">{past}</span> of <span className="font-mono tabular-nums">{row.hosts.length}</span>{' '}
+      EOL
+    </CellTip>
   )
 }
 
-function topLink(shown: number, total: number, page: string) {
-  return total > shown ? `Top ${shown} of ${total}, all on ${page}` : `All ${total} shown`
-}
-
-export function ServicesPanel({ rows, total, team_id }: { rows: HomeRecordRow[]; total: number; team_id: string }) {
+/** Services marked customer-facing: own software beside host platforms, never combined (D-50, D-53). */
+export function CustomerFacingPanel({ data, team_id }: { data: CustomerFacingExposure; team_id: string }) {
+  const { label } = useLabels()
+  const services = listHref('services', { team_id })
   return (
     <Panel
-      id="home-services"
-      title="Status by service"
-      tip={TOOLTIPS.homeServices}
-      aside={
-        total > 0 && (
-          <Link className="text-primary hover:underline" to={listHref('services', { team_id })}>
-            {topLink(rows.length, total, 'Services')}
-          </Link>
-        )
-      }
+      id="home-customer-facing"
+      title="Customer-facing exposure"
+      tip={TOOLTIPS.customerFacing}
+      aside={data.rows.length > 0 && `${data.rows.length} of ${plural(data.service_count, 'service')}`}
     >
-      {rows.length === 0 ? (
-        <p className="text-sm text-text-muted">No services.</p>
+      {data.rows.length === 0 ? (
+        <p className="text-sm text-text-muted">
+          No service is marked customer-facing
+          {data.not_assessed_count > 0 && (
+            <>
+              ; <span className="font-mono tabular-nums">{data.not_assessed_count}</span> of{' '}
+              {plural(data.service_count, 'service')} {data.not_assessed_count === 1 ? 'is' : 'are'} Not assessed
+            </>
+          )}
+          . Set it on each service's Details tab.{' '}
+          <Link className="text-primary hover:underline" to={services}>
+            Open Services
+          </Link>
+        </p>
       ) : (
-        <ul className="flex flex-col gap-4">
-          {rows.map((r) => (
-            <li key={r.record_id} className="flex flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <NameLink className="font-medium" to={itemHref('service', r.record_id)}>
-                  {r.display_name}
-                </NameLink>
-                <span className="shrink-0 text-xs text-text-muted">
-                  {plural(r.product_count, 'product')}, {plural(r.instance_count, 'instance')}
-                </span>
-              </div>
-              <SoftwareBar rollup={r.software} />
-              <div className="flex flex-col gap-0.5 text-xs">
-                <SoftwareFacts row={r} />
-                <span className="pl-4 text-text-muted">
-                  <span className="font-mono tabular-nums">{r.ticket_count}</span>{' '}
-                  {r.ticket_count === 1 ? 'ticket' : 'tickets'},{' '}
-                  <span className="font-mono tabular-nums">{r.unplanned_count}</span> unplanned
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="@container">
+          <table className="w-full table-fixed text-[13px]">
+            <thead>
+              <tr>
+                <th scope="col" className={cn(TH, 'w-[40%]')}>
+                  Service
+                </th>
+                <th scope="col" className={TH}>
+                  Own software
+                </th>
+                <th scope="col" className={TH}>
+                  <ColumnHeader tip={TOOLTIPS.customerFacingHosts}>Host platforms</ColumnHeader>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r) => (
+                <tr key={r.service_id}>
+                  <th scope="row" className={cn(TD, 'text-left font-normal')}>
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <NameLink className="font-medium" to={itemHref('service', r.service_id)}>
+                        {r.display_name}
+                      </NameLink>
+                      <span className="shrink-0 text-xs text-text-muted">
+                        {label('BusinessCriticality', r.business_criticality)}
+                      </span>
+                    </span>
+                  </th>
+                  <td className={TD}>
+                    <OwnSoftware row={r} />
+                  </td>
+                  <td className={TD}>
+                    <HostPlatforms row={r} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
   )

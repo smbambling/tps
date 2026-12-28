@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict pWCdzAEhzqFoTLMPPXwcsKkAy6RrCkoLDqtYs9FLZQwPeO5GRRR51LqmfgQGdVc
+\restrict BvLfgEwTrK3UvrOGdwLEKDLJAU1J7LxgfDMDVx56txar5VhTyTo7NTIwsi0Ilu4
 
 -- Dumped from database version 17.12 (Debian 17.12-1.pgdg13+1)
 -- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
@@ -31,9 +31,9 @@ INSERT INTO public.teams (team_id, display_name, revision, created_by, created_a
 -- Data for Name: services; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public.services (service_id, display_name, team_id, jira_component, assessment, revision, created_by, created_at, updated_by, updated_at) VALUES ('rrdp', 'RRDP', 'operations', 'rrdp', '{"notes": null, "assessed_at": null, "staff_proficiency": "learning", "business_criticality": "critical", "documentation_coverage": "basic", "observability_coverage": "operational", "single_point_of_failure": "not_assessed"}', 3, 'local-user', '2026-12-27 15:09:42.539834+00', 'local-user', '2026-12-27 19:40:38.386939+00');
-INSERT INTO public.services (service_id, display_name, team_id, jira_component, assessment, revision, created_by, created_at, updated_by, updated_at) VALUES ('pfs-site-monitoring', 'PFS Site Monitoring', 'operations', 'pfs-site-monitoring', '{"notes": null, "assessed_at": null, "staff_proficiency": "learning", "business_criticality": "high", "documentation_coverage": "basic", "observability_coverage": "operational", "single_point_of_failure": "not_assessed"}', 2, 'local-user', '2026-12-27 19:47:56.700164+00', 'local-user', '2026-12-27 19:49:23.49201+00');
-INSERT INTO public.services (service_id, display_name, team_id, jira_component, assessment, revision, created_by, created_at, updated_by, updated_at) VALUES ('irrd', 'IRRd', 'operations', 'irrd', '{"notes": null, "assessed_at": null, "staff_proficiency": "learning", "business_criticality": "high", "documentation_coverage": "basic", "observability_coverage": "basic", "single_point_of_failure": "not_assessed"}', 7, 'local-user', '2026-12-27 14:33:53.207932+00', 'local-user', '2026-12-28 12:30:41.055702+00');
+INSERT INTO public.services (service_id, display_name, team_id, jira_component, assessment, revision, created_by, created_at, updated_by, updated_at, customer_facing) VALUES ('rrdp', 'RRDP', 'operations', 'rrdp', '{"notes": null, "assessed_at": null, "staff_proficiency": "learning", "business_criticality": "critical", "documentation_coverage": "basic", "observability_coverage": "operational", "single_point_of_failure": "not_assessed"}', 3, 'local-user', '2026-12-27 15:09:42.539834+00', 'local-user', '2026-12-27 19:40:38.386939+00', 'not_assessed');
+INSERT INTO public.services (service_id, display_name, team_id, jira_component, assessment, revision, created_by, created_at, updated_by, updated_at, customer_facing) VALUES ('pfs-site-monitoring', 'PFS Site Monitoring', 'operations', 'pfs-site-monitoring', '{"notes": null, "assessed_at": null, "staff_proficiency": "learning", "business_criticality": "high", "documentation_coverage": "basic", "observability_coverage": "operational", "single_point_of_failure": "not_assessed"}', 2, 'local-user', '2026-12-27 19:47:56.700164+00', 'local-user', '2026-12-27 19:49:23.49201+00', 'not_assessed');
+INSERT INTO public.services (service_id, display_name, team_id, jira_component, assessment, revision, created_by, created_at, updated_by, updated_at, customer_facing) VALUES ('irrd', 'IRRd', 'operations', 'irrd', '{"notes": null, "assessed_at": null, "staff_proficiency": "learning", "business_criticality": "high", "documentation_coverage": "basic", "observability_coverage": "basic", "single_point_of_failure": "not_assessed"}', 7, 'local-user', '2026-12-27 14:33:53.207932+00', 'local-user', '2026-12-28 12:30:41.055702+00', 'not_assessed');
 
 
 --
@@ -3397,5 +3397,5 @@ SELECT pg_catalog.setval('public.software_installations_pk_seq', 59, true);
 -- PostgreSQL database dump complete
 --
 
-\unrestrict pWCdzAEhzqFoTLMPPXwcsKkAy6RrCkoLDqtYs9FLZQwPeO5GRRR51LqmfgQGdVc
+\unrestrict BvLfgEwTrK3UvrOGdwLEKDLJAU1J7LxgfDMDVx56txar5VhTyTo7NTIwsi0Ilu4
 

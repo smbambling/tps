@@ -46,6 +46,11 @@ function view(over: Record<string, unknown> = {}) {
       records: [rec('platform', 'prom1', 'prom1.iad', { business_criticality: 'high', not_assessed: ['Single point of failure'] })],
     },
     jira_component: { count: 0, total: 0, records: [] },
+    customer_facing: {
+      count: 1,
+      total: 1,
+      records: [{ kind: 'service', record_id: 'rrdp', display_name: 'RRDP', team_name: 'Operations' }],
+    },
     ...over,
   }
 }
@@ -76,6 +81,10 @@ test('Missing data sits in the Manage sidebar with one section per group, each r
   const jira = screen.getByRole('region', { name: /^No Jira component/ })
   expect(jira).toHaveTextContent('Nothing missing')
   expect(within(jira).getByRole('heading')).toHaveTextContent(/No Jira component\s*0/)
+  // D-53: services with Customer-facing Not assessed, fixed on the Details tab.
+  const facing = screen.getByRole('region', { name: /^Customer-facing Not assessed/ })
+  expect(within(facing).getByRole('heading')).toHaveTextContent(/Customer-facing Not assessed\s*1/)
+  expect(within(facing).getByRole('link', { name: 'Set Customer-facing for RRDP' })).toHaveAttribute('href', '/edit/service/rrdp')
 })
 
 test('a Jira gap links to the record editor; search goes to the backend and no matches offers Clear filters', async () => {
@@ -87,6 +96,7 @@ test('a Jira gap links to the record editor; search goes to the backend and no m
             support_dates: { count: 0, total: 2, installation_count: 0, installation_total: 20, versions: [] },
             criticality: { count: 0, total: 1, records: [] },
             other_dimensions: { count: 0, total: 1, records: [] },
+            customer_facing: { count: 0, total: 1, records: [] },
           })
         : c.params.get('q') === 'rrdp'
           ? view({ q: 'rrdp', criticality: { count: 0, total: 1, records: [] } })

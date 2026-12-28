@@ -10,6 +10,7 @@ const SERVICE = {
   display_name: 'IRRD',
   team_id: 'unassigned',
   jira_component: 'irrd',
+  customer_facing: 'not_assessed',
   assessment: ASSESSMENT,
   component_profiles: [
     {
@@ -89,6 +90,27 @@ test('tabs keep their place in the URL; Discard restores the saved record', asyn
   await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
   expect(screen.getByLabelText('Name of instance 1')).toHaveValue('IRRD SEA')
   expect(screen.getByText('No unsaved changes')).toBeInTheDocument()
+})
+
+test('Customer-facing is set on the Details tab and saved through the preview', async () => {
+  const api = mockApi({
+    'GET /services/irrd': () => SERVICE,
+    'POST /changes/preview': () => ({
+      ...PREVIEW,
+      diffs: [{ path: 'customer_facing', change_type: 'modified', old_value: 'not_assessed', new_value: 'yes' }],
+    }),
+  })
+  renderApp('/edit/service/irrd')
+  const field = await screen.findByLabelText('Customer-facing')
+  await screen.findByRole('option', { name: 'Yes' })
+  expect(field).toHaveValue('not_assessed')
+  await userEvent.selectOptions(field, 'yes')
+  expect(screen.getByRole('tab', { name: /Details/ })).toContainElement(screen.getByLabelText('has changes'))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/preview')).toHaveLength(1))
+  const body = api.find('POST', '/changes/preview')[0].body as { payload: { customer_facing: string }; base_revision: number }
+  expect(body.payload.customer_facing).toBe('yes')
+  expect(body.base_revision).toBe(2)
 })
 
 test('leaving with unsaved changes asks first', async () => {

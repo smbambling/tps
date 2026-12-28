@@ -45,6 +45,7 @@ export function HelpPage() {
       <SupportRoadmapSection />
       <UpgradesDueSection />
       <UnplannedWorkSection />
+      <CustomerFacingSection />
       <TermsSection />
     </div>
   )
@@ -307,6 +308,25 @@ function UnplannedWorkSection() {
         two teams counts once for each team, so the rows can add up to more than Unplanned work. Each team opens
         Priorities for that team; Unassigned names its records, each linking to its Details tab to set a team. These are
         counts only: they never stand for effort, capacity or staffing.
+      </p>
+    </Section>
+  )
+}
+
+function CustomerFacingSection() {
+  return (
+    <Section id="customer-facing">
+      <p>
+        Customer-facing is a service field (Yes, No or Not assessed, on the service's Details tab), Not assessed until
+        someone answers it. Customer-facing exposure, on Summary, lists the services marked Yes, most critical first,
+        then by their own support-ends status. Services still Not assessed are listed on Missing data.
+      </p>
+      <p>
+        Each row has two columns that are never combined. Own software is the service's own installations, each product
+        once at its most-at-risk installation, shown by the service's own status. Host platforms counts the platforms its
+        instances run on that have software past its support end ("2 of 2 EOL"). Host software never counts against the
+        service, and a service's software never makes its host EOL. The versions and their support ends are in each
+        cell's hover.
       </p>
     </Section>
   )

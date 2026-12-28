@@ -4,18 +4,20 @@ Built from the report snapshot so its counts match the report: installations wit
 support end date (Overview's "N of M installations have support dates", each
 installation once and a shared software set once), platforms and services with
 business criticality Not assessed, High/Critical records with other dimensions Not
-assessed, and records with no Jira component. Counts only. Priorities' data gaps line
-(D-53) counts the same groups for one team (`gap_counts`).
+assessed, records with no Jira component, and services with Customer-facing Not assessed
+(D-53). Counts only. Priorities' data gaps line (D-53) counts the same groups for one team
+(`gap_counts`), except Customer-facing, which no Priorities panel uses.
 """
 
 from collections.abc import Sequence
 
 from tps.domain import focus, home, report
-from tps.schemas.common import BusinessCriticality
+from tps.schemas.common import BusinessCriticality, CustomerFacing
 from tps.schemas.report import (
     DataGaps,
     MissingAssessment,
     MissingAssessments,
+    MissingCustomerFacing,
     MissingDataView,
     MissingDatesVersion,
     MissingJira,
@@ -143,6 +145,21 @@ def jira_missing(records: Sequence[Record]) -> list[MissingJira]:
     ]
 
 
+def customer_facing_missing(services: Sequence[EvaluatedService]) -> list[MissingJira]:
+    """Services with Customer-facing Not assessed (D-53): Summary's Customer-facing exposure
+    lists only services marked Yes."""
+    return [
+        MissingJira(
+            kind="service",
+            record_id=s.service_id,
+            display_name=s.display_name,
+            team_name=s.team_name,
+        )
+        for s in services
+        if s.customer_facing == CustomerFacing.NOT_ASSESSED
+    ]
+
+
 # --- Priorities' data gaps line (D-53) ---
 
 
@@ -178,6 +195,8 @@ def missing_data_view(snap: ReportSnapshot, *, q: str | None = None) -> MissingD
     crit = criticality_missing(records)
     other = other_dimensions_missing(records)
     jira = jira_missing(records)
+    facing = customer_facing_missing(_services(snap, None))
+    shown_facing = [a for a in facing if report.matches(q, *_texts(a))]
     shown_crit = [a for a in crit if report.matches(q, *_texts(a))]
     shown_other = [a for a in other if report.matches(q, *_texts(a))]
     shown_jira = [a for a in jira if report.matches(q, *_texts(a))]
@@ -197,5 +216,8 @@ def missing_data_view(snap: ReportSnapshot, *, q: str | None = None) -> MissingD
         ),
         jira_component=MissingJiraComponents(
             count=len(shown_jira), total=len(jira), records=shown_jira
+        ),
+        customer_facing=MissingCustomerFacing(
+            count=len(shown_facing), total=len(facing), records=shown_facing
         ),
     )

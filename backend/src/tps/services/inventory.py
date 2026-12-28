@@ -23,6 +23,7 @@ from tps.domain.changes import ChangeContext
 from tps.schemas.changesets import TargetType
 from tps.schemas.common import (
     AuditMeta,
+    CustomerFacing,
     EvidenceValidity,
     LifecycleStatus,
     PackageType,
@@ -150,6 +151,7 @@ def service_schema(row: ServiceRow) -> Service:
         display_name=row.display_name,
         team_id=row.team_id or UNASSIGNED_TEAM_ID,
         jira_component=row.jira_component,
+        customer_facing=CustomerFacing(row.customer_facing),
         component_profiles=[
             ComponentProfile(
                 profile_id=p.profile_id,
@@ -434,6 +436,7 @@ def write_draft(row: Root, draft: Any) -> None:
             row.display_name = draft.display_name
             row.team_id = _team(draft.team_id)
             row.jira_component = draft.jira_component
+            row.customer_facing = draft.customer_facing.value
             row.assessment = draft.assessment.model_dump(mode="json")
             row.component_profiles = _sync(
                 list(row.component_profiles),

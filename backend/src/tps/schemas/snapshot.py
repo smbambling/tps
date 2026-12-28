@@ -7,6 +7,7 @@ from pydantic import Field
 
 from .common import (
     CurrencyBand,
+    CustomerFacing,
     JiraWorkType,
     LifecycleStatus,
     LineDecisionStep,
@@ -142,6 +143,7 @@ class EvaluatedService(RiskSummary):
     team_id: str
     team_name: str
     jira_component: str | None
+    customer_facing: CustomerFacing = CustomerFacing.NOT_ASSESSED  # D-53
     instances: list[EvaluatedInstance]
     assessment: OperationalAssessment
 

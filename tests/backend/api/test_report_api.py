@@ -106,8 +106,7 @@ def test_home(client, seeded):
         "glance",
         "unplanned",
         "by_team",
-        "services",
-        "service_total",
+        "customer_facing",
     }
     assert set(h["unplanned"]) == {"latest", "previous"}
     # The team filter: By team holds that team alone.
@@ -208,6 +207,7 @@ def test_missing_data(client, seeded):
         "irrd",
     }
     assert d["jira_component"]["total"] == 3
+    assert [r["record_id"] for r in d["customer_facing"]["records"]] == ["irrd"]
     found = client.get("/api/v1/report/missing-data", params={"q": "sea"}).json()
     assert [r["record_id"] for r in found["criticality"]["records"]] == ["sea-vm"]
     assert found["criticality"]["total"] == 3

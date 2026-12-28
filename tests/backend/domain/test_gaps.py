@@ -114,10 +114,31 @@ def test_search_narrows_every_group_and_keeps_the_totals():
     assert gaps.missing_data_view(s, q="zzz").jira_component.records == []
 
 
+def test_services_with_customer_facing_not_assessed():
+    """D-53: services only (platforms have no such field); No counts as answered."""
+    s = snap(
+        [platform("vm")],
+        [
+            service("irrd", {"p": []}, [("irrd-a", "vm", "p")]),
+            service("dns", {"q": []}, [("dns-a", "vm", "q")], customer_facing="no"),
+            service("www", {"r": []}, [("www-a", "vm", "r")], customer_facing="yes"),
+        ],
+    )
+    view = gaps.missing_data_view(s)
+    assert [r.record_id for r in view.customer_facing.records] == ["irrd"]
+    assert view.customer_facing.records[0].kind == "service"
+    assert (view.customer_facing.count, view.customer_facing.total) == (1, 1)
+    found = gaps.missing_data_view(s, q="zzz").customer_facing
+    assert (found.count, found.total) == (0, 1)
+    # Priorities' data gaps line leaves it out: no Priorities panel uses the field.
+    assert "customer_facing" not in gaps.gap_counts(s, team_id=None).model_dump()
+
+
 def test_nothing_missing():
     view = gaps.missing_data_view(snap())
     assert view.support_dates.versions == view.criticality.records == []
     assert view.other_dimensions.total == view.jira_component.total == 0
+    assert view.customer_facing.total == 0
 
 
 def test_gap_counts_match_the_page_and_narrow_by_team():

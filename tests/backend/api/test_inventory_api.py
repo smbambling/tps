@@ -130,3 +130,33 @@ def test_orchestration_flag_previews_saves_and_reaches_the_snapshot(client):
     assert stale.status_code == 409
     got = client.get("/api/v1/products/docker").json()
     assert got["orchestration"] is True and got["meta"]["updated_by"] == "local-user"
+
+
+def test_customer_facing_previews_saves_and_reaches_summary(client, seeded):
+    """D-53: the service field Customer-facing, Not assessed by default, preview -> save
+    with a revision check, then Summary's Customer-facing exposure lists the service."""
+    irrd = client.get("/api/v1/services/irrd").json()
+    assert irrd["customer_facing"] == "not_assessed"
+    base = irrd.pop("meta")["revision"]
+    irrd["customer_facing"] = "yes"
+    preview = client.post(
+        "/api/v1/changes/preview", json=change("service", "irrd", irrd, base=base)
+    ).json()
+    assert [(d["path"], d["old_value"], d["new_value"]) for d in preview["diffs"]] == [
+        ("customer_facing", "not_assessed", "yes")
+    ]
+    saved = client.post("/api/v1/changes/save", json=change("service", "irrd", irrd, base=base))
+    assert saved.status_code == 200, saved.text
+    stale = client.post("/api/v1/changes/save", json=change("service", "irrd", irrd, base=base))
+    assert stale.status_code == 409
+    got = client.get("/api/v1/services/irrd").json()
+    assert got["customer_facing"] == "yes" and got["meta"]["updated_by"] == "local-user"
+    cf = client.get("/api/v1/report/home").json()["customer_facing"]
+    assert [r["service_id"] for r in cf["rows"]] == ["irrd"]
+    assert {h["platform_id"] for h in cf["rows"][0]["hosts"]} == {"sea-vm", "iad-vm"}
+    irrd["customer_facing"] = "maybe"
+    bad = client.post(
+        "/api/v1/changes/preview",
+        json=change("service", "irrd", irrd, base=got["meta"]["revision"]),
+    )
+    assert bad.status_code == 422

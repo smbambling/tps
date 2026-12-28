@@ -411,24 +411,50 @@ class GlanceTile(StrictModel):
     )
 
 
-class HomeRecordRow(StrictModel):
-    """One row of Status by service (top 5 by `sort_key`)."""
+class ExposureVersion(StrictModel):
+    """A product version in a Customer-facing exposure cell's hover (D-53)."""
 
-    kind: Literal["platform", "service"]
-    record_id: str
-    display_name: str
-    team_name: str
+    name: str = Field(description='Product and version line, e.g. "PostgreSQL 9.0".')
     support_ends_band: SupportEndsBand
-    earliest_support_end_date: date | None
-    software: ReportRollup = Field(
-        description="Support-ends bands, each product once at its most-at-risk installation."
+    support_end_date: date | None
+
+
+class ExposureHost(StrictModel):
+    """A platform a customer-facing service's instances run on, with its own status."""
+
+    platform_id: str
+    display_name: str
+    support_ends_band: SupportEndsBand = Field(description="The platform's own band.")
+    past_end: list[ExposureVersion] = Field(
+        description="The platform's own software past its support end, oldest end first."
     )
-    eol_versions: list[str] = Field(description='Support ended, e.g. "PostgreSQL 9.0".')
-    oldest_end_date: date | None = Field(description="Earliest end among the EOL versions.")
-    product_count: int
-    instance_count: int  # services; 0 for platforms
-    ticket_count: int  # last 12 months, as Completed work by month
-    unplanned_count: int
+
+
+class ExposureRow(StrictModel):
+    """One customer-facing service (D-53): its own software and its hosts' status side by
+    side, never combined; host software never counts against the service."""
+
+    service_id: str
+    display_name: str
+    business_criticality: BusinessCriticality
+    support_ends_band: SupportEndsBand = Field(description="The service's own band.")
+    software: ReportRollup = Field(
+        description="The service's own software, each product once at its most-at-risk "
+        "installation."
+    )
+    versions: list[ExposureVersion] = Field(
+        description="Those products, most at risk first (the hover)."
+    )
+    hosts: list[ExposureHost] = Field(description="Each hosting platform once, by name.")
+    host_past_end_count: int = Field(description='Hosts with software past end: "2" of "2 of 2".')
+
+
+class CustomerFacingExposure(StrictModel):
+    rows: list[ExposureRow] = Field(
+        description="Services marked customer-facing, by criticality then their own status."
+    )
+    service_count: int = Field(description="Services in the view (the team's when filtered).")
+    not_assessed_count: int = Field(description="Of those, Customer-facing Not assessed.")
 
 
 class HomeHeadline(StrictModel):
@@ -491,7 +517,7 @@ class UnplannedWork(StrictModel):
 
 class HomeView(StrictModel):
     """Summary (D-53): headline, summary line, Roadmap at a glance, Unplanned work, By team,
-    Risk by criticality, and until M35 Status by service."""
+    Risk by criticality and Customer-facing exposure."""
 
     meta: SnapshotMeta
     headline: HomeHeadline | None = Field(
@@ -508,8 +534,7 @@ class HomeView(StrictModel):
     by_team: list[TeamRow] = Field(
         description="Teams with records, most EOL then Ends soon records first, Unassigned last."
     )
-    services: list[HomeRecordRow]
-    service_total: int
+    customer_facing: CustomerFacingExposure
 
 
 class DataGaps(StrictModel):
@@ -706,6 +731,12 @@ class MissingJiraComponents(MissingGroupCount):
     records: list[MissingJira]
 
 
+class MissingCustomerFacing(MissingGroupCount):
+    """Services with Customer-facing Not assessed (D-53); rows as MissingJira's."""
+
+    records: list[MissingJira]
+
+
 class MissingDataView(StrictModel):
     meta: SnapshotMeta
     q: str | None = None
@@ -715,3 +746,6 @@ class MissingDataView(StrictModel):
         description="High or Critical records with other dimensions Not assessed."
     )
     jira_component: MissingJiraComponents
+    customer_facing: MissingCustomerFacing = Field(
+        description="Services with Customer-facing Not assessed."
+    )

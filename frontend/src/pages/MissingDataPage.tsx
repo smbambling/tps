@@ -1,4 +1,4 @@
-import { ClipboardCheckIcon, LinkIcon, SearchIcon, TagIcon } from 'lucide-react'
+import { ClipboardCheckIcon, LinkIcon, SearchIcon, TagIcon, UsersIcon } from 'lucide-react'
 import { Fragment, useCallback, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
@@ -125,7 +125,8 @@ function AssessmentTable({ rows, criticality }: { rows: MissingAssessment[]; cri
   )
 }
 
-function JiraTable({ rows }: { rows: MissingJira[] }) {
+/** Records missing one Details field (Jira component, or a service's Customer-facing). */
+function JiraTable({ rows, fix }: { rows: MissingJira[]; fix: 'jira' | 'customer_facing' }) {
   return (
     <Table>
       <TableHeader>
@@ -147,9 +148,15 @@ function JiraTable({ rows }: { rows: MissingJira[] }) {
             <TableCell>{KIND[r.kind]}</TableCell>
             <TableCell className="text-text-muted">{r.team_name}</TableCell>
             <TableCell className="text-right">
-              <IconAction label={`Set the Jira component of ${r.display_name}`} to={recordEditHref(r.kind, r.record_id)}>
-                <TagIcon />
-              </IconAction>
+              {fix === 'jira' ? (
+                <IconAction label={`Set the Jira component of ${r.display_name}`} to={recordEditHref(r.kind, r.record_id)}>
+                  <TagIcon />
+                </IconAction>
+              ) : (
+                <IconAction label={`Set Customer-facing for ${r.display_name}`} to={recordEditHref(r.kind, r.record_id)}>
+                  <UsersIcon />
+                </IconAction>
+              )}
             </TableCell>
           </TableRow>
         ))}
@@ -172,7 +179,12 @@ export function MissingDataPage() {
   const nothingMatches =
     data &&
     searching &&
-    data.support_dates.count + data.criticality.count + data.other_dimensions.count + data.jira_component.count === 0
+    data.support_dates.count +
+      data.criticality.count +
+      data.other_dimensions.count +
+      data.jira_component.count +
+      data.customer_facing.count ===
+      0
   return (
     <div className="max-w-6xl space-y-4">
       <PageHeader title="Missing data" />
@@ -231,7 +243,17 @@ export function MissingDataPage() {
           </Panel>
           <Panel id="missing-jira" title="No Jira component" count={data.jira_component.count} tip={TOOLTIPS.missingJira}>
             <Rows group={data.jira_component} searching={searching}>
-              <JiraTable rows={data.jira_component.records} />
+              <JiraTable rows={data.jira_component.records} fix="jira" />
+            </Rows>
+          </Panel>
+          <Panel
+            id="missing-customer-facing"
+            title="Customer-facing Not assessed"
+            count={data.customer_facing.count}
+            tip={TOOLTIPS.missingCustomerFacing}
+          >
+            <Rows group={data.customer_facing} searching={searching}>
+              <JiraTable rows={data.customer_facing.records} fix="customer_facing" />
             </Rows>
           </Panel>
         </>

@@ -79,9 +79,11 @@ def test_service_copy_renames_children_and_remaps_refs():
         "instance": {"irrd-sea-instance"},
         "chart_installation": {"irrd-chart"},
     }
-    draft, review = duplicate_service(SERVICE, existing, "shared")
+    src = SERVICE.model_copy(update={"customer_facing": "yes"})
+    draft, review = duplicate_service(src, existing, "shared")
     assert draft.service_id == "irrd-2"
     assert draft.jira_component == "irrd"
+    assert draft.customer_facing == "yes"  # D-53: the copy keeps the answer
     inst = draft.instances[0]
     assert inst.instance_id == "irrd-sea-instance-2"
     assert inst.component_profile_id == "irrd-shared-2"

@@ -376,12 +376,24 @@ Requested with D-53: whether one team carries the risk, and whether operations i
 
 ## M35: Customer-facing exposure (D-53)
 Requested with D-53: the customer-facing services, with their own status and their hosts' status side by side, never combined.
-- [ ] Data: service field **Customer-facing** (Yes / No / Not assessed, default Not assessed; model, Alembic autogenerate migration, Details tab, preview → save with revision check, `updated_by`)
-- [ ] Domain: per customer-facing service its own installations by band and its hosts with software past end ("2 of 2 EOL"); ordered by criticality, then own status; host software never counts against the service. Missing data gains "Customer-facing Not assessed" for services. Unit tests
-- [ ] Summary: Customer-facing exposure panel (hovers with versions and the oldest end; empty state linking to Services); Status by service removed
-- [ ] Tests: no inheritance either way, ordering, empty state, Missing data group
-- [ ] Docs: SPEC, DESIGN, GLOSSARY (Customer-facing), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with services marked and with none), the same dev data before and after
+- [x] Data: service field **Customer-facing** (Yes / No / Not assessed, default Not assessed; model, Alembic autogenerate migration, Details tab, preview → save with revision check, `updated_by`)
+- [x] Domain: per customer-facing service its own installations by band and its hosts with software past end ("2 of 2 EOL"); ordered by criticality, then own status; host software never counts against the service. Missing data gains "Customer-facing Not assessed" for services. Unit tests
+- [x] Summary: Customer-facing exposure panel (hovers with versions and the oldest end; empty state linking to Services); Status by service removed
+- [x] Tests: no inheritance either way, ordering, empty state, Missing data group
+- [x] Docs: SPEC, DESIGN, GLOSSARY (Customer-facing), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with services marked and with none), the same dev data before and after (pending: no browser in the M35 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+
+## M36: Priorities by record (D-54)
+Requested after M35: upgrade work per service and platform instead of per product version, a roadmap that looks ahead only, and Where to focus narrowed by kind. No new data, no migration; every value computed in `domain/`.
+- [ ] Domain: `domain/support_roadmap.py` drops the past-end part of each row (`past_end`, `past_end_count`, `oldest_months_past_end`) and leaves out rows with no support end ahead; the glance's Past end tile keeps its count. Unit tests (a row whose software is all past end is gone; the quarters unchanged)
+- [ ] Domain: `domain/upgrades.py` record rows: per platform and per service (its own software only) the most urgent band of past end or EOL, ends within 6 months, Likely unsupported; versions due with their targets; the oldest end; ordered by band, earliest end, then criticality; first 5 and the total per kind. A record with only a confirmed newer release is left out. Unit tests (no inheritance either way, a shared software set counted once, ordering, the left-out case)
+- [ ] API: `PrioritiesView` gains the two panes and Where to focus's `kind` (all / platform / service, applied before paging); Platforms and Services list views gain an `upgrades` filter (the same bands, echoed for the chip); the Software page's Upgrades due filter unchanged
+- [ ] Priorities: roadmap without the Past end column; Upgrades due as two panes (Services, then Platforms: Record, Criticality, Status with versions due, Oldest; hovers with versions and upgrade targets; "All N on Services" / Platforms); Where to focus's Kind choice in its heading (view state and URL)
+- [ ] List pages: Upgrades due filter on Platforms and Services (removable chip, filter-menu entry); Software's Upgrades due filter added to its filter menu
+- [ ] Summary: the glance's Past end tile opens `/priorities?team_id=…#upgrades-due`
+- [ ] Tests: roadmap without past end, the panes and their links, the Kind filter (counts, Show all, paging, kept in the URL), list filters, the glance link
+- [ ] Docs: SPEC, DESIGN, GLOSSARY (Upgrades due, Support roadmap), help page (`#support-roadmap`, `#upgrades-due`, `#where-to-focus`), tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-54 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with both panes and the Kind filter set, a list page with the Upgrades due filter, Summary's glance), the same dev data before and after
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

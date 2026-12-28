@@ -143,6 +143,7 @@ def duplicate_service(
         display_name=src.display_name + COPY_SUFFIX,
         team_id=src.team_id,
         jira_component=_jira(src.jira_component, jira),
+        customer_facing=src.customer_facing,
         component_profiles=profiles,
         instances=instances,
         assessment=_no_notes(src.assessment),

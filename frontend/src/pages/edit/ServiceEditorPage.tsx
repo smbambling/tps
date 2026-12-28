@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
-import { duplicateDraft, usePlatforms, useService, useServices, useTeams } from '@/api/queries'
-import type { ServiceDraft, SharedProfileChoice } from '@/api/types'
+import { duplicateDraft, useLabels, usePlatforms, useService, useServices, useTeams } from '@/api/queries'
+import type { CustomerFacing, ServiceDraft, SharedProfileChoice } from '@/api/types'
 import { findDuplicates, REVIEW_STEP, useSessionDraft } from '@/components/create/stepState'
 import { DuplicateNote, ReviewStep, StepBar, StepFooter } from '@/components/create/steps'
 import { useReviewMarks, useSuggestedId } from '@/components/inventory/draft'
@@ -33,6 +33,7 @@ const BLANK_SERVICE: ServiceDraft = {
   display_name: '',
   team_id: 'unassigned',
   jira_component: null,
+  customer_facing: 'not_assessed',
   component_profiles: [],
   instances: [],
   assessment: { ...EMPTY_ASSESSMENT },
@@ -113,6 +114,7 @@ function ServiceForm({
   const sessionDraft = creating && !fromDuplicate
   const [tab, setTab] = useEditorTab(creating ? STEPS : TABS)
   const teams = useTeams()
+  const { options } = useLabels()
   const platforms = usePlatforms()
   const existing = useServices()
   const { serviceRows } = useInventoryRows()
@@ -252,7 +254,7 @@ function ServiceForm({
     ...(teams.data ?? []).map((t) => ({ value: t.team_id, label: t.display_name })),
   ]
   const pick = <K extends keyof ServiceDraft>(d: ServiceDraft, keys: K[]) => keys.map((k) => d[k])
-  const DETAIL_KEYS: (keyof ServiceDraft)[] = ['display_name', 'service_id', 'team_id', 'jira_component']
+  const DETAIL_KEYS: (keyof ServiceDraft)[] = ['display_name', 'service_id', 'team_id', 'jira_component', 'customer_facing']
   // Which set an instance uses is software (the Software step changes it), not instance details.
   const instanceShape = (d: ServiceDraft) => d.instances.map(({ component_profile_id: _p, ...rest }) => rest)
   const softwareShape = (d: ServiceDraft) => [d.component_profiles, d.instances.map((i) => i.component_profile_id)]
@@ -379,6 +381,15 @@ function ServiceForm({
                 suggestJira.markTouched()
                 set({ jira_component: v || null })
               }}
+            />
+            <SelectField
+              label="Customer-facing"
+              path="customer_facing"
+              marks={marks}
+              value={draft.customer_facing}
+              options={options('CustomerFacing')}
+              hint="Used directly by customers. Summary's Customer-facing exposure lists the services marked Yes."
+              onChange={(v) => set({ customer_facing: v as CustomerFacing })}
             />
           </div>
           <Advanced defaultOpen={marks.has('service_id')}>

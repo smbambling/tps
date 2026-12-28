@@ -2,13 +2,14 @@
 
 Headline (D-48), summary line, Roadmap at a glance (`domain/support_roadmap.py`),
 Unplanned work and By team (tickets of the latest three-month group), Risk by criticality
-(records by business criticality and support-ends band), and until M35 Status by service
-(top 5 by the report's `sort_key`). Where to focus is on Priorities
-(`domain/priorities.py`), Completed work by month on Completed work
-(`domain/work_months.py`). No scores, no effort or staffing.
+(records by business criticality and support-ends band) and Customer-facing exposure
+(services marked customer-facing, their own software beside their hosts'). Where to
+focus is on Priorities (`domain/priorities.py`), Completed work by month on Completed
+work (`domain/work_months.py`). No scores, no effort or staffing.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date
 from typing import Literal, NamedTuple
 
 from tps.domain import focus, report, support_roadmap
@@ -16,17 +17,20 @@ from tps.domain.report import version_name
 from tps.domain.work_months import latest_groups, tickets_in_window
 from tps.schemas.common import (
     BusinessCriticality,
+    CustomerFacing,
     FocusRule,
-    JiraWorkType,
     SummaryStatus,
     SupportEndsBand,
     label,
 )
 from tps.schemas.inventory import UNASSIGNED_TEAM_ID
 from tps.schemas.report import (
+    CustomerFacingExposure,
+    ExposureHost,
+    ExposureRow,
+    ExposureVersion,
     FocusItem,
     HomeHeadline,
-    HomeRecordRow,
     HomeStatusCount,
     HomeSummary,
     HomeView,
@@ -41,10 +45,7 @@ from tps.schemas.snapshot import (
     EvaluatedPlatform,
     EvaluatedService,
     ReportSnapshot,
-    SnapshotTicket,
 )
-
-TOP_RECORDS = 5  # Status by service
 
 Kind = Literal["platform", "service"]
 
@@ -241,48 +242,78 @@ def by_team(
     )
 
 
-# --- Status by service (until M35) ---
+# --- Customer-facing exposure (D-53) ---
 
 
-def _record_row(
-    kind: Kind,
-    r: EvaluatedPlatform | EvaluatedService,
-    installations: Sequence[EvaluatedInstallation],
-    tickets: Sequence[SnapshotTicket],
-    *,
-    record_id: str,
-    instance_count: int,
-) -> HomeRecordRow:
+def _worst_per_product(
+    installations: Iterable[EvaluatedInstallation],
+) -> list[EvaluatedInstallation]:
+    """Each product once, at its most-at-risk installation, in report order."""
     worst: dict[str, EvaluatedInstallation] = {}
     for i in sorted(installations, key=lambda i: i.sort_key):
         worst.setdefault(i.product_id, i)
-    eol = [i for i in worst.values() if i.support_ends_band == SupportEndsBand.RED]
-    ended = [i.support_end_date for i in eol if i.support_end_date]
-    return HomeRecordRow(
-        kind=kind,
-        record_id=record_id,
-        display_name=r.display_name,
-        team_name=r.team_name,
-        support_ends_band=r.support_ends_band,
-        earliest_support_end_date=r.earliest_support_end_date,
-        software=report.software_counts(installations),
-        eol_versions=list(dict.fromkeys(version_name(i) for i in eol)),
-        oldest_end_date=min(ended) if ended else None,
-        product_count=len(worst),
-        instance_count=instance_count,
-        ticket_count=len(tickets),
-        unplanned_count=sum(1 for t in tickets if t.work_type == JiraWorkType.UNPLANNED),
+    return list(worst.values())
+
+
+def _version(i: EvaluatedInstallation) -> ExposureVersion:
+    return ExposureVersion(
+        name=version_name(i),
+        support_ends_band=i.support_ends_band,
+        support_end_date=i.support_end_date,
     )
 
 
-def service_row(snap: ReportSnapshot, s: EvaluatedService) -> HomeRecordRow:
-    return _record_row(
-        "service",
-        s,
-        [i for inst in s.instances for i in inst.installations],
-        tickets_in_window(snap, service_ids={s.service_id}, platform_ids=set()),
-        record_id=s.service_id,
-        instance_count=len(s.instances),
+def _host(p: EvaluatedPlatform) -> ExposureHost:
+    """The platform's own software only (D-50): a host's status is shown beside the
+    service's, never folded into it."""
+    ended = [
+        i for i in _worst_per_product(p.installations) if i.support_ends_band == SupportEndsBand.RED
+    ]
+    ended.sort(key=lambda i: (i.support_end_date is None, i.support_end_date or date.max))
+    return ExposureHost(
+        platform_id=p.platform_id,
+        display_name=p.display_name,
+        support_ends_band=p.support_ends_band,
+        past_end=[_version(i) for i in ended],
+    )
+
+
+def exposure_row(s: EvaluatedService, platforms: Mapping[str, EvaluatedPlatform]) -> ExposureRow:
+    own = [i for inst in s.instances for i in inst.installations]
+    host_ids = dict.fromkeys(inst.hosting_platform_id for inst in s.instances)
+    hosts = sorted(
+        (_host(platforms[h]) for h in host_ids if h in platforms),
+        key=lambda h: h.display_name.lower(),
+    )
+    return ExposureRow(
+        service_id=s.service_id,
+        display_name=s.display_name,
+        business_criticality=s.assessment.business_criticality,
+        support_ends_band=s.support_ends_band,
+        software=report.software_counts(own),
+        versions=[_version(i) for i in _worst_per_product(own)],
+        hosts=hosts,
+        host_past_end_count=sum(1 for h in hosts if h.support_ends_band == SupportEndsBand.RED),
+    )
+
+
+def customer_facing(
+    snap: ReportSnapshot, services: Sequence[EvaluatedService]
+) -> CustomerFacingExposure:
+    """Services marked customer-facing, most critical first, then by their own status (the
+    report's `sort_key`). Hosts are looked up among all platforms: a service's host may
+    belong to another team."""
+    platforms = {p.platform_id: p for p in snap.platforms}
+    marked = sorted(
+        (s for s in services if s.customer_facing == CustomerFacing.YES),
+        key=lambda s: (CRITICALITY_ORDER.index(s.assessment.business_criticality), s.sort_key),
+    )
+    return CustomerFacingExposure(
+        rows=[exposure_row(s, platforms) for s in marked],
+        service_count=len(services),
+        not_assessed_count=sum(
+            1 for s in services if s.customer_facing == CustomerFacing.NOT_ASSESSED
+        ),
     )
 
 
@@ -349,6 +380,5 @@ def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
         glance=support_roadmap.glance(snap, team_id=team_id),
         unplanned=unplanned(snap, platforms, services),
         by_team=by_team(snap, platforms, services),
-        services=[service_row(snap, s) for s in services[:TOP_RECORDS]],
-        service_total=len(services),
+        customer_facing=customer_facing(snap, services),
     )

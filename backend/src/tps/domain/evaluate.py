@@ -583,6 +583,7 @@ def evaluate_service(
         team_id=s.team_id,
         team_name=_team_name(s.team_id, teams),
         jira_component=s.jira_component,
+        customer_facing=s.customer_facing,
         instances=instances,
         assessment=s.assessment,
         **summarize_risk(every, name=s.display_name),

@@ -56,6 +56,7 @@ export const TERMS = [
   { id: 'support-roadmap', term: 'Support roadmap', text: 'On Priorities: what is past its support end today and which support ends fall in the next four calendar quarters, per service and per group of platforms. Dates and counts only.' },
   { id: 'roadmap-at-a-glance', term: 'Roadmap at a glance', text: "Summary's tiles: records with software past end, then records with a support end in each of the next four quarters and later." },
   { id: 'orchestration', term: 'Orchestration', text: 'A catalog flag for software that runs containers on a platform, such as OpenShift, Docker or K3s. The Support roadmap groups platforms by it, as by their OS.' },
+  { id: 'customer-facing', term: 'Customer-facing', text: "A service field: Yes, No or Not assessed. Summary's Customer-facing exposure lists the services marked Yes, their own software beside their hosts', never combined." },
   { id: 'risk-by-criticality', term: 'Risk by criticality', text: "Summary's count of records by business criticality and support-ends status." },
   { id: 'where-to-focus', term: 'Where to focus', text: "Priorities' rule-based suggestions, each citing its facts. Never effort or staffing." },
   { id: 'missing-data', term: 'Missing data', text: 'What the report lacks, each gap with a link to its fix. An Unknown that comes from a gap is missing data, not a risk.' },

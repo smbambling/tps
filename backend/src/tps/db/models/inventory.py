@@ -87,6 +87,9 @@ class ServiceRow(AuditMixin, Base):
         ForeignKey("teams.team_id", ondelete="SET NULL"), index=True
     )
     jira_component: Mapped[str | None] = mapped_column(String(200))
+    customer_facing: Mapped[str] = mapped_column(
+        String(20), default="not_assessed", server_default="not_assessed"
+    )
     assessment: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
 
     component_profiles: Mapped[list[ComponentProfileRow]] = relationship(

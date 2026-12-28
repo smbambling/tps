@@ -27,6 +27,7 @@ export const LABELS = {
   DocumentationCoverage: { not_assessed: 'Not assessed' },
   StaffProficiency: { not_assessed: 'Not assessed' },
   SinglePointOfFailure: { not_assessed: 'Not assessed' },
+  CustomerFacing: { not_assessed: 'Not assessed', no: 'No', yes: 'Yes' },
   FocusRule: {
     critical_lifecycle: 'Critical with lifecycle risk',
     likely_unsupported: 'Support unknown, release line likely unsupported',
@@ -497,24 +498,54 @@ export function homeView(over: Record<string, unknown> = {}) {
     unplanned: UNPLANNED,
     by_team: BY_TEAM,
     risk_by_criticality: RISK,
-    services: [
-      {
-        kind: 'service',
-        record_id: 'irrd',
-        display_name: 'IRRd',
-        team_name: 'Ops',
-        support_ends_band: 'red',
-        earliest_support_end_date: '2015-10-08',
-        software: { red_count: 2, amber_count: 0, green_count: 0, gray_count: 1, confirmed_update_count: 2 },
-        eol_versions: ['PostgreSQL 9.0', 'Python 3.9'],
-        oldest_end_date: '2015-10-08',
-        product_count: 3,
-        instance_count: 2,
-        ticket_count: 17,
-        unplanned_count: 4,
-      },
-    ],
-    service_total: 1,
+    customer_facing: {
+      rows: [
+        {
+          service_id: 'rrdp',
+          display_name: 'RRDP',
+          business_criticality: 'critical',
+          support_ends_band: 'gray',
+          software: { red_count: 0, amber_count: 0, green_count: 0, gray_count: 2, confirmed_update_count: 0 },
+          versions: [
+            { name: 'RRDP 1.0', support_ends_band: 'gray', support_end_date: null },
+            { name: 'nginx 1.20', support_ends_band: 'gray', support_end_date: null },
+          ],
+          hosts: [
+            { platform_id: 'a-vm', display_name: 'a-vm', support_ends_band: 'green', past_end: [] },
+            {
+              platform_id: 'b-vm',
+              display_name: 'b-vm',
+              support_ends_band: 'red',
+              past_end: [{ name: 'CentOS 7.9', support_ends_band: 'red', support_end_date: '2024-06-30' }],
+            },
+          ],
+          host_past_end_count: 1,
+        },
+        {
+          service_id: 'irrd',
+          display_name: 'IRRd',
+          business_criticality: 'high',
+          support_ends_band: 'red',
+          software: { red_count: 2, amber_count: 0, green_count: 0, gray_count: 1, confirmed_update_count: 2 },
+          versions: [
+            { name: 'PostgreSQL 9.0', support_ends_band: 'red', support_end_date: '2015-10-08' },
+            { name: 'Python 3.9', support_ends_band: 'red', support_end_date: '2025-10-31' },
+            { name: 'IRRd 4.2', support_ends_band: 'gray', support_end_date: null },
+          ],
+          hosts: [
+            {
+              platform_id: 'irrd-sea-vm',
+              display_name: 'irrd.sea',
+              support_ends_band: 'red',
+              past_end: [{ name: 'CentOS 7.9', support_ends_band: 'red', support_end_date: '2024-06-30' }],
+            },
+          ],
+          host_past_end_count: 1,
+        },
+      ],
+      service_count: 3,
+      not_assessed_count: 1,
+    },
     ...over,
   }
 }

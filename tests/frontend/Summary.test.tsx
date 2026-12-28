@@ -59,17 +59,48 @@ test('Roadmap at a glance: past end, four quarters and later, each tile a link t
   expect(screen.queryByRole('region', { name: /^Platforms most at risk/ })).toBeNull()
 })
 
-test('Status by service shows the backend\'s top 5 with their facts and total', async () => {
+test('Customer-facing exposure keeps own software and host platforms apart, in the backend\'s order', async () => {
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
   await ready()
-  const services = await screen.findByRole('region', { name: /^Status by service/ })
-  expect(within(services).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
-  expect(services).toHaveTextContent('3 products, 2 instances')
-  expect(within(services).getByRole('img', { name: 'Software: 2 EOL, 1 Unknown' })).toBeInTheDocument()
-  expect(services).toHaveTextContent('2 EOL (PostgreSQL 9.0, Python 3.9), oldest ended 2015-10-08')
-  expect(services).toHaveTextContent('17 tickets, 4 unplanned')
-  expect(within(services).getByRole('link', { name: 'All 1 shown' })).toHaveAttribute('href', '/services?status=&team_id=&q=&page=&criticality=&software=&version=')
+  const panel = await screen.findByRole('region', { name: /^Customer-facing exposure/ })
+  // D-53: it replaces Status by service.
+  expect(screen.queryByRole('region', { name: /^Status by service/ })).toBeNull()
+  expect(panel).toHaveTextContent('2 of 3 services')
+  const rows = within(panel).getAllByRole('row').slice(1)
+  // The backend's order: criticality first, so RRDP (Critical) leads IRRd though IRRd is EOL.
+  expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['RRDPCritical', 'IRRdHigh'])
+  const [rrdp, irrd] = rows
+  expect(within(irrd).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
+  // Own software: the service's own band and count, the versions in the hover.
+  expect(
+    within(irrd).getByLabelText(
+      'EOL: PostgreSQL 9.0 ended 2015-10-08, Python 3.9 ended 2025-10-31. Unknown: IRRd 4.2, no date.',
+    ),
+  ).toHaveTextContent('2 EOL')
+  expect(within(rrdp).getByLabelText('Unknown: RRDP 1.0, no date, nginx 1.20, no date.')).toHaveTextContent('2 Unknown')
+  // Host platforms: hosts past end of all hosts, never folded into the service's status.
+  expect(within(rrdp).getByLabelText('a-vm: nothing past end. b-vm: CentOS 7.9 ended 2024-06-30.')).toHaveTextContent('1 of 2 EOL')
+  expect(rrdp).not.toHaveTextContent(/\bEOL\b.*\bEOL\b/)
+  expect(within(rrdp).queryByText('EOL', { exact: true })).toBeNull()
+})
+
+test('Customer-facing exposure with no service marked says so and links to Services', async () => {
+  const none = homeView()
+  mockApi({
+    'GET /report/home': () => ({
+      ...none,
+      customer_facing: { rows: [], service_count: 3, not_assessed_count: 2 },
+    }),
+  })
+  renderApp('/?team_id=ops')
+  await ready()
+  const panel = await screen.findByRole('region', { name: /^Customer-facing exposure/ })
+  expect(panel).toHaveTextContent(
+    "No service is marked customer-facing; 2 of 3 services are Not assessed. Set it on each service's Details tab.",
+  )
+  expect(within(panel).getByRole('link', { name: 'Open Services' }).getAttribute('href')).toMatch(/^\/services\?/)
+  expect(within(panel).queryByRole('table')).toBeNull()
 })
 
 test('empty states: nothing yet, no matches for a team, failed with Retry', async () => {

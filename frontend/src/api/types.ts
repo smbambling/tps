@@ -159,11 +159,15 @@ export interface ServiceInstance {
   environment: string | null
 }
 
+export type CustomerFacing = 'not_assessed' | 'no' | 'yes'
+
 export interface ServiceDraft {
   service_id: string
   display_name: string
   team_id: string
   jira_component: string | null
+  /** D-53: Summary's Customer-facing exposure lists the services marked yes. */
+  customer_facing: CustomerFacing
   component_profiles: ComponentProfile[]
   instances: ServiceInstance[]
   assessment: OperationalAssessment
@@ -358,6 +362,7 @@ export interface EvaluatedService extends RiskSummary {
   team_id: string
   team_name: string
   jira_component: string | null
+  customer_facing: CustomerFacing
   instances: EvaluatedInstance[]
   assessment: OperationalAssessment
 }
@@ -1071,20 +1076,40 @@ export interface WorkByMonth {
   quarters: WorkQuarter[]
 }
 
-export interface HomeRecordRow {
-  kind: RecordKind
-  record_id: string
-  display_name: string
-  team_name: string
+/** A product version in a Customer-facing exposure hover (D-53). */
+export interface ExposureVersion {
+  name: string
   support_ends_band: SupportEndsBand
-  earliest_support_end_date: string | null
+  support_end_date: string | null
+}
+
+/** A host platform of a customer-facing service, with its own status only. */
+export interface ExposureHost {
+  platform_id: string
+  display_name: string
+  support_ends_band: SupportEndsBand
+  /** Its own software past the support end, oldest end first. */
+  past_end: ExposureVersion[]
+}
+
+/** One customer-facing service: its own software beside its hosts', never combined. */
+export interface ExposureRow {
+  service_id: string
+  display_name: string
+  business_criticality: string
+  support_ends_band: SupportEndsBand
   software: ReportRollup
-  eol_versions: string[]
-  oldest_end_date: string | null
-  product_count: number
-  instance_count: number
-  ticket_count: number
-  unplanned_count: number
+  /** Each own product once, most at risk first. */
+  versions: ExposureVersion[]
+  hosts: ExposureHost[]
+  host_past_end_count: number
+}
+
+export interface CustomerFacingExposure {
+  /** By criticality, then the service's own status. */
+  rows: ExposureRow[]
+  service_count: number
+  not_assessed_count: number
 }
 
 /** Summary's headline (D-48): records with a default Where to focus suggestion. */
@@ -1123,8 +1148,8 @@ export interface HomeView {
   unplanned: UnplannedWork
   /** Teams with records, most EOL then Ends soon records first, Unassigned last. */
   by_team: TeamRow[]
-  services: HomeRecordRow[]
-  service_total: number
+  /** D-53: services marked customer-facing. */
+  customer_facing: CustomerFacingExposure
 }
 
 export interface UnplannedWork {
@@ -1341,4 +1366,6 @@ export interface MissingDataView {
   criticality: MissingGroupCount & { records: MissingAssessment[] }
   other_dimensions: MissingGroupCount & { records: MissingAssessment[] }
   jira_component: MissingGroupCount & { records: MissingJira[] }
+  /** D-53: services with Customer-facing Not assessed. */
+  customer_facing: MissingGroupCount & { records: MissingJira[] }
 }

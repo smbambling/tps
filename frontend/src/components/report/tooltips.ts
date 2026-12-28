@@ -14,6 +14,7 @@ export const HELP_SECTIONS = {
   'support-roadmap': 'Support roadmap',
   'upgrades-due': 'Upgrades due',
   'unplanned-work': 'Unplanned work and By team',
+  'customer-facing': 'Customer-facing exposure',
   terms: 'Terms and abbreviations',
 } as const
 
@@ -121,9 +122,16 @@ export const TOOLTIPS = {
   homeWork: {
     text: 'Jira tickets resolved in the last 12 calendar months, by work type, each counted once however many records it is attributed to. Counts only, never effort or staffing.',
   },
-  homeServices: {
-    text: 'The first services in the report order: lifecycle urgency, then the earliest support end. Software counts each product once, at its most-at-risk installation.',
-    help: 'statuses',
+  customerFacing: {
+    text: "Services marked customer-facing, most critical first, with their own software's support status beside their host platforms'. The two are never combined: host software never counts against the service.",
+    help: 'customer-facing',
+  },
+  customerFacingHosts: {
+    text: "The platforms this service's instances run on that have software past its support end, of all its hosts. Shown beside the service's own status, never added to it.",
+    help: 'customer-facing',
+  },
+  missingCustomerFacing: {
+    text: "Customer-facing is Not assessed, so Summary's Customer-facing exposure cannot list the service. Set it on the service's Details tab.",
   },
   software: {
     text: 'Software by support-ends status, each product counted once at its most-at-risk installation (for a service, across its instances). Expand the row for each product.',

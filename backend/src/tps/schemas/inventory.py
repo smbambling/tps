@@ -5,6 +5,7 @@ from pydantic import Field
 from .common import (
     AuditMeta,
     BusinessCriticality,
+    CustomerFacing,
     DocumentationCoverage,
     EvidenceValidity,
     LifecycleStatus,
@@ -158,6 +159,8 @@ class ServiceDraft(StrictModel):
     display_name: str
     team_id: str = UNASSIGNED_TEAM_ID
     jira_component: str | None = None
+    # D-53: Summary's Customer-facing exposure lists the services marked Yes.
+    customer_facing: CustomerFacing = CustomerFacing.NOT_ASSESSED
     component_profiles: list[ComponentProfile] = Field(default_factory=list)
     instances: list[ServiceInstance] = Field(default_factory=list)
     assessment: OperationalAssessment = Field(default_factory=OperationalAssessment)
