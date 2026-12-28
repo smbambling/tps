@@ -440,10 +440,11 @@ export interface FocusChip {
   text: string
 }
 
-/** D-51: another rule that fires for the record; `text` is its facts (may be empty). */
-export interface FocusTag {
-  rule: FocusRule
+/** D-60: the Likely unsupported versions a row's rules cite, "1 likely unsupported version"; one sentence each for the hover. */
+export interface FocusLikely {
+  count: number
   text: string
+  versions: string[]
 }
 
 /** D-57: one platform of a folded Where to focus row, with its own oldest end. */
@@ -466,10 +467,16 @@ export interface FocusRow {
   oldest_end_date: string | null
   oldest_months: number | null
   oldest_past: boolean
-  facts_text: string | null
-  /** D-53: the first rule's findings counted by kind, most severe first. */
+  /** D-53, D-60 Support: the rules' findings counted by kind, most severe first. */
   why: FocusWhy[]
-  tags: FocusTag[]
+  /** D-60 Support, after the counts: null when no rule cites a Likely unsupported version. */
+  likely_unsupported: FocusLikely | null
+  /** D-60: "Yes" only when a rule cites it. */
+  spof: string | null
+  /** D-60: "None" or "Basic (up/down)" only when a rule cites it. */
+  observability: string | null
+  /** D-60: the narrow Resilience cell, "SPOF, Basic obs."; null when neither is cited. */
+  resilience: string | null
   /** D-57: a folded row's title, the versions its platforms share ("CentOS 7.9, Docker 26.1"); null for one record. */
   fold_label: string | null
   /** D-57: a folded row's platforms in report order, the first named by the row; empty for one record. */

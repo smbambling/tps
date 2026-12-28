@@ -71,6 +71,11 @@ class FocusSuggestion(StrictModel):
     rule: FocusRule
     facts: list[FocusFact]
     findings: list[Finding] = Field(default_factory=list)
+    lines: list[str] = Field(
+        default_factory=list[str],
+        description="The Likely unsupported versions the rule cites (D-60), one sentence each: "
+        '"IRRd 4.2.7: no 4.2 release in 14 months, newest 4.5".',
+    )
 
 
 class FocusItem(StrictModel):
@@ -95,13 +100,6 @@ class FocusChip(StrictModel):
     )
 
 
-class FocusTag(StrictModel):
-    """Another rule that fires for the record (D-51), its facts for the hover."""
-
-    rule: FocusRule
-    text: str = Field(description="The rule's facts, criticality left out; may be empty.")
-
-
 class FocusWhy(StrictModel):
     """A count of one kind of finding on a Where to focus row (D-53): "2 past end"."""
 
@@ -110,6 +108,14 @@ class FocusWhy(StrictModel):
     count: int
     text: str = Field(description='The count and its words, e.g. "2 past end".')
     versions: list[str] = Field(description="The chips' hover sentences, for the cell's hover.")
+
+
+class FocusLikely(StrictModel):
+    """The Likely unsupported versions a row's rules cite (D-60): "1 likely unsupported version"."""
+
+    count: int
+    text: str = Field(description='The count and its words, e.g. "2 likely unsupported versions".')
+    versions: list[str] = Field(description="One sentence per version, for the cell's hover.")
 
 
 class FocusMember(StrictModel):
@@ -124,7 +130,7 @@ class FocusMember(StrictModel):
 
 class FocusRow(StrictModel):
     """One record in Where to focus (D-51), under its first rule; or several platforms with
-    the same rule, criticality, Why versions and tags folded into one row (D-57)."""
+    the same rule, criticality and column values folded into one row (D-57)."""
 
     item_type: Literal["platform", "service"]
     item_id: str
@@ -135,13 +141,24 @@ class FocusRow(StrictModel):
     oldest_end_date: date | None = Field(description="Earliest support end among the chips.")
     oldest_months: int | None = Field(description="Full months past or until that date.")
     oldest_past: bool = Field(description="True when the oldest end is before the assessment date.")
-    facts_text: str | None = Field(
-        description="A rule with no findings: its facts as short text (criticality left out)."
-    )
     why: list[FocusWhy] = Field(
-        description="The first rule's findings counted by kind (D-53), most severe first."
+        description="Support: the rules' findings counted by kind (D-53), most severe first."
     )
-    tags: list[FocusTag] = Field(description="The record's other rules on view, in rule order.")
+    likely_unsupported: FocusLikely | None = Field(
+        description="Support, after the counts (D-60): the Likely unsupported versions a rule "
+        "cites; None when none is cited."
+    )
+    spof: str | None = Field(
+        description='SPOF (D-60): "Yes" only when a rule cites it; None otherwise.'
+    )
+    observability: str | None = Field(
+        description='Observability (D-60): "None" or "Basic (up/down)" only when a rule cites '
+        "it; None otherwise."
+    )
+    resilience: str | None = Field(
+        description='The narrow Resilience cell (D-60): "SPOF, Basic obs."; None when neither '
+        "SPOF nor Observability is cited."
+    )
     fold_label: str | None = Field(
         default=None,
         description="A folded row's title (D-57): the versions its platforms share, as the chips "

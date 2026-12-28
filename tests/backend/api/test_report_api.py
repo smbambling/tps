@@ -1,6 +1,10 @@
 def test_labels_include_focus_rules(client):
     labels = client.get("/api/v1/labels").json()
     assert labels["FocusRule"]["critical_lifecycle"] == "Critical with lifecycle risk"
+    # D-60: users read versions, not lines.
+    assert (
+        labels["FocusRule"]["likely_unsupported"] == "Support unknown, version likely unsupported"
+    )
     assert "jira_strain" not in labels["FocusRule"]  # D-59
     assert set(labels["FocusFactCode"]) == {
         "business_criticality",
@@ -34,7 +38,7 @@ def test_where_to_focus_cites_no_jira(client, seeded, service_payload):
     p = client.get("/api/v1/report/priorities", params={"focus_expanded": "true"}).json()
     rows = [r for g in p["focus_groups"] for r in g["rows"]]
     assert "irrd" not in {r["item_id"] for r in rows}
-    assert all(t["rule"] != "jira_strain" for r in rows for t in r["tags"])
+    assert all("tags" not in r for r in rows)  # D-60: columns, no tags
     d = client.get("/api/v1/report/services/irrd").json()
     assert d["focus"] == [] and d["work"]["ticket_count"] == 8
 
@@ -181,6 +185,10 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     assert p["focus_kind"] == "all"
     # D-57: every row carries its members (empty for one record).
     assert all("members" in r for g in p["focus_groups"] for r in g["rows"])
+    # D-60: every row carries the columns, no tags or facts text.
+    for r in (r for g in p["focus_groups"] for r in g["rows"]):
+        assert {"why", "likely_unsupported", "spof", "observability", "resilience"} <= set(r)
+        assert not {"tags", "facts_text"} & set(r)
     assert p["focus_page"]["page_size"] == 5 and p["focus_expanded"] is False
     assert p["gaps"]["criticality"] == 3 and p["gaps"]["total"] >= 3
     k = client.get(

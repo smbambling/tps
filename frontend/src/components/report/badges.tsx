@@ -479,13 +479,13 @@ function CopyVersion({ version }: { version: string }) {
 }
 
 /** Column header whose explanation lives in a tooltip (and its aria-label). */
-export function ColumnHeader({ children, tip }: { children: ReactNode; tip: Tip }) {
+export function ColumnHeader({ children, tip, name }: { children: ReactNode; tip: Tip; /** The spoken name when `children` is not plain text (an `<Abbr>`). */ name?: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={<span />}
         className="inline-flex cursor-help items-center gap-1"
-        aria-label={`${typeof children === 'string' ? children : ''}: ${tip.text}`.trim()}
+        aria-label={`${name ?? (typeof children === 'string' ? children : '')}: ${tip.text}`.trim()}
         tabIndex={0}
       >
         {children}

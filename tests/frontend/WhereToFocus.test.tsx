@@ -28,9 +28,11 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   oldest_end_date: '2024-06-30',
   oldest_months: 29,
   oldest_past: true,
-  facts_text: null,
   why: [{ code: 'support_ended', support_ends_band: 'red', count: 2, text: '2 past end', versions: [CENTOS, DOCKER] }],
-  tags: [],
+  likely_unsupported: null,
+  spof: null,
+  observability: null,
+  resilience: null,
   fold_label: null,
   members: [],
   ...over,
@@ -47,7 +49,14 @@ const IRRD = row('IRRd', {
   oldest_end_date: '2015-10-08',
   oldest_months: 134,
 })
-const IRRD_TAGGED = { ...IRRD, tags: [{ rule: 'critical_resilience', text: 'Single point of failure: Yes' }] }
+const LINE = 'IRRd 4.2.7: no 4.2 release in 14 months, newest 4.5'
+const IRRD_TAGGED = {
+  ...IRRD,
+  likely_unsupported: { count: 1, text: '1 likely unsupported version', versions: [LINE] },
+  spof: 'Yes',
+  observability: 'Basic (up/down)',
+  resilience: 'SPOF, Basic obs.',
+}
 const RRDP = row('RRDP', {
   item_type: 'service',
   business_criticality: 'critical',
@@ -57,7 +66,8 @@ const RRDP = row('RRDP', {
   oldest_end_date: null,
   oldest_months: null,
   oldest_past: false,
-  facts_text: 'Single point of failure: Yes; Observability: Basic (up/down)',
+  spof: 'Yes',
+  resilience: 'SPOF',
 })
 
 /** The backend groups (every rule on view, D-58), cuts to five and pages; the mock answers like it. */
@@ -88,9 +98,9 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   const group = (await within(section).findByText('Critical with lifecycle risk')).closest('th')!
   expect(group).toHaveAttribute('scope', 'colgroup')
   expect(group).toHaveTextContent('12 records')
-  // Record, Criticality, Why, Oldest: no Software chips column (D-53).
+  // D-60: a column per rule's facts (Resilience is the narrow cell); no Software chips column (D-53).
   const head = within(section).getAllByRole('columnheader').map((h) => h.textContent)
-  expect(head.slice(0, 4)).toEqual(['Record', 'Criticality', 'Why', 'Oldest'])
+  expect(head.slice(0, 7)).toEqual(['Record', 'Criticality', 'Support', 'SPOF', 'Observability', 'Resilience', 'Oldest'])
   expect(within(section).queryByRole('columnheader', { name: 'Software' })).toBeNull()
   expect(within(section).getAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(5)
   // A Why count's accessible name is the versions; it is focusable.
@@ -104,7 +114,7 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   expect(within(section).queryByRole('navigation', { name: 'Pagination' })).toBeNull()
 })
 
-test('Show all pages at ten; tags and groups are on view without a toggle (D-58), no Jira rule (D-59); kept in view state', async () => {
+test('Show all pages at ten; groups are on view without a toggle (D-58), no Jira rule (D-59); kept in view state', async () => {
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
   renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
@@ -113,18 +123,16 @@ test('Show all pages at ten; tags and groups are on view without a toggle (D-58)
   expect(await within(section).findAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(10)
   expect(within(section).queryByRole('checkbox')).toBeNull()
   expect(within(section).queryByText(/Show other rules/)).toBeNull()
-  expect(
-    within(section).getByLabelText('Critical with a single point of failure or thin observability: Single point of failure: Yes'),
-  ).toBeInTheDocument()
   expect(section).not.toHaveTextContent(/Heavy Jira activity|Tickets:/)
 
   await userEvent.click(within(section).getByRole('button', { name: 'Next' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_page')).toBe('2')
   const heading = await within(section).findByText('Critical with a single point of failure or thin observability', { selector: 'th *, th' })
   expect(heading.closest('th')).toHaveTextContent('1 record')
-  // A resilience row (a rule with no findings) shows its facts in the Why cell.
-  expect(within(section).getByText('Single point of failure: Yes; Observability: Basic (up/down)')).toBeInTheDocument()
-  expect(within(section).getByRole('row', { name: /RRDP/ })).toHaveTextContent('None')
+  // A resilience row (D-60): Support empty, SPOF filled, Observability "—"; Oldest None.
+  const rrdp = within(section).getByRole('row', { name: /RRDP/ })
+  const cells = within(rrdp).getAllByRole('cell')
+  expect(cells.map((c) => c.textContent)).toEqual(['Critical', '—None', 'Yes', '—None', 'SPOF', 'None'])
   expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({
     focus_page: '2',
     focus_expanded: '1',
@@ -307,4 +315,26 @@ test('a folded row opens one child row per member with its link and Oldest, kept
   renderApp('/priorities')
   const again = await screen.findByRole('region', { name: /^Where to focus/ })
   expect(await within(again).findByRole('row', { name: /^irrd\.sea/ })).toHaveTextContent('Jan 2023, 46 mo')
+})
+
+test('a row reads across: Support counts, the likely unsupported count with its diamond, SPOF and Observability, no tags (D-60)', async () => {
+  mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
+  renderApp('/priorities')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  const irrd = within(section).getByRole('row', { name: /^IRRd/ })
+  const likely = within(irrd).getByLabelText(LINE)
+  expect(likely).toHaveTextContent('1 likely unsupported version')
+  expect(likely).toHaveAttribute('tabindex', '0')
+  expect(likely.querySelector('[data-shape="diamond"]')).not.toBeNull()
+  expect(within(irrd).getByLabelText('Yes')).toHaveClass('text-warning')
+  expect(within(irrd).getByLabelText('Basic (up/down)')).toBeInTheDocument()
+  // The narrow Resilience cell is there for container widths below 36rem.
+  expect(within(irrd).getByLabelText('SPOF, Basic obs.').closest('td')).toHaveClass('@max-xl:table-cell')
+  // A row with nothing cited shows a muted dash.
+  const vm = within(section).getByRole('row', { name: /^vm01/ })
+  expect(within(vm).getAllByText('—')).toHaveLength(3)
+  expect(section).not.toHaveTextContent(/Single point of failure: Yes|Critical with a single point of failure or thin observability:/)
+  // The column hovers.
+  expect(within(section).getByLabelText(/^SPOF: Single point of failure, shown only when a rule uses it/)).toBeInTheDocument()
+  expect(within(section).getByLabelText(/^Support: Findings counted by kind/)).toBeInTheDocument()
 })

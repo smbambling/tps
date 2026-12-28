@@ -186,21 +186,29 @@ def test_kind_services_shows_no_fold():
     assert all(r.members == [] for r in _rows(v))
 
 
-def test_folds_meet_resilience_tags_on_view():
-    """D-58: every rule is on view, so a resilience tag is in the fold key by default:
-    the same tag folds, a missing one keeps its own row."""
+def test_folds_split_on_spof_and_observability():
+    """D-60: the fold key compares the columns' values: the same SPOF and Observability
+    fold, a different one keeps its own row."""
     spof = {**CRIT, "single_point_of_failure": "yes"}
     s = snap(
         [
             platform("a", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
             platform("b", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
             platform("c", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT),
+            platform(
+                "d",
+                [inst("os", "rhel", "7.9", is_os_layer=True)],
+                assessment={**spof, "observability_coverage": "basic"},
+            ),
         ],
         evidence=EV,
     )
     v = priorities.priorities_view(s, team_id=None)
-    assert [([m.item_id for m in r.members], [t.rule for t in r.tags]) for r in _rows(v)] == [
-        (["a", "b"], [R.CRITICAL_RESILIENCE]),
-        ([], []),
+    assert [
+        ([m.item_id for m in r.members], r.spof, r.observability, r.resilience) for r in _rows(v)
+    ] == [
+        (["a", "b"], "Yes", None, "SPOF"),
+        ([], None, None, None),
+        ([], "Yes", "Basic (up/down)", "SPOF, Basic obs."),
     ]
-    assert (v.focus_count, v.focus_row_count) == (3, 2)
+    assert (v.focus_count, v.focus_row_count) == (4, 3)

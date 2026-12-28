@@ -79,11 +79,10 @@ def test_default_view_groups_nine_records_under_one_rule():
         "not_assessed",
         ["RHEL 7.9"],
     )
-    assert [w.text for w in gap.why] == ["1 past end"] and gap.facts_text is None
+    assert [w.text for w in gap.why] == ["1 past end"] and gap.likely_unsupported is None
     # Critical first, then High; irrd's unplanned tickets add no tag (D-59).
     assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
-    assert [r.item_id for r in rows(v)[:9] if r.tags] == []
-    assert all(r.facts_text is None for r in rows(v)[:9])
+    assert all(r.spof is None and r.observability is None for r in rows(v)[:9])
     rhel = [r for r in rows(v)[:9] if any(c.label.startswith("RHEL 7.") for c in r.chips)]
     assert len(rhel) == 5 and {r.business_criticality for r in rhel} == {"high"}
 
@@ -106,7 +105,7 @@ def test_chips_are_most_severe_then_earliest_with_the_sentence_and_oldest_end():
     assert irrd.chips[0].text == "PostgreSQL 10.4: Support ended (2022-11-10) on IRRD-SEA, IRRD-AMS"
 
 
-def test_every_rule_on_view_gives_tags_and_groups():
+def test_every_rule_on_view_gives_columns_and_groups():
     """D-58: every rule on view; Not assessed criticality is Other upgrade work only.
     D-59: no Jira tags."""
     s = dev_like()
@@ -117,10 +116,10 @@ def test_every_rule_on_view_gives_tags_and_groups():
     ]
     assert v.focus_count == 10
     irrd = next(r for r in rows(v) if r.item_id == "irrd")
-    assert irrd.tags == []
+    assert irrd.spof is None and irrd.resilience is None
     [gap] = v.focus_groups[1].rows
     assert gap.item_id == "gap-vm" and [c.label for c in gap.chips] == ["RHEL 7.9"]
-    assert gap.facts_text is None and gap.tags == []
+    assert gap.likely_unsupported is None and gap.spof is None
     # Where to focus's "Why": the first rule's findings counted by kind (D-53).
     vm1 = next(r for r in rows(v) if r.item_id == "vm1")
     assert [(w.code, w.text, w.support_ends_band) for w in vm1.why] == [

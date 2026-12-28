@@ -2,27 +2,28 @@ import { Fragment } from 'react'
 import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
-import type { FocusGroup, FocusKind, FocusMember, FocusRow, FocusTag, FocusWhy, Page } from '@/api/types'
+import type { FocusGroup, FocusKind, FocusLikely, FocusMember, FocusRow, FocusWhy, Page } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { formatMonth, plural } from '@/lib/format'
 import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
-import { BandIcon, ColumnHeader } from './badges'
+import { Abbr } from './Abbr'
+import { BandIcon, ColumnHeader, DiamondIcon } from './badges'
 import { ExpandButton, Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
 /**
- * Where to focus on Priorities as a compact table (D-51, D-53, D-56): Record, Criticality, Why and
- * Oldest; upgrade work below High is its last group ("Other upgrade work"); every rule is on
- * view (D-58). The grouping by first rule, the Why counts and their hovers, the oldest end and
- * its months, the tags, the counts, the first five and the paging all come from domain/;
- * this only lays them out. The versions are named in the Why hovers (the Support roadmap,
- * M32, names them on the page).
+ * Where to focus on Priorities as a compact table (D-51, D-53, D-56, D-60): Record, Criticality,
+ * Support, SPOF, Observability and Oldest, so a row reads across; upgrade work below High is its
+ * last group ("Other upgrade work"); every rule is on view (D-58). The grouping by first rule,
+ * the Support counts and their hovers, the SPOF and Observability values (only when a rule
+ * cites them), the oldest end and its months, the counts, the first five and the paging all
+ * come from domain/; this only lays them out.
  *
  * Fit to width (D-38): below 36rem the Criticality column folds into the Record cell as a
- * short muted word.
+ * short muted word, and SPOF and Observability fold into one Resilience cell.
  *
  * Folded rows (D-57): platforms alike share one row, titled by the versions they share
  * (`fold_label`, not one platform's name) over "3 platforms" naming them in its hover; the
@@ -85,10 +86,13 @@ export function WhereToFocus({
         <div className="@container">
           <table className="w-full table-fixed text-[13px]">
             <colgroup>
-              <col className="w-[30%] @max-xl:w-[42%]" />
-              <col className="w-[14%] @max-xl:hidden" />
+              <col className="w-[24%] @max-xl:w-[34%]" />
+              <col className="w-[11%] @max-xl:hidden" />
               <col />
-              <col className="w-[18%] @max-xl:w-[26%]" />
+              <col className="w-[8%] @max-xl:hidden" />
+              <col className="w-[14%] @max-xl:hidden" />
+              <col className="hidden @max-xl:table-column @max-xl:w-[22%]" />
+              <col className="w-[15%] @max-xl:w-[22%]" />
             </colgroup>
             <thead>
               <tr>
@@ -99,7 +103,18 @@ export function WhereToFocus({
                   Criticality
                 </th>
                 <th scope="col" className={TH}>
-                  <ColumnHeader tip={TOOLTIPS.focusWhy}>Why</ColumnHeader>
+                  <ColumnHeader tip={TOOLTIPS.focusSupport}>Support</ColumnHeader>
+                </th>
+                <th scope="col" className={cn(TH, '@max-xl:hidden')}>
+                  <ColumnHeader tip={TOOLTIPS.focusSpof} name="SPOF">
+                    <Abbr id="spof" />
+                  </ColumnHeader>
+                </th>
+                <th scope="col" className={cn(TH, '@max-xl:hidden')}>
+                  <ColumnHeader tip={TOOLTIPS.focusObservability}>Observability</ColumnHeader>
+                </th>
+                <th scope="col" className={cn(TH, 'hidden @max-xl:table-cell')}>
+                  <ColumnHeader tip={TOOLTIPS.focusResilience}>Resilience</ColumnHeader>
                 </th>
                 <th scope="col" className={TH}>
                   <ColumnHeader tip={TOOLTIPS.focusOldest}>Oldest</ColumnHeader>
@@ -109,7 +124,7 @@ export function WhereToFocus({
             {groups.map((g) => (
               <tbody key={g.rule}>
                 <tr>
-                  <th scope="colgroup" colSpan={4} className="border-t px-3 pt-3 pb-1 text-left text-xs font-semibold @max-xl:px-2">
+                  <th scope="colgroup" colSpan={COLUMNS} className="border-t px-3 pt-3 pb-1 text-left text-xs font-semibold @max-xl:px-2">
                     <span>{label('FocusRule', g.rule)}</span>
                     <span className="ml-2 font-normal text-text-muted">
                       <span className="font-mono tabular-nums">{g.record_count}</span>{' '}
@@ -220,6 +235,9 @@ function KindSwitch({ kind, onKind }: { kind: FocusKind; onKind: (k: FocusKind) 
   )
 }
 
+/** Every cell of a row, the narrow Resilience one included (only one of SPOF and Observability or it shows). */
+const COLUMNS = 7
+
 /** Rows before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
 const FIRST = 5
 
@@ -263,19 +281,25 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
       </th>
       <td className={cn(TD, '@max-xl:hidden')}>{criticality}</td>
       <td className={TD}>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {r.why.map((w) => (
-            <Why key={w.code} why={w} />
-          ))}
-          {r.facts_text && (
-            <CellTip text={r.facts_text} className="text-xs text-text-muted">
-              {r.facts_text}
-            </CellTip>
-          )}
-          {r.tags.map((t) => (
-            <Tag key={t.rule} tag={t} />
-          ))}
-        </div>
+        {r.why.length === 0 && !r.likely_unsupported ? (
+          <None />
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {r.why.map((w) => (
+              <Why key={w.code} why={w} />
+            ))}
+            {r.likely_unsupported && <Likely likely={r.likely_unsupported} />}
+          </div>
+        )}
+      </td>
+      <td className={cn(TD, 'text-xs @max-xl:hidden')}>
+        <Cited value={r.spof} />
+      </td>
+      <td className={cn(TD, 'text-xs @max-xl:hidden')}>
+        <Cited value={r.observability} />
+      </td>
+      <td className={cn(TD, 'hidden text-xs @max-xl:table-cell')}>
+        <Cited value={r.resilience} />
       </td>
       <td className={cn(TD, 'whitespace-nowrap text-xs')}>
         <Oldest row={r} />
@@ -293,6 +317,9 @@ function MemberRow({ member: m }: { member: FocusMember }) {
       </th>
       <td className={cn(TD, '@max-xl:hidden')} />
       <td className={TD} />
+      <td className={cn(TD, '@max-xl:hidden')} />
+      <td className={cn(TD, '@max-xl:hidden')} />
+      <td className={cn(TD, 'hidden @max-xl:table-cell')} />
       <td className={cn(TD, 'whitespace-nowrap text-xs')}>
         <Oldest row={m} />
       </td>
@@ -300,7 +327,7 @@ function MemberRow({ member: m }: { member: FocusMember }) {
   )
 }
 
-/** "2 past end" with its band shape; the hover and accessible name name the versions. */
+/** Support: "2 past end" with its band shape; the hover and accessible name name the versions. */
 function Why({ why: w }: { why: FocusWhy }) {
   return (
     <CellTip inline text={w.versions.join('; ')} className="inline-flex items-center gap-1 text-xs whitespace-nowrap">
@@ -310,18 +337,35 @@ function Why({ why: w }: { why: FocusWhy }) {
   )
 }
 
-/** Another rule as a small muted tag; its hover holds the rule's facts. */
-function Tag({ tag: t }: { tag: FocusTag }) {
-  const { label } = useLabels()
-  const name = label('FocusRule', t.rule)
+/** "1 likely unsupported version" with the Likely unsupported diamond; the hover names each version (D-60). */
+function Likely({ likely: l }: { likely: FocusLikely }) {
   return (
-    <CellTip
-      inline
-      text={t.text ? `${name}: ${t.text}` : name}
-      className="inline-block max-w-full truncate rounded-[6px] bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted"
-    >
-      {name}
+    <CellTip inline text={l.versions.join('; ')} className="inline-flex items-center gap-1 text-xs whitespace-nowrap">
+      <span className="text-warning">
+        <DiamondIcon />
+      </span>
+      <span>{l.text}</span>
     </CellTip>
+  )
+}
+
+/** A value a rule cites, in the warning tone; a muted "—" otherwise (D-60). */
+function Cited({ value }: { value: string | null }) {
+  if (!value) return <None />
+  return (
+    <CellTip text={value} className="font-medium text-warning">
+      {value}
+    </CellTip>
+  )
+}
+
+/** An empty cell: a muted dash, read as "None". */
+function None() {
+  return (
+    <span className="text-text-muted">
+      <span aria-hidden>—</span>
+      <span className="sr-only">None</span>
+    </span>
   )
 }
 

@@ -25,6 +25,7 @@ export const ABBREVIATIONS = [
   { id: 'oci', term: 'OCI', full: 'Open Container Initiative', text: 'A registry format some Helm charts are published in. TPS reads such a chart from an uploaded archive or from Artifact Hub.' },
   { id: 'csv', term: 'CSV', full: 'Comma-separated values', text: 'The file format of a Jira export, uploaded on the Jira import page.' },
   { id: 'jql', term: 'JQL', full: 'Jira Query Language', text: 'The search language of Jira. The Jira import page writes every query TPS needs.' },
+  { id: 'spof', term: 'SPOF', full: 'Single point of failure', text: 'An assessment dimension: Yes when one failure takes the record down. Where to focus shows it only for High or Critical records.' },
   { id: 'n-2', term: 'N−2', full: 'The newest minor version and the two before it', text: 'The Kubernetes support window K3s and RKE2 follow: a minor line loses support when a third newer one ships.' },
 ] as const satisfies readonly Term[]
 

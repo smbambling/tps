@@ -244,20 +244,25 @@ def test_platforms_view_uses_own_facts_and_team_filter():
 
 
 def test_every_rule_on_view_resilience_included():
-    """D-58: no "Show other rules"; resilience rows keep their facts. D-59: no Jira tags."""
+    """D-58: no "Show other rules"; resilience rows keep their facts in columns (D-60)."""
     [d] = _items(views(), kind="service")
     assert [x.rule for x in d.suggestions] == [R.CRITICAL_LIFECYCLE]
     h = expanded(views(), team_id=None)
     assert h.focus_count == 3  # old-vm, irrd and net-vm (resilience)
     assert report.home_focus_count(views(), team_id=None) == 3
     rows = [r for g in h.focus_groups for r in g.rows]
-    assert [(r.item_id, r.rule, [t.rule for t in r.tags]) for r in rows] == [
-        ("old-vm", R.CRITICAL_LIFECYCLE, []),
-        ("irrd", R.CRITICAL_LIFECYCLE, []),
-        ("net-vm", R.CRITICAL_RESILIENCE, []),
+    assert [(r.item_id, r.rule, r.spof) for r in rows] == [
+        ("old-vm", R.CRITICAL_LIFECYCLE, None),
+        ("irrd", R.CRITICAL_LIFECYCLE, None),
+        ("net-vm", R.CRITICAL_RESILIENCE, "Yes"),
     ]
     [net] = [r for r in rows if r.item_id == "net-vm"]
-    assert net.facts_text == "Single point of failure: Yes"
+    assert (net.why, net.likely_unsupported, net.observability, net.resilience) == (
+        [],
+        None,
+        None,
+        "SPOF",
+    )
 
 
 def test_jira_tickets_no_longer_split_a_fold():
@@ -273,7 +278,7 @@ def test_jira_tickets_no_longer_split_a_fold():
         tickets=[ticket(f"OPS-{n}", ["vm-a"], "unplanned", "ann") for n in range(8)],
     )
     [row] = [r for g in expanded(s, team_id=None).focus_groups for r in g.rows]
-    assert [m.item_id for m in row.members] == ["vm-a", "vm-b"] and row.tags == []
+    assert [m.item_id for m in row.members] == ["vm-a", "vm-b"]
 
 
 def _many(n: int, team_id: str, start: int = 0):

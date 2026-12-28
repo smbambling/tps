@@ -28,10 +28,10 @@ from tps.schemas.report import (
     FocusFact,
     FocusGroup,
     FocusItem,
+    FocusLikely,
     FocusMember,
     FocusRow,
     FocusSuggestion,
-    FocusTag,
     FocusWhy,
 )
 from tps.schemas.snapshot import (
@@ -70,16 +70,21 @@ def _suggestion(
     rule: FocusRule,
     facts: list[FocusFact],
     findings: list[Finding] | None = None,
+    lines: list[str] | None = None,
 ) -> FocusSuggestion:
     return FocusSuggestion(
         rule=rule,
         facts=facts,
         findings=findings or [],
+        lines=lines or [],
     )
 
 
-def _line_fact(i: EvaluatedInstallation, chart_names: Mapping[str, str]) -> str:
-    """Cites the chart itself or the chart a component comes with (D-44 points 6, 7)."""
+def _line_fact(
+    i: EvaluatedInstallation, chart_names: Mapping[str, str], newest: str = "newest line"
+) -> str:
+    """Cites the chart itself or the chart a component comes with (D-44 points 6, 7); the
+    Support hover (D-60) says "newest 4.5": users read versions, not lines."""
     a = i.release_line_activity
     assert a is not None
     if i.kind == "chart":
@@ -88,7 +93,15 @@ def _line_fact(i: EvaluatedInstallation, chart_names: Mapping[str, str]) -> str:
         subject = f"{i.product_display_name} {i.recorded_version} (from chart {chart})"
     else:
         subject = f"{i.product_display_name} {i.recorded_version}"
-    return f"{subject}: no {a.line} release in {a.months_since} months, newest line {a.newest_line}"
+    return f"{subject}: no {a.line} release in {a.months_since} months, {newest} {a.newest_line}"
+
+
+def _line_facts(x: FocusInput) -> tuple[FocusFact, list[str]]:
+    """The release line fact (record pages) and one Support hover sentence per line (D-60)."""
+    fact = _fact(
+        FocusFactCode.RELEASE_LINE, "; ".join(_line_fact(i, x.chart_names) for i in x.quiet_lines)
+    )
+    return fact, [_line_fact(i, x.chart_names, "newest") for i in x.quiet_lines]
 
 
 def chart_names(installations: Iterable[EvaluatedInstallation]) -> dict[str, str]:
@@ -135,21 +148,11 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
     if high and x.findings:
         out.append(_suggestion(FocusRule.CRITICAL_LIFECYCLE, [crit], x.findings))
 
-    # 1b. Support unknown, release line likely unsupported (D-36): High+ only; below High
+    # 1b. Support unknown, version likely unsupported (D-36, D-60): High+ only; below High
     #     it is Other upgrade work (D-58).
     if high and x.quiet_lines:
-        out.append(
-            _suggestion(
-                FocusRule.LIKELY_UNSUPPORTED,
-                [
-                    crit,
-                    _fact(
-                        FocusFactCode.RELEASE_LINE,
-                        "; ".join(_line_fact(i, x.chart_names) for i in x.quiet_lines),
-                    ),
-                ],
-            )
-        )
+        fact, lines = _line_facts(x)
+        out.append(_suggestion(FocusRule.LIKELY_UNSUPPORTED, [crit, fact], lines=lines))
 
     # 2. High+ criticality with a single point of failure or thin observability.
     if high:
@@ -171,14 +174,11 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
     due = [f for f in x.findings if f.code in UPGRADE_FINDINGS]
     if not high and (due or x.quiet_lines):
         facts = [crit]
+        lines: list[str] = []
         if not due:
-            facts.append(
-                _fact(
-                    FocusFactCode.RELEASE_LINE,
-                    "; ".join(_line_fact(i, x.chart_names) for i in x.quiet_lines),
-                )
-            )
-        out.append(_suggestion(FocusRule.UPGRADE_WORK, facts, due))
+            fact, lines = _line_facts(x)
+            facts.append(fact)
+        out.append(_suggestion(FocusRule.UPGRADE_WORK, facts, due, lines))
     return out
 
 
@@ -273,7 +273,7 @@ def finding_sentence(f: Finding) -> str:
 
 
 def upgrade_target(f: Finding) -> str:
-    """D-54: what to upgrade to, for Where to focus's Why hover ("upgrade to 15.20")."""
+    """D-54: what to upgrade to, for Where to focus's Support hover ("upgrade to 15.20")."""
     if not f.update_to:
         return "no newer release known"
     to = _shown_version(f.update_to)
@@ -331,13 +331,28 @@ def why(findings: Iterable[Finding]) -> list[FocusWhy]:
     ]
 
 
-def facts_text(s: FocusSuggestion) -> str:
-    """The rule's facts as short text; criticality has its own column, so it is left out."""
-    return "; ".join(
-        f"{label(f.code)}: {f.value}"
-        for f in s.facts
-        if f.code != FocusFactCode.BUSINESS_CRITICALITY
+def likely(lines: Sequence[str]) -> FocusLikely | None:
+    """Support's last count (D-60): "1 likely unsupported version", each named in the hover."""
+    if not lines:
+        return None
+    n = len(lines)
+    return FocusLikely(
+        count=n,
+        text=f"{n} likely unsupported version{'' if n == 1 else 's'}",
+        versions=list(lines),
     )
+
+
+# The narrow Resilience cell's words (D-60): "SPOF, Basic obs.".
+RESILIENCE_WORDS: dict[str, str] = {
+    label(ObservabilityCoverage.NONE): "No obs.",
+    label(ObservabilityCoverage.BASIC): "Basic obs.",
+}
+
+
+def _cited(item: FocusItem, code: FocusFactCode) -> str | None:
+    """A fact's value only when a rule cites it (D-60, D-18)."""
+    return next((f.value for s in item.suggestions for f in s.facts if f.code == code), None)
 
 
 def _oldest(oldest: date | None, on: date) -> tuple[date | None, int | None, bool]:
@@ -348,25 +363,32 @@ def _oldest(oldest: date | None, on: date) -> tuple[date | None, int | None, boo
 
 
 def row(item: FocusItem, on: date) -> FocusRow:
-    """One record on view: its first rule's findings as chips (or its facts as text when
-    the rule has none), the oldest support end, and its other rules as tags."""
-    first, *others = item.suggestions
-    found = chips(first.findings)
+    """One record on view, read across (D-60): Support (the rules' findings counted by
+    kind, then the Likely unsupported versions cited), SPOF and Observability when a rule
+    cites them, and the oldest support end."""
+    findings = [f for s in item.suggestions for f in s.findings]
+    lines = list(dict.fromkeys(v for s in item.suggestions for v in s.lines))
+    found = chips(findings)
     ends = [c.support_end_date for c in found if c.support_end_date]
     oldest, months, past = _oldest(min(ends) if ends else None, on)
+    spof = _cited(item, FocusFactCode.SINGLE_POINT_OF_FAILURE)
+    obs = _cited(item, FocusFactCode.OBSERVABILITY_COVERAGE)
+    resilience = [w for w in ("SPOF" if spof else None, RESILIENCE_WORDS.get(obs or "")) if w]
     return FocusRow(
         item_type=item.item_type,
         item_id=item.item_id,
         display_name=item.display_name,
         business_criticality=item.business_criticality,
-        rule=first.rule,
+        rule=item.suggestions[0].rule,
         chips=found,
         oldest_end_date=oldest,
         oldest_months=months,
         oldest_past=past,
-        facts_text=None if first.findings else facts_text(first),
-        why=why(first.findings),
-        tags=[FocusTag(rule=s.rule, text=facts_text(s)) for s in others],
+        why=why(findings),
+        likely_unsupported=likely(lines),
+        spof=spof,
+        observability=obs,
+        resilience=", ".join(resilience) or None,
     )
 
 
@@ -376,22 +398,25 @@ FoldKey = tuple[
     FocusRule,
     BusinessCriticality,
     tuple[tuple[str, str], ...],
+    tuple[str, ...],
     str | None,
-    tuple[tuple[FocusRule, str], ...],
+    str | None,
 ]
 
 
 def fold_key(item: FocusItem) -> FoldKey:
-    """What must match for platforms to share a row: the first rule on view, criticality,
-    the versions behind the Why counts (as the chips name them, each with its finding
-    kind), the rule's facts when it has no findings, and the other rules as tags."""
-    first, *others = item.suggestions
+    """What must match for platforms to share a row (D-57, D-60): the first rule on view,
+    criticality and every column's values: the versions behind the Support counts (as the
+    chips name them, each with its finding kind), the Likely unsupported versions, SPOF and
+    Observability."""
+    findings = [f for s in item.suggestions for f in s.findings]
     return (
-        first.rule,
+        item.suggestions[0].rule,
         item.business_criticality,
-        tuple(sorted((f.code.value, chip_label(f)) for f in first.findings)),
-        None if first.findings else facts_text(first),
-        tuple((s.rule, facts_text(s)) for s in others),
+        tuple(sorted((f.code.value, chip_label(f)) for f in findings)),
+        tuple(sorted({v for s in item.suggestions for v in s.lines})),
+        _cited(item, FocusFactCode.SINGLE_POINT_OF_FAILURE),
+        _cited(item, FocusFactCode.OBSERVABILITY_COVERAGE),
     )
 
 

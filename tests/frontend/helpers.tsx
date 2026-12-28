@@ -30,7 +30,7 @@ export const LABELS = {
   CustomerFacing: { not_assessed: 'Not assessed', no: 'No', yes: 'Yes' },
   FocusRule: {
     critical_lifecycle: 'Critical with lifecycle risk',
-    likely_unsupported: 'Support unknown, release line likely unsupported',
+    likely_unsupported: 'Support unknown, version likely unsupported',
     critical_resilience: 'Critical with a single point of failure or thin observability',
     upgrade_work: 'Other upgrade work',
   },

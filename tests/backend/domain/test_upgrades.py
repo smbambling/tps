@@ -77,7 +77,9 @@ def test_where_to_focus_holds_upgrade_work_below_high_as_its_last_group():
         ("irrd", "upgrade_work"),  # a Likely unsupported line only
     ]
     irrd = next(r for g in v.focus_groups for r in g.rows if r.item_id == "irrd")
-    assert irrd.chips == [] and irrd.facts_text is not None and "4.2" in irrd.facts_text
+    assert irrd.chips == [] and irrd.likely_unsupported is not None
+    assert irrd.likely_unsupported.text == "1 likely unsupported version"
+    assert "4.2" in irrd.likely_unsupported.versions[0]
     # The list filter counts every record with upgrade work, whatever its rule.
     assert (v.upgrade_platform_count, v.upgrade_service_count) == (6, 1)
 

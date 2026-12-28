@@ -56,14 +56,27 @@ export const TOOLTIPS = {
     help: 'versions',
   },
   whereToFocus: {
-    text: 'Records grouped under the first rule that fires for them, from High or Critical records with lifecycle risk through resilience to other upgrade work below High; no Jira counts. Platforms alike in rule, criticality, versions and tags share one row; never effort or staffing.',
+    text: 'Records grouped under the first rule that fires for them, from High or Critical records with lifecycle risk through resilience to other upgrade work below High; no Jira counts. Platforms alike in rule, criticality and every column share one row; never effort or staffing.',
     help: 'where-to-focus',
   },
   focusCounts: {
     text: 'Records that match a Where to focus rule on Priorities for this team, across platforms and services, whatever the filters or search.',
   },
-  focusWhy: {
-    text: "The first rule's findings counted by kind, with the versions and what to upgrade to in the hover, then the record's other rules as tags.",
+  focusSupport: {
+    text: 'Findings counted by kind, then versions likely unsupported, with the versions and what to upgrade to in the hover.',
+    help: 'where-to-focus',
+  },
+  focusSpof: {
+    text: 'Single point of failure, shown only when a rule uses it (High or Critical records).',
+    help: 'where-to-focus',
+  },
+  focusObservability: {
+    text: 'Observability None or Basic, shown only when a rule uses it (High or Critical records).',
+    help: 'where-to-focus',
+  },
+  focusResilience: {
+    text: 'Single point of failure and thin observability in one cell, shown only when a rule uses them.',
+    help: 'where-to-focus',
   },
   supportRoadmap: {
     text: 'Which support ends fall in the next four calendar quarters and later; software already past its end is in Where to focus. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',

@@ -217,10 +217,12 @@ function WhereToFocus() {
       <p>
         Where to focus, on Priorities, is a table of records grouped under the first rule below that fires for each,
         most critical first, with the number of records in each group. It shows the first five; Show all lists every
-        record, ten a page. A row shows the record's business criticality, Why (the rule's findings counted by kind, such
-        as "2 past end", most severe first; hover a count for the versions and what to upgrade each to), the oldest support end with the months past
-        or until it, and the record's other rules as small tags whose hover gives their facts. A rule with no findings
-        shows its facts in place of the counts. Facts only, never effort or staffing. Every rule is always on view. The list
+        record, ten a page. A row reads across: the record's business criticality; Support, its findings counted by kind,
+        such as "2 past end", most severe first, then "1 likely unsupported version" when a rule cites one (hover a count
+        for the versions and what to upgrade each to); SPOF and Observability, filled only when a rule uses them (a
+        single point of failure, or Observability None or Basic, on a High or Critical record), "—" otherwise; and the
+        oldest support end with the months past or until it. On a narrow screen SPOF and Observability share one
+        Resilience cell. Facts only, never effort or staffing. Every rule is always on view. The list
         pages show how many records match a rule and link to Priorities. Assessment gaps are not a rule here: Missing
         data lists them. Jira tickets are not a rule either: Completed work, By team on Summary and each record page's
         Jira section show them.
@@ -232,8 +234,8 @@ function WhereToFocus() {
         Upgrades due filter.
       </p>
       <p>
-        Platforms alike share one row: the same first rule, business criticality, versions behind the Why counts (with
-        their kind) and other rules. The row is titled by the versions they share, such as "CentOS 7.9, Docker 26.1", over
+        Platforms alike share one row: the same first rule, business criticality and values in every column (the
+        versions behind the Support counts with their kind, SPOF and Observability). The row is titled by the versions they share, such as "CentOS 7.9, Docker 26.1", over
         "3 platforms" (hover for their names); its chevron lists each platform with its link and own oldest support end. Services never share
         a row. The headings and group counts stay records; the first five and the pages count rows, and the footer
         gives both.
@@ -284,7 +286,7 @@ function UpgradesDueSection() {
       <p>
         A record has upgrade work when its own software is in one of these bands; each installation sits in the first
         band that holds it, and nothing new is ranked. High or Critical records with it are under Critical with lifecycle
-        risk (or Support unknown, release line likely unsupported) in Where to focus; the others under Other upgrade
+        risk (or Support unknown, version likely unsupported) in Where to focus; the others under Other upgrade
         work.
       </p>
       <Terms

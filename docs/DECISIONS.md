@@ -488,6 +488,7 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **Documentation:** no column (D-59: no rule uses it; Missing data and the Assessment tab show it).
   - **Fit to width (D-38):** below 36rem Criticality folds into the kind line (as now) and SPOF and Observability fold into one **Resilience** cell ("SPOF, Basic obs."), "—" when neither.
   - Every cell's value, words and order come from `domain/focus.py`; the frontend renders them. Facts only (D-14).
+  - **Built in M40 (2026-12-28):** `FocusSuggestion.lines` (one hover sentence per cited Likely unsupported line, "… newest 4.5"; the record pages' release line fact keeps its text); `focus.row` reads every suggestion: `why` (findings by kind), `likely_unsupported` (`FocusLikely`: count, "1 likely unsupported version", versions), `spof` / `observability` (the cited facts' labels) and `resilience` ("SPOF", "No obs.", "Basic obs.", joined; `RESILIENCE_WORDS`); `FocusTag`, `FocusRow.tags`, `facts_text` and `focus.facts_text` removed. `fold_key` = rule, criticality, finding versions, line sentences, SPOF, Observability. Frontend: Support / SPOF (`<Abbr id="spof">`, a new term) / Observability / Resilience (shown below 36rem instead of the two) heads with hovers (`focusSupport`, `focusSpof`, `focusObservability`, `focusResilience`); `ColumnHeader` takes a `name` for a non-text head.
 
 ## Open
 
