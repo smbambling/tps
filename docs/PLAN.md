@@ -441,6 +441,14 @@ Requested after M40: find a version or record in Where to focus as on Completed 
 - [ ] Docs: SPEC (Priorities, Where to focus), DESIGN (Priorities toolbar), GLOSSARY (Where to focus), help page (`#where-to-focus`), tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-61 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a version search across a fold, a rule chip, no matches), the same dev data before and after
 
+## M42: Support roadmap quarter chips and soonest-end sort (D-62)
+Requested after M40: scan a long roadmap one or a few quarters at a time. No new data, no migration; narrowing, order and counts in `domain/`.
+- [ ] Domain: `domain/support_roadmap.py` gives each column a stable `key` ("2027-Q1", `later`), takes the picked keys (unknown ones ignored; none or all = everything) and a sort (`default` / `soonest`); returns only the picked columns, rows with an end in them and those ends; group counts from the narrowed rows; soonest orders each group by its earliest shown end, then today's order. Unit tests (one quarter, two quarters, later only, all five equal none, an unknown key, a row with ends only outside the picked quarters left out, the counts, soonest order and its tie-break, Roadmap at a glance unchanged)
+- [ ] API: `GET /report/priorities` with `roadmap_quarters` and `roadmap_sort` (echoed; a bad sort is 422); endpoint tests
+- [ ] Frontend: quarter chips and "All" in the Support roadmap heading, the Sort select at its right; only the columns sent; the narrowed empty line; the narrow "Support ends" column; view state and URL (`roadmap_quarters`, `roadmap_sort`); Roadmap at a glance quarter tiles link with their quarter picked. Tests (a chip toggles and is sent, several chips, All clears, sort sent, the columns rendered, the empty line, the tile links)
+- [ ] Docs: SPEC (Support roadmap, Roadmap at a glance), DESIGN (Support roadmap heading), help page (`#support-roadmap`), tooltips (`supportRoadmap`, a new one for the chips), `.claude/rules/ui-design-system.md`; DECISIONS D-62 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (one quarter, two quarters, soonest sort, the narrow layout, no ends in a quarter), the same dev data before and after
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
