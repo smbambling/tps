@@ -529,3 +529,66 @@ def test_chart_version_change_names_each_component_entered_by_hand():
     # An unchanged chart version asks for nothing.
     same = evaluate(_all_instances(with_nginx("15.5.0")), current, _chart_ctx())
     assert "chart_manual_components" not in codes(same.preview)
+
+
+# --- D-52: an ID that names another product ---
+
+ID_CTX = replace(
+    CTX,
+    product_ids=frozenset(
+        {"postgresql", "docker", "openshift", "alertmanager", "python", "rhel", "centos"}
+    ),
+    product_names={"docker": "Docker", "openshift": "OpenShift", "alertmanager": "Alertmanager"},
+)
+
+
+def _named(preview) -> list:
+    return [i for i in preview.impacts if i.code == "id_names_other_product"]
+
+
+def test_an_id_naming_another_product_warns_with_its_path():
+    draft = platform(
+        installations=[
+            {"installation_id": "alertmanager", "product_id": "docker"},
+            {"installation_id": "docker-2", "product_id": "openshift"},
+            {"installation_id": "postgresql-2", "product_id": "postgresql"},
+            {"installation_id": "pg-main", "product_id": "postgresql"},
+        ]
+    )
+    ev = evaluate(req("platform", "sea-vm", draft), None, ID_CTX)
+    hits = _named(ev.preview)
+    assert [h.affected_ids for h in hits] == [
+        ["installations[alertmanager].installation_id"],
+        ["installations[docker-2].installation_id"],
+    ]
+    assert all(h.severity == "warning" for h in hits) and not ev.preview.is_blocked
+    assert hits[0].message.startswith("ID alertmanager is used for Docker")
+
+
+def test_stored_mismatches_and_runtime_dependencies_warn_on_any_edit():
+    payload = service().model_dump(mode="json")
+    payload["component_profiles"][0]["installations"].append(
+        {
+            "installation_id": "app",
+            "product_id": "postgresql",
+            "runtime_dependencies": [{"dependency_id": "alertmanager", "product_id": "python"}],
+        }
+    )
+    current = ServiceDraft.model_validate(payload)
+    payload["display_name"] = "IRRD 2"
+    ev = evaluate(_all_instances(payload), current, ID_CTX)
+    [hit] = _named(ev.preview)
+    assert hit.affected_ids == [
+        "component_profiles[shared].installations[app]"
+        ".runtime_dependencies[alertmanager].dependency_id"
+    ]
+
+
+def test_a_duplicate_preview_shows_a_copied_mismatch():
+    from tps.domain.duplicate import duplicate_platform
+
+    src = platform(installations=[{"installation_id": "rhel", "product_id": "centos"}])
+    copy, _ = duplicate_platform(src, {"sea-vm"}, "shared")
+    ev = evaluate(req("platform", copy.platform_id, copy), None, ID_CTX)
+    [hit] = _named(ev.preview)
+    assert hit.affected_ids == ["installations[rhel].installation_id"]

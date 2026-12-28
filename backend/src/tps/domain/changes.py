@@ -4,6 +4,7 @@ Pure: the service layer loads the current record and a `ChangeContext`, this mod
 decides what the change does and whether it may be saved.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -474,6 +475,64 @@ def _software_refs(draft: Draft) -> list[tuple[str, str, str]]:
     return out
 
 
+def _id_products(item_id: str, product_ids: Iterable[str]) -> list[str]:
+    """Catalog products whose ID or free-ID form (`docker`, `docker-2`) `item_id` is."""
+    return [
+        p
+        for p in product_ids
+        if item_id == p or re.fullmatch(re.escape(p) + r"-\d+", item_id) is not None
+    ]
+
+
+def _id_names_other_product_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
+    """D-52: an installation or runtime dependency ID that names another catalog product
+    warns (never blocks), stored entries included."""
+    owners: list[tuple[str, Sequence[SoftwareInstallation]]] = (
+        [("", draft.installations)]
+        if isinstance(draft, PlatformDraft)
+        else [
+            (f"component_profiles[{p.profile_id}].", p.installations)
+            for p in draft.component_profiles
+        ]
+        if isinstance(draft, ServiceDraft)
+        else []
+    )
+    # (path, item ID, own product ID)
+    items: list[tuple[str, str, str]] = []
+    for prefix, installs in owners:
+        for inst in installs:
+            base = f"{prefix}installations[{inst.installation_id}]"
+            items.append((f"{base}.installation_id", inst.installation_id, inst.product_id))
+            for dep in inst.runtime_dependencies:
+                items.append(
+                    (
+                        f"{base}.runtime_dependencies[{dep.dependency_id}].dependency_id",
+                        dep.dependency_id,
+                        dep.product_id,
+                    )
+                )
+    out: list[ImpactWarning] = []
+    for path, item_id, own in items:
+        named = _id_products(item_id, ctx.product_ids)
+        if not named or own in named:
+            continue
+        own_name = ctx.product_names.get(own, own)
+        other = max(named, key=len)
+        other_name = ctx.product_names.get(other, other)
+        out.append(
+            ImpactWarning(
+                code="id_names_other_product",
+                severity="warning",
+                message=(
+                    f"ID {item_id} is used for {own_name}, but it names {other_name}. "
+                    "To rename it, show the installation IDs under Advanced."
+                ),
+                affected_ids=[path],
+            )
+        )
+    return out
+
+
 def _chart_as_software_impacts(
     draft: Draft, current: Draft | None, ctx: ChangeContext
 ) -> list[ImpactWarning]:
@@ -783,6 +842,7 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
             )
         )
     impacts.extend(_chart_as_software_impacts(effective, current, ctx))
+    impacts.extend(_id_names_other_product_impacts(effective, ctx))
     if isinstance(effective, ServiceDraft):
         impacts.extend(
             _chart_component_impacts(

@@ -85,6 +85,29 @@ test('warnings show a review first; Confirm save saves the previewed request', a
   expect(api.find('POST', '/changes/preview')).toHaveLength(1)
 })
 
+test('an ID that names another product warns with its path and saves on Confirm save (D-52)', async () => {
+  const warning = {
+    code: 'id_names_other_product',
+    severity: 'warning',
+    message: 'ID alertmanager is used for Docker, but it names Alertmanager. To rename it, show the installation IDs under Advanced.',
+    affected_ids: ['installations[alertmanager].installation_id'],
+  }
+  const api = mockApi({
+    'GET /platforms/sea-vm': () => PLATFORM,
+    'POST /changes/preview': () => preview([warning]),
+    'POST /changes/save': saved,
+  })
+  renderApp('/edit/platform/sea-vm')
+  await editName()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  const panel = await screen.findByRole('region', { name: 'Check before saving' })
+  expect(within(panel).getByText(/ID alertmanager is used for Docker/)).toBeInTheDocument()
+  expect(within(panel).getByText(/installations\[alertmanager\]\.installation_id/)).toBeInTheDocument()
+  expect(api.find('POST', '/changes/save')).toHaveLength(0)
+  await userEvent.click(screen.getByRole('button', { name: 'Confirm save' }))
+  await waitFor(() => expect(api.find('POST', '/changes/save')).toHaveLength(1))
+})
+
 test('blocking impacts are shown and disable Save', async () => {
   const api = mockApi({
     'GET /platforms/sea-vm': () => PLATFORM,

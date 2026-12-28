@@ -421,6 +421,7 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **The rule (`domain/changes.py`):** an installation ID or runtime dependency ID that is another catalog product's ID, or that product's free-ID form (`docker`, `docker-2`), while the item's own product differs, gives a warning `id_names_other_product`: "ID alertmanager is used for Docker". `postgresql-2` on PostgreSQL and custom IDs such as `pg-main` never warn.
   - **A warning, never blocking:** it needs Confirm save like other D-4 warnings, and lists every such item in the proposal, stored ones included, so an old mismatch surfaces at the next edit of its record. Every create, edit and Duplicate preview runs it, because they share the preview.
   - **Not now:** renaming IDs automatically, and a Missing data group for mismatched IDs.
+  - **Built (2026-12-28):** `domain/changes.py _id_names_other_product_impacts`, run on the effective draft after the reference checks. Settled while building: one warning per item, its `affected_ids` the item's diff path (a service's under `component_profiles[<set>].`, a dependency's under `.runtime_dependencies[<id>].dependency_id`), so the D-4 review shows the path with no new UI; when an ID matches more than one product's form (`foo-2` for products `foo` and `foo-2`) the item's own product among them means no warning, else the longest product ID is named; the message adds where to rename it (Advanced, show the installation IDs).
 
 ## Open
 

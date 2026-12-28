@@ -20,6 +20,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
    - New IDs are generated from names, with a platform-category suffix (e.g. `irrd-sea-vm`, `irrd-iad-cluster`, `irrd-iad-instance`).
    - The user can override an ID before the first save; after that it is locked.
    - Changing an ID never renames the Jira component.
+   - **An ID that names another product (D-52):** an installation or runtime dependency ID that is another catalog product's ID or its free-ID form (`docker`, `docker-2`) while its own product differs warns `id_names_other_product` ("ID alertmanager is used for Docker, but it names Alertmanager"), with the item's path (`installations[alertmanager].installation_id`). A warning only, needing Confirm save; every create, edit and Duplicate preview runs it, stored entries included. `postgresql-2` on PostgreSQL and custom IDs such as `pg-main` never warn.
 6. **Removal:**
    - Lives under *More actions*, next to *Review changes*.
    - Shows a preview and asks for confirmation.
