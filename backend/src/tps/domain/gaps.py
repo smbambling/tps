@@ -125,8 +125,8 @@ def criticality_missing(records: Sequence[Record]) -> list[MissingAssessment]:
 
 
 def other_dimensions_missing(records: Sequence[Record]) -> list[MissingAssessment]:
-    """High or Critical records with other dimensions Not assessed (the dimensions
-    Where to focus's Assessment incomplete rule names)."""
+    """High or Critical records with other dimensions Not assessed (D-58: Missing data
+    owns these; Where to focus no longer names them)."""
     return [
         _assessment(r, missing)
         for r in records

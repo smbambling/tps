@@ -11,7 +11,9 @@ export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'exten
 export type FocusRule =
   | 'critical_lifecycle'
   | 'likely_unsupported'
-  | 'critical_resilience' | 'jira_strain' | 'assessment_gap'
+  | 'critical_resilience'
+  | 'jira_strain'
+  | 'upgrade_work'
 export type FocusFactCode =
   | 'business_criticality'
   | 'single_point_of_failure'
@@ -20,8 +22,6 @@ export type FocusFactCode =
   | 'tickets'
   | 'unplanned'
   | 'participants'
-  | 'needs_attention'
-  | 'not_assessed'
   | 'release_line'
 export type ReleaseLineTier = 'quiet' | 'likely_unsupported'
 /** Upgrades due (D-53), in urgency order. */
@@ -424,7 +424,6 @@ export interface FocusFact {
 
 export interface FocusSuggestion {
   rule: FocusRule
-  default_visible: boolean
   facts: FocusFact[]
   findings: Finding[]
 }
@@ -1200,7 +1199,6 @@ export interface PrioritiesView {
   /** The team's platforms and services. */
   record_count: number
   gaps: DataGaps
-  focus_all: boolean
   /** "Show all N": every record, paged at 10; otherwise the first 5. */
   focus_expanded: boolean
   /** Kind (D-54): narrows Where to focus before its counts and paging. */
@@ -1222,7 +1220,6 @@ export type FocusKind = 'all' | 'platform' | 'service'
 export interface PrioritiesParams {
   team_id?: string
   focus_page?: number
-  focus_all?: boolean
   focus_expanded?: boolean
   focus_kind?: FocusKind
 }

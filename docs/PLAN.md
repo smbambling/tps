@@ -410,12 +410,20 @@ Requested after M36: one upgrade job across several hosts reads as one row. No n
 
 ## M38: Where to focus without Show other rules (D-58)
 Requested after M37: every rule that says something no other page does is on view; the rest leave Where to focus. No new data, no migration; the rules, counts and order computed in `domain/`.
-- [ ] Domain: `domain/focus.py` drops Assessment incomplete (`FocusRule.ASSESSMENT_GAP`, its label and fact use), fires Support unknown, release line likely unsupported for High+ only, and removes `DEFAULT_VISIBLE`, `default_visible` and the show-all filter in `shown`; `domain/priorities.py` and `report.home_focus_count` lose `focus_all`. Unit tests (resilience and Jira rows and tags on view, no assessment rule, a below-High quiet line only under Other upgrade work, folds meeting the new tags, rule order kept)
-- [ ] API: `GET /report/priorities` drops `focus_all` (ignored if sent); `PrioritiesView.focus_all` and `FocusSuggestion.default_visible` removed. Endpoint tests
-- [ ] Priorities: the checkbox removed; view state, `prioritiesHref` and the query lose `focus_all`; empty state "No record matches a rule."; record pages' Where to focus list unchanged in layout
-- [ ] Tests: frontend (no checkbox, tags for resilience and Jira by default, empty states, old `focus_all` URLs load), list pages' "N records to focus on" with the new count
-- [ ] Docs: SPEC (Where to focus, rules), DESIGN (Where to focus), GLOSSARY (Where to focus, Assessment incomplete if listed), help page (`#where-to-focus`: the rule lists), tooltips (`whereToFocus`, `focusCounts`), `.claude/rules/ui-design-system.md`; DECISIONS D-58 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with resilience and Jira tags, a folded row, the Kind filter set), the same dev data before and after
+- [x] Domain: `domain/focus.py` drops Assessment incomplete (`FocusRule.ASSESSMENT_GAP`, its label and fact use), fires Support unknown, release line likely unsupported for High+ only, and removes `DEFAULT_VISIBLE`, `default_visible` and the show-all filter in `shown`; `domain/priorities.py` and `report.home_focus_count` lose `focus_all`. Unit tests (resilience and Jira rows and tags on view, no assessment rule, a below-High quiet line only under Other upgrade work, folds meeting the new tags, rule order kept)
+- [x] API: `GET /report/priorities` drops `focus_all` (ignored if sent); `PrioritiesView.focus_all` and `FocusSuggestion.default_visible` removed. Endpoint tests
+- [x] Priorities: the checkbox removed; view state, `prioritiesHref` and the query lose `focus_all`; empty state "No record matches a rule."; record pages' Where to focus list unchanged in layout
+- [x] Tests: frontend (no checkbox, tags for resilience and Jira by default, empty states, old `focus_all` URLs load), list pages' "N records to focus on" with the new count
+- [x] Docs: SPEC (Where to focus, rules), DESIGN (Where to focus), GLOSSARY (Where to focus, Assessment incomplete if listed), help page (`#where-to-focus`: the rule lists), tooltips (`whereToFocus`, `focusCounts`), `.claude/rules/ui-design-system.md`; DECISIONS D-58 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with resilience and Jira tags, a folded row, the Kind filter set), the same dev data before and after (pending: no browser in the M38 session; checklist run from code and tests, see the session report)
+
+## M39: Where to focus without Heavy Jira activity (D-59)
+Requested after M38: the Jira rule placed one record, repeated facts as tags, and counted tickets with no time window. No new data, no migration; the rules, counts and order computed in `domain/`.
+- [ ] Domain: `domain/focus.py` drops Heavy Jira activity (`FocusRule.JIRA_STRAIN`, its label, `MIN_TICKETS`, `UNPLANNED_SHARE_PERCENT`, `THIN_DOCUMENTATION`, the `TICKETS` / `UNPLANNED` / `PARTICIPANTS` / `DOCUMENTATION_COVERAGE` fact codes), `FocusInput.work`, the `work` arguments of `platform_inputs` / `service_inputs` / `platform_focus` / `service_focus` and `all_work`; `domain/report.py` callers follow. Unit tests (rule order of four, a record with many unplanned tickets and no other rule is not in Where to focus, folds no longer split by Jira tags, resilience rows keep their facts)
+- [ ] API: `FocusRule` without `jira_strain`; endpoint tests (no Jira facts in `focus_groups` or record pages' `focus`)
+- [ ] Frontend: `FocusRule` type, test helpers and mocks without `jira_strain`; record pages' Where to focus list unchanged in layout. Tests (no Jira tags, a resilience row's facts in the Why cell)
+- [ ] Docs: SPEC (Where to focus, rules), DESIGN (Where to focus), GLOSSARY (Where to focus), help page (`#where-to-focus`: the rule list), tooltips (`whereToFocus`), `.claude/rules/ui-design-system.md`; DECISIONS D-59 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities without Jira tags, a folded row, the Kind filter set; Summary's headings without band shapes), the same dev data before and after
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

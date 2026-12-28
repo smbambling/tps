@@ -79,7 +79,7 @@ export function SharedSetTag({ count, text }: { count: number; text: string }) {
 
 /**
  * D-47, D-51, D-53: a list page's way to Where to focus on Priorities, with the records
- * the backend counted (a default suggestion) for the same team. Hidden when 0.
+ * the backend counted (any Where to focus rule, D-58) for the same team. Hidden when 0.
  */
 export function FocusCounts({ focus, team_id }: { focus: number; team_id: string }) {
   if (focus === 0) return null

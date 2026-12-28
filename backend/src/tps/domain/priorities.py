@@ -2,10 +2,11 @@
 
 The data gaps line (Missing data's counts for the team), the Support roadmap
 (`domain/support_roadmap.py`) and Where to focus (records grouped by first rule, D-51: the
-first 5, or every record paged at 10 once "Show all" is on; its Kind narrows the records
-before the counts and paging, D-54; upgrade work below High is the "Other upgrade work"
-rule, D-56; identical platforms fold into one row and the cut and paging count rows, the
-headings records, D-57), with the counts of records the list pages' Upgrades due filter holds.
+first 5, or every record paged at 10 once "Show all" is on; every rule always on view,
+D-58; its Kind narrows the records before the counts and paging, D-54; upgrade work
+below High is the "Other upgrade work" rule, D-56; identical platforms fold into one row
+and the cut and paging count rows, the headings records, D-57), with the counts of records
+the list pages' Upgrades due filter holds.
 Counts and dates only (CLAUDE.md).
 """
 
@@ -24,30 +25,27 @@ def priorities_view(
     *,
     team_id: str | None,
     focus_page: int = 1,
-    focus_all: bool = False,
     focus_expanded: bool = False,
     focus_kind: FocusKind = "all",
 ) -> PrioritiesView:
     items = report.focus_items(snap, team_id=team_id)
     if focus_kind != "all":
         items = [i for i in items if i.item_type == focus_kind]
-    shown = focus.shown(items, show_all=focus_all)
     size = FOCUS_PAGE_SIZE if focus_expanded else FOCUS_FIRST
     page = focus_page if focus_expanded else 1
-    rows = focus.rows(shown, snap.assessment_date)
+    rows = focus.rows(items, snap.assessment_date)
     last = max(1, -(-len(rows) // size))
     pg, page_rows = report.paginate(rows, min(page, last), size)
-    totals = Counter(i.suggestions[0].rule for i in shown)
+    totals = Counter(i.suggestions[0].rule for i in items)
     return PrioritiesView(
         meta=report.meta(snap),
         record_count=sum(
             1 for r in (*snap.platforms, *snap.services) if team_id is None or r.team_id == team_id
         ),
         gaps=gaps.gap_counts(snap, team_id=team_id),
-        focus_all=focus_all,
         focus_expanded=focus_expanded,
         focus_kind=focus_kind,
-        focus_count=len(shown),
+        focus_count=len(items),
         focus_row_count=len(rows),
         focus_page=pg,
         focus_groups=focus.groups(page_rows, totals),

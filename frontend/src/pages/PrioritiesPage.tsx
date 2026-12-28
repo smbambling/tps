@@ -13,7 +13,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { useExpandedRows, usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
-const DEFAULTS = { team_id: '', focus_all: '', focus_page: '1', focus_expanded: '', focus_kind: '', focus_open: '' }
+const DEFAULTS = { team_id: '', focus_page: '1', focus_expanded: '', focus_kind: '', focus_open: '' }
 const KINDS: FocusKind[] = ['platform', 'service']
 
 /**
@@ -28,7 +28,6 @@ export function PrioritiesPage() {
   const q = usePriorities({
     team_id: state.team_id || undefined,
     focus_page: Number(state.focus_page) || 1,
-    focus_all: state.focus_all === '1',
     focus_expanded: state.focus_expanded === '1',
     focus_kind: kind,
   })
@@ -107,8 +106,6 @@ export function PrioritiesPage() {
             onToggle={toggle}
             page={data.focus_page}
             onPage={(n) => update({ focus_page: String(n) })}
-            showAll={state.focus_all === '1'}
-            onShowAll={(v) => update({ focus_all: v ? '1' : '', focus_page: '1' })}
             expanded={data.focus_expanded}
             onExpand={(v) => update({ focus_expanded: v ? '1' : '', focus_page: '1' })}
             kind={kind}

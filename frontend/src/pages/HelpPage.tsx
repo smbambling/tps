@@ -220,8 +220,9 @@ function WhereToFocus() {
         record, ten a page. A row shows the record's business criticality, Why (the rule's findings counted by kind, such
         as "2 past end", most severe first; hover a count for the versions and what to upgrade each to), the oldest support end with the months past
         or until it, and the record's other rules as small tags whose hover gives their facts. A rule with no findings
-        shows its facts in place of the counts. Facts only, never effort or staffing. The list pages show how many records have
-        a default suggestion and link to Priorities.
+        shows its facts in place of the counts. Facts only, never effort or staffing. Every rule is always on view. The list
+        pages show how many records match a rule and link to Priorities. Assessment gaps are not a rule here: Missing
+        data lists them.
       </p>
       <p>
         Kind, in the heading, narrows the table to platforms or services (All by default). The order stays the same; the
@@ -236,20 +237,14 @@ function WhereToFocus() {
         a row. The headings and group counts stay records; the first five and the pages count rows, and the footer
         gives both.
       </p>
-      <h3 className="font-medium">Shown by default</h3>
+      <h3 className="font-medium">The rules, in order</h3>
       <Terms
         items={[
           [label('FocusRule', 'critical_lifecycle'), 'High or Critical business criticality and a finding: support ended, EOL, support ends within 6 months, or Extended.'],
-          [label('FocusRule', 'likely_unsupported'), 'High or Critical, no lifecycle evidence, and the installed line has had no stable release for 12 months while a newer line exists. For other criticality it is under Show other rules.'],
-          [label('FocusRule', 'upgrade_work'), 'Moderate, Low or Not assessed, and the record\'s own software is past its support end or EOL, ends within 6 months, or is on a Likely unsupported line. The last group, ordered past end first, then ends soon, then Likely unsupported, each by the earliest end.'],
-        ]}
-      />
-      <h3 className="font-medium">Under Show other rules</h3>
-      <Terms
-        items={[
+          [label('FocusRule', 'likely_unsupported'), 'High or Critical, no lifecycle evidence, and the installed line has had no stable release for 12 months while a newer line exists. For other criticality it is Other upgrade work.'],
           [label('FocusRule', 'critical_resilience'), 'High or Critical with a single point of failure, or Observability None or Basic.'],
           [label('FocusRule', 'jira_strain'), '5 or more tickets with 50% or more unplanned, a single participant, or Documentation None or Basic.'],
-          [label('FocusRule', 'assessment_gap'), 'Business criticality Not assessed on a record with findings or 5 or more tickets, or High or Critical with other dimensions Not assessed.'],
+          [label('FocusRule', 'upgrade_work'), 'Moderate, Low or Not assessed, and the record\'s own software is past its support end or EOL, ends within 6 months, or is on a Likely unsupported line. The last group, ordered past end first, then ends soon, then Likely unsupported, each by the earliest end.'],
         ]}
       />
     </Section>

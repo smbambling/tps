@@ -41,14 +41,11 @@ def _item(
 ) -> FocusItem:
     first = FocusSuggestion(
         rule=rule,
-        default_visible=True,
         facts=facts or [FocusFact(code=F.BUSINESS_CRITICALITY, value=crit)],
         findings=[_finding()] if findings is None else findings,
     )
     others = [
-        FocusSuggestion(
-            rule=r, default_visible=True, facts=[FocusFact(code=F.TICKETS, value=v)], findings=[]
-        )
+        FocusSuggestion(rule=r, facts=[FocusFact(code=F.TICKETS, value=v)], findings=[])
         for r, v in tags
     ]
     return FocusItem(
@@ -182,3 +179,23 @@ def test_kind_services_shows_no_fold():
     v = priorities.priorities_view(s, team_id=None, focus_kind="service")
     assert v.focus_count == v.focus_row_count == 3
     assert all(r.members == [] for r in _rows(v))
+
+
+def test_folds_meet_resilience_tags_on_view():
+    """D-58: every rule is on view, so a resilience tag is in the fold key by default:
+    the same tag folds, a missing one keeps its own row."""
+    spof = {**CRIT, "single_point_of_failure": "yes"}
+    s = snap(
+        [
+            platform("a", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
+            platform("b", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
+            platform("c", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT),
+        ],
+        evidence=EV,
+    )
+    v = priorities.priorities_view(s, team_id=None)
+    assert [([m.item_id for m in r.members], [t.rule for t in r.tags]) for r in _rows(v)] == [
+        (["a", "b"], [R.CRITICAL_RESILIENCE]),
+        ([], []),
+    ]
+    assert (v.focus_count, v.focus_row_count) == (3, 2)

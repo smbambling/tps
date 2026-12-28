@@ -141,7 +141,6 @@ export const usePriorities = (p: PrioritiesParams) =>
       api<PrioritiesView>('/report/priorities', {
         query: {
           ...p,
-          focus_all: p.focus_all ? 'true' : undefined,
           focus_expanded: p.focus_expanded ? 'true' : undefined,
           focus_kind: p.focus_kind && p.focus_kind !== 'all' ? p.focus_kind : undefined,
         },

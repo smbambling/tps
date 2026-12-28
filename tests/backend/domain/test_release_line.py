@@ -150,16 +150,25 @@ def test_catalog_opt_out():
     assert _irrd(config=cfg).release_line_activity is None
 
 
-@pytest.mark.parametrize(("crit", "visible"), [("high", True), ("critical", True), ("low", False)])
-def test_where_to_focus_rule(crit, visible):
+@pytest.mark.parametrize(
+    ("crit", "rule"),
+    [
+        ("high", FocusRule.LIKELY_UNSUPPORTED),
+        ("critical", FocusRule.LIKELY_UNSUPPORTED),
+        ("low", FocusRule.UPGRADE_WORK),
+    ],
+)
+def test_where_to_focus_rule(crit, rule):
+    """D-58: Support unknown, release line likely unsupported is High+ only; below High the
+    line is Other upgrade work."""
     s = snap(
         [platform("a", [inst("i", "irrd", "4.2.7")], assessment={"business_criticality": crit})],
         products=PRODUCTS,
         evidence=EvidenceIndex(releases={"irrd": IRRD}),
     )
     items = focus.platform_focus(s.platforms, [], {})
-    sug = next(x for x in items[0].suggestions if x.rule == FocusRule.LIKELY_UNSUPPORTED)
-    assert sug.default_visible is visible
+    [sug] = items[0].suggestions
+    assert sug.rule == rule
     assert sug.facts[1].value == "IRRd 4.2.7: no 4.2 release in 14 months, newest line 4.5"
 
 

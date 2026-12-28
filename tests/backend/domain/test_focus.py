@@ -101,12 +101,11 @@ def fired(x: focus.FocusInput) -> dict[R, dict[F, str]]:
             ),
             {R.JIRA_STRAIN},
         ),
-        # 4. assessment_gap
-        (fx([FINDING], **FULL), {R.ASSESSMENT_GAP, R.UPGRADE_WORK}),
-        (fx(w=work(5), **FULL), {R.ASSESSMENT_GAP}),
-        (fx(w=work(4), **FULL), set()),
+        # Assessment incomplete is retired (D-58): Missing data owns assessment gaps.
+        (fx([FINDING], **FULL), {R.UPGRADE_WORK}),
+        (fx(w=work(5), **FULL), set()),
         (fx(), set()),
-        (fx(business_criticality="critical"), {R.ASSESSMENT_GAP}),
+        (fx(business_criticality="critical"), set()),
         (fx(business_criticality="moderate"), set()),
     ],
 )
@@ -115,10 +114,10 @@ def test_rule_triggers(case, expected):
 
 
 def test_other_upgrade_work_below_high_only_and_not_for_extended():
-    """D-56: shown by default; its findings are past end, EOL or ends soon (not Extended);
+    """D-56: its findings are past end, EOL or ends soon (not Extended);
     a Likely unsupported line alone cites the line."""
     [s] = focus.suggestions(fx([FINDING], business_criticality="low", **FULL))
-    assert (s.rule, s.default_visible, s.findings) == (R.UPGRADE_WORK, True, [FINDING])
+    assert (s.rule, s.findings) == (R.UPGRADE_WORK, [FINDING])
     assert {f.code for f in s.facts} == {F.BUSINESS_CRITICALITY}
     extended = FINDING.model_copy(update={"code": "extended", "support_ends_band": "green"})
     assert fired(fx([extended], business_criticality="low", **FULL)) == {}
@@ -126,9 +125,20 @@ def test_other_upgrade_work_below_high_only_and_not_for_extended():
     assert focus.RULE_ORDER[-1] == R.UPGRADE_WORK
 
 
+def test_rule_order_without_assessment_incomplete():
+    """D-58: five rules, every one on view."""
+    assert focus.RULE_ORDER == [
+        R.CRITICAL_LIFECYCLE,
+        R.LIKELY_UNSUPPORTED,
+        R.CRITICAL_RESILIENCE,
+        R.JIRA_STRAIN,
+        R.UPGRADE_WORK,
+    ]
+
+
 def test_not_assessed_never_counts_as_thin_or_yes():
     x = fx(w=work(5), business_criticality="critical")  # every other dimension Not assessed
-    assert set(fired(x)) == {R.ASSESSMENT_GAP}
+    assert set(fired(x)) == set()
 
 
 def test_facts_cite_only_what_triggered():
@@ -145,7 +155,6 @@ def test_facts_cite_only_what_triggered():
         R.CRITICAL_LIFECYCLE,
         R.CRITICAL_RESILIENCE,
         R.JIRA_STRAIN,
-        R.ASSESSMENT_GAP,
     ]
     assert got[R.CRITICAL_LIFECYCLE] == {F.BUSINESS_CRITICALITY: "Critical"}
     assert got[R.CRITICAL_RESILIENCE] == {
@@ -158,25 +167,13 @@ def test_facts_cite_only_what_triggered():
         F.PARTICIPANTS: "1",
         F.DOCUMENTATION_COVERAGE: "None",
     }
-    assert got[R.ASSESSMENT_GAP] == {
-        F.BUSINESS_CRITICALITY: "Critical",
-        F.NOT_ASSESSED: "Staff proficiency",
-    }
     s = focus.suggestions(x)
     assert s[0].findings == [FINDING]
-    assert [x.default_visible for x in s] == [True, False, False, False]
 
 
-def test_gap_lists_every_missing_dimension_and_trigger():
-    got = fired(fx([FINDING], w=work(6)))
-    assert got[R.ASSESSMENT_GAP] == {
-        F.NEEDS_ATTENTION: "1",
-        F.TICKETS: "6",
-        F.NOT_ASSESSED: (
-            "Business criticality, Observability, Documentation, "
-            "Staff proficiency, Single point of failure"
-        ),
-    }
+def test_criticality_not_assessed_with_findings_and_tickets_is_upgrade_work_only():
+    """D-58: no assessment rule; the record's findings are Other upgrade work."""
+    assert list(fired(fx([FINDING], w=work(6)))) == [R.UPGRADE_WORK]
 
 
 def test_order_by_rule_then_criticality_then_sort_key():
@@ -192,7 +189,7 @@ def test_order_by_rule_then_criticality_then_sort_key():
 
     later = (4, 0, date(9999, 12, 31), 1, "x")
     items = [
-        item("gap", [FINDING]),
+        item("upgrade", [FINDING]),
         item("resilience", business_criticality="critical", single_point_of_failure="yes"),
         item("high-life", [FINDING], business_criticality="high"),
         item("crit-life-late", [FINDING], key=later, business_criticality="critical"),
@@ -204,7 +201,7 @@ def test_order_by_rule_then_criticality_then_sort_key():
         "crit-life-late",
         "high-life",
         "resilience",
-        "gap",
+        "upgrade",
     ]
 
 
@@ -245,9 +242,10 @@ def views():
     return s
 
 
-def _items(s, *, team_id=None, kind=None, show_all=True):
-    shown = focus.shown(report.focus_items(s, team_id=team_id), show_all=show_all)
-    return [i for i in shown if kind is None or i.item_type == kind]
+def _items(s, *, team_id=None, kind=None):
+    return [
+        i for i in report.focus_items(s, team_id=team_id) if kind is None or i.item_type == kind
+    ]
 
 
 def test_services_view_counts_shared_profile_finding_once_and_uses_service_jira():
@@ -270,13 +268,19 @@ def test_platforms_view_uses_own_facts_and_team_filter():
     assert [i.item_id for i in _items(s, team_id="net", kind="platform")] == ["net-vm"]
 
 
-def test_shown_filters_to_default_rules_unless_show_all():
-    [d] = _items(views(), kind="service", show_all=False)
-    assert [x.rule for x in d.suggestions] == [R.CRITICAL_LIFECYCLE]
+def test_every_rule_on_view_resilience_and_jira_included():
+    """D-58: no "Show other rules"; resilience and Jira rows and tags are on view."""
+    [d] = _items(views(), kind="service")
+    assert [x.rule for x in d.suggestions] == [R.CRITICAL_LIFECYCLE, R.JIRA_STRAIN]
     h = expanded(views(), team_id=None)
-    assert not h.focus_all and h.focus_count == 2  # records: old-vm and irrd, defaults only
-    all_rules = expanded(views(), team_id=None, focus_all=True)
-    assert all_rules.focus_all and all_rules.focus_count == 3  # adds net-vm
+    assert h.focus_count == 3  # old-vm, irrd and net-vm (resilience)
+    assert report.home_focus_count(views(), team_id=None) == 3
+    rows = [r for g in h.focus_groups for r in g.rows]
+    assert [(r.item_id, r.rule, [t.rule for t in r.tags]) for r in rows] == [
+        ("old-vm", R.CRITICAL_LIFECYCLE, []),
+        ("irrd", R.CRITICAL_LIFECYCLE, [R.JIRA_STRAIN]),
+        ("net-vm", R.CRITICAL_RESILIENCE, []),
+    ]
 
 
 def _many(n: int, team_id: str, start: int = 0):

@@ -1,5 +1,5 @@
-"""'Where to focus' (D-18, D-28): deterministic rules that combine assessments,
-findings and Jira facts. Each suggestion cites the facts that
+"""'Where to focus' (D-18, D-28, D-58): deterministic rules that combine assessments,
+findings and Jira facts, every rule always on view. Each suggestion cites the facts that
 triggered it. Facts only (D-14): never effort, staffing or capacity.
 """
 
@@ -50,7 +50,6 @@ UNPLANNED_SHARE_PERCENT = 50
 HIGH_PLUS = (BusinessCriticality.CRITICAL, BusinessCriticality.HIGH)  # rank order
 THIN_OBSERVABILITY = {ObservabilityCoverage.NONE, ObservabilityCoverage.BASIC}
 THIN_DOCUMENTATION = {DocumentationCoverage.NONE, DocumentationCoverage.BASIC}
-DEFAULT_VISIBLE = {FocusRule.CRITICAL_LIFECYCLE, FocusRule.UPGRADE_WORK}
 # D-56: findings that are upgrade work (the Upgrades due record bands; Extended is not).
 UPGRADE_FINDINGS = {FindingCode.SUPPORT_ENDED, FindingCode.EOL, FindingCode.SUPPORT_ENDS_SOON}
 RULE_ORDER = list(FocusRule)
@@ -81,12 +80,9 @@ def _suggestion(
     rule: FocusRule,
     facts: list[FocusFact],
     findings: list[Finding] | None = None,
-    *,
-    visible: bool | None = None,
 ) -> FocusSuggestion:
     return FocusSuggestion(
         rule=rule,
-        default_visible=rule in DEFAULT_VISIBLE if visible is None else visible,
         facts=facts,
         findings=findings or [],
     )
@@ -150,9 +146,9 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
     if high and x.findings:
         out.append(_suggestion(FocusRule.CRITICAL_LIFECYCLE, [crit], x.findings))
 
-    # 1b. Support unknown, release line likely unsupported (D-36): inferred, so shown by
-    #     default only for High+ criticality.
-    if x.quiet_lines:
+    # 1b. Support unknown, release line likely unsupported (D-36): High+ only; below High
+    #     it is Other upgrade work (D-58).
+    if high and x.quiet_lines:
         out.append(
             _suggestion(
                 FocusRule.LIKELY_UNSUPPORTED,
@@ -163,7 +159,6 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
                         "; ".join(_line_fact(i, x.chart_names) for i in x.quiet_lines),
                     ),
                 ],
-                visible=high,
             )
         )
 
@@ -203,26 +198,7 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
                 )
             )
 
-    # 4. Assessment gaps that matter: unknown criticality on a record with findings
-    #    or tickets, or High+ criticality with other dimensions not assessed.
-    missing = not_assessed(a)
-    trigger: list[FocusFact] = []
-    if a.business_criticality == BusinessCriticality.NOT_ASSESSED:
-        if x.findings:
-            trigger.append(_fact(FocusFactCode.NEEDS_ATTENTION, str(len(x.findings))))
-        if tickets >= MIN_TICKETS:
-            trigger.append(_fact(FocusFactCode.TICKETS, str(tickets)))
-    elif high and missing:
-        trigger.append(crit)
-    if trigger:
-        out.append(
-            _suggestion(
-                FocusRule.ASSESSMENT_GAP,
-                [*trigger, _fact(FocusFactCode.NOT_ASSESSED, ", ".join(missing))],
-            )
-        )
-
-    # 5. Other upgrade work (D-56): below High, the record's own software is past its
+    # 4. Other upgrade work (D-56): below High, the record's own software is past its
     #    support end or EOL, ends within 6 months, or is on a Likely unsupported line. High+
     #    records with the same findings are under rules 1 and 1b.
     due = [f for f in x.findings if f.code in UPGRADE_FINDINGS]
@@ -263,7 +239,7 @@ def _upgrade_urgency(first: FocusSuggestion) -> tuple[int, date, int]:
 def _rank(
     first: FocusSuggestion, c: BusinessCriticality
 ) -> tuple[int, int, tuple[int, date, int], int]:
-    """A record's place by its first suggestion on view: rule order, then High+ criticality,
+    """A record's place by its first suggestion: rule order, then High+ criticality,
     then (Other upgrade work) urgency and the lower criticality."""
     return (
         RULE_ORDER.index(first.rule),
@@ -293,19 +269,6 @@ def focus(inputs: Iterable[FocusInput]) -> list[FocusItem]:
         )
         for x, s in scored
     ]
-
-
-def shown(items: Iterable[FocusItem], *, show_all: bool) -> list[FocusItem]:
-    """The suggestions on view: only `default_visible` ones unless "Show other rules" is
-    on; records left with none drop out."""
-    out: list[FocusItem] = []
-    for item in items:
-        kept = [s for s in item.suggestions if show_all or s.default_visible]
-        if kept:
-            out.append(item.model_copy(update={"suggestions": kept}))
-    # A hidden first rule no longer places the record (stable: the report order breaks ties).
-    out.sort(key=lambda i: _rank(i.suggestions[0], i.business_criticality))
-    return out
 
 
 # --- The compact table (D-51): rows grouped by their first rule ---

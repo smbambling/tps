@@ -202,7 +202,6 @@ class FocusRule(StrEnum):
     LIKELY_UNSUPPORTED = "likely_unsupported"
     CRITICAL_RESILIENCE = "critical_resilience"
     JIRA_STRAIN = "jira_strain"
-    ASSESSMENT_GAP = "assessment_gap"
     UPGRADE_WORK = "upgrade_work"  # D-56: below High, software past end, ending or quiet
 
 
@@ -216,8 +215,6 @@ class FocusFactCode(StrEnum):
     TICKETS = "tickets"
     UNPLANNED = "unplanned"
     PARTICIPANTS = "participants"
-    NEEDS_ATTENTION = "needs_attention"
-    NOT_ASSESSED = "not_assessed"
     RELEASE_LINE = "release_line"
 
 
@@ -348,7 +345,6 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "likely_unsupported": "Support unknown, release line likely unsupported",
         "critical_resilience": "Critical with a single point of failure or thin observability",
         "jira_strain": "Heavy Jira activity",
-        "assessment_gap": "Assessment incomplete",
         "upgrade_work": "Other upgrade work",
     },
     FocusFactCode: {
@@ -359,8 +355,6 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "tickets": "Tickets",
         "unplanned": "Unplanned",
         "participants": "Participants",
-        "needs_attention": "Findings",
-        "not_assessed": "Not assessed",
         "release_line": "Release line",
     },
     UpgradeBand: {

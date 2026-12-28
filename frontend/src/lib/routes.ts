@@ -22,11 +22,11 @@ export const PRIORITIES = '/priorities'
 
 /**
  * Priorities for a team (D-53), at Where to focus; empty values clear what Priorities had
- * stored. Show other rules, Show all and Kind are reset too: the counts that link here are
- * of the default suggestions across platforms and services (D-41, D-54).
+ * stored. Show all and Kind are reset too: the counts that link here are of every record
+ * with a rule across platforms and services (D-41, D-54, D-58).
  */
 export function prioritiesHref(team_id: string, hash = '#where-to-focus'): string {
-  return `${PRIORITIES}?${new URLSearchParams({ team_id, focus_all: '', focus_page: '', focus_expanded: '', focus_kind: '' })}${hash}`
+  return `${PRIORITIES}?${new URLSearchParams({ team_id, focus_page: '', focus_expanded: '', focus_kind: '' })}${hash}`
 }
 
 export type ListPage = 'platforms' | 'services' | 'software'

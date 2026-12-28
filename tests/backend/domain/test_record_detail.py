@@ -43,13 +43,13 @@ def test_product_detail_and_unknown_ids():
 
 def test_home_orders_focus_across_platforms_and_services():
     s = views()
-    h = expanded(s, team_id=None, focus_all=True)
+    h = expanded(s, team_id=None)
     assert [(i.item_type, i.item_id) for g in h.focus_groups for i in g.rows] == [
         ("platform", "old-vm"),  # one ordering across both record types
         ("service", "irrd"),
         ("platform", "net-vm"),  # critical_resilience ranks after critical_lifecycle
     ]
-    net = expanded(s, team_id="net", focus_all=True)
+    net = expanded(s, team_id="net")
     assert [i.item_id for g in net.focus_groups for i in g.rows] == ["net-vm"]
 
 

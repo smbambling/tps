@@ -145,7 +145,6 @@ def priorities_page(
     snap: SnapshotDep,
     team_id: TeamQ = None,
     focus_page: PageQ = 1,
-    focus_all: bool = False,
     focus_expanded: bool = False,
     focus_kind: FocusKind = "all",
 ) -> PrioritiesView:
@@ -154,7 +153,6 @@ def priorities_page(
         snap,
         team_id=team_id,
         focus_page=focus_page,
-        focus_all=focus_all,
         focus_expanded=focus_expanded,
         focus_kind=focus_kind,
     )

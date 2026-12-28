@@ -175,16 +175,10 @@ export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: strin
                 Records
               </th>
               <th scope="col" className={cn(TH, 'text-right')}>
-                <span className="inline-flex items-center gap-1.5">
-                  <StatusIcon tone="error" />
-                  EOL
-                </span>
+                EOL
               </th>
               <th scope="col" className={cn(TH, 'text-right')}>
-                <span className="inline-flex items-center gap-1.5">
-                  <StatusIcon tone="warning" />
-                  Ends soon
-                </span>
+                Ends soon
               </th>
               <th scope="col" className={cn(TH, 'w-[28%] text-right')}>
                 Unplanned, {range}
@@ -262,10 +256,7 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
             </th>
             {bands.map((b) => (
               <th key={b} scope="col" className={cn(TH, 'text-right')}>
-                <span className="inline-flex items-center gap-1.5">
-                  <StatusIcon tone={BAND_TONE[b]} />
-                  {label('SupportEndsBand', b)}
-                </span>
+                {label('SupportEndsBand', b)}
               </th>
             ))}
           </tr>

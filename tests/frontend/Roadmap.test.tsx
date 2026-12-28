@@ -78,7 +78,7 @@ test('Roadmap at a glance: Past end opens Where to focus on Priorities for the s
   renderApp('/')
   const glance = await screen.findByRole('region', { name: /^Roadmap at a glance/ })
   const past = within(glance).getByRole('link', { name: /^Past end: 10 records/ })
-  expect(past).toHaveAttribute('href', '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
+  expect(past).toHaveAttribute('href', '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
   expect(within(glance).getByRole('link', { name: /^Q2 2027: 1 record/ })).toHaveAttribute('href', '/priorities?team_id=ops#support-roadmap')
   await userEvent.click(past)
   expect(await screen.findByRole('region', { name: /^Where to focus/ })).toBeInTheDocument()

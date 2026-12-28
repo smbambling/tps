@@ -56,11 +56,11 @@ export const TOOLTIPS = {
     help: 'versions',
   },
   whereToFocus: {
-    text: 'Records grouped under the first rule that fires for them (High or Critical records with lifecycle risk, then other upgrade work below High), with platforms alike in rule, criticality, versions and tags sharing one row; never effort or staffing. Show other rules adds resilience, Jira and assessment rules.',
+    text: 'Records grouped under the first rule that fires for them, from High or Critical records with lifecycle risk through resilience and Jira activity to other upgrade work below High. Platforms alike in rule, criticality, versions and tags share one row; never effort or staffing.',
     help: 'where-to-focus',
   },
   focusCounts: {
-    text: 'Records with a default Where to focus suggestion on Priorities for this team, across platforms and services, whatever the filters or search.',
+    text: 'Records that match a Where to focus rule on Priorities for this team, across platforms and services, whatever the filters or search.',
   },
   focusWhy: {
     text: "The first rule's findings counted by kind, with the versions and what to upgrade to in the hover, then the record's other rules as tags.",
@@ -102,8 +102,7 @@ export const TOOLTIPS = {
     text: "Business criticality is Not assessed, so Where to focus cannot tell whether a finding matters. Set it on the record's Assessment tab.",
   },
   missingDimensions: {
-    text: 'High or Critical records with Observability, Documentation, Staff proficiency or Single point of failure Not assessed, as the Assessment incomplete rule names them.',
-    help: 'where-to-focus',
+    text: 'High or Critical records with Observability, Documentation, Staff proficiency or Single point of failure Not assessed. Set them on the record\'s Assessment tab.',
   },
   missingJira: {
     text: "No Jira component, so no ticket is attributed to the record and its completed work reads as none. Set it on the record's Details tab.",

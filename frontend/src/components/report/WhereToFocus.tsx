@@ -5,7 +5,6 @@ import { useLabels } from '@/api/queries'
 import type { FocusGroup, FocusKind, FocusMember, FocusRow, FocusTag, FocusWhy, Page } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { formatMonth, plural } from '@/lib/format'
 import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
@@ -16,7 +15,8 @@ import { TOOLTIPS } from './tooltips'
 
 /**
  * Where to focus on Priorities as a compact table (D-51, D-53, D-56): Record, Criticality, Why and
- * Oldest; upgrade work below High is its last group ("Other upgrade work"). The grouping by first rule, the Why counts and their hovers, the oldest end and
+ * Oldest; upgrade work below High is its last group ("Other upgrade work"); every rule is on
+ * view (D-58). The grouping by first rule, the Why counts and their hovers, the oldest end and
  * its months, the tags, the counts, the first five and the paging all come from domain/;
  * this only lays them out. The versions are named in the Why hovers (the Support roadmap,
  * M32, names them on the page).
@@ -37,8 +37,6 @@ export function WhereToFocus({
   onToggle,
   page,
   onPage,
-  showAll,
-  onShowAll,
   expanded,
   onExpand,
   kind,
@@ -56,8 +54,6 @@ export function WhereToFocus({
   onToggle: (id: string) => void
   page: Page
   onPage: (n: number) => void
-  showAll: boolean
-  onShowAll: (v: boolean) => void
   /** "Show all N": every record, paged at 10; otherwise the first five. */
   expanded: boolean
   onExpand: (v: boolean) => void
@@ -82,17 +78,9 @@ export function WhereToFocus({
           </span>
         </h2>
         <KindSwitch kind={kind} onKind={onKind} />
-        <label className="ml-auto inline-flex items-center gap-1.5 text-xs">
-          <Checkbox aria-label="Show other rules" checked={showAll} onCheckedChange={(c) => onShowAll(c === true)} />
-          Show other rules
-        </label>
       </div>
       {groups.length === 0 ? (
-        <p className="text-sm text-text-muted">
-          {showAll
-            ? `No ${NOUN[kind]} matches a rule.`
-            : `No ${NOUN[kind]} has a default suggestion. Show other rules lists the rest.`}
-        </p>
+        <p className="text-sm text-text-muted">No {NOUN[kind]} matches a rule.</p>
       ) : (
         <div className="@container">
           <table className="w-full table-fixed text-[13px]">

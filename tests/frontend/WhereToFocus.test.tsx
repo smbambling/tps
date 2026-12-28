@@ -47,7 +47,7 @@ const IRRD = row('IRRd', {
   oldest_end_date: '2015-10-08',
   oldest_months: 134,
 })
-const IRRD_ALL = { ...IRRD, tags: [{ rule: 'jira_strain', text: 'Tickets: 17; Documentation: Basic' }] }
+const IRRD_JIRA = { ...IRRD, tags: [{ rule: 'jira_strain', text: 'Tickets: 17; Documentation: Basic' }] }
 const RRDP = row('RRDP', {
   item_type: 'service',
   business_criticality: 'critical',
@@ -60,21 +60,19 @@ const RRDP = row('RRDP', {
   facts_text: 'Tickets: 10; Documentation: Basic',
 })
 
-/** The backend groups, filters by "Show other rules", cuts to five and pages; the mock answers like it. */
+/** The backend groups (every rule on view, D-58), cuts to five and pages; the mock answers like it. */
 function priorities(params: URLSearchParams) {
-  const all = params.get('focus_all') === 'true'
   const expanded = params.get('focus_expanded') === 'true'
   const page = expanded ? Number(params.get('focus_page') ?? 1) : 1
-  const records = [IRRD_ALL, ...LIFECYCLE].map((r) => (all ? r : { ...r, tags: [] }))
+  const records = [IRRD_JIRA, ...LIFECYCLE]
   const lifecycle = expanded ? (page === 1 ? records.slice(0, 10) : records.slice(10)) : records.slice(0, 5)
   const groups = [{ rule: 'critical_lifecycle', record_count: 12, rows: lifecycle }]
-  if (all && page === 2) groups.push({ rule: 'jira_strain', record_count: 1, rows: [RRDP] })
+  if (page === 2) groups.push({ rule: 'jira_strain', record_count: 1, rows: [RRDP] })
   return prioritiesView({
     meta: { ...META, teams: [{ team_id: 'ops', display_name: 'Ops' }] },
-    focus_all: all,
     focus_expanded: expanded,
-    focus_count: all ? 13 : 12,
-    focus_page: { page, page_size: expanded ? 10 : 5, total: all ? 13 : 12 },
+    focus_count: 13,
+    focus_page: { page, page_size: expanded ? 10 : 5, total: 13 },
     focus_groups: groups,
   })
 }
@@ -85,7 +83,7 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Priorities')
   expect(document.title).toBe('Priorities | TPS')
-  expect(screen.getByRole('heading', { name: /^Where to focus/ })).toHaveTextContent('12 records, most critical first')
+  expect(screen.getByRole('heading', { name: /^Where to focus/ })).toHaveTextContent('13 records, most critical first')
   // The rule is a group heading with its count, never repeated per row.
   const group = (await within(section).findByText('Critical with lifecycle risk')).closest('th')!
   expect(group).toHaveAttribute('scope', 'colgroup')
@@ -102,22 +100,20 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   expect(within(section).getByText('1 ends soon')).toBeInTheDocument()
   expect(within(section).getAllByLabelText(`${CENTOS}; ${DOCKER}`)).toHaveLength(4)
   expect(within(section).getAllByText('Jun 2024, 29 mo')).toHaveLength(4)
-  expect(section).toHaveTextContent('Showing the 5 most critical of 12 records')
+  expect(section).toHaveTextContent('Showing the 5 most critical of 13 records')
   expect(within(section).queryByRole('navigation', { name: 'Pagination' })).toBeNull()
 })
 
-test('Show all pages at ten, Show other rules adds tags and groups; both are kept in view state', async () => {
+test('Show all pages at ten; Jira tags and groups are on view without a toggle (D-58); kept in view state', async () => {
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
   renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
-  await userEvent.click(within(section).getByRole('button', { name: 'Show all 12' }))
+  await userEvent.click(within(section).getByRole('button', { name: 'Show all 13' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_expanded')).toBe('true')
   expect(await within(section).findAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(10)
-
-  await userEvent.click(within(section).getByRole('checkbox', { name: 'Show other rules' }))
-  expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_all')).toBe('true')
-  expect(await within(section).findByLabelText('Heavy Jira activity: Tickets: 17; Documentation: Basic')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: /^Where to focus/ })).toHaveTextContent('13 records')
+  expect(within(section).queryByRole('checkbox')).toBeNull()
+  expect(within(section).queryByText(/Show other rules/)).toBeNull()
+  expect(within(section).getByLabelText('Heavy Jira activity: Tickets: 17; Documentation: Basic')).toBeInTheDocument()
 
   await userEvent.click(within(section).getByRole('button', { name: 'Next' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_page')).toBe('2')
@@ -126,7 +122,6 @@ test('Show all pages at ten, Show other rules adds tags and groups; both are kep
   expect(within(section).getByText('Tickets: 10; Documentation: Basic')).toBeInTheDocument()
   expect(within(section).getByRole('row', { name: /RRDP/ })).toHaveTextContent('None')
   expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({
-    focus_all: '1',
     focus_page: '2',
     focus_expanded: '1',
   })
@@ -155,7 +150,7 @@ test('Kind narrows Where to focus in the backend, keeps the order, and is kept i
   expect(within(kind).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Platforms', 'Services'])
   expect(within(kind).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_kind')).toBeNull()
-  await userEvent.click(within(section).getByRole('button', { name: 'Show all 12' }))
+  await userEvent.click(within(section).getByRole('button', { name: 'Show all 13' }))
   await within(section).findAllByRole('row', { name: /^(vm\d+|IRRd)/ })
   await userEvent.click(within(kind).getByRole('button', { name: 'Services' }))
   const last = api.find('GET', '/report/priorities').at(-1)!.params
@@ -175,14 +170,14 @@ test('Kind from the URL; an empty Kind says which kind has nothing', async () =>
   renderApp('/priorities?focus_kind=platform')
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
   expect(within(section).getByRole('button', { name: 'Platforms' })).toHaveAttribute('aria-pressed', 'true')
-  expect(within(section).getByText(/No platform has a default suggestion/)).toBeInTheDocument()
+  expect(within(section).getByText('No platform matches a rule.')).toBeInTheDocument()
 })
 
 test('Where to focus says why it is empty', async () => {
   mockApi({ 'GET /report/priorities': () => prioritiesView() })
   renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
-  expect(within(section).getByText(/No record has a default suggestion/)).toBeInTheDocument()
+  expect(within(section).getByText('No record matches a rule.')).toBeInTheDocument()
   expect(within(section).queryByRole('button', { name: /Show all/ })).toBeNull()
 })
 
@@ -224,14 +219,22 @@ test('Priorities filters by team only, its own view state; changing it returns t
 test('a link from a list page or By team sets Priorities to its team, with the records it counted', async () => {
   sessionStorage.setItem('tps:view:priorities', JSON.stringify({ focus_all: '1', focus_page: '2', focus_expanded: '1', focus_kind: 'service' }))
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
-  renderApp('/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
+  renderApp('/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
   await screen.findByRole('region', { name: /^Where to focus/ })
   const last = api.find('GET', '/report/priorities').at(-1)!.params
   expect([last.get('team_id'), last.get('focus_page')]).toEqual(['ops', '1'])
   expect(last.get('focus_all')).toBeNull()
   expect(last.get('focus_expanded')).toBeNull()
   expect(last.get('focus_kind')).toBeNull()
-  expect(screen.getByRole('checkbox', { name: 'Show other rules' })).not.toBeChecked()
+})
+
+test('an old URL with focus_all loads and the parameter is never sent (D-58)', async () => {
+  const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
+  renderApp('/priorities?focus_all=1')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(within(section).getAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(5)
+  expect(api.find('GET', '/report/priorities').every((c) => c.params.get('focus_all') === null)).toBe(true)
+  expect(within(section).queryByRole('checkbox')).toBeNull()
 })
 
 const member = (id: string, oldest = '2024-06-30', months = 29) => ({

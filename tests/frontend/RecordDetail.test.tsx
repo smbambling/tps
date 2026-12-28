@@ -80,7 +80,6 @@ const SERVICE = {
   focus: [
     {
       rule: 'jira_strain',
-      default_visible: false,
       facts: [{ code: 'tickets', value: '5' }],
       findings: [],
     },

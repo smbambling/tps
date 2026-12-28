@@ -731,9 +731,9 @@ def focus_items(snap: ReportSnapshot, *, team_id: str | None) -> list[FocusItem]
 
 
 def home_focus_count(snap: ReportSnapshot, *, team_id: str | None) -> int:
-    """Records with a default suggestion for this team (D-51): the list pages' line to
-    Priorities, the same count as Where to focus's default view."""
-    return len(focus.shown(focus_items(snap, team_id=team_id), show_all=False))
+    """Records with any rule for this team (D-51, D-58): the list pages' line to
+    Priorities, the same count as Where to focus."""
+    return len(focus_items(snap, team_id=team_id))
 
 
 # --- Record detail pages (D-29) ---

@@ -69,7 +69,6 @@ class FocusFact(StrictModel):
 
 class FocusSuggestion(StrictModel):
     rule: FocusRule
-    default_visible: bool  # shown without "Show other rules" (D-28)
     facts: list[FocusFact]
     findings: list[Finding] = Field(default_factory=list)
 
@@ -571,7 +570,6 @@ class PrioritiesView(StrictModel):
     meta: SnapshotMeta
     record_count: int = Field(description="The team's platforms and services.")
     gaps: DataGaps
-    focus_all: bool = Field(description='"Show other rules": every rule, not only defaults.')
     focus_expanded: bool = Field(description='"Show all N": every record, paged at 10.')
     focus_kind: FocusKind = Field(description="Kind (D-54): platforms or services only.")
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")

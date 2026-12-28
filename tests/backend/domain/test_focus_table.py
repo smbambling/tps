@@ -31,8 +31,8 @@ OS = inst("os", "rhel", "7.9", is_os_layer=True)
 
 def dev_like():
     """9 High+ records with lifecycle risk (RHEL 7.9 on 5 platforms), one record with a
-    second, hidden rule (irrd: Heavy Jira activity) and gap-vm: Not assessed with RHEL 7.9,
-    Other upgrade work by default (D-56), Assessment incomplete under Show other rules."""
+    second rule (irrd: Heavy Jira activity) and gap-vm: Not assessed with RHEL 7.9, Other
+    upgrade work (D-56) and no assessment rule (D-58)."""
     vms = [
         platform("vm1", [OS, inst("db", "postgresql", "10.4")], assessment=HIGH),
         # A version each, so no two fold into one row (D-57).
@@ -80,9 +80,10 @@ def test_default_view_groups_nine_records_under_one_rule():
         ["RHEL 7.9"],
     )
     assert [w.text for w in gap.why] == ["1 past end"] and gap.facts_text is None
-    # Critical first, then High; each row has its criticality and no tags by default.
+    # Critical first, then High; only irrd has another rule as a tag (D-58: always on view).
     assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
-    assert all(r.tags == [] and r.facts_text is None for r in rows(v)[:9])
+    assert [r.item_id for r in rows(v)[:9] if r.tags] == ["irrd"]
+    assert all(r.facts_text is None for r in rows(v)[:9])
     rhel = [r for r in rows(v)[:9] if any(c.label.startswith("RHEL 7.") for c in r.chips)]
     assert len(rhel) == 5 and {r.business_criticality for r in rhel} == {"high"}
 
@@ -105,12 +106,13 @@ def test_chips_are_most_severe_then_earliest_with_the_sentence_and_oldest_end():
     assert irrd.chips[0].text == "PostgreSQL 10.4: Support ended (2022-11-10) on IRRD-SEA, IRRD-AMS"
 
 
-def test_show_other_rules_adds_tags_and_groups():
+def test_every_rule_on_view_gives_tags_and_groups():
+    """D-58: Jira tags without a toggle; Not assessed criticality is Other upgrade work only."""
     s = dev_like()
-    v = expanded(s, team_id=None, focus_all=True)
+    v = expanded(s, team_id=None)
     assert [(g.rule, g.record_count) for g in v.focus_groups] == [
         (R.CRITICAL_LIFECYCLE, 9),
-        (R.ASSESSMENT_GAP, 1),
+        (R.UPGRADE_WORK, 1),
     ]
     assert v.focus_count == 10
     irrd = next(r for r in rows(v) if r.item_id == "irrd")
@@ -118,10 +120,8 @@ def test_show_other_rules_adds_tags_and_groups():
         (R.JIRA_STRAIN, "Tickets: 5; Unplanned: 5 of 5 (100%); Participants: 1")
     ]
     [gap] = v.focus_groups[1].rows
-    assert gap.item_id == "gap-vm" and gap.chips == [] and gap.oldest_end_date is None
-    assert gap.facts_text is not None and gap.facts_text.startswith("Findings: 1; Not assessed: ")
-    # Other upgrade work is its tag (D-56).
-    assert [t.rule for t in gap.tags] == [R.UPGRADE_WORK]
+    assert gap.item_id == "gap-vm" and [c.label for c in gap.chips] == ["RHEL 7.9"]
+    assert gap.facts_text is None and gap.tags == []
     # Where to focus's "Why": the first rule's findings counted by kind (D-53).
     vm1 = next(r for r in rows(v) if r.item_id == "vm1")
     assert [(w.code, w.text, w.support_ends_band) for w in vm1.why] == [
@@ -129,7 +129,7 @@ def test_show_other_rules_adds_tags_and_groups():
     ]
     # The hover adds each version's upgrade target (D-54).
     assert vm1.why[0].versions == [f"{c.text}, no newer release known" for c in vm1.chips]
-    assert gap.why == []
+    assert [w.text for w in gap.why] == ["1 past end"]
 
 
 def test_paging_at_ten_keeps_group_totals_across_pages():
@@ -169,7 +169,6 @@ def test_a_future_end_counts_months_until_it():
         suggestions=[
             FocusSuggestion(
                 rule=R.CRITICAL_LIFECYCLE,
-                default_visible=True,
                 facts=[FocusFact(code=F.BUSINESS_CRITICALITY, value="Critical")],
                 findings=[f],
             )
