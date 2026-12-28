@@ -1,6 +1,6 @@
-"""Summary, the leadership view (D-46, D-53): pure, every number a count or a date.
+"""Summary, the leadership view (D-46, D-53, D-55): pure, every number a count or a date.
 
-Headline (D-48), summary line, Roadmap at a glance (`domain/support_roadmap.py`),
+Roadmap at a glance (`domain/support_roadmap.py`),
 Unplanned work and By team (tickets of the latest three-month group), Risk by criticality
 (records by business criticality and support-ends band) and Customer-facing exposure
 (services marked customer-facing, their own software beside their hosts'). Where to
@@ -12,16 +12,14 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Literal, NamedTuple
 
-from tps.domain import focus, report, support_roadmap
+from tps.domain import report, support_roadmap
 from tps.domain.report import version_name
 from tps.domain.work_months import latest_groups, tickets_in_window
 from tps.schemas.common import (
     BusinessCriticality,
     CustomerFacing,
-    FocusRule,
     SummaryStatus,
     SupportEndsBand,
-    label,
 )
 from tps.schemas.inventory import UNASSIGNED_TEAM_ID
 from tps.schemas.report import (
@@ -29,8 +27,6 @@ from tps.schemas.report import (
     ExposureHost,
     ExposureRow,
     ExposureVersion,
-    FocusItem,
-    HomeHeadline,
     HomeStatusCount,
     HomeSummary,
     HomeView,
@@ -317,48 +313,6 @@ def customer_facing(
     )
 
 
-# --- Headline (D-48) ---
-
-# What the top rule says about a record; both default rules fire only for High+ records
-# (D-28, D-36), so the headline says "critical" as the rule's label does.
-_RULE_WORDS: dict[FocusRule, tuple[str, str]] = {
-    FocusRule.CRITICAL_LIFECYCLE: ("has lifecycle risk", "have lifecycle risk"),
-    FocusRule.LIKELY_UNSUPPORTED: (
-        "may run an unsupported release line",
-        "may run an unsupported release line",
-    ),
-}
-_RULE_SHORT: dict[FocusRule, str] = {
-    FocusRule.CRITICAL_LIFECYCLE: "lifecycle risk",
-    FocusRule.LIKELY_UNSUPPORTED: "a likely unsupported release line",
-}
-
-
-def _records_phrase(n: int) -> str:
-    return f"{n} critical record" if n == 1 else f"{n} critical records"
-
-
-def headline(items: Sequence[FocusItem]) -> HomeHeadline | None:
-    """Records with a default suggestion, worded by the first rule (rule order) among
-    them: "5 critical records have lifecycle risk"; when not all share it, "6 critical
-    records need attention, 5 with lifecycle risk". None when no record has one."""
-    shown = focus.shown(items, show_all=False)
-    if not shown:
-        return None
-    rules = {s.rule for i in shown for s in i.suggestions}
-    top = min(rules, key=focus.RULE_ORDER.index)
-    with_top = sum(1 for i in shown if any(s.rule == top for s in i.suggestions))
-    n = len(shown)
-    one, many = _RULE_WORDS.get(top, ("needs attention", "need attention"))
-    if with_top == n:
-        text = f"{_records_phrase(n)} {one if n == 1 else many}"
-    else:
-        short = _RULE_SHORT.get(top, label(top).lower())
-        verb = "needs" if n == 1 else "need"
-        text = f"{_records_phrase(n)} {verb} attention, {with_top} with {short}"
-    return HomeHeadline(record_count=n, rule=top, rule_count=with_top, text=text)
-
-
 # --- The view ---
 
 
@@ -374,7 +328,6 @@ def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
     where = placed(platforms, services)
     return HomeView(
         meta=report.meta(snap),
-        headline=headline(report.focus_items(snap, team_id=team_id)),
         summary=summary(platforms, services, where),
         risk_by_criticality=risk_by_criticality(platforms, services),
         glance=support_roadmap.glance(snap, team_id=team_id),

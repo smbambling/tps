@@ -5,33 +5,29 @@ import { homeView, mockApi, renderApp } from './helpers'
 
 beforeEach(() => sessionStorage.clear())
 
-/** Labels load with the page; the summary line's EOL link needs them. */
-const ready = () => screen.findByRole('link', { name: /^9 EOL/ })
+/** Labels load with the page; Risk by criticality's head needs them. */
+const ready = () => screen.findByRole('columnheader', { name: /Supported/ })
 
-test('Summary opens with the summary line, not the four cards; each number links to its list page, filtered (D-47)', async () => {
-  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
+test('Summary opens with Roadmap at a glance: no headline, summary line or cards (D-46, D-53, D-55)', async () => {
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
-  const eol = await screen.findByRole('link', { name: '9 EOL: 7 platforms, 2 services' })
+  await ready()
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Summary')
   expect(document.title).toBe('Summary | TPS')
-  // The search and page are cleared so the list holds what Summary counted.
-  expect(eol).toHaveAttribute('href', '/platforms?status=red&team_id=ops&q=&page=&criticality=&software=&version=')
-  // Unknown is only a service here, so it opens the Services page.
-  expect(screen.getByRole('link', { name: '1 Unknown: 0 platforms, 1 service' })).toHaveAttribute(
-    'href',
-    '/services?status=gray&team_id=ops&q=&page=&criticality=&software=&version=',
-  )
-  expect(eol.parentElement).toHaveTextContent('of 11 records (8 platforms, 3 services)')
-  expect(screen.getByText(/installations have support dates/)).toHaveTextContent('16 of 20 installations have support dates')
+  const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))
+  expect(regions[0]).toBe('home-glance')
+  // D-55: no headline link to Where to focus, no summary line (or its Missing data link).
+  expect(screen.queryByRole('link', { name: /critical record/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /^9 EOL/ })).toBeNull()
+  expect(screen.queryByText(/installations have support dates/)).toBeNull()
   // D-46: no summary cards and no Needs attention on Summary; D-53: Where to focus is on Priorities.
   expect(screen.queryByRole('link', { name: /^EOL: \d+ of \d+/ })).toBeNull()
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
-  expect(screen.queryByRole('region', { name: /where to focus/i })).toBeNull()
+  expect(screen.queryByRole('region', { name: /^Where to focus/ })).toBeNull()
   expect(screen.queryByRole('region', { name: /completed work by month/i })).toBeNull()
 })
 
-test('Roadmap at a glance: past end, four quarters and later, each tile a link to the Support roadmap (D-53)', async () => {
+test('Roadmap at a glance: past end, four quarters and later, Past end opens Where to focus, the quarters the Support roadmap (D-53, D-56)', async () => {
   sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
@@ -47,7 +43,8 @@ test('Roadmap at a glance: past end, four quarters and later, each tile a link t
     '2028+0No support ends',
   ])
   const past = within(panel).getByRole('link', { name: 'Past end: 10 records (8 platforms, 2 services). 2 versions' })
-  expect(past).toHaveAttribute('href', '/priorities?team_id=ops#support-roadmap')
+  // D-56: Past end opens Where to focus; the quarters the Support roadmap.
+  expect(past).toHaveAttribute('href', '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
   expect(within(tiles[0]).getByText('10')).toHaveClass('text-error')
   expect(within(tiles[2]).getByText('1')).toHaveClass('text-warning')
   expect(within(panel).getByRole('link', { name: 'Support roadmap on Priorities' })).toHaveAttribute(
@@ -125,33 +122,6 @@ test('empty states: nothing yet, no matches for a team, failed with Retry', asyn
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
 })
 
-test('the headline sits above the summary line, links to Where to focus on Priorities and is hidden at 0 (D-48, D-53)', async () => {
-  mockApi({
-    'GET /report/home': () =>
-      homeView({
-        headline: { record_count: 5, rule: 'critical_lifecycle', rule_count: 5, text: '5 critical records have lifecycle risk' },
-      }),
-  })
-  const { unmount } = renderApp('/')
-  const link = await screen.findByRole('link', { name: '5 critical records have lifecycle risk' })
-  expect(link).toHaveAttribute('href', '/priorities?team_id=&focus_all=&focus_page=&focus_expanded=#where-to-focus')
-  // Above the summary line.
-  const eol = await ready()
-  expect(link.compareDocumentPosition(eol) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  unmount()
-  mockApi({ 'GET /report/home': () => homeView({ headline: null }) })
-  renderApp('/')
-  await ready()
-  expect(screen.queryByRole('link', { name: /critical record/ })).toBeNull()
-})
-
-test('"N of M installations have support dates" links to Missing data (D-48)', async () => {
-  mockApi({ 'GET /report/home': () => homeView() })
-  renderApp('/')
-  await ready()
-  expect(screen.getByRole('link', { name: '16 of 20 installations have support dates' })).toHaveAttribute('href', '/missing-data')
-})
-
 test('Risk by criticality counts records by criticality and band; each count opens the list filtered (D-53)', async () => {
   sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
   mockApi({ 'GET /report/home': () => homeView() })
@@ -170,15 +140,15 @@ test('Risk by criticality counts records by criticality and band; each count ope
   // A mixed cell opens Platforms (as the summary line does); its name gives both counts.
   expect(within(panel).getByRole('link', { name: '2 Critical EOL: 1 platform, 1 service' })).toHaveAttribute(
     'href',
-    '/platforms?status=red&team_id=ops&q=&page=&criticality=critical&software=&version=',
+    '/platforms?status=red&team_id=ops&q=&page=&criticality=critical&software=&version=&upgrades=',
   )
   expect(within(panel).getByRole('link', { name: '1 Critical Unknown: 0 platforms, 1 service' })).toHaveAttribute(
     'href',
-    '/services?status=gray&team_id=ops&q=&page=&criticality=critical&software=&version=',
+    '/services?status=gray&team_id=ops&q=&page=&criticality=critical&software=&version=&upgrades=',
   )
   expect(within(panel).getByRole('link', { name: '1 Moderate Supported: 1 platform, 0 services' })).toHaveAttribute(
     'href',
-    '/platforms?status=green&team_id=ops&q=&page=&criticality=moderate&software=&version=',
+    '/platforms?status=green&team_id=ops&q=&page=&criticality=moderate&software=&version=&upgrades=',
   )
   // Zero is muted text, never a link.
   expect(within(rows[3]).queryByRole('link')).toBeNull()
@@ -224,7 +194,7 @@ test('By team: each team opens Priorities for it; Unassigned names its records w
   ])
   expect(within(panel).getByRole('link', { name: /^Ops: 8 records, 7 EOL, 1 Ends soon/ })).toHaveAttribute(
     'href',
-    '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=#where-to-focus',
+    '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=&focus_kind=#where-to-focus',
   )
   expect(within(rows[0]).getByText('7')).toHaveClass('text-error')
   expect(within(rows[1]).getAllByText('0')[0]).toHaveClass('text-text-muted')

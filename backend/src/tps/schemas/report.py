@@ -16,7 +16,6 @@ from .common import (
     SummaryStatus,
     SupportEndRule,
     SupportEndsBand,
-    UpgradeBand,
     WorkFilter,
 )
 from .snapshot import (
@@ -48,6 +47,9 @@ class Finding(StrictModel):
     support_ends_band: SupportEndsBand
     support_end_date: date | None
     support_end_rule: SupportEndRule | None
+    update_to: str | None = Field(default=None, description="The confirmed update (D-39).")
+    update_basis: Literal["upstream", "chart"] = "upstream"
+    chart_version: str | None = None
     instance_ids: list[str] = Field(default_factory=list)  # Services tab
     instance_names: list[str] = Field(default_factory=list)  # display names, same order
     installation_count: int = 1  # Software tab
@@ -180,6 +182,9 @@ class PlatformsView(StrictModel):
     status: SummaryStatus | None = None
     criticality: BusinessCriticality | None = None
     software: SoftwareFilter | None = None
+    upgrades: bool = Field(
+        default=False, description="Upgrades due only (D-54): records with upgrade work."
+    )
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -201,6 +206,9 @@ class ServicesView(StrictModel):
     status: SummaryStatus | None = None
     criticality: BusinessCriticality | None = None
     software: SoftwareFilter | None = None
+    upgrades: bool = Field(
+        default=False, description="Upgrades due only (D-54): records with upgrade work."
+    )
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -357,8 +365,9 @@ class RoadmapQuarter(StrictModel):
 
 
 class RoadmapRow(StrictModel):
-    """One Support roadmap row (D-53): a service (its own software), or the platforms
-    grouped by their OS layer or orchestration product (their own software only)."""
+    """One Support roadmap row (D-53, D-54): a service (its own software), or the platforms
+    grouped by their OS layer or orchestration product (their own software only). Support
+    ends ahead only; past-end software is in Upgrades due."""
 
     kind: Literal["service", "os", "orchestration", "other"]
     key: str = Field(description="Service ID, product ID, or `other`.")
@@ -367,14 +376,9 @@ class RoadmapRow(StrictModel):
         default=None, description="Service rows only."
     )
     records: list[RecordRef] = Field(description="The row's records (platform rows: platforms).")
-    past_end_count: int = Field(
-        description="Service rows: versions past end. Platform rows: platforms with any."
-    )
-    oldest_months_past_end: int | None
     no_date_count: int = Field(
         description="Service rows: versions with no support date. Platform rows: platforms."
     )
-    past_end: list[RoadmapVersion] = Field(description="Versions past end, oldest first.")
     quarters: list[list[RoadmapVersion]] = Field(
         description="Per quarter of `SupportRoadmap.quarters`: versions ending in it, by date."
     )
@@ -382,8 +386,8 @@ class RoadmapRow(StrictModel):
 
 
 class SupportRoadmap(StrictModel):
-    """Support roadmap (D-53): where software past its end sits, and which support ends
-    fall in the next four calendar quarters. Dates and counts only."""
+    """Support roadmap (D-53, D-54): which support ends fall in the next four calendar
+    quarters and later; rows with no support end ahead are left out. Dates and counts."""
 
     quarters: list[RoadmapQuarter] = Field(
         description="The four calendar quarters after the assessment date's quarter; the "
@@ -394,8 +398,8 @@ class SupportRoadmap(StrictModel):
     platforms: list[RoadmapRow] = Field(
         description="OS layer groups, orchestration groups, then Other platforms."
     )
-    platform_count: int
-    service_count: int
+    platform_count: int = Field(description="Platforms in any row.")
+    service_count: int = Field(description="Services with a row.")
 
 
 class GlanceTile(StrictModel):
@@ -457,16 +461,6 @@ class CustomerFacingExposure(StrictModel):
     not_assessed_count: int = Field(description="Of those, Customer-facing Not assessed.")
 
 
-class HomeHeadline(StrictModel):
-    """Overview's headline (D-48): records with a default Where to focus suggestion,
-    worded by the top rule, e.g. "5 critical records have lifecycle risk"."""
-
-    record_count: int
-    rule: FocusRule = Field(description="The first rule in rule order among those records.")
-    rule_count: int = Field(description="Of those records, how many the top rule fires for.")
-    text: str
-
-
 class RiskCell(StrictModel):
     """Records of one criticality in one support-ends band (D-53)."""
 
@@ -516,13 +510,10 @@ class UnplannedWork(StrictModel):
 
 
 class HomeView(StrictModel):
-    """Summary (D-53): headline, summary line, Roadmap at a glance, Unplanned work, By team,
-    Risk by criticality and Customer-facing exposure."""
+    """Summary (D-53, D-55): Roadmap at a glance, Unplanned work, By team, Risk by
+    criticality and Customer-facing exposure; `summary` holds the record counts."""
 
     meta: SnapshotMeta
-    headline: HomeHeadline | None = Field(
-        description="None when no record has a default suggestion."
-    )
     summary: HomeSummary
     risk_by_criticality: list[RiskRow] = Field(
         description="Critical, High, Moderate, Low, then Not assessed; records by band."
@@ -547,63 +538,30 @@ class DataGaps(StrictModel):
     total: int
 
 
-class UpgradeRow(StrictModel):
-    """One installed product version that needs upgrade work (Upgrades due, D-53): its
-    band, the records it affects (each installation once, a shared software set once) and
-    the update target. Facts from the evaluated installations; nothing new is ranked."""
-
-    band: UpgradeBand
-    product_id: str
-    product_display_name: str
-    version: str | None = Field(description="As recorded.")
-    lifecycle_status: LifecycleStatus
-    support_ends_band: SupportEndsBand
-    support_end_date: date | None
-    months: int | None = Field(
-        description="Full calendar months past the support end, or until it; None undated."
-    )
-    release_line_chip: str | None = Field(
-        default=None, description='Likely unsupported (D-36): "4.2 line: no release in 14 months".'
-    )
-    update_to: str | None = Field(description="The confirmed update target (D-39), if any.")
-    update_to_url: str | None = Field(description="Its release page (D-49).")
-    update_basis: Literal["upstream", "chart"] = "upstream"
-    chart_version: str | None = None
-    business_criticality: BusinessCriticality = Field(
-        description="The most critical record it affects (the order's tie-break)."
-    )
-    installation_count: int
-    records: list[RecordRef]
-
-
-class UpgradeGroup(StrictModel):
-    band: UpgradeBand
-    count: int = Field(description="Versions in the band, shown or not.")
-    rows: list[UpgradeRow]
-
-
-class UpgradesDue(StrictModel):
-    """Priorities' Upgrades due (D-53): the first versions, grouped by band, and the total;
-    the Software page's Upgrades due filter lists the same installations."""
-
-    count: int = Field(description="Versions that need upgrade work.")
-    groups: list[UpgradeGroup] = Field(description="The first 5 versions, by band.")
+FocusKind = Literal["all", "platform", "service"]
 
 
 class PrioritiesView(StrictModel):
-    """Priorities (D-53): the data gaps line and Where to focus (first 5 records, or
-    every record paged at 10 with `focus_expanded`)."""
+    """Priorities (D-53, D-54, D-56): the data gaps line, the Support roadmap and Where to
+    focus (first 5 records, or every record paged at 10 with `focus_expanded`, narrowed by
+    `focus_kind`; upgrade work below High is its last group)."""
 
     meta: SnapshotMeta
     record_count: int = Field(description="The team's platforms and services.")
     gaps: DataGaps
     focus_all: bool = Field(description='"Show other rules": every rule, not only defaults.')
     focus_expanded: bool = Field(description='"Show all N": every record, paged at 10.')
+    focus_kind: FocusKind = Field(description="Kind (D-54): platforms or services only.")
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")
     focus_page: Page = Field(description="Paging over records in Where to focus.")
     focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
     roadmap: SupportRoadmap
-    upgrades: UpgradesDue
+    upgrade_platform_count: int = Field(
+        description="Platforms with upgrade work (the list's Upgrades due filter), any rule."
+    )
+    upgrade_service_count: int = Field(
+        description="Services with upgrade work (the list's Upgrades due filter), any rule."
+    )
 
 
 # --- Record detail pages (D-29): one record with everything already computed. ---

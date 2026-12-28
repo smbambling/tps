@@ -2,32 +2,35 @@ import { useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router'
 
 import { usePriorities } from '@/api/queries'
+import type { FocusKind } from '@/api/types'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
 import { DataGapsLine } from '@/components/report/home'
 import { SupportRoadmapPanel } from '@/components/report/roadmap'
-import { UpgradesDuePanel } from '@/components/report/upgrades'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
-const DEFAULTS = { team_id: '', focus_all: '', focus_page: '1', focus_expanded: '' }
+const DEFAULTS = { team_id: '', focus_all: '', focus_page: '1', focus_expanded: '', focus_kind: '' }
+const KINDS: FocusKind[] = ['platform', 'service']
 
 /**
- * Priorities (D-53): what to fix first, and how. The data gaps line, the Support roadmap, then Where
- * to focus (the first five records, "Show all N" for the rest, paged at ten), then Upgrades due (the
- * first five versions, "All N upgrades on Software"). Every number comes from `GET /report/priorities`
- * (domain/priorities.py).
+ * Priorities (D-53, D-54, D-56): what to fix first, and how. The data gaps line, the Support roadmap
+ * (support ends ahead), then Where to focus (the first five records, "Show all N" for the rest, paged
+ * at ten, narrowed by Kind; upgrade work below High is its last group, with links to the list pages'
+ * Upgrades due filter). Every number comes from `GET /report/priorities` (domain/priorities.py).
  */
 export function PrioritiesPage() {
   const [state, update] = usePreservedViewState('priorities', DEFAULTS)
+  const kind: FocusKind = KINDS.includes(state.focus_kind as FocusKind) ? (state.focus_kind as FocusKind) : 'all'
   const q = usePriorities({
     team_id: state.team_id || undefined,
     focus_page: Number(state.focus_page) || 1,
     focus_all: state.focus_all === '1',
     focus_expanded: state.focus_expanded === '1',
+    focus_kind: kind,
   })
   const data = q.data
   const teams = data?.meta.teams ?? []
@@ -104,15 +107,18 @@ export function PrioritiesPage() {
             onShowAll={(v) => update({ focus_all: v ? '1' : '', focus_page: '1' })}
             expanded={data.focus_expanded}
             onExpand={(v) => update({ focus_expanded: v ? '1' : '', focus_page: '1' })}
+            kind={kind}
+            onKind={(k) => update({ focus_kind: k === 'all' ? '' : k, focus_page: '1' })}
+            upgrades={{ platforms: data.upgrade_platform_count, services: data.upgrade_service_count }}
+            team_id={state.team_id}
           />
-          <UpgradesDuePanel data={data.upgrades} team_id={state.team_id} />
         </>
       )}
     </div>
   )
 }
 
-/** Summary's headline lands on `#where-to-focus`, its glance tiles on `#support-roadmap`: scroll there once loaded. */
+/** Links land on `#where-to-focus` (list pages, By team, the glance's Past end), the quarter tiles on `#support-roadmap`: scroll there once loaded. */
 function useHashScroll(ready: boolean) {
   const { hash, key } = useLocation()
   const done = useRef('')

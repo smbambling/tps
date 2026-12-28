@@ -1,6 +1,5 @@
-"""Upgrades due (D-53): domain/upgrades.py and the Software page's filter for it."""
-
-from datetime import date
+"""Upgrades due (D-53, D-54, D-56): domain/upgrades.py, the list filters, and upgrade work
+in Where to focus."""
 
 from report_fixtures import PRODUCTS, inst, platform, product, release, service, snap
 from test_release_line import IRRD
@@ -58,57 +57,60 @@ def _snap():
     )
 
 
-def _rows(rows):
-    return [(r.band, r.product_display_name, r.version) for r in rows]
+def _focus(v):
+    return [(r.item_id, r.rule) for g in v.focus_groups for r in g.rows]
 
 
-def test_bands_and_order():
-    rows = upgrades.upgrade_rows(_snap(), team_id=None)
-    assert _rows(rows) == [
-        # Past end: the earliest end first, then the most critical record, undated last.
-        ("past_end", "PostgreSQL", "10.4"),
-        ("past_end", "RHEL", "7.9"),  # a Critical record
-        ("past_end", "RHEL", "7.6"),  # Low only: same end, after 7.9
-        ("past_end", "nginx", "1.20.1"),  # EOL phase, no date
-        ("ends_soon", "RHEL", "8.10"),
-        ("likely_unsupported", "IRRd", "4.2.7"),
-        ("update", "PostgreSQL", "15.2"),
+def test_where_to_focus_holds_upgrade_work_below_high_as_its_last_group():
+    """D-56: High+ records with lifecycle risk first; below High, past end, ends soon and
+    Likely unsupported are Other upgrade work; a newer release alone (billing) is not.
+    No inheritance: billing's hosts and irrd's host count for themselves only."""
+    v = priorities.priorities_view(_snap(), team_id=None, focus_expanded=True)
+    # Past end by earliest end, then ends soon, then Likely unsupported (D-56).
+    assert _focus(v) == [
+        ("old", "critical_lifecycle"),
+        ("pg10", "upgrade_work"),
+        ("old2", "upgrade_work"),
+        ("old3", "upgrade_work"),
+        ("web", "upgrade_work"),  # EOL, no date: last of past end
+        ("soon", "upgrade_work"),
+        ("irrd", "upgrade_work"),  # a Likely unsupported line only
     ]
-    pg10, rhel79, _, nginx, soon, irrd, pg15 = rows
-    assert (pg10.support_end_date, pg10.months) == (date(2022, 11, 10), 42)
-    assert (nginx.lifecycle_status, nginx.support_end_date, nginx.months) == ("eol", None, None)
-    assert (soon.support_ends_band, soon.months) == ("amber", 3)
-    assert irrd.release_line_chip == "4.2 line: no release in 14 months"
-    assert (pg15.update_to, pg15.update_to_url) == ("15.20", "https://gh/pg/15.20")
-    assert pg15.business_criticality == "high"
-    # "v7.9" and "7.9" are one version, on two records of two teams.
-    assert [r.record_id for r in rhel79.records] == ["old", "old3"]
-    assert rhel79.business_criticality == "critical"
+    irrd = next(r for g in v.focus_groups for r in g.rows if r.item_id == "irrd")
+    assert irrd.chips == [] and irrd.facts_text is not None and "4.2" in irrd.facts_text
+    # The list filter counts every record with upgrade work, whatever its rule.
+    assert (v.upgrade_platform_count, v.upgrade_service_count) == (6, 1)
 
 
-def test_a_shared_software_set_counts_once_and_hosts_never_count():
-    rows = upgrades.upgrade_rows(_snap(), team_id=None)
-    pg15 = next(r for r in rows if r.version == "15.2")
-    # billing-1 and billing-2 share the set: one installation, one record.
-    assert (pg15.installation_count, [r.record_id for r in pg15.records]) == (1, ["billing"])
-    # billing's hosts run RHEL 7.9 and 8.10: those rows name platforms only.
-    rhel = [r for row in rows if row.product_id == "rhel" for r in row.records]
-    assert all(r.kind == "platform" for r in rhel)
+def test_where_to_focus_why_names_the_upgrade_targets():
+    s = snap(
+        [platform("db", [inst("db", "postgresql", "10.4")], assessment=CRIT)],
+        [service("b", {"p": [inst("db", "postgresql", "15.2")]}, [("b-1", "db", "p")])],
+        evidence=EVD,
+    )
+    [why] = priorities.priorities_view(s, team_id=None).focus_groups[0].rows[0].why
+    assert why.versions == ["PostgreSQL 10.4: Support ended (2022-11-10), upgrade to 15.20"]
 
 
-def test_team_filter():
-    rows = upgrades.upgrade_rows(_snap(), team_id="net")
-    assert _rows(rows) == [("past_end", "RHEL", "v7.9")]
-    assert rows[0].business_criticality == "low"
-
-
-def test_priorities_shows_the_first_five_by_band_with_the_total():
-    u = priorities.priorities_view(_snap(), team_id=None).upgrades
-    assert u.count == 7
-    assert [(g.band, g.count, len(g.rows)) for g in u.groups] == [
-        ("past_end", 4, 4),
-        ("ends_soon", 1, 1),
-    ]
+def test_list_filter_on_platforms_and_services():
+    s = _snap()
+    due = upgrades.is_record_due
+    v = report.platforms_view(s, team_id=None, page=1, page_size=50, due=due)
+    assert v.upgrades and {p.platform_id for p in v.rows} == {
+        "old",
+        "old2",
+        "old3",
+        "pg10",
+        "soon",
+        "web",
+    }
+    v = report.services_view(s, team_id=None, page=1, page_size=50, due=due)
+    # billing only has a newer release; its hosts' software never counts (D-54).
+    assert v.upgrades and [x.service_id for x in v.rows] == ["irrd"]
+    full = report.services_view(s, team_id=None, page=1, page_size=50)
+    assert not full.upgrades and len(full.rows) == 2 and full.summary == v.summary
+    team = report.platforms_view(s, team_id="net", page=1, page_size=50, due=due)
+    assert [p.platform_id for p in team.rows] == ["old3"]
 
 
 def test_software_page_filter_lists_the_same_installations():
@@ -121,15 +123,13 @@ def test_software_page_filter_lists_the_same_installations():
     assert sorted(u.owner_id for u in by["rhel"].installations) == ["old", "old2", "old3", "soon"]
     assert by["rhel"].installation_count == 4 and by["rhel"].most_at_risk.recorded_version != "9.4"
 
-    # Every listed installation is in an Upgrades due row, and every row's product is listed.
-    def v_(x: str | None) -> str:
-        return (x or "").removeprefix("v")
-
-    due = {(r.product_id, v_(r.version)) for r in upgrades.upgrade_rows(s, team_id=None)}
-    shown = {
-        (r.product_id, v_(u.installation.recorded_version)) for r in v.rows for u in r.installations
-    }
-    assert shown == due
+    # Every band per version, the update band too (PostgreSQL 15.2 on billing).
+    assert all(upgrades.is_due(u.installation) for r in v.rows for u in r.installations)
+    assert [u.owner_id for u in by["postgresql"].installations] == [
+        "pg10",
+        "billing-1",
+        "billing-2",
+    ]
     # The summary cards still count every product; without the filter nothing is narrowed.
     full = report.software_view(s, team_id=None, page=1, page_size=50)
     assert not full.upgrades and v.summary == full.summary

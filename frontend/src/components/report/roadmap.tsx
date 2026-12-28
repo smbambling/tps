@@ -5,7 +5,7 @@ import { useLabels } from '@/api/queries'
 import type { GlanceTile, RoadmapRow, RoadmapVersion, SupportRoadmap } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { formatDate, formatMonth, plural } from '@/lib/format'
-import { listHref, roadmapHref, serviceHref } from '@/lib/routes'
+import { listHref, prioritiesHref, roadmapHref, serviceHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { BandIcon, ColumnHeader } from './badges'
@@ -50,7 +50,7 @@ const NARROW = '@2xl:hidden'
 const SHOWN = 2 // versions a quarter cell names before "+N"
 
 export function SupportRoadmapPanel({ data, team_id }: { data: SupportRoadmap; team_id: string }) {
-  const cols = 2 + data.quarters.length + 1
+  const cols = 1 + data.quarters.length + 1
   return (
     <section aria-labelledby="support-roadmap" className="flex min-w-0 scroll-mt-6 flex-col gap-3 rounded-lg border bg-surface p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -59,11 +59,13 @@ export function SupportRoadmapPanel({ data, team_id }: { data: SupportRoadmap; t
         </h2>
         <p className="text-xs text-text-muted">Each row opens the record, or Platforms filtered to its software</p>
       </div>
+      {data.services.length === 0 && data.platforms.length === 0 ? (
+        <p className="text-sm text-text-muted">No support ends ahead. Software already past its end is in Where to focus.</p>
+      ) : (
       <div className="@container">
         <table className="w-full table-fixed text-[13px]">
           <colgroup>
-            <col className="w-[20%] @max-2xl:w-[34%]" />
-            <col className="w-[22%] @max-2xl:w-[33%]" />
+            <col className="w-[24%] @max-2xl:w-[40%]" />
             {data.quarters.map((q) => (
               <col key={q.label} className={WIDE} />
             ))}
@@ -74,9 +76,6 @@ export function SupportRoadmapPanel({ data, team_id }: { data: SupportRoadmap; t
             <tr>
               <th scope="col" className={TH}>
                 Row
-              </th>
-              <th scope="col" className={TH}>
-                Past end
               </th>
               {data.quarters.map((q) => (
                 <th key={q.label} scope="col" className={cn(TH, 'font-mono', WIDE)}>
@@ -107,8 +106,10 @@ export function SupportRoadmapPanel({ data, team_id }: { data: SupportRoadmap; t
           )}
         </table>
       </div>
+      )}
       <p className="text-xs text-text-muted">
-        A platform can sit in several rows. A service counts only its own software, never its hosts'.
+        Support ends ahead only; software past its end is in Where to focus. A platform can sit in several rows. A service
+        counts only its own software, never its hosts'.
       </p>
     </section>
   )
@@ -130,10 +131,12 @@ function Group({ title, count, cols, children }: { title: string; count: string;
 
 function Row({ row: r, data, team_id }: { row: RoadmapRow; data: SupportRoadmap; team_id: string }) {
   const { label } = useLabels()
+  const noDate =
+    r.no_date_count > 0 ? `, ${r.kind === 'service' ? r.no_date_count : `${r.no_date_count} of ${r.records.length}`} no date` : ''
   const kind =
-    r.kind === 'service'
+    (r.kind === 'service'
       ? label('BusinessCriticality', r.business_criticality ?? 'not_assessed')
-      : `${r.kind === 'os' ? 'OS' : r.kind === 'orchestration' ? 'Orchestration' : 'No OS or orchestration'}, ${plural(r.records.length, 'platform')}`
+      : `${r.kind === 'os' ? 'OS' : r.kind === 'orchestration' ? 'Orchestration' : 'No OS or orchestration'}, ${plural(r.records.length, 'platform')}`) + noDate
   const to =
     r.kind === 'service'
       ? serviceHref(r.key)
@@ -159,9 +162,6 @@ function Row({ row: r, data, team_id }: { row: RoadmapRow; data: SupportRoadmap;
         )}
         <span className="block truncate text-xs text-text-muted">{kind}</span>
       </th>
-      <td className={TD}>
-        <PastEnd row={r} />
-      </td>
       {r.quarters.map((vs, n) => (
         <td key={data.quarters[n].label} className={cn(TD, WIDE)}>
           <Ends versions={vs} row={r} />
@@ -174,36 +174,6 @@ function Row({ row: r, data, team_id }: { row: RoadmapRow; data: SupportRoadmap;
         <Folded row={r} data={data} />
       </td>
     </tr>
-  )
-}
-
-/** "3 of 4 platforms past end" (or "2 past end" for a service), oldest months, no-date count. */
-function PastEnd({ row: r }: { row: RoadmapRow }) {
-  const what = unit(r)
-  const count = r.kind === 'service' ? `${r.past_end_count} past end` : `${r.past_end_count} of ${r.records.length} past end`
-  const hover = r.past_end.map((v) => sentence(v, what)).join('; ')
-  const noDate =
-    r.no_date_count > 0 &&
-    (r.kind === 'service' ? `${r.no_date_count} no date` : `${r.no_date_count} of ${r.records.length} no date`)
-  if (r.past_end_count === 0 && !noDate) return <span className="text-xs text-text-muted">None</span>
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-      {r.past_end_count > 0 && (
-        <CellTip inline text={hover} className="inline-flex items-center gap-1 font-medium whitespace-nowrap text-error">
-          <StatusIcon tone="error" />
-          <span>{count}</span>
-        </CellTip>
-      )}
-      {r.oldest_months_past_end !== null && (
-        <span className="font-mono whitespace-nowrap text-text-muted tabular-nums">oldest {r.oldest_months_past_end} mo</span>
-      )}
-      {noDate && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-text-muted">
-          <StatusIcon tone="neutral" />
-          {noDate}
-        </span>
-      )}
-    </div>
   )
 }
 
@@ -272,7 +242,7 @@ function tileLine(t: GlanceTile): string {
   return rest.length ? `${text} and ${rest.length} more` : text
 }
 
-/** Six tiles in a row (three below 40rem), each a link to the Support roadmap on Priorities. */
+/** Six tiles in a row (three below 40rem): Past end opens Where to focus on Priorities (D-56), the others the Support roadmap. */
 export function RoadmapGlancePanel({ tiles, team_id }: { tiles: GlanceTile[]; team_id: string }) {
   const to = roadmapHref(team_id)
   return (
@@ -295,7 +265,7 @@ export function RoadmapGlancePanel({ tiles, team_id }: { tiles: GlanceTile[]; te
             return (
               <li key={t.label} className="min-w-0">
                 <Link
-                  to={to}
+                  to={t.kind === 'past_end' ? prioritiesHref(team_id) : to}
                   aria-label={`${t.label}: ${plural(t.record_count, 'record')} (${plural(t.platform_count, 'platform')}, ${plural(t.service_count, 'service')}). ${line}`}
                   className={cn(
                     'flex h-full flex-col gap-1 rounded-lg border px-3 py-2.5 transition-colors hover:bg-surface-muted',

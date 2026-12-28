@@ -12,6 +12,7 @@ from tps.schemas.common import LABELS, BusinessCriticality, SummaryStatus, WorkF
 from tps.schemas.report import (
     CompletedWorkSort,
     CompletedWorkView,
+    FocusKind,
     HomeView,
     MissingDataView,
     PlatformDetail,
@@ -68,7 +69,9 @@ def overview_platforms(
     criticality: CriticalityQ = None,
     software: SoftwareQ = None,
     version: SoftwareQ = None,
+    upgrades: bool = False,
 ) -> PlatformsView:
+    """`upgrades`: Upgrades due only (D-54), the records Priorities lists."""
     return report.platforms_view(
         snap,
         team_id=team_id,
@@ -78,6 +81,7 @@ def overview_platforms(
         q=q,
         criticality=criticality,
         software=report.software_filter(snap, software, version),
+        due=upgrades_domain.is_record_due if upgrades else None,
     )
 
 
@@ -92,7 +96,9 @@ def overview_services(
     criticality: CriticalityQ = None,
     software: SoftwareQ = None,
     version: SoftwareQ = None,
+    upgrades: bool = False,
 ) -> ServicesView:
+    """`upgrades`: Upgrades due only (D-54), the records Priorities lists."""
     return report.services_view(
         snap,
         team_id=team_id,
@@ -102,6 +108,7 @@ def overview_services(
         q=q,
         criticality=criticality,
         software=report.software_filter(snap, software, version),
+        due=upgrades_domain.is_record_due if upgrades else None,
     )
 
 
@@ -115,7 +122,7 @@ def overview_software(
     q: SearchQ = None,
     upgrades: bool = False,
 ) -> SoftwareView:
-    """`upgrades`: Upgrades due only (D-53), the set Priorities lists."""
+    """`upgrades`: Upgrades due only (D-53): every version that needs upgrade work."""
     return report.software_view(
         snap,
         team_id=team_id,
@@ -140,6 +147,7 @@ def priorities_page(
     focus_page: PageQ = 1,
     focus_all: bool = False,
     focus_expanded: bool = False,
+    focus_kind: FocusKind = "all",
 ) -> PrioritiesView:
     """Priorities (D-53): data gaps, Support roadmap, Where to focus, Upgrades due."""
     return priorities.priorities_view(
@@ -148,6 +156,7 @@ def priorities_page(
         focus_page=focus_page,
         focus_all=focus_all,
         focus_expanded=focus_expanded,
+        focus_kind=focus_kind,
     )
 
 

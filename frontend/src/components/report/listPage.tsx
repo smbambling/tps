@@ -86,7 +86,7 @@ function ExpandAll({ t, keys }: { t: ListState; keys: string[] }) {
   )
 }
 
-/** Cards, then search, "+ Filter" (Team, Status), active filters with Clear all,
+/** Cards, then search, "+ Filter" (Team, Status, Criticality, Upgrades due), active filters with Clear all,
  *  Expand all and table settings. */
 export function ListToolbar({
   t,
@@ -189,6 +189,16 @@ export function ListToolbar({
                     ],
                   },
                 ]),
+            {
+              key: 'upgrades',
+              label: 'Upgrades due',
+              value: t.state.upgrades === '1' ? '1' : '',
+              onChange: (v: string) => t.update({ upgrades: v, page: '1' }),
+              options: [
+                { value: '', label: 'Any' },
+                { value: '1', label: t.page === 'software' ? 'Versions that need upgrade work' : 'Records with upgrade work' },
+              ],
+            },
           ]}
         />
         <ActiveFilters filters={filters} onClearAll={() => t.update(LIST_CLEARED)} />

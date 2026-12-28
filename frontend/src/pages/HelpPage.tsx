@@ -218,16 +218,23 @@ function WhereToFocus() {
         Where to focus, on Priorities, is a table of records grouped under the first rule below that fires for each,
         most critical first, with the number of records in each group. It shows the first five; Show all lists every
         record, ten a page. A row shows the record's business criticality, Why (the rule's findings counted by kind, such
-        as "2 past end", most severe first; hover a count for the versions), the oldest support end with the months past
+        as "2 past end", most severe first; hover a count for the versions and what to upgrade each to), the oldest support end with the months past
         or until it, and the record's other rules as small tags whose hover gives their facts. A rule with no findings
-        shows its facts in place of the counts. Facts only, never effort or staffing. Summary's headline and the list
-        pages show how many records have a default suggestion and link to Priorities.
+        shows its facts in place of the counts. Facts only, never effort or staffing. The list pages show how many records have
+        a default suggestion and link to Priorities.
+      </p>
+      <p>
+        Kind, in the heading, narrows the table to platforms or services (All by default). The order stays the same; the
+        record count, Show all and the pages describe the narrowed set. It does not change the data gaps line or the
+        Support roadmap. Under the table, Every record with upgrade work links to Platforms and Services with their
+        Upgrades due filter.
       </p>
       <h3 className="font-medium">Shown by default</h3>
       <Terms
         items={[
           [label('FocusRule', 'critical_lifecycle'), 'High or Critical business criticality and a finding: support ended, EOL, support ends within 6 months, or Extended.'],
           [label('FocusRule', 'likely_unsupported'), 'High or Critical, no lifecycle evidence, and the installed line has had no stable release for 12 months while a newer line exists. For other criticality it is under Show other rules.'],
+          [label('FocusRule', 'upgrade_work'), 'Moderate, Low or Not assessed, and the record\'s own software is past its support end or EOL, ends within 6 months, or is on a Likely unsupported line. The last group, ordered past end first, then ends soon, then Likely unsupported, each by the earliest end.'],
         ]}
       />
       <h3 className="font-medium">Under Show other rules</h3>
@@ -246,22 +253,23 @@ function SupportRoadmapSection() {
   return (
     <Section id="support-roadmap">
       <p>
-        The Support roadmap, on Priorities, shows where software past its support end sits today and which support ends
-        fall in the next four calendar quarters, then later. Each service is a row of its own, counting only its own
+        The Support roadmap, on Priorities, shows which support ends fall in the next four calendar quarters, then later:
+        what ends next, and when. Software already past its support end is listed in Where to focus, and a row with no
+        support end ahead is left out. Each service is a row of its own, counting only its own
         software, never its hosts'. Platforms are grouped by their OS and by their orchestration software (products the
         catalog marks Orchestration, such as OpenShift or Docker); a platform with neither sits under Other platforms, and
         a platform can sit in several rows. A platform row counts only the platforms' own software, never the services
         they host.
       </p>
       <p>
-        Past end counts versions past their support end for a service, and platforms with any for a platform row, with
-        the most months past end. Each quarter names the versions (major.minor) whose support ends in it, with the date;
+        Each quarter names the versions (major.minor) whose support ends in it, with the date;
         an end later in the current quarter sits in the first column. A service row opens the service; a platform row
-        opens Platforms filtered to its software.
+        opens Platforms filtered to its software. The row's muted line also counts software with no support date.
       </p>
       <p>
         Roadmap at a glance, on Summary, counts records (platforms and services, each once) with software past end, then
-        records with a support end in each quarter of the roadmap. Each tile opens the Support roadmap.
+        records with a support end in each quarter of the roadmap. Past end opens Where to focus on Priorities; the other
+        tiles open the Support roadmap.
       </p>
     </Section>
   )
@@ -272,22 +280,27 @@ function UpgradesDueSection() {
   return (
     <Section id="upgrades-due">
       <p>
-        Upgrades due, at the end of Priorities, lists every installed version that needs upgrade work, one row per
-        product version, in four bands. Each version sits in the first band that holds it; nothing new is ranked.
+        A record has upgrade work when its own software is in one of these bands; each installation sits in the first
+        band that holds it, and nothing new is ranked. High or Critical records with it are under Critical with lifecycle
+        risk (or Support unknown, release line likely unsupported) in Where to focus; the others under Other upgrade
+        work.
       </p>
       <Terms
         items={[
           [label('UpgradeBand', 'past_end'), 'Support ended before the assessment date, or the lifecycle phase is EOL without a date.'],
           [label('UpgradeBand', 'ends_soon'), 'Support ends within 6 calendar months of the assessment date.'],
           [label('UpgradeBand', 'likely_unsupported'), 'No lifecycle evidence, and the release line has had no release for 12 months while a newer line exists.'],
-          [label('UpgradeBand', 'update'), 'Any other version with a confirmed newer stable release.'],
         ]}
       />
       <p>
-        Within a band, the earliest support end comes first, then the most critical record the version runs on. Records
-        count a shared software set once, and a service counts only its own software, never its hosts'. The target is
-        the confirmed update and links to its release page; a version with no newer release says so. All N upgrades on
-        Software opens the Software page filtered to the same installations.
+        Platforms and Services offer an Upgrades due filter (in the filter menu, and from Every record with upgrade
+        work under Where to focus): the records with upgrade work, whatever their criticality. A service counts only its
+        own software, never its hosts', and a platform never counts the services it hosts.
+      </p>
+      <p>
+        A record whose only finding is a confirmed newer release has no upgrade work here; the Version column and the
+        Updates card show it. The Software page's Upgrades due filter lists each version instead, adding a fourth band:{' '}
+        {label('UpgradeBand', 'update')}, any other version with a confirmed newer stable release.
       </p>
     </Section>
   )

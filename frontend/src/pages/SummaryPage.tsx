@@ -6,9 +6,7 @@ import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } fro
 import {
   ByTeamPanel,
   CustomerFacingPanel,
-  Headline,
   RiskByCriticalityPanel,
-  SummaryLine,
   UnplannedWorkPanel,
 } from '@/components/report/home'
 import { RoadmapGlancePanel } from '@/components/report/roadmap'
@@ -18,8 +16,8 @@ import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
 /**
- * Summary, the leadership view (D-46, D-53): how exposed we are, and when it gets worse. The
- * headline, the summary line, Roadmap at a glance beside Unplanned work, By team, then Risk by criticality beside
+ * Summary, the leadership view (D-46, D-53, D-55): how exposed we are, and when it gets worse.
+ * Roadmap at a glance beside Unplanned work, By team, then Risk by criticality beside
  * Customer-facing exposure. Every number comes from `GET /report/home`
  * (domain/home.py); this page only lays it out.
  */
@@ -68,7 +66,6 @@ export function SummaryPage() {
           <LoadFailed what="Summary" error={q.error} onRetry={() => void q.refetch()} />
         ) : (
           <div aria-busy className="space-y-4">
-            <Skeleton className="h-12 w-full" />
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
               <SkeletonBlock lines={4} />
               <SkeletonBlock lines={4} />
@@ -97,8 +94,6 @@ export function SummaryPage() {
         )
       ) : (
         <>
-          <Headline headline={data.headline} team_id={state.team_id} />
-          <SummaryLine summary={data.summary} team_id={state.team_id} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
             <RoadmapGlancePanel tiles={data.glance} team_id={state.team_id} />
             <UnplannedWorkPanel data={data.unplanned} team_id={state.team_id} />

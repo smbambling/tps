@@ -4,7 +4,6 @@ import { Link } from 'react-router'
 import { useLabels } from '@/api/queries'
 import type {
   DataGaps,
-  HomeHeadline,
   RiskRow,
   TeamRecordRef,
   TeamRow,
@@ -14,9 +13,7 @@ import type {
   CustomerFacingExposure,
   ExposureRow,
   ExposureVersion,
-  HomeSummary,
   ReportRollup,
-  SummaryStatus,
   SupportEndsBand,
   WorkMixEntry,
 } from '@/api/types'
@@ -28,7 +25,6 @@ import { cn } from '@/lib/utils'
 import { ColumnHeader } from './badges'
 import { StatusIcon } from './Status'
 import { BAND_TONE, WORK_FILL } from './statusTone'
-import { UpdateIcon } from './SummaryCards'
 import { TOOLTIPS, type Tip } from './tooltips'
 
 // Summary, the leadership view (D-46, D-47, D-53), and Priorities' data gaps line. Every number is the
@@ -66,61 +62,6 @@ export function Panel({
       </div>
       {children}
     </section>
-  )
-}
-
-// --- Summary line ---
-
-const STATUS_TONE: Record<Exclude<SummaryStatus, 'update'>, 'error' | 'warning' | 'success' | 'neutral'> = {
-  red: 'error',
-  amber: 'warning',
-  gray: 'neutral',
-  green: 'success',
-}
-
-/** D-48, D-53: one line above the summary line, the backend's wording; a link to Where to focus on
- *  Priorities for the same team. */
-export function Headline({ headline, team_id }: { headline: HomeHeadline | null; team_id: string }) {
-  if (!headline) return null
-  return (
-    <p className="text-base font-semibold">
-      <Link to={prioritiesHref(team_id)} className="hover:underline">
-        {headline.text}
-      </Link>
-    </p>
-  )
-}
-
-/** Records by status, each number a link to the list page holding them, filtered (D-47). */
-export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_id: string }) {
-  const { label } = useLabels()
-  return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg border bg-surface px-4 py-3 text-sm">
-      {summary.statuses.map((s) => {
-        const tab = s.platform_count > 0 || s.count === 0 ? 'platforms' : 'services'
-        const word = label('SummaryStatus', s.status)
-        return (
-          <Link
-            key={s.status}
-            to={listHref(tab, { status: s.status, team_id })}
-            className="inline-flex items-center gap-1.5 hover:underline"
-            aria-label={`${s.count} ${word}: ${plural(s.platform_count, 'platform')}, ${plural(s.service_count, 'service')}`}
-          >
-            {s.status === 'update' ? <UpdateIcon /> : <StatusIcon tone={STATUS_TONE[s.status]} />}
-            <span className="font-mono font-semibold tabular-nums">{s.count}</span> {word}
-          </Link>
-        )
-      })}
-      <span className="text-text-muted">
-        of <span className="font-mono tabular-nums">{summary.record_count}</span> records (
-        {plural(summary.platform_count, 'platform')}, {plural(summary.service_count, 'service')})
-      </span>
-      {/* D-48: the installations without a date are listed on Missing data. */}
-      <Link to={MISSING_DATA} className="text-xs text-text-muted hover:underline sm:ml-auto">
-        <span className="font-mono tabular-nums">{summary.dated_installation_count}</span> of{' '}
-        <span className="font-mono tabular-nums">{summary.installation_count}</span> installations have support dates
-      </Link>
-    </div>
   )
 }
 

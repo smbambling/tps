@@ -203,6 +203,7 @@ class FocusRule(StrEnum):
     CRITICAL_RESILIENCE = "critical_resilience"
     JIRA_STRAIN = "jira_strain"
     ASSESSMENT_GAP = "assessment_gap"
+    UPGRADE_WORK = "upgrade_work"  # D-56: below High, software past end, ending or quiet
 
 
 class FocusFactCode(StrEnum):
@@ -221,13 +222,13 @@ class FocusFactCode(StrEnum):
 
 
 class UpgradeBand(StrEnum):
-    """Priorities' Upgrades due (D-53), in urgency order: the existing bands, nothing new
-    ranked."""
+    """The Upgrades due filter's bands (D-53, D-54), in urgency order: the existing bands,
+    nothing new ranked."""
 
     PAST_END = "past_end"  # Support-ends band Red, or the EOL phase
     ENDS_SOON = "ends_soon"  # Amber: within 6 calendar months
     LIKELY_UNSUPPORTED = "likely_unsupported"  # D-36, no lifecycle evidence
-    UPDATE = "update"  # any other version with a confirmed newer release (D-39)
+    UPDATE = "update"  # a confirmed newer release (D-39): the Software page's filter only
 
 
 # Display labels: the backend owns them so the frontend never hard-codes wording.
@@ -348,6 +349,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "critical_resilience": "Critical with a single point of failure or thin observability",
         "jira_strain": "Heavy Jira activity",
         "assessment_gap": "Assessment incomplete",
+        "upgrade_work": "Other upgrade work",
     },
     FocusFactCode: {
         "business_criticality": "Business criticality",

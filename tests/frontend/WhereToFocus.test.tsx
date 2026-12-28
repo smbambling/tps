@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { homeView, META, mockApi, prioritiesView, renderApp } from './helpers'
+import { META, mockApi, prioritiesView, renderApp } from './helpers'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -80,10 +80,10 @@ function priorities(params: URLSearchParams) {
 test('Priorities lists the first five records grouped by rule, with Why, Oldest and record counts (D-51, D-53)', async () => {
   mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
   renderApp('/priorities')
-  const section = await screen.findByRole('region', { name: /where to focus/i })
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Priorities')
   expect(document.title).toBe('Priorities | TPS')
-  expect(screen.getByRole('heading', { name: /Where to focus/ })).toHaveTextContent('12 records, most critical first')
+  expect(screen.getByRole('heading', { name: /^Where to focus/ })).toHaveTextContent('12 records, most critical first')
   // The rule is a group heading with its count, never repeated per row.
   const group = (await within(section).findByText('Critical with lifecycle risk')).closest('th')!
   expect(group).toHaveAttribute('scope', 'colgroup')
@@ -107,7 +107,7 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
 test('Show all pages at ten, Show other rules adds tags and groups; both are kept in view state', async () => {
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
   renderApp('/priorities')
-  const section = await screen.findByRole('region', { name: /where to focus/i })
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
   await userEvent.click(within(section).getByRole('button', { name: 'Show all 12' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_expanded')).toBe('true')
   expect(await within(section).findAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(10)
@@ -115,7 +115,7 @@ test('Show all pages at ten, Show other rules adds tags and groups; both are kep
   await userEvent.click(within(section).getByRole('checkbox', { name: 'Show other rules' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_all')).toBe('true')
   expect(await within(section).findByLabelText('Heavy Jira activity: Tickets: 17; Documentation: Basic')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: /Where to focus/ })).toHaveTextContent('13 records')
+  expect(screen.getByRole('heading', { name: /^Where to focus/ })).toHaveTextContent('13 records')
 
   await userEvent.click(within(section).getByRole('button', { name: 'Next' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_page')).toBe('2')
@@ -134,10 +134,52 @@ test('Show all pages at ten, Show other rules adds tags and groups; both are kep
   expect([last.get('focus_expanded'), last.get('focus_page')]).toEqual([null, '1'])
 })
 
+test('Kind narrows Where to focus in the backend, keeps the order, and is kept in view state and the URL (D-54)', async () => {
+  // The backend applies Kind before counting and paging; the mock answers like it.
+  const api = mockApi({
+    'GET /report/priorities': (c) =>
+      c.params.get('focus_kind') === 'service'
+        ? prioritiesView({
+            focus_kind: 'service',
+            focus_count: 1,
+            focus_page: { page: 1, page_size: 5, total: 1 },
+            focus_groups: [{ rule: 'critical_lifecycle', record_count: 1, rows: [IRRD] }],
+          })
+        : priorities(c.params),
+  })
+  renderApp('/priorities')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  const kind = within(section).getByRole('group', { name: 'Kind' })
+  expect(within(kind).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Platforms', 'Services'])
+  expect(within(kind).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+  expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_kind')).toBeNull()
+  await userEvent.click(within(section).getByRole('button', { name: 'Show all 12' }))
+  await within(section).findAllByRole('row', { name: /^(vm\d+|IRRd)/ })
+  await userEvent.click(within(kind).getByRole('button', { name: 'Services' }))
+  const last = api.find('GET', '/report/priorities').at(-1)!.params
+  expect([last.get('focus_kind'), last.get('focus_page')]).toEqual(['service', '1'])
+  expect(await within(section).findByRole('heading', { name: /1 record, most critical first/ })).toBeInTheDocument()
+  expect(within(section).getAllByRole('row', { name: /^(vm\d+|IRRd)/ }).map((r) => r.textContent?.slice(0, 4))).toEqual(['IRRd'])
+  expect(within(section).queryByRole('button', { name: /Show all/ })).toBeNull()
+  expect(within(kind).getByRole('button', { name: 'Services' })).toHaveAttribute('aria-pressed', 'true')
+  expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({ focus_kind: 'service' })
+  // A link from Summary or a list page counts every kind: it resets Kind.
+  await userEvent.click(within(kind).getByRole('button', { name: 'All' }))
+  expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_kind')).toBeNull()
+})
+
+test('Kind from the URL; an empty Kind says which kind has nothing', async () => {
+  mockApi({ 'GET /report/priorities': (c) => prioritiesView({ focus_kind: c.params.get('focus_kind') ?? 'all' }) })
+  renderApp('/priorities?focus_kind=platform')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(within(section).getByRole('button', { name: 'Platforms' })).toHaveAttribute('aria-pressed', 'true')
+  expect(within(section).getByText(/No platform has a default suggestion/)).toBeInTheDocument()
+})
+
 test('Where to focus says why it is empty', async () => {
   mockApi({ 'GET /report/priorities': () => prioritiesView() })
   renderApp('/priorities')
-  const section = await screen.findByRole('region', { name: /where to focus/i })
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
   expect(within(section).getByText(/No record has a default suggestion/)).toBeInTheDocument()
   expect(within(section).queryByRole('button', { name: /Show all/ })).toBeNull()
 })
@@ -151,13 +193,13 @@ test('the data gaps line counts Missing data for the team, links to it and hides
     '15 data gaps weaken this page: 4 versions without support dates, 2 records with criticality Not assessed, 9 critical records with other assessment gaps.Fix on Missing data',
   )
   // The line comes before Where to focus.
-  const section = screen.getByRole('region', { name: /where to focus/i })
+  const section = screen.getByRole('region', { name: /^Where to focus/ })
   expect(line.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   unmount()
   const none = { support_dates: 0, criticality: 0, other_dimensions: 0, jira_component: 0, total: 0 }
   mockApi({ 'GET /report/priorities': () => prioritiesView({ gaps: none }) })
   renderApp('/priorities')
-  await screen.findByRole('region', { name: /where to focus/i })
+  await screen.findByRole('region', { name: /^Where to focus/ })
   expect(screen.queryByRole('link', { name: /data gaps/ })).toBeNull()
 })
 
@@ -166,7 +208,7 @@ test('Priorities filters by team only, its own view state; changing it returns t
   sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'net' }))
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
   renderApp('/priorities')
-  await screen.findByRole('region', { name: /where to focus/i })
+  await screen.findByRole('region', { name: /^Where to focus/ })
   // Summary's team is its own (D-53).
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('team_id')).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
@@ -177,27 +219,15 @@ test('Priorities filters by team only, its own view state; changing it returns t
   expect(JSON.parse(sessionStorage.getItem('tps:view:summary')!)).toEqual({ team_id: 'net' })
 })
 
-test('a link from a list page or the headline sets Priorities to its team, with the records it counted', async () => {
-  sessionStorage.setItem('tps:view:priorities', JSON.stringify({ focus_all: '1', focus_page: '2', focus_expanded: '1' }))
+test('a link from a list page or By team sets Priorities to its team, with the records it counted', async () => {
+  sessionStorage.setItem('tps:view:priorities', JSON.stringify({ focus_all: '1', focus_page: '2', focus_expanded: '1', focus_kind: 'service' }))
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
-  renderApp('/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=#where-to-focus')
-  await screen.findByRole('region', { name: /where to focus/i })
+  renderApp('/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
+  await screen.findByRole('region', { name: /^Where to focus/ })
   const last = api.find('GET', '/report/priorities').at(-1)!.params
   expect([last.get('team_id'), last.get('focus_page')]).toEqual(['ops', '1'])
   expect(last.get('focus_all')).toBeNull()
   expect(last.get('focus_expanded')).toBeNull()
+  expect(last.get('focus_kind')).toBeNull()
   expect(screen.getByRole('checkbox', { name: 'Show other rules' })).not.toBeChecked()
-})
-
-test('Summary\'s headline opens Where to focus on Priorities for the same team', async () => {
-  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
-  mockApi({
-    'GET /report/home': () =>
-      homeView({ headline: { record_count: 12, rule: 'critical_lifecycle', rule_count: 12, text: '12 critical records have lifecycle risk' } }),
-    'GET /report/priorities': (c) => priorities(c.params),
-  })
-  renderApp('/')
-  await userEvent.click(await screen.findByRole('link', { name: '12 critical records have lifecycle risk' }))
-  expect(await screen.findByRole('region', { name: /where to focus/i })).toBeInTheDocument()
-  expect(screen.getByLabelText('Active filters')).toHaveTextContent('Team: Ops')
 })

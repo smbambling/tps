@@ -514,6 +514,8 @@ export interface PlatformsView {
   status: SummaryStatus | null
   criticality: string | null
   software: SoftwareFilter | null
+  /** Upgrades due only (D-54): records with upgrade work. */
+  upgrades: boolean
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -527,6 +529,8 @@ export interface ServicesView {
   status: SummaryStatus | null
   criticality: string | null
   software: SoftwareFilter | null
+  /** Upgrades due only (D-54): records with upgrade work. */
+  upgrades: boolean
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -1024,23 +1028,22 @@ export interface RoadmapRow {
   label: string
   business_criticality: string | null
   records: RecordRef[]
-  /** Service rows: versions past end. Platform rows: platforms with any. */
-  past_end_count: number
-  oldest_months_past_end: number | null
+  /** Service rows: versions with no support date. Platform rows: platforms with any. */
   no_date_count: number
-  past_end: RoadmapVersion[]
   /** One list per `SupportRoadmap.quarters`. */
   quarters: RoadmapVersion[][]
   later: RoadmapVersion[]
 }
 
-/** Support roadmap (D-53), on Priorities. */
+/** Support roadmap (D-53, D-54), on Priorities: support ends ahead only; rows with none left out. */
 export interface SupportRoadmap {
   quarters: RoadmapQuarter[]
   later_label: string
   services: RoadmapRow[]
   platforms: RoadmapRow[]
+  /** Platforms in any row. */
   platform_count: number
+  /** Services with a row. */
   service_count: number
 }
 
@@ -1112,14 +1115,6 @@ export interface CustomerFacingExposure {
   not_assessed_count: number
 }
 
-/** Summary's headline (D-48): records with a default Where to focus suggestion. */
-export interface HomeHeadline {
-  record_count: number
-  rule: FocusRule
-  rule_count: number
-  text: string
-}
-
 /** D-53: records of one criticality in one support-ends band. */
 export interface RiskCell {
   band: SupportEndsBand
@@ -1138,7 +1133,6 @@ export interface RiskRow {
 /** Summary (D-53). */
 export interface HomeView {
   meta: SnapshotMeta
-  headline: HomeHeadline | null
   summary: HomeSummary
   /** Critical, High, Moderate, Low, then Not assessed. */
   risk_by_criticality: RiskRow[]
@@ -1196,57 +1190,26 @@ export interface PrioritiesView {
   focus_all: boolean
   /** "Show all N": every record, paged at 10; otherwise the first 5. */
   focus_expanded: boolean
+  /** Kind (D-54): narrows Where to focus before its counts and paging. */
+  focus_kind: FocusKind
   /** Records on view across every focus page (D-51). */
   focus_count: number
   focus_page: Page
   focus_groups: FocusGroup[]
   roadmap: SupportRoadmap
-  upgrades: UpgradesDue
+  /** Records with upgrade work (the list pages' Upgrades due filter), whatever their rule. */
+  upgrade_platform_count: number
+  upgrade_service_count: number
 }
 
-/** D-53: one installed product version that needs upgrade work (domain/upgrades.py). */
-export interface UpgradeRow {
-  band: UpgradeBand
-  product_id: string
-  product_display_name: string
-  /** As recorded. */
-  version: string | null
-  lifecycle_status: LifecycleStatus
-  support_ends_band: SupportEndsBand
-  support_end_date: string | null
-  /** Full calendar months past the support end, or until it. */
-  months: number | null
-  /** Likely unsupported: "4.2 line: no release in 14 months". */
-  release_line_chip: string | null
-  update_to: string | null
-  update_to_url: string | null
-  update_basis: 'upstream' | 'chart'
-  chart_version: string | null
-  /** The most critical record it affects. */
-  business_criticality: string
-  installation_count: number
-  records: RecordRef[]
-}
-
-export interface UpgradeGroup {
-  band: UpgradeBand
-  /** Versions in the band, shown or not. */
-  count: number
-  rows: UpgradeRow[]
-}
-
-export interface UpgradesDue {
-  /** Versions that need upgrade work. */
-  count: number
-  /** The first 5 versions, by band. */
-  groups: UpgradeGroup[]
-}
+export type FocusKind = 'all' | 'platform' | 'service'
 
 export interface PrioritiesParams {
   team_id?: string
   focus_page?: number
   focus_all?: boolean
   focus_expanded?: boolean
+  focus_kind?: FocusKind
 }
 
 // --- Record detail pages (D-29) ---

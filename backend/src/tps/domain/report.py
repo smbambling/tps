@@ -281,6 +281,9 @@ def _finding(inst: EvaluatedInstallation, code: FindingCode, **extra: Any) -> Fi
         support_ends_band=inst.support_ends_band,
         support_end_date=inst.support_end_date,
         support_end_rule=inst.support_end_rule,
+        update_to=inst.update_to,
+        update_basis=inst.update_basis,
+        chart_version=inst.chart_version,
         **extra,
     )
 
@@ -383,7 +386,9 @@ def platforms_view(
     q: str | None = None,
     criticality: BusinessCriticality | None = None,
     software: SoftwareFilter | None = None,
+    due: Callable[[Iterable[EvaluatedInstallation]], bool] | None = None,
 ) -> PlatformsView:
+    """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only."""
     platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
     records = [platform_record(p) for p in platforms]
     shown = [
@@ -392,6 +397,7 @@ def platforms_view(
         if matches(q, *platform_texts(p))
         and _criticality_ok(p, criticality)
         and _software_ok(p.installations, software)
+        and (due is None or due(p.installations))
     ]
     pg, rows = paginate(shown, page, page_size)
     return PlatformsView(
@@ -400,6 +406,7 @@ def platforms_view(
         status=status,
         criticality=criticality,
         software=software,
+        upgrades=due is not None,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
         focus_count=home_focus_count(snap, team_id=team_id),
@@ -434,7 +441,9 @@ def services_view(
     q: str | None = None,
     criticality: BusinessCriticality | None = None,
     software: SoftwareFilter | None = None,
+    due: Callable[[Iterable[EvaluatedInstallation]], bool] | None = None,
 ) -> ServicesView:
+    """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only."""
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     records = [service_record(s) for s in services]
     shown = [
@@ -443,6 +452,7 @@ def services_view(
         if matches(q, *service_texts(s))
         and _criticality_ok(s, criticality)
         and _software_ok((i for inst in s.instances for i in inst.installations), software)
+        and (due is None or due(i for inst in s.instances for i in inst.installations))
     ]
     pg, rows = paginate(shown, page, page_size)
     return ServicesView(
@@ -451,6 +461,7 @@ def services_view(
         status=status,
         criticality=criticality,
         software=software,
+        upgrades=due is not None,
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
             i for s in services for inst in s.instances for i in inst.installations
@@ -721,7 +732,7 @@ def focus_items(snap: ReportSnapshot, *, team_id: str | None) -> list[FocusItem]
 
 def home_focus_count(snap: ReportSnapshot, *, team_id: str | None) -> int:
     """Records with a default suggestion for this team (D-51): the list pages' line to
-    Priorities, the same count as Summary's headline and Where to focus."""
+    Priorities, the same count as Where to focus's default view."""
     return len(focus.shown(focus_items(snap, team_id=team_id), show_all=False))
 
 

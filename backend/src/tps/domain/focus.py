@@ -49,7 +49,9 @@ UNPLANNED_SHARE_PERCENT = 50
 HIGH_PLUS = (BusinessCriticality.CRITICAL, BusinessCriticality.HIGH)  # rank order
 THIN_OBSERVABILITY = {ObservabilityCoverage.NONE, ObservabilityCoverage.BASIC}
 THIN_DOCUMENTATION = {DocumentationCoverage.NONE, DocumentationCoverage.BASIC}
-DEFAULT_VISIBLE = {FocusRule.CRITICAL_LIFECYCLE}
+DEFAULT_VISIBLE = {FocusRule.CRITICAL_LIFECYCLE, FocusRule.UPGRADE_WORK}
+# D-56: findings that are upgrade work (the Upgrades due record bands; Extended is not).
+UPGRADE_FINDINGS = {FindingCode.SUPPORT_ENDED, FindingCode.EOL, FindingCode.SUPPORT_ENDS_SOON}
 RULE_ORDER = list(FocusRule)
 
 Summaries = Mapping[tuple[str, str], JiraWorkSummary]
@@ -218,16 +220,62 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
                 [*trigger, _fact(FocusFactCode.NOT_ASSESSED, ", ".join(missing))],
             )
         )
+
+    # 5. Other upgrade work (D-56): below High, the record's own software is past its
+    #    support end or EOL, ends within 6 months, or is on a Likely unsupported line. High+
+    #    records with the same findings are under rules 1 and 1b.
+    due = [f for f in x.findings if f.code in UPGRADE_FINDINGS]
+    if not high and (due or x.quiet_lines):
+        facts = [crit]
+        if not due:
+            facts.append(
+                _fact(
+                    FocusFactCode.RELEASE_LINE,
+                    "; ".join(_line_fact(i, x.chart_names) for i in x.quiet_lines),
+                )
+            )
+        out.append(_suggestion(FocusRule.UPGRADE_WORK, facts, due))
     return out
 
 
-def _order(x: FocusInput, found: list[FocusSuggestion]) -> tuple[int, int, SortKey]:
-    c = x.assessment.business_criticality
-    return (
-        RULE_ORDER.index(found[0].rule),
-        HIGH_PLUS.index(c) if c in HIGH_PLUS else len(HIGH_PLUS),
-        x.sort_key,
+# Below High, most critical first (D-56: Other upgrade work's tie-break).
+LOWER = (BusinessCriticality.MODERATE, BusinessCriticality.LOW, BusinessCriticality.NOT_ASSESSED)
+
+
+def _upgrade_urgency(first: FocusSuggestion) -> tuple[int, date, int]:
+    """Other upgrade work (D-56), as Upgrades due ordered it: past end or EOL, then ends
+    soon, then a Likely unsupported line only; then the earliest support end."""
+    if first.rule != FocusRule.UPGRADE_WORK:
+        return (0, date.min, 0)
+    codes = {f.code for f in first.findings}
+    band = (
+        0
+        if codes & {FindingCode.SUPPORT_ENDED, FindingCode.EOL}
+        else 1
+        if FindingCode.SUPPORT_ENDS_SOON in codes
+        else 2
     )
+    ends = [f.support_end_date for f in first.findings if f.support_end_date]
+    return (band, min(ends, default=date.max), 0)
+
+
+def _rank(
+    first: FocusSuggestion, c: BusinessCriticality
+) -> tuple[int, int, tuple[int, date, int], int]:
+    """A record's place by its first suggestion on view: rule order, then High+ criticality,
+    then (Other upgrade work) urgency and the lower criticality."""
+    return (
+        RULE_ORDER.index(first.rule),
+        HIGH_PLUS.index(c) if c in HIGH_PLUS else len(HIGH_PLUS),
+        _upgrade_urgency(first),
+        LOWER.index(c) if c in LOWER else 0,
+    )
+
+
+def _order(
+    x: FocusInput, found: list[FocusSuggestion]
+) -> tuple[tuple[int, int, tuple[int, date, int], int], SortKey]:
+    return (_rank(found[0], x.assessment.business_criticality), x.sort_key)
 
 
 def focus(inputs: Iterable[FocusInput]) -> list[FocusItem]:
@@ -254,6 +302,8 @@ def shown(items: Iterable[FocusItem], *, show_all: bool) -> list[FocusItem]:
         kept = [s for s in item.suggestions if show_all or s.default_visible]
         if kept:
             out.append(item.model_copy(update={"suggestions": kept}))
+    # A hidden first rule no longer places the record (stable: the report order breaks ties).
+    out.sort(key=lambda i: _rank(i.suggestions[0], i.business_criticality))
     return out
 
 
@@ -291,6 +341,16 @@ def finding_sentence(f: Finding) -> str:
     return text
 
 
+def upgrade_target(f: Finding) -> str:
+    """D-54: what to upgrade to, for Where to focus's Why hover ("upgrade to 15.20")."""
+    if not f.update_to:
+        return "no newer release known"
+    to = _shown_version(f.update_to)
+    if f.update_basis == "chart" and f.chart_version:
+        return f"chart {f.chart_version} brings {to}"
+    return f"upgrade to {to}"
+
+
 def chips(findings: Iterable[Finding]) -> list[FocusChip]:
     """Most severe finding first, then the earliest support end (undated last)."""
     ordered = sorted(
@@ -320,7 +380,7 @@ WHY_WORDS: dict[FindingCode, str] = {
 
 def why(findings: Iterable[Finding]) -> list[FocusWhy]:
     """The findings counted by code, most severe first; each count's hover names the
-    versions (the chips' sentences, in chip order)."""
+    versions (the chips' sentences, in chip order) with their upgrade target (D-54)."""
     by_code: dict[FindingCode, list[Finding]] = {}
     ordered = sorted(
         findings,
@@ -334,7 +394,7 @@ def why(findings: Iterable[Finding]) -> list[FocusWhy]:
             support_ends_band=fs[0].support_ends_band,
             count=len(fs),
             text=f"{len(fs)} {WHY_WORDS[code]}",
-            versions=[finding_sentence(f) for f in fs],
+            versions=[f"{finding_sentence(f)}, {upgrade_target(f)}" for f in fs],
         )
         for code, fs in by_code.items()
     ]

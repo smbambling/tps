@@ -363,16 +363,13 @@ const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'].map((q, n) => ({
 
 const row = (over: Record<string, unknown>) => ({
   business_criticality: null,
-  past_end_count: 0,
-  oldest_months_past_end: null,
   no_date_count: 0,
-  past_end: [],
   quarters: [[], [], [], []],
   later: [],
   ...over,
 })
 
-/** Support roadmap (D-53): IRRd (a service), CentOS (OS), OpenShift (orchestration), Other platforms. */
+/** Support roadmap (D-53, D-54): IRRd (a service), RHEL (OS), OpenShift (orchestration), Other platforms; ends ahead only. */
 export const ROADMAP = {
   quarters: QUARTERS,
   later_label: '2028+',
@@ -383,31 +380,24 @@ export const ROADMAP = {
       label: 'IRRd',
       business_criticality: 'high',
       records: [{ kind: 'service', record_id: 'irrd', display_name: 'IRRd' }],
-      past_end_count: 2,
-      oldest_months_past_end: 134,
       no_date_count: 1,
-      past_end: [rv('postgresql', 'PostgreSQL', '9.0', 'red', '2015-10-08', 2, 134), rv('python', 'Python', '3.9', 'red', '2025-10-31', 2, 13)],
       quarters: [[], [], [], [rv('postgresql', 'PostgreSQL', '15', 'green', '2027-11-11', 1)]],
     }),
   ],
   platforms: [
     row({
       kind: 'os',
-      key: 'centos',
-      label: 'CentOS',
+      key: 'rhel',
+      label: 'RHEL',
       records: ['a', 'b', 'c'].map((x) => ({ kind: 'platform', record_id: x, display_name: x })),
-      past_end_count: 3,
-      oldest_months_past_end: 29,
-      past_end: [rv('centos', 'CentOS', '7.9', 'red', '2024-06-30', 3, 29)],
+      no_date_count: 1,
+      quarters: [[rv('rhel', 'RHEL', '8.10', 'amber', '2027-03-31', 3)], [], [], []],
     }),
     row({
       kind: 'orchestration',
       key: 'openshift',
       label: 'OpenShift',
       records: ['o1', 'o2', 'o3', 'o4'].map((x) => ({ kind: 'platform', record_id: x, display_name: x })),
-      past_end_count: 3,
-      oldest_months_past_end: 25,
-      past_end: [rv('openshift', 'OpenShift', '4.13', 'red', '2025-11-17', 3, 25)],
       quarters: [[], [rv('openshift', 'OpenShift', '4.20', 'amber', '2027-04-21'), rv('rhel', 'RHEL', '9.4', 'amber', '2027-05-31'), rv('etcd', 'etcd', '3.5', 'amber', '2027-06-01')], [], []],
       later: [rv('openshift', 'OpenShift', '4.22', 'green', '2029-03-01', 2)],
     }),
@@ -416,6 +406,7 @@ export const ROADMAP = {
       key: 'other',
       label: 'Other platforms',
       records: [{ kind: 'platform', record_id: 'appliance', display_name: 'appliance' }],
+      later: [rv('postgresql', 'PostgreSQL', '17', 'green', '2029-11-08', 1)],
     }),
   ],
   platform_count: 8,
@@ -480,7 +471,6 @@ export const BY_TEAM = [
 export function homeView(over: Record<string, unknown> = {}) {
   return {
     meta: META,
-    headline: null,
     summary: {
       statuses: [
         { status: 'red', count: 9, platform_count: 7, service_count: 2 },
@@ -550,113 +540,6 @@ export function homeView(over: Record<string, unknown> = {}) {
   }
 }
 
-const upgrade = (over: Record<string, unknown>) => ({
-  band: 'past_end',
-  product_id: 'centos',
-  product_display_name: 'CentOS',
-  version: '7.9',
-  lifecycle_status: 'eol',
-  support_ends_band: 'red',
-  support_end_date: '2024-06-30',
-  months: 29,
-  release_line_chip: null,
-  update_to: null,
-  update_to_url: null,
-  update_basis: 'upstream',
-  chart_version: null,
-  business_criticality: 'critical',
-  installation_count: 3,
-  records: [
-    { kind: 'platform', record_id: 'db1', display_name: 'DB1' },
-    { kind: 'platform', record_id: 'db2', display_name: 'DB2' },
-  ],
-  ...over,
-})
-
-/** Upgrades due (D-53): 7 versions, the first 5 by band. */
-export const UPGRADES = {
-  count: 7,
-  groups: [
-    {
-      band: 'past_end',
-      count: 3,
-      rows: [
-        upgrade({}),
-        upgrade({
-          product_id: 'nginx',
-          product_display_name: 'nginx',
-          version: '1.20.1',
-          support_ends_band: 'gray',
-          support_end_date: null,
-          months: null,
-          update_to: '1.28.0',
-          update_to_url: 'https://nginx.org/1.28.0',
-          business_criticality: 'high',
-          installation_count: 1,
-          records: [{ kind: 'service', record_id: 'irrd', display_name: 'IRRd' }],
-        }),
-      ],
-    },
-    {
-      band: 'ends_soon',
-      count: 1,
-      rows: [
-        upgrade({
-          band: 'ends_soon',
-          product_id: 'rhel',
-          product_display_name: 'RHEL',
-          version: '8.10',
-          lifecycle_status: 'supported',
-          support_ends_band: 'amber',
-          support_end_date: '2027-03-31',
-          months: 3,
-          update_to: '9.6',
-          update_to_url: null,
-        }),
-      ],
-    },
-    {
-      band: 'likely_unsupported',
-      count: 1,
-      rows: [
-        upgrade({
-          band: 'likely_unsupported',
-          product_id: 'irrd',
-          product_display_name: 'IRRd',
-          version: 'v4.2.7',
-          lifecycle_status: 'unknown',
-          support_ends_band: 'gray',
-          support_end_date: null,
-          months: null,
-          release_line_chip: '4.2 line: no release in 14 months',
-          update_to: '4.5.6',
-          update_to_url: 'https://gh/irrd/4.5.6',
-        }),
-      ],
-    },
-    {
-      band: 'update',
-      count: 2,
-      rows: [
-        upgrade({
-          band: 'update',
-          product_id: 'prometheus',
-          product_display_name: 'Prometheus',
-          version: '3.17.0',
-          lifecycle_status: 'supported',
-          support_ends_band: 'gray',
-          support_end_date: null,
-          months: null,
-          update_to: 'v3.18.0',
-          update_to_url: null,
-          update_basis: 'chart',
-          chart_version: '96.10.0',
-        }),
-      ],
-    },
-  ],
-}
-
 /** A Priorities view (D-53) as `GET /report/priorities` sends it; override any part. */
 export function prioritiesView(over: Record<string, unknown> = {}) {
   return {
@@ -665,11 +548,13 @@ export function prioritiesView(over: Record<string, unknown> = {}) {
     gaps: { support_dates: 4, criticality: 2, other_dimensions: 9, jira_component: 0, total: 15 },
     focus_all: false,
     focus_expanded: false,
+    focus_kind: 'all',
     focus_count: 0,
     focus_page: { page: 1, page_size: 5, total: 0 },
     focus_groups: [],
     roadmap: ROADMAP,
-    upgrades: UPGRADES,
+    upgrade_platform_count: 9,
+    upgrade_service_count: 2,
     ...over,
   }
 }

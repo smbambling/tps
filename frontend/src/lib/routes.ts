@@ -22,18 +22,19 @@ export const PRIORITIES = '/priorities'
 
 /**
  * Priorities for a team (D-53), at Where to focus; empty values clear what Priorities had
- * stored. Show other rules and Show all are reset too: the counts that link here are of
- * the default suggestions (D-41).
+ * stored. Show other rules, Show all and Kind are reset too: the counts that link here are
+ * of the default suggestions across platforms and services (D-41, D-54).
  */
 export function prioritiesHref(team_id: string, hash = '#where-to-focus'): string {
-  return `${PRIORITIES}?${new URLSearchParams({ team_id, focus_all: '', focus_page: '', focus_expanded: '' })}${hash}`
+  return `${PRIORITIES}?${new URLSearchParams({ team_id, focus_all: '', focus_page: '', focus_expanded: '', focus_kind: '' })}${hash}`
 }
 
 export type ListPage = 'platforms' | 'services' | 'software'
 
 /**
  * A list page (D-47) filtered to a status (none: all), team and, on Platforms and Services, a
- * business criticality or software (D-53), from Summary and Priorities; on Software, Upgrades due. The search and page are cleared so the list holds
+ * business criticality or software (D-53), from Summary and Priorities; Upgrades due on each (D-53,
+ * D-54: per version on Software, per record on Platforms and Services). The search and page are cleared so the list holds
  * what Summary counted; the team is the list pages' shared one.
  */
 export function listHref(
@@ -44,7 +45,7 @@ export function listHref(
     criticality?: string
     software?: string
     version?: string
-    /** Software only: Upgrades due (D-53), from Priorities. */
+    /** Upgrades due (D-53, D-54), from Priorities. */
     upgrades?: boolean
   } = {},
 ): string {
@@ -54,11 +55,12 @@ export function listHref(
     q.set('criticality', params.criticality ?? '')
     q.set('software', params.software ?? '')
     q.set('version', params.version ?? '')
-  } else q.set('upgrades', params.upgrades ? '1' : '')
+  }
+  q.set('upgrades', params.upgrades ? '1' : '')
   return `/${page}?${q}`
 }
 
-/** Priorities for a team at the Support roadmap (D-53), from Roadmap at a glance. */
+/** Priorities for a team at the Support roadmap (D-53), from Roadmap at a glance's quarter tiles. */
 export const roadmapHref = (team_id: string) =>
   `${PRIORITIES}?${new URLSearchParams({ team_id })}#support-roadmap`
 

@@ -77,7 +77,7 @@ export interface PageParams {
   /** Platforms and Services only (D-53): a product ID, optionally its version line. */
   software?: string
   version?: string
-  /** Software only (D-53): Upgrades due, the set Priorities lists. */
+  /** Upgrades due (D-53, D-54): Software per version; Platforms and Services per record. */
   upgrades?: 'true'
 }
 
@@ -143,6 +143,7 @@ export const usePriorities = (p: PrioritiesParams) =>
           ...p,
           focus_all: p.focus_all ? 'true' : undefined,
           focus_expanded: p.focus_expanded ? 'true' : undefined,
+          focus_kind: p.focus_kind && p.focus_kind !== 'all' ? p.focus_kind : undefined,
         },
       }),
     ...keep,

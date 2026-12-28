@@ -12,7 +12,7 @@ export const HELP_SECTIONS = {
   'software-sets': 'Software sets',
   'where-to-focus': 'Where to focus rules',
   'support-roadmap': 'Support roadmap',
-  'upgrades-due': 'Upgrades due',
+  'upgrades-due': 'Upgrade work and the Upgrades due filter',
   'unplanned-work': 'Unplanned work and By team',
   'customer-facing': 'Customer-facing exposure',
   terms: 'Terms and abbreviations',
@@ -56,36 +56,25 @@ export const TOOLTIPS = {
     help: 'versions',
   },
   whereToFocus: {
-    text: 'Records grouped under the first rule that fires for them, most critical first; never effort or staffing. Shown by default for High or Critical records with lifecycle risk or a likely unsupported line; Show other rules lists the rest.',
+    text: 'Records grouped under the first rule that fires for them: High or Critical records with lifecycle risk, then other upgrade work below High; never effort or staffing. Show other rules adds resilience, Jira and assessment rules.',
     help: 'where-to-focus',
   },
   focusCounts: {
     text: 'Records with a default Where to focus suggestion on Priorities for this team, across platforms and services, whatever the filters or search.',
   },
   focusWhy: {
-    text: "The first rule's findings counted by kind, with the versions in the hover, then the record's other rules as tags.",
+    text: "The first rule's findings counted by kind, with the versions and what to upgrade to in the hover, then the record's other rules as tags.",
   },
   supportRoadmap: {
-    text: 'Where software past its support end sits today, and which support ends fall in the next four calendar quarters. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',
+    text: 'Which support ends fall in the next four calendar quarters and later; software already past its end is in Where to focus. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',
     help: 'support-roadmap',
   },
-  upgradesDue: {
-    text: 'Installed versions that need upgrade work, most urgent first: past support end or EOL, support ends within 6 months, Likely unsupported, then other confirmed updates. Each row gives the records it runs on and the version to upgrade to.',
-    help: 'upgrades-due',
-  },
-  upgradeRunsOn: {
-    text: 'The platforms and services running the version, a shared software set once, with the most critical of them. A service counts only its own software, never its hosts\'.',
-  },
-  upgradeStatus: {
-    text: 'Why the version is due: the support end with the months past or until it, Likely unsupported (its line in the hover), or a confirmed update.',
-    help: 'upgrades-due',
-  },
-  upgradeTo: {
-    text: 'The confirmed newer stable release, linking to its release page; the same target as the Version column.',
-    help: 'versions',
+  focusKind: {
+    text: 'Narrows Where to focus to platforms or services without changing the order; the counts and Show all follow it.',
+    help: 'where-to-focus',
   },
   roadmapGlance: {
-    text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; each tile opens the Support roadmap on Priorities.',
+    text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; Past end opens Where to focus on Priorities, the others the Support roadmap.',
     help: 'support-roadmap',
   },
   unplannedWork: {

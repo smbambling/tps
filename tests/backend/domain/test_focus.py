@@ -68,7 +68,8 @@ def fired(x: focus.FocusInput) -> dict[R, dict[F, str]]:
         # 1. critical_lifecycle
         (fx([FINDING], business_criticality="critical", **FULL), {R.CRITICAL_LIFECYCLE}),
         (fx([FINDING], business_criticality="high", **FULL), {R.CRITICAL_LIFECYCLE}),
-        (fx([FINDING], business_criticality="moderate", **FULL), set()),
+        # Below High the same finding is Other upgrade work (D-56).
+        (fx([FINDING], business_criticality="moderate", **FULL), {R.UPGRADE_WORK}),
         (fx([], business_criticality="critical", **FULL), set()),
         # 2. critical_resilience
         (
@@ -101,7 +102,7 @@ def fired(x: focus.FocusInput) -> dict[R, dict[F, str]]:
             {R.JIRA_STRAIN},
         ),
         # 4. assessment_gap
-        (fx([FINDING], **FULL), {R.ASSESSMENT_GAP}),
+        (fx([FINDING], **FULL), {R.ASSESSMENT_GAP, R.UPGRADE_WORK}),
         (fx(w=work(5), **FULL), {R.ASSESSMENT_GAP}),
         (fx(w=work(4), **FULL), set()),
         (fx(), set()),
@@ -111,6 +112,18 @@ def fired(x: focus.FocusInput) -> dict[R, dict[F, str]]:
 )
 def test_rule_triggers(case, expected):
     assert set(fired(case)) == expected
+
+
+def test_other_upgrade_work_below_high_only_and_not_for_extended():
+    """D-56: shown by default; its findings are past end, EOL or ends soon (not Extended);
+    a Likely unsupported line alone cites the line."""
+    [s] = focus.suggestions(fx([FINDING], business_criticality="low", **FULL))
+    assert (s.rule, s.default_visible, s.findings) == (R.UPGRADE_WORK, True, [FINDING])
+    assert {f.code for f in s.facts} == {F.BUSINESS_CRITICALITY}
+    extended = FINDING.model_copy(update={"code": "extended", "support_ends_band": "green"})
+    assert fired(fx([extended], business_criticality="low", **FULL)) == {}
+    assert R.UPGRADE_WORK not in fired(fx([FINDING], business_criticality="high", **FULL))
+    assert focus.RULE_ORDER[-1] == R.UPGRADE_WORK
 
 
 def test_not_assessed_never_counts_as_thin_or_yes():

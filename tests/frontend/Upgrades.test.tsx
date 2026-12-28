@@ -28,79 +28,63 @@ const SOFTWARE = {
 
 let api: ReturnType<typeof mockApi>
 
-const open = async (over: Record<string, unknown> = {}) => {
-  api = mockApi({ 'GET /report/priorities': () => prioritiesView(over), 'GET /report/overview/software': () => SOFTWARE })
-  renderApp('/priorities')
-  return screen.findByRole('region', { name: /^Upgrades due/ })
+const PLATFORMS = {
+  meta: META,
+  summary: SUMMARY,
+  status: null,
+  criticality: null,
+  software: null,
+  upgrades: true,
+  platform_rollup: ROLLUP,
+  installation_rollup: ROLLUP,
+  focus_count: 0,
+  page: { page: 1, page_size: 50, total: 0 },
+  rows: [],
 }
 
-test('Upgrades due closes Priorities, by band in the backend order with its counts (D-53)', async () => {
-  const panel = await open()
-  const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-labelledby'))
-  expect(regions.indexOf('where-to-focus')).toBeLessThan(regions.indexOf('upgrades-due'))
-  expect(panel).toHaveTextContent('7 versions, most urgent first')
-  await within(panel).findByText('Past support end or EOL')
-  const groups = within(panel).getAllByRole('columnheader').filter((h) => h.getAttribute('scope') === 'colgroup')
-  expect(groups.map((g) => g.textContent)).toEqual([
-    'Past support end or EOL3 versions',
-    'Support ends within 6 months1 version',
-    'Likely unsupported1 version',
-    'Other confirmed updates2 versions',
-  ])
-  const names = within(panel)
-    .getAllByRole('rowheader')
-    .map((h) => within(h).getAllByRole('link')[0].textContent)
-  expect(names).toEqual(['CentOS', 'nginx', 'RHEL', 'IRRd', 'Prometheus'])
-  expect(panel).toHaveTextContent('Showing the 5 most urgent of 7 versions')
-})
-
-test('a row: version, records, status with the months, and the target linking to its release page', async () => {
-  const panel = await open()
-  const row = (name: string) => within(panel).getByRole('link', { name }).closest('tr')!
-  const centos = row('CentOS')
-  expect(within(centos).getByRole('link', { name: 'CentOS' })).toHaveAttribute('href', '/products/centos')
-  expect(centos).toHaveTextContent('7.9')
-  expect((await within(centos).findAllByText('2 records, Critical'))[0]).toBeInTheDocument()
-  expect(within(centos).getByLabelText('DB1, DB2')).toBeInTheDocument()
-  expect(within(centos).getByText('Ended June 2024, 29 months ago')).toBeInTheDocument()
-  expect(centos).toHaveTextContent('No newer release known')
-  // EOL with no date; the target links to the backend's release page.
-  const nginx = row('nginx')
-  expect(nginx).toHaveTextContent('EOL, no date')
-  expect(within(nginx).getByRole('link', { name: 'upgrade to 1.28.0, release page (opens in a new tab)' })).toHaveAttribute(
-    'href',
-    'https://nginx.org/1.28.0',
-  )
-  expect(within(row('RHEL')).getByText('Ends March 2027, 3 months from now')).toBeInTheDocument()
-  // Likely unsupported: the diamond's word, the line in the hover; the leading v dropped.
-  const irrd = row('IRRd')
-  expect(irrd).toHaveTextContent('4.2.7')
-  expect(irrd).not.toHaveTextContent('v4.2.7')
-  expect(within(irrd).getByLabelText('4.2 line: no release in 14 months')).toHaveTextContent('Likely unsupported')
-  // A chart's component: the chart that brings it, no link without a page.
-  const prom = row('Prometheus')
-  expect(within(prom).getByLabelText('chart 96.10.0 brings 3.18.0')).toHaveTextContent('→ 3.18.0')
-  expect(prom).toHaveTextContent('Update available')
-})
-
-test('"All N upgrades on Software" opens Software filtered to the set, for the page team', async () => {
+test('Upgrades due is no panel of its own (D-56): Where to focus links every record with upgrade work to the lists', async () => {
   sessionStorage.setItem('tps:view:priorities', JSON.stringify({ team_id: 'ops' }))
-  const panel = await open()
-  const link = within(panel).getByRole('link', { name: 'All 7 upgrades on Software' })
-  expect(link).toHaveAttribute('href', '/software?status=&team_id=ops&q=&page=&upgrades=1')
+  api = mockApi({ 'GET /report/priorities': () => prioritiesView(), 'GET /report/overview/platforms': () => PLATFORMS })
+  renderApp('/priorities')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(screen.queryByRole('region', { name: /^Upgrades due/ })).toBeNull()
+  expect(section).toHaveTextContent('Every record with upgrade work: 9 platforms, 2 services')
+  expect(within(section).getByRole('link', { name: '2 services' })).toHaveAttribute(
+    'href',
+    '/services?status=&team_id=ops&q=&page=&criticality=&software=&version=&upgrades=1',
+  )
+  const link = within(section).getByRole('link', { name: '9 platforms' })
+  expect(link).toHaveAttribute('href', '/platforms?status=&team_id=ops&q=&page=&criticality=&software=&version=&upgrades=1')
   await userEvent.click(link)
-  await waitFor(() => expect(api.find('GET', '/report/overview/software')).not.toHaveLength(0))
-  const call = api.find('GET', '/report/overview/software')[0]
+  await waitFor(() => expect(api.find('GET', '/report/overview/platforms')).not.toHaveLength(0))
+  const call = api.find('GET', '/report/overview/platforms')[0]
   expect(call.params.get('upgrades')).toBe('true')
   expect(call.params.get('team_id')).toBe('ops')
-  // The chip removes the filter.
   const chip = await screen.findByRole('button', { name: 'Remove filter Upgrades due' })
   await userEvent.click(chip)
   await waitFor(() => expect(currentLocation).not.toContain('upgrades=1'))
 })
 
-test('no version due: one muted line and no link', async () => {
-  const panel = await open({ upgrades: { count: 0, groups: [] } })
-  expect(panel).toHaveTextContent('No installed version needs an upgrade.')
-  expect(within(panel).queryByRole('link', { name: /on Software/ })).toBeNull()
+test('no record with upgrade work: no links line', async () => {
+  mockApi({ 'GET /report/priorities': () => prioritiesView({ upgrade_platform_count: 0, upgrade_service_count: 0 }) })
+  renderApp('/priorities')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(section).not.toHaveTextContent('Every record with upgrade work')
+})
+
+test('Upgrades due in the list pages\' filter menu: Platforms per record, Software per version', async () => {
+  api = mockApi({ 'GET /report/overview/platforms': () => PLATFORMS, 'GET /report/overview/software': () => SOFTWARE })
+  renderApp('/platforms')
+  await userEvent.click(await screen.findByRole('button', { name: 'Filter' }))
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Records with upgrade work' }))
+  await waitFor(() => expect(api.find('GET', '/report/overview/platforms').at(-1)!.params.get('upgrades')).toBe('true'))
+  expect(await screen.findByRole('button', { name: 'Remove filter Upgrades due' })).toBeInTheDocument()
+})
+
+test('Software offers its Upgrades due filter in the menu', async () => {
+  api = mockApi({ 'GET /report/overview/software': () => SOFTWARE })
+  renderApp('/software')
+  await userEvent.click(await screen.findByRole('button', { name: 'Filter' }))
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Versions that need upgrade work' }))
+  await waitFor(() => expect(api.find('GET', '/report/overview/software').at(-1)!.params.get('upgrades')).toBe('true'))
 })

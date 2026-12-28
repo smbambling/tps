@@ -1,15 +1,17 @@
-"""Priorities (D-53): what to fix first, and how. Pure.
+"""Priorities (D-53, D-54, D-56): what to fix first, and how. Pure.
 
 The data gaps line (Missing data's counts for the team), the Support roadmap
-(`domain/support_roadmap.py`), Where to focus (records grouped by first rule, D-51: the
-first 5, or every record paged at 10 once "Show all" is on) and Upgrades due
-(`domain/upgrades.py`). Counts and dates only (CLAUDE.md).
+(`domain/support_roadmap.py`) and Where to focus (records grouped by first rule, D-51: the
+first 5, or every record paged at 10 once "Show all" is on; its Kind narrows the records
+before the counts and paging, D-54; upgrade work below High is the "Other upgrade work"
+rule, D-56), with the counts of records the list pages' Upgrades due filter holds.
+Counts and dates only (CLAUDE.md).
 """
 
 from collections import Counter
 
 from tps.domain import focus, gaps, report, support_roadmap, upgrades
-from tps.schemas.report import PrioritiesView
+from tps.schemas.report import FocusKind, PrioritiesView
 from tps.schemas.snapshot import ReportSnapshot
 
 FOCUS_FIRST = 5  # Where to focus before "Show all N"
@@ -23,8 +25,12 @@ def priorities_view(
     focus_page: int = 1,
     focus_all: bool = False,
     focus_expanded: bool = False,
+    focus_kind: FocusKind = "all",
 ) -> PrioritiesView:
-    shown = focus.shown(report.focus_items(snap, team_id=team_id), show_all=focus_all)
+    items = report.focus_items(snap, team_id=team_id)
+    if focus_kind != "all":
+        items = [i for i in items if i.item_type == focus_kind]
+    shown = focus.shown(items, show_all=focus_all)
     size = FOCUS_PAGE_SIZE if focus_expanded else FOCUS_FIRST
     page = focus_page if focus_expanded else 1
     last = max(1, -(-len(shown) // size))
@@ -39,9 +45,20 @@ def priorities_view(
         gaps=gaps.gap_counts(snap, team_id=team_id),
         focus_all=focus_all,
         focus_expanded=focus_expanded,
+        focus_kind=focus_kind,
         focus_count=len(shown),
         focus_page=pg,
         focus_groups=focus.groups(rows, totals),
         roadmap=support_roadmap.support_roadmap(snap, team_id=team_id),
-        upgrades=upgrades.upgrades_due(snap, team_id=team_id),
+        upgrade_platform_count=sum(
+            1
+            for p in snap.platforms
+            if (team_id is None or p.team_id == team_id) and upgrades.is_record_due(p.installations)
+        ),
+        upgrade_service_count=sum(
+            1
+            for x in snap.services
+            if (team_id is None or x.team_id == team_id)
+            and upgrades.is_record_due(i for inst in x.instances for i in inst.installations)
+        ),
     )

@@ -1,7 +1,7 @@
 """Priorities (D-53): the data gaps line and Where to focus, first 5 then paged at 10."""
 
 import pytest
-from report_fixtures import inst, platform, snap
+from report_fixtures import inst, platform, service, snap
 from test_report_views import EV
 
 from tps.domain import gaps, priorities, report
@@ -59,3 +59,32 @@ def test_team_filter_narrows_focus_and_gaps(team_id):
 def test_nothing_to_focus_on():
     v = priorities.priorities_view(snap(), team_id=None)
     assert v.focus_groups == [] and v.focus_count == 0 and v.gaps.total == 0
+
+
+def test_kind_narrows_focus_before_counts_and_paging():
+    """D-54: Kind keeps the order and narrows the count, Show all and the pages; the data
+    gaps, roadmap and Upgrades due counts stay whole."""
+    svcs = [
+        service(
+            f"s{k}",
+            {"p": [inst("db", "postgresql", "10.4")]},
+            [(f"s{k}-1", "ops-vm00", "p")],
+            assessment=CRIT,
+        )
+        for k in range(3)
+    ]
+    s = snap([*_many(12)], svcs, evidence=EV)
+    every = priorities.priorities_view(s, team_id=None, focus_expanded=True)
+    assert every.focus_kind == "all" and every.focus_count == 15
+    svc = priorities.priorities_view(s, team_id=None, focus_kind="service")
+    assert svc.focus_kind == "service" and svc.focus_count == svc.focus_page.total == 3
+    p2 = priorities.priorities_view(s, team_id=None, focus_expanded=True, focus_page=2)
+    assert _ids(svc) == [i for i in _ids(every) + _ids(p2) if i.startswith("s")]
+    assert sum(g.record_count for g in svc.focus_groups) == 3
+    plat = priorities.priorities_view(
+        s, team_id=None, focus_kind="platform", focus_expanded=True, focus_page=2
+    )
+    assert plat.focus_count == 12 and plat.focus_page.page == 2 and len(_ids(plat)) == 2
+    assert plat.gaps == every.gaps and plat.roadmap == every.roadmap
+    assert (plat.upgrade_platform_count, plat.upgrade_service_count) == (12, 3)
+    assert (every.upgrade_platform_count, every.upgrade_service_count) == (12, 3)

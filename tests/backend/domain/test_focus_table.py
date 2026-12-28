@@ -6,7 +6,7 @@ from datetime import date
 
 from report_fixtures import TODAY, inst, lifecycle, platform, service, snap, ticket
 
-from tps.domain import focus, home, priorities, report
+from tps.domain import focus, priorities, report
 from tps.domain.evaluate import EvidenceIndex
 from tps.schemas.common import FocusFactCode as F
 from tps.schemas.common import FocusRule as R
@@ -30,8 +30,9 @@ OS = inst("os", "rhel", "7.9", is_os_layer=True)
 
 
 def dev_like():
-    """9 records with a default suggestion (RHEL 7.9 on 5 platforms), one record with a
-    second, hidden rule (irrd: Heavy Jira activity) and one hidden-only record (gap-vm)."""
+    """9 High+ records with lifecycle risk (RHEL 7.9 on 5 platforms), one record with a
+    second, hidden rule (irrd: Heavy Jira activity) and gap-vm: Not assessed with RHEL 7.9,
+    Other upgrade work by default (D-56), Assessment incomplete under Show other rules."""
     vms = [
         platform("vm1", [OS, inst("db", "postgresql", "10.4")], assessment=HIGH),
         *(platform(f"vm{n}", [OS], assessment=HIGH) for n in range(2, 6)),
@@ -61,17 +62,24 @@ def test_default_view_groups_nine_records_under_one_rule():
     s = dev_like()
     v = expanded(s, team_id=None)
     assert [(g.rule, g.record_count, len(g.rows)) for g in v.focus_groups] == [
-        (R.CRITICAL_LIFECYCLE, 9, 9)
+        (R.CRITICAL_LIFECYCLE, 9, 9),
+        (R.UPGRADE_WORK, 1, 1),  # D-56: the last group
     ]
-    # Counts are records, matching the headline and the list pages' line (D-48, D-51).
-    headline = home.home_view(s, team_id=None).headline
-    assert v.focus_count == 9 == headline.record_count  # type: ignore[union-attr]
-    assert report.home_focus_count(s, team_id=None) == 9
-    assert v.focus_page.page_size == priorities.FOCUS_PAGE_SIZE == 10 and v.focus_page.total == 9
+    # Counts are records, matching the list pages' line (D-51).
+    assert v.focus_count == 10
+    assert report.home_focus_count(s, team_id=None) == 10
+    assert v.focus_page.page_size == priorities.FOCUS_PAGE_SIZE == 10 and v.focus_page.total == 10
+    [gap] = v.focus_groups[1].rows
+    assert (gap.item_id, gap.business_criticality, [c.label for c in gap.chips]) == (
+        "gap-vm",
+        "not_assessed",
+        ["RHEL 7.9"],
+    )
+    assert [w.text for w in gap.why] == ["1 past end"] and gap.facts_text is None
     # Critical first, then High; each row has its criticality and no tags by default.
     assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
-    assert all(r.tags == [] and r.facts_text is None for r in rows(v))
-    rhel = [r for r in rows(v) if any(c.label == "RHEL 7.9" for c in r.chips)]
+    assert all(r.tags == [] and r.facts_text is None for r in rows(v)[:9])
+    rhel = [r for r in rows(v)[:9] if any(c.label == "RHEL 7.9" for c in r.chips)]
     assert len(rhel) == 5 and {r.business_criticality for r in rhel} == {"high"}
 
 
@@ -108,12 +116,15 @@ def test_show_other_rules_adds_tags_and_groups():
     [gap] = v.focus_groups[1].rows
     assert gap.item_id == "gap-vm" and gap.chips == [] and gap.oldest_end_date is None
     assert gap.facts_text is not None and gap.facts_text.startswith("Findings: 1; Not assessed: ")
+    # Other upgrade work is its tag (D-56).
+    assert [t.rule for t in gap.tags] == [R.UPGRADE_WORK]
     # Where to focus's "Why": the first rule's findings counted by kind (D-53).
     vm1 = next(r for r in rows(v) if r.item_id == "vm1")
     assert [(w.code, w.text, w.support_ends_band) for w in vm1.why] == [
         ("support_ended", "2 past end", "red")
     ]
-    assert vm1.why[0].versions == [c.text for c in vm1.chips]
+    # The hover adds each version's upgrade target (D-54).
+    assert vm1.why[0].versions == [f"{c.text}, no newer release known" for c in vm1.chips]
     assert gap.why == []
 
 

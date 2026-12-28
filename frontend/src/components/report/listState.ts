@@ -46,8 +46,8 @@ export function useListState(page: ListPage) {
   const criticality = page !== 'software' && CRITICALITIES.includes(state.criticality) ? state.criticality : undefined
   // Software (D-53, from the Support roadmap): a product, optionally its version line.
   const software = page !== 'software' && state.software ? state.software : undefined
-  // Upgrades due (D-53, from Priorities): Software only.
-  const upgrades = page === 'software' && state.upgrades === '1'
+  // Upgrades due (D-53, D-54): per version on Software, per record on Platforms and Services.
+  const upgrades = state.upgrades === '1'
   const params = {
     team_id: state.team_id || undefined,
     page: Number(state.page) || 1,

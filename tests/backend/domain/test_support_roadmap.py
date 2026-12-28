@@ -1,4 +1,4 @@
-"""Support roadmap and Roadmap at a glance (D-53): domain/support_roadmap.py."""
+"""Support roadmap and Roadmap at a glance (D-53, D-54): domain/support_roadmap.py."""
 
 from datetime import date
 
@@ -16,7 +16,8 @@ EVD = EvidenceIndex(
 
 def _snap(team_id: str = "ops"):
     """a: RHEL 7.9 (past end) + Docker; b: RHEL 8.10 (ends 2026-09-30); c: Docker only;
-    d: neither (Other platforms). IRRD runs on a (past end) with its own software only."""
+    d: neither, only PostgreSQL 10.4 past end (Other platforms, nothing ahead). IRRD runs
+    on a (past end) with its own software only."""
     return snap(
         [
             platform(
@@ -65,22 +66,34 @@ def test_ends_later_in_the_current_quarter_fall_in_the_first_column():
 
 def test_platforms_group_by_os_layer_then_orchestration_then_other():
     r = support_roadmap.support_roadmap(_snap(), team_id=None)
+    # Other platforms (d) has nothing ahead: left out (D-54).
     assert [(row.kind, row.label, [x.record_id for x in row.records]) for row in r.platforms] == [
         ("os", "RHEL", ["a", "b"]),
         ("orchestration", "Docker", ["a", "c"]),
-        ("other", "Other platforms", ["d"]),
     ]
-    rhel, docker, other = r.platforms
+    rhel, docker = r.platforms
     # A row describes all of its platforms' own software, a platform in two rows in both.
-    assert (rhel.past_end_count, rhel.oldest_months_past_end) == (1, 23)
-    assert _cells(rhel.past_end) == [("RHEL", "7.9", 1)]
     assert _cells(rhel.quarters[0]) == [("RHEL", "8.10", 1)]  # 2026-09-30: Q3 2026
-    assert _cells(docker.past_end) == [("RHEL", "7.9", 1)]
+    # RHEL 7.9 on a is past end: not on the roadmap (Upgrades due lists it).
+    assert all(v.version != "7.9" for row in r.platforms for c in row.quarters for v in c)
     # Docker 26.1 on a and c, two patch versions: one version, two platforms (Q1 2027).
     assert _cells(docker.quarters[2]) == [("Docker", "26.1", 2)]
     assert docker.quarters[2][0].support_end_date == date(2027, 1, 20)
-    assert (other.past_end_count, other.oldest_months_past_end) == (1, 42)
-    assert r.platform_count == 4 and r.service_count == 1
+    assert r.platform_count == 3 and r.service_count == 1
+
+
+def test_a_row_with_no_support_end_ahead_is_left_out():
+    s = snap(
+        [platform("old", [inst("os", "rhel", "7.9", is_os_layer=True)])],
+        [service("pg", {"p": [inst("db", "postgresql", "10.4")]}, [("pg-1", "old", "p")])],
+        evidence=EVD,
+    )
+    r = support_roadmap.support_roadmap(s, team_id=None)
+    assert (r.platforms, r.services, r.platform_count, r.service_count) == ([], [], 0, 0)
+    assert [x.label for x in r.quarters] == ["Q3 2026", "Q4 2026", "Q1 2027", "Q2 2027"]
+    # The glance still counts them past end.
+    past = support_roadmap.glance(s, team_id=None)[0]
+    assert (past.record_count, past.platform_count, past.service_count) == (2, 1, 1)
 
 
 def test_a_service_row_counts_only_its_own_software():
@@ -88,7 +101,7 @@ def test_a_service_row_counts_only_its_own_software():
     assert (irrd.kind, irrd.key, irrd.label) == ("service", "irrd", "IRRD")
     assert irrd.business_criticality == "not_assessed"
     # Host a runs RHEL 7.9 (past end); never inherited.
-    assert (irrd.past_end_count, irrd.oldest_months_past_end, irrd.no_date_count) == (0, None, 1)
+    assert irrd.no_date_count == 1
     assert all(c == [] for c in irrd.quarters)
     # PostgreSQL 15 ends 2027-11-11: after Q2 2027. Two instances, one shared set.
     assert _cells(irrd.later) == [("PostgreSQL", "15.2", 2)]
@@ -118,7 +131,6 @@ def test_glance_counts_each_record_once_and_matches_the_roadmap():
     def names(vs):
         return {(v.product_id, v.version) for v in vs}
 
-    assert names(past.versions) == names(v for row in rows for v in row.past_end)
     for n, tile in enumerate((q3, q4, q1, q2)):
         assert names(tile.versions) == names(v for row in rows for v in row.quarters[n])
     assert names(later.versions) == names(v for row in rows for v in row.later)
@@ -136,7 +148,7 @@ def test_team_filter_narrows_rows_and_tiles():
 
 def test_priorities_carries_the_roadmap():
     v = priorities.priorities_view(_snap(), team_id=None)
-    assert [row.label for row in v.roadmap.platforms] == ["RHEL", "Docker", "Other platforms"]
+    assert [row.label for row in v.roadmap.platforms] == ["RHEL", "Docker"]
 
 
 def test_software_filter_on_the_list_pages():
@@ -160,8 +172,7 @@ def test_software_filter_on_the_list_pages():
 
 
 def test_versions_carry_their_band():
-    rhel, docker, _ = support_roadmap.support_roadmap(_snap(), team_id=None).platforms
-    assert rhel.past_end[0].support_ends_band == "red"
+    rhel, docker = support_roadmap.support_roadmap(_snap(), team_id=None).platforms
     assert rhel.quarters[0][0].support_ends_band == "amber"  # 2026-09-30, within 6 months
     assert docker.quarters[2][0].support_ends_band == "green"
 

@@ -385,15 +385,28 @@ Requested with D-53: the customer-facing services, with their own status and the
 
 ## M36: Priorities by record (D-54)
 Requested after M35: upgrade work per service and platform instead of per product version, a roadmap that looks ahead only, and Where to focus narrowed by kind. No new data, no migration; every value computed in `domain/`.
-- [ ] Domain: `domain/support_roadmap.py` drops the past-end part of each row (`past_end`, `past_end_count`, `oldest_months_past_end`) and leaves out rows with no support end ahead; the glance's Past end tile keeps its count. Unit tests (a row whose software is all past end is gone; the quarters unchanged)
-- [ ] Domain: `domain/upgrades.py` record rows: per platform and per service (its own software only) the most urgent band of past end or EOL, ends within 6 months, Likely unsupported; versions due with their targets; the oldest end; ordered by band, earliest end, then criticality; first 5 and the total per kind. A record with only a confirmed newer release is left out. Unit tests (no inheritance either way, a shared software set counted once, ordering, the left-out case)
-- [ ] API: `PrioritiesView` gains the two panes and Where to focus's `kind` (all / platform / service, applied before paging); Platforms and Services list views gain an `upgrades` filter (the same bands, echoed for the chip); the Software page's Upgrades due filter unchanged
-- [ ] Priorities: roadmap without the Past end column; Upgrades due as two panes (Services, then Platforms: Record, Criticality, Status with versions due, Oldest; hovers with versions and upgrade targets; "All N on Services" / Platforms); Where to focus's Kind choice in its heading (view state and URL)
-- [ ] List pages: Upgrades due filter on Platforms and Services (removable chip, filter-menu entry); Software's Upgrades due filter added to its filter menu
-- [ ] Summary: the glance's Past end tile opens `/priorities?team_id=…#upgrades-due`
-- [ ] Tests: roadmap without past end, the panes and their links, the Kind filter (counts, Show all, paging, kept in the URL), list filters, the glance link
-- [ ] Docs: SPEC, DESIGN, GLOSSARY (Upgrades due, Support roadmap), help page (`#support-roadmap`, `#upgrades-due`, `#where-to-focus`), tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-54 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with both panes and the Kind filter set, a list page with the Upgrades due filter, Summary's glance), the same dev data before and after
+- [x] Domain: `domain/support_roadmap.py` drops the past-end part of each row (`past_end`, `past_end_count`, `oldest_months_past_end`) and leaves out rows with no support end ahead; the glance's Past end tile keeps its count. Unit tests (a row whose software is all past end is gone; the quarters unchanged)
+- [x] Domain: `domain/upgrades.py` record rows: per platform and per service (its own software only) the most urgent band of past end or EOL, ends within 6 months, Likely unsupported; versions due with their targets; the oldest end; ordered by band, earliest end, then criticality; first 5 and the total per kind. A record with only a confirmed newer release is left out. Unit tests (no inheritance either way, a shared software set counted once, ordering, the left-out case)
+- [x] API: `PrioritiesView` gains the two panes and Where to focus's `kind` (all / platform / service, applied before paging); Platforms and Services list views gain an `upgrades` filter (the same bands, echoed for the chip); the Software page's Upgrades due filter unchanged
+- [x] Priorities: roadmap without the Past end column; Upgrades due as two panes (Services, then Platforms: Record, Criticality, Status with versions due, Oldest; hovers with versions and upgrade targets; "All N on Services" / Platforms); Where to focus's Kind choice in its heading (view state and URL)
+- [x] List pages: Upgrades due filter on Platforms and Services (removable chip, filter-menu entry); Software's Upgrades due filter added to its filter menu
+- [x] Summary: the glance's Past end tile opens `/priorities?team_id=…#upgrades-due`
+- [x] Tests: roadmap without past end, the panes and their links, the Kind filter (counts, Show all, paging, kept in the URL), list filters, the glance link
+- [x] Upgrades due complements Where to focus (D-54 amended mid-M36, user): the panes leave out records with a default Where to focus suggestion ("7 of 9 with upgrade work", "All 9 with upgrade work on Platforms"); Where to focus's Why hover names each version's upgrade target. Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY (Upgrades due, Support roadmap), help page (`#support-roadmap`, `#upgrades-due`, `#where-to-focus`), tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-54 built note
+- [x] Summary without the headline and summary line (D-55, user, after M36): Roadmap at a glance opens the page. Tests, docs
+- [x] Upgrade work joins Where to focus (D-56, user, after M36): rule Other upgrade work, no Upgrades due panel, "Every record with upgrade work" links. Tests, docs
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Where to focus's Other upgrade work group and the Kind filter set, a list page with the Upgrades due filter, Summary without the headline and summary line), the same dev data before and after
+
+## M37: Fold identical platform rows in Where to focus (D-57)
+Requested after M36: one upgrade job across several hosts reads as one row. No new data, no migration; the fold, its key, counts and paging computed in `domain/`.
+- [ ] Domain: `domain/focus.py` folds platforms with the same first rule on view, criticality, Why versions (product, version, finding kind) and tag rules into one row (`FocusRow.members`: each member's ID, name and oldest end; the row's oldest end the earliest); never services; applied after Kind and Show other rules; a folded row keeps its first member's place. Unit tests (a fold, each key part breaking it, services never fold, order kept)
+- [ ] Domain: `domain/priorities.py` cuts the first 5 and pages of 10 by rows; `focus_count` and group counts stay records; add the row count for the footer. Unit tests (a fold never splits across pages, counts are records, the last page clamps)
+- [ ] API: `PrioritiesView` gains `focus_row_count`; `FocusRow` gains `members` (empty for one record)
+- [ ] Priorities: a folded row shows the first name link, "and N more" as a focusable hover naming the rest, "N platforms" as its kind line, and an expand chevron opening one child row per member (link, Oldest); the expanded set kept with the view; the footer "Showing 5 of 6 rows (9 of 12 records)", "Show all 12"
+- [ ] Tests: fold and unfold, the hover and the accessible names, expand kept in view state, footer and paging by rows, Kind Services shows no fold
+- [ ] Docs: SPEC (Where to focus), DESIGN (Where to focus), GLOSSARY (Where to focus), help page (`#where-to-focus`), tooltips (`whereToFocus`), `.claude/rules/ui-design-system.md`; DECISIONS D-57 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with folded rows, one expanded, the Kind filter set), the same dev data before and after
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

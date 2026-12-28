@@ -288,9 +288,9 @@ test('list pages have no attention panels; one line links to Priorities with the
   renderApp('/platforms?team_id=ops')
   await screen.findByRole('table')
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
-  expect(screen.queryByRole('region', { name: /where to focus/i })).toBeNull()
+  expect(screen.queryByRole('region', { name: /^Where to focus/ })).toBeNull()
   const link = screen.getByRole('link', { name: '2 records to focus on' })
-  expect(link).toHaveAttribute('href', '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=#where-to-focus')
+  expect(link).toHaveAttribute('href', '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
   expect(screen.getByLabelText(/^About these counts:/)).toBeInTheDocument()
 })
 
@@ -310,7 +310,7 @@ test('the Priorities line names one suggestion from Software and is hidden when 
   })
   renderApp('/software')
   const link = await screen.findByRole('link', { name: '1 record to focus on' })
-  expect(link).toHaveAttribute('href', '/priorities?team_id=&focus_all=&focus_page=&focus_expanded=#where-to-focus')
+  expect(link).toHaveAttribute('href', '/priorities?team_id=&focus_all=&focus_page=&focus_expanded=&focus_kind=#where-to-focus')
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Reports' })).getByRole('link', { name: 'Platforms' }))
   await screen.findByRole('table')
   expect(screen.queryByRole('link', { name: /to focus on$/ })).toBeNull()
@@ -546,7 +546,7 @@ test('the team filter is shared by the three list pages, not Summary; status and
 
   // Summary keeps its own team filter.
   await userEvent.click(nav().getByRole('link', { name: 'Summary' }))
-  await screen.findByRole('link', { name: /^9 EOL/ })
+  await screen.findByRole('region', { name: /^Roadmap at a glance/ })
   expect(currentLocation).toBe('/')
   expect(api.find('GET', '/report/home').at(-1)!.params.get('team_id')).toBeNull()
 })
@@ -571,15 +571,15 @@ test('Clear all on a list page clears the shared team too', async () => {
   expect(nav().getByRole('link', { name: 'Platforms' })).toHaveAttribute('href', '/platforms')
 })
 
-test("Summary's summary line opens a list page with the status and team, its search and page cleared", async () => {
+test("Summary's Risk by criticality opens a list page with the status and criticality, its search and page cleared", async () => {
   sessionStorage.setItem('tps:view:platforms', JSON.stringify({ q: 'old', page: '4', status: 'gray' }))
   const api = listApi()
   renderApp('/')
-  await userEvent.click(await screen.findByRole('link', { name: /^9 EOL/ }))
+  await userEvent.click(await screen.findByRole('link', { name: /^2 Critical EOL/ }))
   await screen.findByRole('table')
-  expect(currentLocation).toBe('/platforms?status=red')
+  expect(currentLocation).toBe('/platforms?status=red&criticality=critical')
   const p = api.find('GET', '/report/overview/platforms').at(-1)!.params
-  expect([p.get('status'), p.get('q'), p.get('page')]).toEqual(['red', null, '1'])
+  expect([p.get('status'), p.get('criticality'), p.get('q'), p.get('page')]).toEqual(['red', 'critical', null, '1'])
   expect(screen.getByRole('searchbox', { name: 'Search platforms' })).toHaveValue('')
 })
 

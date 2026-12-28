@@ -100,7 +100,6 @@ def test_home(client, seeded):
     h = client.get("/api/v1/report/home", params={"team_id": "ops"}).json()
     assert set(h) == {
         "meta",
-        "headline",
         "summary",
         "risk_by_criticality",
         "glance",
@@ -112,7 +111,6 @@ def test_home(client, seeded):
     # The team filter: By team holds that team alone.
     assert [r["team_id"] for r in h["by_team"]] == ["ops"]
     assert h["by_team"][0]["record_count"] == h["summary"]["record_count"]
-    assert h["headline"] is None  # nothing assessed: no default suggestion
     assert [s["status"] for s in h["summary"]["statuses"]] == [
         "red",
         "amber",
@@ -136,16 +134,16 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "gaps",
         "focus_all",
         "focus_expanded",
+        "focus_kind",
         "focus_count",
         "focus_page",
         "focus_groups",
         "roadmap",
-        "upgrades",
+        "upgrade_platform_count",
+        "upgrade_service_count",
     }
     assert len(p["roadmap"]["quarters"]) == 4
-    assert set(p["upgrades"]) == {"count", "groups"}
-    shown = [r for g in p["upgrades"]["groups"] for r in g["rows"]]
-    assert len(shown) == min(5, p["upgrades"]["count"])
+    assert p["focus_kind"] == "all"
     assert p["focus_page"]["page_size"] == 5 and p["focus_expanded"] is False
     assert p["gaps"]["criticality"] == 3 and p["gaps"]["total"] >= 3
     k = client.get(
@@ -153,6 +151,13 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         params={"focus_page": 2, "focus_all": "true", "focus_expanded": "true"},
     ).json()
     assert k["focus_all"] is True and k["focus_page"]["page_size"] == 10
+    svc = client.get(
+        "/api/v1/report/priorities", params={"focus_all": "true", "focus_kind": "service"}
+    ).json()
+    assert svc["focus_kind"] == "service"
+    assert {r["item_type"] for g in svc["focus_groups"] for r in g["rows"]} <= {"service"}
+    bad = client.get("/api/v1/report/priorities", params={"focus_kind": "software"})
+    assert bad.status_code == 422
     w = client.get("/api/v1/report/completed-work", params={"team_id": "ops"}).json()
     assert len(w["by_month"]["months"]) == 12 and len(w["by_month"]["quarters"]) == 4
     crit = client.get(
@@ -187,8 +192,15 @@ def test_upgrades_due_filter_on_software(client, seeded):
     due = client.get(url, params={"team_id": "ops", "upgrades": "true"}).json()
     assert due["upgrades"] is True and full["upgrades"] is False
     assert {r["product_id"] for r in due["rows"]} <= {r["product_id"] for r in full["rows"]}
+
+
+def test_upgrades_due_filter_on_platforms_and_services(client, seeded):
     p = client.get("/api/v1/report/priorities", params={"team_id": "ops"}).json()
-    assert (p["upgrades"]["count"] == 0) == (due["page"]["total"] == 0)
+    for page, kind in (("platforms", "platform"), ("services", "service")):
+        url = f"/api/v1/report/overview/{page}"
+        due = client.get(url, params={"team_id": "ops", "upgrades": "true"}).json()
+        assert due["upgrades"] is True and client.get(url).json()["upgrades"] is False
+        assert due["page"]["total"] == p[f"upgrade_{kind}_count"]
 
 
 def test_missing_data(client, seeded):

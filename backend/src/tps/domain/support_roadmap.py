@@ -1,4 +1,4 @@
-"""Support roadmap and Roadmap at a glance (D-53). Pure; dates and counts only.
+"""Support roadmap and Roadmap at a glance (D-53, D-54). Pure; dates and counts only.
 
 Rows: each service (its own software), then the platforms grouped by their OS layer
 product, by their orchestration product (the catalog's Orchestration flag), and "Other
@@ -6,11 +6,12 @@ platforms" for those with neither; a platform can sit in several rows. Platform 
 describe the platforms' own software only, never the services they host (and a service
 row never inherits its hosts', domain-invariants).
 
-Each row gives what is past its support end today (the Red band), and the support ends
-(Amber and Green bands) placed in the four calendar quarters after the assessment date's
-quarter, then "2028+". Ends later in the assessment date's own quarter fall in the first
-column, so nothing between today and the timeline is lost. Versions are major.minor
-(`report.version_label`), each counted once per row.
+Each row gives its support ends ahead (Amber and Green bands) placed in the four calendar
+quarters after the assessment date's quarter, then "2028+". Ends later in the assessment
+date's own quarter fall in the first column, so nothing between today and the timeline is
+lost. A row with no support end ahead is left out (D-54): past-end software is listed by
+Upgrades due. Versions are major.minor (`report.version_label`), each counted once per
+row. The glance still counts the records with software past end.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -126,10 +127,7 @@ def _timeline(
     owned: Sequence[tuple[str, EvaluatedInstallation]],
     on: date,
     qs: Sequence[RoadmapQuarter],
-) -> tuple[list[RoadmapVersion], list[list[RoadmapVersion]], list[RoadmapVersion]]:
-    past = sorted(
-        (_version(v, on) for v in _collect(owned, SupportEndsBand.RED).values()), key=_by_date
-    )
+) -> tuple[list[list[RoadmapVersion]], list[RoadmapVersion]]:
     cols: list[list[RoadmapVersion]] = [[] for _ in qs]
     later: list[RoadmapVersion] = []
     upcoming = {
@@ -141,12 +139,12 @@ def _timeline(
             continue
         col = place(v.end, qs)
         (later if col is None else cols[col]).append(_version(v, on))
-    return past, [sorted(c, key=_by_date) for c in cols], sorted(later, key=_by_date)
+    return [sorted(c, key=_by_date) for c in cols], sorted(later, key=_by_date)
 
 
-def _oldest(past: Sequence[RoadmapVersion]) -> int | None:
-    months = [v.months_past_end for v in past if v.months_past_end is not None]
-    return max(months) if months else None
+def ahead(row: RoadmapRow) -> bool:
+    """The row has a support end in a quarter or later (D-54: else it is left out)."""
+    return bool(row.later) or any(row.quarters)
 
 
 # --- Rows ---
@@ -159,7 +157,7 @@ def service_installations(s: EvaluatedService) -> list[tuple[str, EvaluatedInsta
 
 def service_row(s: EvaluatedService, on: date, qs: Sequence[RoadmapQuarter]) -> RoadmapRow:
     owned = service_installations(s)
-    past, cols, later = _timeline(owned, on, qs)
+    cols, later = _timeline(owned, on, qs)
     no_date = _collect(owned, SupportEndsBand.GRAY)
     return RoadmapRow(
         kind="service",
@@ -167,10 +165,7 @@ def service_row(s: EvaluatedService, on: date, qs: Sequence[RoadmapQuarter]) -> 
         label=s.display_name,
         business_criticality=s.assessment.business_criticality,
         records=[RecordRef(kind="service", record_id=s.service_id, display_name=s.display_name)],
-        past_end_count=len(past),
-        oldest_months_past_end=_oldest(past),
         no_date_count=len(no_date),
-        past_end=past,
         quarters=cols,
         later=later,
     )
@@ -185,7 +180,7 @@ def _platform_row(
     qs: Sequence[RoadmapQuarter],
 ) -> RoadmapRow:
     owned = [(p.platform_id, i) for p in platforms for i in p.installations]
-    past, cols, later = _timeline(owned, on, qs)
+    cols, later = _timeline(owned, on, qs)
 
     def with_band(band: SupportEndsBand) -> int:
         return sum(
@@ -200,10 +195,7 @@ def _platform_row(
             RecordRef(kind="platform", record_id=p.platform_id, display_name=p.display_name)
             for p in platforms
         ],
-        past_end_count=with_band(SupportEndsBand.RED),
-        oldest_months_past_end=_oldest(past),
         no_date_count=with_band(SupportEndsBand.GRAY),
-        past_end=past,
         quarters=cols,
         later=later,
     )
@@ -212,7 +204,7 @@ def _platform_row(
 def _earliest(row: RoadmapRow) -> date:
     ends = [
         v.support_end_date
-        for v in (*row.past_end, *(v for c in row.quarters for v in c), *row.later)
+        for v in (*(v for c in row.quarters for v in c), *row.later)
         if v.support_end_date
     ]
     return min(ends, default=date.max)
@@ -253,7 +245,7 @@ def platform_rows(
     out = [*rows("os", os_groups), *rows("orchestration", orch_groups)]
     if other:
         out.append(_platform_row("other", OTHER_KEY, OTHER_LABEL, other, on, qs))
-    return out
+    return [r for r in out if ahead(r)]
 
 
 def _scope(
@@ -275,13 +267,15 @@ def support_roadmap(snap: ReportSnapshot, *, team_id: str | None) -> SupportRoad
     qs, _, later_label = quarters(on)
     platforms, services = _scope(snap, team_id)
     orchestration = {p.product_id for p in snap.products if p.orchestration}
+    service_rows = [r for r in (service_row(s, on, qs) for s in services) if ahead(r)]
+    rows = platform_rows(platforms, orchestration, on, qs)
     return SupportRoadmap(
         quarters=qs,
         later_label=later_label,
-        services=[service_row(s, on, qs) for s in services],
-        platforms=platform_rows(platforms, orchestration, on, qs),
-        platform_count=len(platforms),
-        service_count=len(services),
+        services=service_rows,
+        platforms=rows,
+        platform_count=len({x.record_id for r in rows for x in r.records}),
+        service_count=len(service_rows),
     )
 
 

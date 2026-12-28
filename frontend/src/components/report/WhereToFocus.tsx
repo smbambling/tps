@@ -1,10 +1,12 @@
+import { Link } from 'react-router'
+
 import { useLabels } from '@/api/queries'
-import type { FocusGroup, FocusRow, FocusTag, FocusWhy, Page } from '@/api/types'
+import type { FocusGroup, FocusKind, FocusRow, FocusTag, FocusWhy, Page } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { formatMonth, plural } from '@/lib/format'
-import { itemHref } from '@/lib/routes'
+import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { BandIcon, ColumnHeader } from './badges'
@@ -12,8 +14,8 @@ import { Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
 /**
- * Where to focus on Priorities as a compact table (D-51, D-53): Record, Criticality, Why and
- * Oldest. The grouping by first rule, the Why counts and their hovers, the oldest end and
+ * Where to focus on Priorities as a compact table (D-51, D-53, D-56): Record, Criticality, Why and
+ * Oldest; upgrade work below High is its last group ("Other upgrade work"). The grouping by first rule, the Why counts and their hovers, the oldest end and
  * its months, the tags, the counts, the first five and the paging all come from domain/;
  * this only lays them out. The versions are named in the Why hovers (the Support roadmap,
  * M32, names them on the page).
@@ -30,6 +32,10 @@ export function WhereToFocus({
   onShowAll,
   expanded,
   onExpand,
+  kind,
+  onKind,
+  upgrades,
+  team_id,
 }: {
   groups: FocusGroup[]
   /** Records on view across every page. */
@@ -41,6 +47,12 @@ export function WhereToFocus({
   /** "Show all N": every record, paged at 10; otherwise the first five. */
   expanded: boolean
   onExpand: (v: boolean) => void
+  /** Kind (D-54): the backend narrows the records; the order is kept. */
+  kind: FocusKind
+  onKind: (k: FocusKind) => void
+  /** Records with upgrade work, whatever their rule (D-56): links to the list pages' Upgrades due filter. */
+  upgrades: { platforms: number; services: number }
+  team_id: string
 }) {
   const { label } = useLabels()
   const shown = groups.reduce((n, g) => n + g.rows.length, 0)
@@ -53,6 +65,7 @@ export function WhereToFocus({
             <span className="font-mono tabular-nums">{count}</span> {count === 1 ? 'record' : 'records'}, most critical first
           </span>
         </h2>
+        <KindSwitch kind={kind} onKind={onKind} />
         <label className="ml-auto inline-flex items-center gap-1.5 text-xs">
           <Checkbox aria-label="Show other rules" checked={showAll} onCheckedChange={(c) => onShowAll(c === true)} />
           Show other rules
@@ -60,7 +73,9 @@ export function WhereToFocus({
       </div>
       {groups.length === 0 ? (
         <p className="text-sm text-text-muted">
-          {showAll ? 'No record matches a rule.' : 'No record has a default suggestion. Show other rules lists the rest.'}
+          {showAll
+            ? `No ${NOUN[kind]} matches a rule.`
+            : `No ${NOUN[kind]} has a default suggestion. Show other rules lists the rest.`}
         </p>
       ) : (
         <div className="@container">
@@ -128,7 +143,64 @@ export function WhereToFocus({
           </div>
         )
       )}
+      <UpgradeLinks upgrades={upgrades} team_id={team_id} />
     </section>
+  )
+}
+
+/** "Every record with upgrade work: 9 platforms, 2 services", each a link to its list filtered (D-56). */
+function UpgradeLinks({ upgrades, team_id }: { upgrades: { platforms: number; services: number }; team_id: string }) {
+  const parts = (
+    [
+      ['platforms', upgrades.platforms, 'platform'],
+      ['services', upgrades.services, 'service'],
+    ] as const
+  ).filter(([, n]) => n > 0)
+  if (parts.length === 0) return null
+  return (
+    <p className="text-xs text-text-muted">
+      Every record with upgrade work:{' '}
+      {parts.map(([page, n, noun], i) => (
+        <span key={page}>
+          {i > 0 && ', '}
+          <Link to={listHref(page, { team_id, upgrades: true })} className="text-primary hover:underline">
+            <span className="font-mono tabular-nums">{n}</span> {n === 1 ? noun : `${noun}s`}
+          </Link>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+const NOUN: Record<FocusKind, string> = { all: 'record', platform: 'platform', service: 'service' }
+const KINDS: { value: FocusKind; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'platform', label: 'Platforms' },
+  { value: 'service', label: 'Services' },
+]
+
+/** Kind (D-54): a small segmented control in the heading, never a tab bar (D-47). */
+function KindSwitch({ kind, onKind }: { kind: FocusKind; onKind: (k: FocusKind) => void }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+      <ColumnHeader tip={TOOLTIPS.focusKind}>Kind</ColumnHeader>
+      <span role="group" aria-label="Kind" className="inline-flex gap-0.5 rounded-lg bg-border p-0.5">
+        {KINDS.map((k) => (
+          <button
+            key={k.value}
+            type="button"
+            aria-pressed={kind === k.value}
+            onClick={() => kind !== k.value && onKind(k.value)}
+            className={cn(
+              'h-6 rounded-md px-2 text-xs transition-colors',
+              kind === k.value ? 'bg-surface font-medium text-text shadow-raised' : 'text-text-muted hover:text-text',
+            )}
+          >
+            {k.label}
+          </button>
+        ))}
+      </span>
+    </span>
   )
 }
 
@@ -201,7 +273,7 @@ function Tag({ tag: t }: { tag: FocusTag }) {
 }
 
 /** "Jun 2024, 29 mo" past the end, "Mar 2027, in 3 mo" before it; the backend's months. */
-function Oldest({ row: r }: { row: FocusRow }) {
+export function Oldest({ row: r }: { row: Pick<FocusRow, 'oldest_end_date' | 'oldest_months' | 'oldest_past'> }) {
   if (!r.oldest_end_date || r.oldest_months === null) return <span className="text-text-muted">None</span>
   const month = formatMonth(r.oldest_end_date, { year: true })
   const spoken = `Oldest support end ${formatMonth(r.oldest_end_date, { long: true })}, ${plural(r.oldest_months, 'month')} ${r.oldest_past ? 'ago' : 'from now'}`
