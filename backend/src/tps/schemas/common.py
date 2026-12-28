@@ -211,6 +211,16 @@ class FocusFactCode(StrEnum):
     RELEASE_LINE = "release_line"
 
 
+class UpgradeBand(StrEnum):
+    """Priorities' Upgrades due (D-53), in urgency order: the existing bands, nothing new
+    ranked."""
+
+    PAST_END = "past_end"  # Support-ends band Red, or the EOL phase
+    ENDS_SOON = "ends_soon"  # Amber: within 6 calendar months
+    LIKELY_UNSUPPORTED = "likely_unsupported"  # D-36, no lifecycle evidence
+    UPDATE = "update"  # any other version with a confirmed newer release (D-39)
+
+
 # Display labels: the backend owns them so the frontend never hard-codes wording.
 # Keyed by enum class: StrEnum members hash as their value, so a flat dict would
 # collide (e.g. ObservabilityCoverage.BASIC vs DocumentationCoverage.BASIC).
@@ -340,6 +350,12 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "needs_attention": "Findings",
         "not_assessed": "Not assessed",
         "release_line": "Release line",
+    },
+    UpgradeBand: {
+        "past_end": "Past support end or EOL",
+        "ends_soon": "Support ends within 6 months",
+        "likely_unsupported": "Likely unsupported",
+        "update": "Other confirmed updates",
     },
 }
 

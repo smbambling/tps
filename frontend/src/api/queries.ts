@@ -77,6 +77,8 @@ export interface PageParams {
   /** Platforms and Services only (D-53): a product ID, optionally its version line. */
   software?: string
   version?: string
+  /** Software only (D-53): Upgrades due, the set Priorities lists. */
+  upgrades?: 'true'
 }
 
 const keep = { placeholderData: keepPreviousData }

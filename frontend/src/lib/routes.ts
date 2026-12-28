@@ -33,12 +33,20 @@ export type ListPage = 'platforms' | 'services' | 'software'
 
 /**
  * A list page (D-47) filtered to a status (none: all), team and, on Platforms and Services, a
- * business criticality (D-53), from Summary. The search and page are cleared so the list holds
+ * business criticality or software (D-53), from Summary and Priorities; on Software, Upgrades due. The search and page are cleared so the list holds
  * what Summary counted; the team is the list pages' shared one.
  */
 export function listHref(
   page: ListPage,
-  params: { status?: string; team_id?: string; criticality?: string; software?: string; version?: string } = {},
+  params: {
+    status?: string
+    team_id?: string
+    criticality?: string
+    software?: string
+    version?: string
+    /** Software only: Upgrades due (D-53), from Priorities. */
+    upgrades?: boolean
+  } = {},
 ): string {
   // Empty values clear what the page had stored (usePreservedViewState).
   const q = new URLSearchParams({ status: params.status ?? '', team_id: params.team_id ?? '', q: '', page: '' })
@@ -46,7 +54,7 @@ export function listHref(
     q.set('criticality', params.criticality ?? '')
     q.set('software', params.software ?? '')
     q.set('version', params.version ?? '')
-  }
+  } else q.set('upgrades', params.upgrades ? '1' : '')
   return `/${page}?${q}`
 }
 

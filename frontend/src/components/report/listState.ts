@@ -17,11 +17,21 @@ export const LIST_DEFAULTS = {
   criticality: '',
   software: '',
   version: '',
+  upgrades: '',
   page: '1',
   open: '',
   sort: '',
 }
-export const LIST_CLEARED = { q: '', team_id: '', status: '', criticality: '', software: '', version: '', page: '1' }
+export const LIST_CLEARED = {
+  q: '',
+  team_id: '',
+  status: '',
+  criticality: '',
+  software: '',
+  version: '',
+  upgrades: '',
+  page: '1',
+}
 /** The status filter's values: the cards' four, then Supported (no card; D-53). */
 export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray', 'green']
 /** Business criticality, for the Platforms and Services filter (D-53). */
@@ -36,6 +46,8 @@ export function useListState(page: ListPage) {
   const criticality = page !== 'software' && CRITICALITIES.includes(state.criticality) ? state.criticality : undefined
   // Software (D-53, from the Support roadmap): a product, optionally its version line.
   const software = page !== 'software' && state.software ? state.software : undefined
+  // Upgrades due (D-53, from Priorities): Software only.
+  const upgrades = page === 'software' && state.upgrades === '1'
   const params = {
     team_id: state.team_id || undefined,
     page: Number(state.page) || 1,
@@ -44,8 +56,9 @@ export function useListState(page: ListPage) {
     criticality,
     software,
     version: software && state.version ? state.version : undefined,
+    upgrades: upgrades ? ('true' as const) : undefined,
   }
-  return { state, update, open, toggle, params, status, criticality, software, page }
+  return { state, update, open, toggle, params, status, criticality, software, upgrades, page }
 }
 
 export type ListState = ReturnType<typeof useListState>

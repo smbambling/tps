@@ -24,6 +24,8 @@ export type FocusFactCode =
   | 'not_assessed'
   | 'release_line'
 export type ReleaseLineTier = 'quiet' | 'likely_unsupported'
+/** Upgrades due (D-53), in urgency order. */
+export type UpgradeBand = 'past_end' | 'ends_soon' | 'likely_unsupported' | 'update'
 export type LineDecisionStep = 'lifecycle' | 'line_history' | 'product_pattern' | 'thin_history' | 'newest_line'
 export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
@@ -563,6 +565,8 @@ export interface SoftwareView {
   meta: SnapshotMeta
   summary: SummaryCard[]
   status: SummaryStatus | null
+  /** Upgrades due only (D-53): each product keeps its installations that need upgrade work. */
+  upgrades: boolean
   installation_rollup: ReportRollup
   focus_count: number
   page: Page
@@ -1142,6 +1146,45 @@ export interface PrioritiesView {
   focus_page: Page
   focus_groups: FocusGroup[]
   roadmap: SupportRoadmap
+  upgrades: UpgradesDue
+}
+
+/** D-53: one installed product version that needs upgrade work (domain/upgrades.py). */
+export interface UpgradeRow {
+  band: UpgradeBand
+  product_id: string
+  product_display_name: string
+  /** As recorded. */
+  version: string | null
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  support_end_date: string | null
+  /** Full calendar months past the support end, or until it. */
+  months: number | null
+  /** Likely unsupported: "4.2 line: no release in 14 months". */
+  release_line_chip: string | null
+  update_to: string | null
+  update_to_url: string | null
+  update_basis: 'upstream' | 'chart'
+  chart_version: string | null
+  /** The most critical record it affects. */
+  business_criticality: string
+  installation_count: number
+  records: RecordRef[]
+}
+
+export interface UpgradeGroup {
+  band: UpgradeBand
+  /** Versions in the band, shown or not. */
+  count: number
+  rows: UpgradeRow[]
+}
+
+export interface UpgradesDue {
+  /** Versions that need upgrade work. */
+  count: number
+  /** The first 5 versions, by band. */
+  groups: UpgradeGroup[]
 }
 
 export interface PrioritiesParams {

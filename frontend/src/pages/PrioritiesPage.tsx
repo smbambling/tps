@@ -6,6 +6,7 @@ import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
 import { DataGapsLine } from '@/components/report/home'
 import { SupportRoadmapPanel } from '@/components/report/roadmap'
+import { UpgradesDuePanel } from '@/components/report/upgrades'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
@@ -16,8 +17,9 @@ const DEFAULTS = { team_id: '', focus_all: '', focus_page: '1', focus_expanded: 
 
 /**
  * Priorities (D-53): what to fix first, and how. The data gaps line, the Support roadmap, then Where
- * to focus (the first five records, "Show all N" for the rest, paged at ten). Upgrades due joins in
- * M33. Every number comes from `GET /report/priorities` (domain/priorities.py).
+ * to focus (the first five records, "Show all N" for the rest, paged at ten), then Upgrades due (the
+ * first five versions, "All N upgrades on Software"). Every number comes from `GET /report/priorities`
+ * (domain/priorities.py).
  */
 export function PrioritiesPage() {
   const [state, update] = usePreservedViewState('priorities', DEFAULTS)
@@ -103,6 +105,7 @@ export function PrioritiesPage() {
             expanded={data.focus_expanded}
             onExpand={(v) => update({ focus_expanded: v ? '1' : '', focus_page: '1' })}
           />
+          <UpgradesDuePanel data={data.upgrades} team_id={state.team_id} />
         </>
       )}
     </div>

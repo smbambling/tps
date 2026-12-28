@@ -135,8 +135,12 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "focus_page",
         "focus_groups",
         "roadmap",
+        "upgrades",
     }
     assert len(p["roadmap"]["quarters"]) == 4
+    assert set(p["upgrades"]) == {"count", "groups"}
+    shown = [r for g in p["upgrades"]["groups"] for r in g["rows"]]
+    assert len(shown) == min(5, p["upgrades"]["count"])
     assert p["focus_page"]["page_size"] == 5 and p["focus_expanded"] is False
     assert p["gaps"]["criticality"] == 3 and p["gaps"]["total"] >= 3
     k = client.get(
@@ -170,6 +174,16 @@ def test_software_filter_on_platforms_and_services(client, seeded):
     plats = client.get("/api/v1/report/overview/platforms", params={"software": "postgresql"})
     assert plats.json()["rows"] == [] and plats.json()["software"]["version"] is None
     assert client.get(url).json()["software"] is None
+
+
+def test_upgrades_due_filter_on_software(client, seeded):
+    url = "/api/v1/report/overview/software"
+    full = client.get(url, params={"team_id": "ops"}).json()
+    due = client.get(url, params={"team_id": "ops", "upgrades": "true"}).json()
+    assert due["upgrades"] is True and full["upgrades"] is False
+    assert {r["product_id"] for r in due["rows"]} <= {r["product_id"] for r in full["rows"]}
+    p = client.get("/api/v1/report/priorities", params={"team_id": "ops"}).json()
+    assert (p["upgrades"]["count"] == 0) == (due["page"]["total"] == 0)
 
 
 def test_missing_data(client, seeded):

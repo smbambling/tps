@@ -36,6 +36,12 @@ export const LABELS = {
   },
   FocusFactCode: { business_criticality: 'Business criticality', tickets: 'Tickets', unplanned: 'Unplanned', release_line: 'Release line' },
   ReleaseLineTier: { quiet: 'Quiet line', likely_unsupported: 'Likely unsupported' },
+  UpgradeBand: {
+    past_end: 'Past support end or EOL',
+    ends_soon: 'Support ends within 6 months',
+    likely_unsupported: 'Likely unsupported',
+    update: 'Other confirmed updates',
+  },
 }
 
 export const PROVIDERS = [
@@ -457,6 +463,113 @@ export function homeView(over: Record<string, unknown> = {}) {
   }
 }
 
+const upgrade = (over: Record<string, unknown>) => ({
+  band: 'past_end',
+  product_id: 'centos',
+  product_display_name: 'CentOS',
+  version: '7.9',
+  lifecycle_status: 'eol',
+  support_ends_band: 'red',
+  support_end_date: '2024-06-30',
+  months: 29,
+  release_line_chip: null,
+  update_to: null,
+  update_to_url: null,
+  update_basis: 'upstream',
+  chart_version: null,
+  business_criticality: 'critical',
+  installation_count: 3,
+  records: [
+    { kind: 'platform', record_id: 'db1', display_name: 'DB1' },
+    { kind: 'platform', record_id: 'db2', display_name: 'DB2' },
+  ],
+  ...over,
+})
+
+/** Upgrades due (D-53): 7 versions, the first 5 by band. */
+export const UPGRADES = {
+  count: 7,
+  groups: [
+    {
+      band: 'past_end',
+      count: 3,
+      rows: [
+        upgrade({}),
+        upgrade({
+          product_id: 'nginx',
+          product_display_name: 'nginx',
+          version: '1.20.1',
+          support_ends_band: 'gray',
+          support_end_date: null,
+          months: null,
+          update_to: '1.28.0',
+          update_to_url: 'https://nginx.org/1.28.0',
+          business_criticality: 'high',
+          installation_count: 1,
+          records: [{ kind: 'service', record_id: 'irrd', display_name: 'IRRd' }],
+        }),
+      ],
+    },
+    {
+      band: 'ends_soon',
+      count: 1,
+      rows: [
+        upgrade({
+          band: 'ends_soon',
+          product_id: 'rhel',
+          product_display_name: 'RHEL',
+          version: '8.10',
+          lifecycle_status: 'supported',
+          support_ends_band: 'amber',
+          support_end_date: '2027-03-31',
+          months: 3,
+          update_to: '9.6',
+          update_to_url: null,
+        }),
+      ],
+    },
+    {
+      band: 'likely_unsupported',
+      count: 1,
+      rows: [
+        upgrade({
+          band: 'likely_unsupported',
+          product_id: 'irrd',
+          product_display_name: 'IRRd',
+          version: 'v4.2.7',
+          lifecycle_status: 'unknown',
+          support_ends_band: 'gray',
+          support_end_date: null,
+          months: null,
+          release_line_chip: '4.2 line: no release in 14 months',
+          update_to: '4.5.6',
+          update_to_url: 'https://gh/irrd/4.5.6',
+        }),
+      ],
+    },
+    {
+      band: 'update',
+      count: 2,
+      rows: [
+        upgrade({
+          band: 'update',
+          product_id: 'prometheus',
+          product_display_name: 'Prometheus',
+          version: '3.17.0',
+          lifecycle_status: 'supported',
+          support_ends_band: 'gray',
+          support_end_date: null,
+          months: null,
+          update_to: 'v3.18.0',
+          update_to_url: null,
+          update_basis: 'chart',
+          chart_version: '96.10.0',
+        }),
+      ],
+    },
+  ],
+}
+
 /** A Priorities view (D-53) as `GET /report/priorities` sends it; override any part. */
 export function prioritiesView(over: Record<string, unknown> = {}) {
   return {
@@ -469,6 +582,7 @@ export function prioritiesView(over: Record<string, unknown> = {}) {
     focus_page: { page: 1, page_size: 5, total: 0 },
     focus_groups: [],
     roadmap: ROADMAP,
+    upgrades: UPGRADES,
     ...over,
   }
 }

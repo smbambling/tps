@@ -111,7 +111,7 @@ export function LifecycleBadge({
 }
 
 /** The diamond: Likely unsupported's own shape, apart from the EOL octagon and Ends soon triangle. */
-function DiamondIcon() {
+export function DiamondIcon() {
   return (
     <svg viewBox="0 0 12 12" aria-hidden className="size-3 shrink-0" data-shape="diamond">
       <path d="M6 0.8l5.2 5.2L6 11.2 0.8 6z" fill="none" stroke="currentColor" strokeWidth="1.5" />

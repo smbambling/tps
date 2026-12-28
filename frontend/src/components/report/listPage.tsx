@@ -143,6 +143,8 @@ export function ListToolbar({
       onRemove: () => t.update({ software: '', version: '', page: '1' }),
     })
   }
+  if (t.upgrades)
+    filters.push({ key: 'upgrades', label: 'Upgrades due', onRemove: () => t.update({ upgrades: '', page: '1' }) })
   return (
     <>
       {summary ? (
@@ -201,7 +203,7 @@ export function ListToolbar({
 
 /** Nothing yet vs no matches (DESIGN.md §7). */
 export function ListEmpty({ t, nothing }: { t: ListState; nothing: ReactNode }) {
-  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality || t.software) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
+  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality || t.software || t.upgrades) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
   return <>{nothing}</>
 }
 

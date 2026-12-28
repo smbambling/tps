@@ -16,6 +16,7 @@ from .common import (
     SummaryStatus,
     SupportEndRule,
     SupportEndsBand,
+    UpgradeBand,
     WorkFilter,
 )
 from .snapshot import (
@@ -242,6 +243,10 @@ class SoftwareView(StrictModel):
     meta: SnapshotMeta
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
+    upgrades: bool = Field(
+        default=False,
+        description="Upgrades due only (D-53): installations that need upgrade work.",
+    )
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
     page: Page
@@ -480,6 +485,49 @@ class DataGaps(StrictModel):
     total: int
 
 
+class UpgradeRow(StrictModel):
+    """One installed product version that needs upgrade work (Upgrades due, D-53): its
+    band, the records it affects (each installation once, a shared software set once) and
+    the update target. Facts from the evaluated installations; nothing new is ranked."""
+
+    band: UpgradeBand
+    product_id: str
+    product_display_name: str
+    version: str | None = Field(description="As recorded.")
+    lifecycle_status: LifecycleStatus
+    support_ends_band: SupportEndsBand
+    support_end_date: date | None
+    months: int | None = Field(
+        description="Full calendar months past the support end, or until it; None undated."
+    )
+    release_line_chip: str | None = Field(
+        default=None, description='Likely unsupported (D-36): "4.2 line: no release in 14 months".'
+    )
+    update_to: str | None = Field(description="The confirmed update target (D-39), if any.")
+    update_to_url: str | None = Field(description="Its release page (D-49).")
+    update_basis: Literal["upstream", "chart"] = "upstream"
+    chart_version: str | None = None
+    business_criticality: BusinessCriticality = Field(
+        description="The most critical record it affects (the order's tie-break)."
+    )
+    installation_count: int
+    records: list[RecordRef]
+
+
+class UpgradeGroup(StrictModel):
+    band: UpgradeBand
+    count: int = Field(description="Versions in the band, shown or not.")
+    rows: list[UpgradeRow]
+
+
+class UpgradesDue(StrictModel):
+    """Priorities' Upgrades due (D-53): the first versions, grouped by band, and the total;
+    the Software page's Upgrades due filter lists the same installations."""
+
+    count: int = Field(description="Versions that need upgrade work.")
+    groups: list[UpgradeGroup] = Field(description="The first 5 versions, by band.")
+
+
 class PrioritiesView(StrictModel):
     """Priorities (D-53): the data gaps line and Where to focus (first 5 records, or
     every record paged at 10 with `focus_expanded`)."""
@@ -493,6 +541,7 @@ class PrioritiesView(StrictModel):
     focus_page: Page = Field(description="Paging over records in Where to focus.")
     focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
     roadmap: SupportRoadmap
+    upgrades: UpgradesDue
 
 
 # --- Record detail pages (D-29): one record with everything already computed. ---

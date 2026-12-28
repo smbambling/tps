@@ -12,6 +12,7 @@ export const HELP_SECTIONS = {
   'software-sets': 'Software sets',
   'where-to-focus': 'Where to focus rules',
   'support-roadmap': 'Support roadmap',
+  'upgrades-due': 'Upgrades due',
   terms: 'Terms and abbreviations',
 } as const
 
@@ -65,6 +66,21 @@ export const TOOLTIPS = {
   supportRoadmap: {
     text: 'Where software past its support end sits today, and which support ends fall in the next four calendar quarters. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',
     help: 'support-roadmap',
+  },
+  upgradesDue: {
+    text: 'Installed versions that need upgrade work, most urgent first: past support end or EOL, support ends within 6 months, Likely unsupported, then other confirmed updates. Each row gives the records it runs on and the version to upgrade to.',
+    help: 'upgrades-due',
+  },
+  upgradeRunsOn: {
+    text: 'The platforms and services running the version, a shared software set once, with the most critical of them. A service counts only its own software, never its hosts\'.',
+  },
+  upgradeStatus: {
+    text: 'Why the version is due: the support end with the months past or until it, Likely unsupported (its line in the hover), or a confirmed update.',
+    help: 'upgrades-due',
+  },
+  upgradeTo: {
+    text: 'The confirmed newer stable release, linking to its release page; the same target as the Version column.',
+    help: 'versions',
   },
   roadmapGlance: {
     text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; each tile opens the Support roadmap on Priorities.',

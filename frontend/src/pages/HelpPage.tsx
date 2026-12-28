@@ -43,6 +43,7 @@ export function HelpPage() {
       <SoftwareSets />
       <WhereToFocus />
       <SupportRoadmapSection />
+      <UpgradesDueSection />
       <TermsSection />
     </div>
   )
@@ -259,6 +260,32 @@ function SupportRoadmapSection() {
       <p>
         Roadmap at a glance, on Summary, counts records (platforms and services, each once) with software past end, then
         records with a support end in each quarter of the roadmap. Each tile opens the Support roadmap.
+      </p>
+    </Section>
+  )
+}
+
+function UpgradesDueSection() {
+  const { label } = useLabels()
+  return (
+    <Section id="upgrades-due">
+      <p>
+        Upgrades due, at the end of Priorities, lists every installed version that needs upgrade work, one row per
+        product version, in four bands. Each version sits in the first band that holds it; nothing new is ranked.
+      </p>
+      <Terms
+        items={[
+          [label('UpgradeBand', 'past_end'), 'Support ended before the assessment date, or the lifecycle phase is EOL without a date.'],
+          [label('UpgradeBand', 'ends_soon'), 'Support ends within 6 calendar months of the assessment date.'],
+          [label('UpgradeBand', 'likely_unsupported'), 'No lifecycle evidence, and the release line has had no release for 12 months while a newer line exists.'],
+          [label('UpgradeBand', 'update'), 'Any other version with a confirmed newer stable release.'],
+        ]}
+      />
+      <p>
+        Within a band, the earliest support end comes first, then the most critical record the version runs on. Records
+        count a shared software set once, and a service counts only its own software, never its hosts'. The target is
+        the confirmed update and links to its release page; a version with no newer release says so. All N upgrades on
+        Software opens the Software page filtered to the same installations.
       </p>
     </Section>
   )

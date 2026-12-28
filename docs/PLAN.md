@@ -359,12 +359,12 @@ Requested with D-53: where software past its support end sits, and which ends ar
 
 ## M33: Upgrades due (D-53)
 Requested with D-53: which versions to upgrade, to what, most urgent first. Bands come from existing rules; nothing new is ranked.
-- [ ] Domain: `domain/upgrades.py` (pure): one row per installed product version with the records it affects, banded (past end, ends within 6 months, Likely unsupported, other confirmed updates) and ordered within a band by support end then criticality; the target and `update_to_url` from the evaluated installations. Unit tests
-- [ ] API: Upgrades due in the Priorities view (first 5 and the total, team filter); the Software page accepts a filter for the same set
-- [ ] Priorities: Upgrades due panel (band shapes, target links, "All N upgrades on Software")
-- [ ] Tests: bands and order, a shared software set counted once, link to the filtered Software page
-- [ ] Docs: SPEC, DESIGN, help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Upgrades due, the Software page it links to), the same dev data before and after
+- [x] Domain: `domain/upgrades.py` (pure): one row per installed product version with the records it affects, banded (past end, ends within 6 months, Likely unsupported, other confirmed updates) and ordered within a band by support end then criticality; the target and `update_to_url` from the evaluated installations. Unit tests
+- [x] API: Upgrades due in the Priorities view (first 5 and the total, team filter); the Software page accepts a filter for the same set
+- [x] Priorities: Upgrades due panel (band shapes, target links, "All N upgrades on Software")
+- [x] Tests: bands and order, a shared software set counted once, link to the filtered Software page
+- [x] Docs: SPEC, DESIGN, help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Upgrades due, the Software page it links to), the same dev data before and after (pending: no browser in the M33 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
 
 ## M34: By team and Unplanned work on Summary (D-53)
 Requested with D-53: whether one team carries the risk, and whether operations is mostly reacting. Counts only, no capacity numbers (D-14).

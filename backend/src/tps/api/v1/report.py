@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
 from tps.domain import gaps, home, priorities, report
+from tps.domain import upgrades as upgrades_domain
 from tps.reporting import snapshot_builder
 from tps.schemas.common import LABELS, BusinessCriticality, SummaryStatus, WorkFilter
 from tps.schemas.report import (
@@ -112,9 +113,17 @@ def overview_software(
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
     status: StatusQ = None,
     q: SearchQ = None,
+    upgrades: bool = False,
 ) -> SoftwareView:
+    """`upgrades`: Upgrades due only (D-53), the set Priorities lists."""
     return report.software_view(
-        snap, team_id=team_id, page=page, page_size=page_size, status=status, q=q
+        snap,
+        team_id=team_id,
+        page=page,
+        page_size=page_size,
+        status=status,
+        q=q,
+        due=upgrades_domain.is_due if upgrades else None,
     )
 
 
@@ -132,7 +141,7 @@ def priorities_page(
     focus_all: bool = False,
     focus_expanded: bool = False,
 ) -> PrioritiesView:
-    """Priorities (D-53): the data gaps line and Where to focus."""
+    """Priorities (D-53): data gaps, Support roadmap, Where to focus, Upgrades due."""
     return priorities.priorities_view(
         snap,
         team_id=team_id,

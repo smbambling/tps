@@ -519,6 +519,20 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
     return rows
 
 
+def _only(r: SoftwareRow, keep: Callable[[EvaluatedInstallation], bool]) -> SoftwareRow | None:
+    """The row with only the usages whose installation `keep` holds (already in order)."""
+    usages = [u for u in r.installations if keep(u.installation)]
+    if not usages:
+        return None
+    return r.model_copy(
+        update={
+            "installations": usages,
+            "installation_count": len(usages),
+            "most_at_risk": usages[0].installation,
+        }
+    )
+
+
 def software_view(
     snap: ReportSnapshot,
     *,
@@ -527,15 +541,21 @@ def software_view(
     page_size: int,
     status: SummaryStatus | None = None,
     q: str | None = None,
+    due: Callable[[EvaluatedInstallation], bool] | None = None,
 ) -> SoftwareView:
+    """`due`: the Upgrades due filter (D-53, `upgrades.is_due`): each product keeps only
+    its installations that need upgrade work, and a product with none leaves the list."""
     rows = software_rows(snap, team_id=team_id)
     records = [software_record(r) for r in rows]
     shown = [r for r in filter_status(rows, records, status) if matches(q, *software_texts(r))]
+    if due is not None:
+        shown = [n for r in shown if (n := _only(r, due)) is not None]
     pg, page_rows = paginate(shown, page, page_size)
     return SoftwareView(
         meta=meta(snap),
         summary=summary_cards(records),
         status=status,
+        upgrades=due is not None,
         installation_rollup=installation_rollup(
             u.installation for r in rows for u in r.installations
         ),
