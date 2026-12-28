@@ -1,4 +1,5 @@
-"""Home, the leadership view (D-46): counts and dates computed in domain/home.py."""
+"""Summary, the leadership view (D-46, D-53): counts and dates computed in domain/home.py;
+Completed work by month in domain/work_months.py."""
 
 from datetime import date
 
@@ -7,8 +8,11 @@ from pydantic import ValidationError
 from report_fixtures import inst, platform, service, snap, ticket
 from test_report_views import EV, fixture
 
-from tps.domain import home
+from tps.domain import home, report
 from tps.schemas.snapshot import ReportSnapshot
+
+
+CRIT = {"business_criticality": "critical"}
 
 
 def _summary_of(view):
@@ -91,7 +95,7 @@ def _work_snap():
 
 
 def test_completed_work_by_month_counts_each_ticket_once_in_the_last_12_months():
-    cw = home.home_view(_work_snap(), team_id=None).completed_work
+    cw = report.completed_work(_work_snap()).by_month
     assert (cw.first_month, cw.last_month) == (date(2025, 7, 1), date(2026, 6, 1))
     assert [m.month for m in cw.months][:2] == [date(2025, 7, 1), date(2025, 8, 1)]
     assert len(cw.months) == 12 and cw.ticket_count == 4
@@ -142,7 +146,50 @@ def test_team_filter_narrows_every_panel():
     h = home.home_view(_work_snap(), team_id="net")
     assert [p.record_id for p in h.platforms] == ["net-vm"] and h.services == []
     assert (h.platform_total, h.service_total, h.summary.record_count) == (1, 0, 1)
-    assert h.completed_work.ticket_count == 0 and h.support_ends.ended == []
+    assert h.support_ends.ended == []
+    assert report.completed_work(_work_snap(), team_id="net").by_month.ticket_count == 0
+    assert report.completed_work(_work_snap(), team_id=None).by_month.ticket_count == 4
+
+
+def test_completed_work_by_month_ignores_search_and_work_type():
+    """The chart is the team's whole window; search and work type narrow the table only."""
+    v = report.completed_work(_work_snap(), q="zzz", work_type="feature")
+    assert v.rows == [] and v.by_month.ticket_count == 4
+
+
+def test_risk_by_criticality_counts_records_by_criticality_and_band():
+    s = snap(
+        [
+            platform("crit-old", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT),
+            platform("crit-new", [inst("os", "rhel", "9.4", is_os_layer=True)], assessment=CRIT),
+            platform("none-old", [inst("os", "rhel", "7.9", is_os_layer=True)]),
+        ],
+        [
+            service(
+                "irrd",
+                {"p": [inst("db", "postgresql", "10.4")]},
+                [("irrd-a", "crit-new", "p")],
+                assessment=CRIT,
+            )
+        ],
+        evidence=EV,
+    )
+    rows = home.home_view(s, team_id=None).risk_by_criticality
+    assert [r.business_criticality for r in rows] == [
+        "critical",
+        "high",
+        "moderate",
+        "low",
+        "not_assessed",
+    ]
+    crit, high, *_, none = rows
+    assert [c.band for c in crit.cells] == ["red", "amber", "green", "gray"]
+    red = crit.cells[0]
+    # The service's own software only: its host (crit-new) is green and never inherited.
+    assert (red.count, red.platform_count, red.service_count) == (2, 1, 1)
+    assert crit.cells[2].count == 1 and crit.count == 3
+    assert high.count == 0 and none.cells[0].count == 1
+    assert sum(r.count for r in rows) == home.home_view(s, team_id=None).summary.record_count
 
 
 def test_top_five_in_report_order_with_totals():

@@ -42,8 +42,9 @@ import type {
   RefreshRun,
   SaveResult,
   Service,
-  HomeParams,
   HomeView,
+  PrioritiesParams,
+  PrioritiesView,
   MissingDataView,
   PlatformDetail,
   ProductDetail,
@@ -71,6 +72,8 @@ export interface PageParams {
   page?: number
   status?: SummaryStatus
   q?: string
+  /** Platforms and Services only (D-53). */
+  criticality?: string
 }
 
 const keep = { placeholderData: keepPreviousData }
@@ -117,11 +120,26 @@ export const useMissingData = (q: string) =>
     ...keep,
   })
 
-export const useHome = (p: HomeParams) =>
+/** Summary (D-53). */
+export const useHome = (p: { team_id?: string }) =>
   useQuery({
     queryKey: [...keys.report, 'home', p],
+    queryFn: () => api<HomeView>('/report/home', { query: { ...p } }),
+    ...keep,
+  })
+
+/** Priorities (D-53): the data gaps line and Where to focus. */
+export const usePriorities = (p: PrioritiesParams) =>
+  useQuery({
+    queryKey: [...keys.report, 'priorities', p],
     queryFn: () =>
-      api<HomeView>('/report/home', { query: { ...p, focus_all: p.focus_all ? 'true' : undefined } }),
+      api<PrioritiesView>('/report/priorities', {
+        query: {
+          ...p,
+          focus_all: p.focus_all ? 'true' : undefined,
+          focus_expanded: p.focus_expanded ? 'true' : undefined,
+        },
+      }),
     ...keep,
   })
 

@@ -8,6 +8,7 @@ import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/compo
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { ColumnHeader } from '@/components/report/badges'
 import { ExpandButton } from '@/components/report/controls'
+import { CompletedWorkPanel } from '@/components/report/home'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { WorkMixBar } from '@/components/report/WorkMixBar'
 import { useTableSettings } from '@/components/table/tableState'
@@ -145,6 +146,9 @@ export function CompletedWorkPage() {
         </span>
       </Toolbar>
       <ActiveFilters filters={filters} onClearAll={clear} />
+      {/* D-53: the team's chart; the search and work type narrow the table only. Nothing imported
+          yet: the page's empty state alone says so. */}
+      {data && (rows.length > 0 || filters.length > 0) && <CompletedWorkPanel data={data.by_month} />}
       {!data ? (
         q.error ? (
           <LoadFailed what="completed work" error={q.error} onRetry={() => void q.refetch()} />

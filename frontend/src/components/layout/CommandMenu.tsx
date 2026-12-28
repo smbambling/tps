@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 interface Entry {
   key: string
   label: string
-  /** Platform, Service, Product, or Create. */
+  /** Platform, Service, Product, Page, or Create. */
   group: string
   hint?: string
   to: string
@@ -20,6 +20,12 @@ const CREATE: Entry[] = [
   { key: 'new-product', label: 'New product', group: 'Create', to: '/catalog/new' },
   { key: 'new-platform', label: 'New platform', group: 'Create', to: '/edit/platform/new' },
   { key: 'new-service', label: 'New service', group: 'Create', to: '/edit/service/new' },
+]
+/** D-53: the report pages, offered once something is typed. */
+const PAGES: Entry[] = [
+  { key: 'page-summary', label: 'Summary', group: 'Page', to: '/' },
+  { key: 'page-priorities', label: 'Priorities', group: 'Page', to: '/priorities' },
+  { key: 'page-work', label: 'Completed work', group: 'Page', to: '/work' },
 ]
 const MAX_PER_GROUP = 8
 
@@ -78,6 +84,7 @@ function CommandList({ onDone }: { onDone: () => void }) {
           to: productHref(p.product_id),
         })),
       ),
+      ...(needle ? PAGES.filter((e) => hit(e.label)) : []),
       ...CREATE.filter((e) => hit(e.label)),
     ]
   }, [q, platforms.data, services.data, products.data])

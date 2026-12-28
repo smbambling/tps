@@ -3,25 +3,21 @@ import { Link } from 'react-router'
 import { useHome } from '@/api/queries'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
-import { CompletedWorkPanel, Headline, PlatformsPanel, ServicesPanel, SummaryLine, SupportEndsPanel } from '@/components/report/home'
-import { WhereToFocus } from '@/components/report/WhereToFocus'
+import { Headline, PlatformsPanel, RiskByCriticalityPanel, ServicesPanel, SummaryLine, SupportEndsPanel } from '@/components/report/home'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
 /**
- * Overview, the leadership view (D-46, D-47): a summary line, Support ends, Completed work by month,
- * Status by service, Platforms most at risk and the first records of Where to focus. Every
- * number comes from `GET /report/home` (domain/home.py); this page only lays it out.
+ * Summary, the leadership view (D-46, D-53): how exposed we are, and when it gets worse. The
+ * headline, the summary line, Risk by criticality, then (until M32-M35 replace them) Support ends,
+ * Status by service and Platforms most at risk. Every number comes from `GET /report/home`
+ * (domain/home.py); this page only lays it out.
  */
-export function OverviewPage() {
-  const [state, update] = usePreservedViewState('overview', { team_id: '', focus_all: '', focus_page: '1' })
-  const q = useHome({
-    team_id: state.team_id || undefined,
-    focus_page: Number(state.focus_page) || 1,
-    focus_all: state.focus_all === '1',
-  })
+export function SummaryPage() {
+  const [state, update] = usePreservedViewState('summary', { team_id: '' })
+  const q = useHome({ team_id: state.team_id || undefined })
   const data = q.data
   const teams = data?.meta.teams ?? []
   const active: ActiveFilter[] = []
@@ -29,13 +25,13 @@ export function OverviewPage() {
     active.push({
       key: 'team',
       label: `Team: ${teams.find((t) => t.team_id === state.team_id)?.display_name ?? state.team_id}`,
-      onRemove: () => update({ team_id: '', focus_page: '1' }),
+      onRemove: () => update({ team_id: '' }),
     })
-  const clear = () => update({ team_id: '', focus_page: '1' })
+  const clear = () => update({ team_id: '' })
   return (
     <div className="max-w-6xl space-y-4">
       <PageHeader
-        title="Overview"
+        title="Summary"
         description={
           data ? (
             `Assessed ${formatDate(data.meta.assessment_date)}`
@@ -52,7 +48,7 @@ export function OverviewPage() {
               key: 'team',
               label: 'Team',
               value: state.team_id,
-              onChange: (v) => update({ team_id: v, focus_page: '1' }),
+              onChange: (v) => update({ team_id: v }),
               options: [{ value: '', label: 'All teams' }, ...teams.map((t) => ({ value: t.team_id, label: t.display_name }))],
             },
           ]}
@@ -61,7 +57,7 @@ export function OverviewPage() {
       </Toolbar>
       {!data ? (
         q.error ? (
-          <LoadFailed what="Overview" error={q.error} onRetry={() => void q.refetch()} />
+          <LoadFailed what="Summary" error={q.error} onRetry={() => void q.refetch()} />
         ) : (
           <div aria-busy className="space-y-4">
             <Skeleton className="h-12 w-full" />
@@ -85,27 +81,19 @@ export function OverviewPage() {
               </Link>
             }
           >
-            Add the first in Inventory; Overview then shows their support dates and completed work.
+            Add the first in Inventory; Summary then shows their support dates and risk.
           </EmptyNothing>
         )
       ) : (
         <>
-          <Headline headline={data.headline} />
+          <Headline headline={data.headline} team_id={state.team_id} />
           <SummaryLine summary={data.summary} team_id={state.team_id} />
-          <SupportEndsPanel data={data.support_ends} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <CompletedWorkPanel data={data.completed_work} />
+            <RiskByCriticalityPanel rows={data.risk_by_criticality} team_id={state.team_id} />
             <ServicesPanel rows={data.services} total={data.service_total} team_id={state.team_id} />
           </div>
+          <SupportEndsPanel data={data.support_ends} />
           <PlatformsPanel rows={data.platforms} total={data.platform_total} team_id={state.team_id} />
-          <WhereToFocus
-            groups={data.focus_groups}
-            count={data.focus_count}
-            page={data.focus_page}
-            onPage={(n) => update({ focus_page: String(n) })}
-            showAll={state.focus_all === '1'}
-            onShowAll={(v) => update({ focus_all: v ? '1' : '', focus_page: '1' })}
-          />
         </>
       )}
     </div>

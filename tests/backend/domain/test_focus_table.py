@@ -6,7 +6,7 @@ from datetime import date
 
 from report_fixtures import TODAY, inst, lifecycle, platform, service, snap, ticket
 
-from tps.domain import focus, home, report
+from tps.domain import focus, home, priorities, report
 from tps.domain.evaluate import EvidenceIndex
 from tps.schemas.common import FocusFactCode as F
 from tps.schemas.common import FocusRule as R
@@ -59,14 +59,15 @@ def rows(view):
 
 def test_default_view_groups_nine_records_under_one_rule():
     s = dev_like()
-    v = home.home_view(s, team_id=None)
+    v = expanded(s, team_id=None)
     assert [(g.rule, g.record_count, len(g.rows)) for g in v.focus_groups] == [
         (R.CRITICAL_LIFECYCLE, 9, 9)
     ]
     # Counts are records, matching the headline and the list pages' line (D-48, D-51).
-    assert v.focus_count == 9 == v.headline.record_count  # type: ignore[union-attr]
+    headline = home.home_view(s, team_id=None).headline
+    assert v.focus_count == 9 == headline.record_count  # type: ignore[union-attr]
     assert report.home_focus_count(s, team_id=None) == 9
-    assert v.focus_page.page_size == home.FOCUS_PAGE_SIZE == 10 and v.focus_page.total == 9
+    assert v.focus_page.page_size == priorities.FOCUS_PAGE_SIZE == 10 and v.focus_page.total == 9
     # Critical first, then High; each row has its criticality and no tags by default.
     assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
     assert all(r.tags == [] and r.facts_text is None for r in rows(v))
@@ -75,7 +76,7 @@ def test_default_view_groups_nine_records_under_one_rule():
 
 
 def test_chips_are_most_severe_then_earliest_with_the_sentence_and_oldest_end():
-    v = home.home_view(dev_like(), team_id=None)
+    v = expanded(dev_like(), team_id=None)
     vm1 = next(r for r in rows(v) if r.item_id == "vm1")
     assert [c.label for c in vm1.chips] == ["PostgreSQL 10.4", "RHEL 7.9"]  # 2022 before 2024
     assert vm1.chips[1].text == "RHEL 7.9: Support ended (2024-06-30)"
@@ -94,7 +95,7 @@ def test_chips_are_most_severe_then_earliest_with_the_sentence_and_oldest_end():
 
 def test_show_other_rules_adds_tags_and_groups():
     s = dev_like()
-    v = home.home_view(s, team_id=None, focus_all=True)
+    v = expanded(s, team_id=None, focus_all=True)
     assert [(g.rule, g.record_count) for g in v.focus_groups] == [
         (R.CRITICAL_LIFECYCLE, 9),
         (R.ASSESSMENT_GAP, 1),
@@ -107,8 +108,13 @@ def test_show_other_rules_adds_tags_and_groups():
     [gap] = v.focus_groups[1].rows
     assert gap.item_id == "gap-vm" and gap.chips == [] and gap.oldest_end_date is None
     assert gap.facts_text is not None and gap.facts_text.startswith("Findings: 1; Not assessed: ")
-    # The headline ignores Show other rules (D-48).
-    assert v.headline is not None and v.headline.record_count == 9
+    # Where to focus's "Why": the first rule's findings counted by kind (D-53).
+    vm1 = next(r for r in rows(v) if r.item_id == "vm1")
+    assert [(w.code, w.text, w.support_ends_band) for w in vm1.why] == [
+        ("support_ended", "2 past end", "red")
+    ]
+    assert vm1.why[0].versions == [c.text for c in vm1.chips]
+    assert gap.why == []
 
 
 def test_paging_at_ten_keeps_group_totals_across_pages():
@@ -116,8 +122,8 @@ def test_paging_at_ten_keeps_group_totals_across_pages():
         [platform(f"vm{n:02}", [OS], assessment=HIGH) for n in range(12)],
         evidence=EV,
     )
-    first = home.home_view(s, team_id=None)
-    second = home.home_view(s, team_id=None, focus_page=2)
+    first = expanded(s, team_id=None)
+    second = expanded(s, team_id=None, focus_page=2)
     assert [len(g.rows) for g in first.focus_groups] == [10]
     assert [len(g.rows) for g in second.focus_groups] == [2]
     assert first.focus_groups[0].record_count == second.focus_groups[0].record_count == 12
@@ -157,3 +163,8 @@ def test_a_future_end_counts_months_until_it():
     assert r.chips[0].text == (
         "RHEL 9.4: Support ends within 6 months (2026-09-15) in 3 installations"
     )
+
+
+def expanded(s, **kw):
+    """Priorities' Where to focus with "Show all" on: every record, paged at 10 (D-53)."""
+    return priorities.priorities_view(s, focus_expanded=True, **kw)

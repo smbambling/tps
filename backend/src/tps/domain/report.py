@@ -1,11 +1,13 @@
 """Report views over a snapshot (pure): team filter, rollups, findings, Software rows,
-Completed work, Where to focus, pagination. Home is `domain/home.py` (D-46)."""
+Completed work, Where to focus, pagination. Summary is `domain/home.py`, Priorities
+`domain/priorities.py` (D-53)."""
 
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
-from tps.domain import focus, policy
+from tps.domain import focus, policy, work_months
 from tps.schemas.common import (
+    BusinessCriticality,
     CurrencyBand,
     FindingCode,
     JiraWorkType,
@@ -65,6 +67,13 @@ def meta(snap: ReportSnapshot) -> SnapshotMeta:
 
 def _team_ok(team_id: str, team_filter: str | None) -> bool:
     return team_filter is None or team_id == team_filter
+
+
+def _criticality_ok(
+    r: EvaluatedPlatform | EvaluatedService, criticality: BusinessCriticality | None
+) -> bool:
+    """D-53: Summary's Risk by criticality opens the list at one criticality."""
+    return criticality is None or r.assessment.business_criticality == criticality
 
 
 def matches(q: str | None, *texts: str) -> bool:
@@ -128,6 +137,7 @@ _BAND_STATUS = {
     SummaryStatus.RED: SupportEndsBand.RED,
     SummaryStatus.AMBER: SupportEndsBand.AMBER,
     SummaryStatus.GRAY: SupportEndsBand.GRAY,
+    SummaryStatus.GREEN: SupportEndsBand.GREEN,
 }
 
 
@@ -333,15 +343,21 @@ def platforms_view(
     page_size: int,
     status: SummaryStatus | None = None,
     q: str | None = None,
+    criticality: BusinessCriticality | None = None,
 ) -> PlatformsView:
     platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
     records = [platform_record(p) for p in platforms]
-    shown = [p for p in filter_status(platforms, records, status) if matches(q, *platform_texts(p))]
+    shown = [
+        p
+        for p in filter_status(platforms, records, status)
+        if matches(q, *platform_texts(p)) and _criticality_ok(p, criticality)
+    ]
     pg, rows = paginate(shown, page, page_size)
     return PlatformsView(
         meta=meta(snap),
         summary=summary_cards(records),
         status=status,
+        criticality=criticality,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
         focus_count=home_focus_count(snap, team_id=team_id),
@@ -374,15 +390,21 @@ def services_view(
     page_size: int,
     status: SummaryStatus | None = None,
     q: str | None = None,
+    criticality: BusinessCriticality | None = None,
 ) -> ServicesView:
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     records = [service_record(s) for s in services]
-    shown = [s for s in filter_status(services, records, status) if matches(q, *service_texts(s))]
+    shown = [
+        s
+        for s in filter_status(services, records, status)
+        if matches(q, *service_texts(s)) and _criticality_ok(s, criticality)
+    ]
     pg, rows = paginate(shown, page, page_size)
     return ServicesView(
         meta=meta(snap),
         summary=summary_cards(records),
         status=status,
+        criticality=criticality,
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
             i for s in services for inst in s.instances for i in inst.installations
@@ -603,10 +625,21 @@ def completed_work(
                 )
             )
     rows = sorted((r for r in rows if _matches(r, q)), key=_SORTS[sort])
-    return CompletedWorkView(meta=meta(snap), work_type=work_type, sort=sort, rows=rows)
+    tickets = work_months.tickets_in_window(
+        snap,
+        service_ids={s.service_id for s in snap.services if _team_ok(s.team_id, team_id)},
+        platform_ids={p.platform_id for p in snap.platforms if _team_ok(p.team_id, team_id)},
+    )
+    return CompletedWorkView(
+        meta=meta(snap),
+        work_type=work_type,
+        sort=sort,
+        by_month=work_months.by_month(tickets, snap.assessment_date),
+        rows=rows,
+    )
 
 
-# --- Where to focus (D-18, D-41, D-46): Home lists it; Overview counts it ---
+# --- Where to focus (D-18, D-41, D-53): Priorities lists it; the list pages count it ---
 
 
 def focus_items(snap: ReportSnapshot, *, team_id: str | None) -> list[FocusItem]:
@@ -621,8 +654,8 @@ def focus_items(snap: ReportSnapshot, *, team_id: str | None) -> list[FocusItem]
 
 
 def home_focus_count(snap: ReportSnapshot, *, team_id: str | None) -> int:
-    """Records with a default suggestion for this team (D-51): the list pages' line back
-    to Overview, the same count as the headline and Where to focus."""
+    """Records with a default suggestion for this team (D-51): the list pages' line to
+    Priorities, the same count as Summary's headline and Where to focus."""
     return len(focus.shown(focus_items(snap, team_id=team_id), show_all=False))
 
 

@@ -3,8 +3,10 @@ import { Link } from 'react-router'
 
 import { useLabels } from '@/api/queries'
 import type {
+  DataGaps,
   HomeHeadline,
-  HomeCompletedWork,
+  RiskRow,
+  WorkByMonth,
   HomeRecordRow,
   HomeSummary,
   HomeSupportEnds,
@@ -16,7 +18,7 @@ import type {
 } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { formatDate, formatMonth, formatMonthRange, plural } from '@/lib/format'
-import { itemHref, listHref, MISSING_DATA } from '@/lib/routes'
+import { itemHref, listHref, MISSING_DATA, prioritiesHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { BandIcon, ColumnHeader } from './badges'
@@ -25,11 +27,12 @@ import { BAND_TONE, WORK_FILL } from './statusTone'
 import { UpdateIcon } from './SummaryCards'
 import { TOOLTIPS, type Tip } from './tooltips'
 
-// Overview, the leadership view (D-46, D-47). Every number is the backend's (domain/home.py); this
-// file only lays them out. Bars always have their counts written beside them.
+// Summary, the leadership view (D-46, D-47, D-53), and Priorities' data gaps line. Every number is the
+// backend's (domain/home.py, domain/gaps.py); this file only lays them out. Bars always have their
+// counts written beside them.
 
 
-/** An Overview panel: one heading, an optional muted line or link at the right. */
+/** A report panel (Summary, Priorities, Completed work): one heading, an optional muted line or link at the right. */
 export function Panel({
   id,
   title,
@@ -64,25 +67,27 @@ export function Panel({
 
 // --- Summary line ---
 
-const STATUS_TONE: Record<Exclude<SummaryStatus, 'update'>, 'error' | 'warning' | 'neutral'> = {
+const STATUS_TONE: Record<Exclude<SummaryStatus, 'update'>, 'error' | 'warning' | 'success' | 'neutral'> = {
   red: 'error',
   amber: 'warning',
   gray: 'neutral',
+  green: 'success',
 }
 
-/** Records by status, each number a link to the list page holding them, filtered (D-47). */
-/** D-48: one line above the summary line, the backend's wording; a link to Where to focus. */
-export function Headline({ headline }: { headline: HomeHeadline | null }) {
+/** D-48, D-53: one line above the summary line, the backend's wording; a link to Where to focus on
+ *  Priorities for the same team. */
+export function Headline({ headline, team_id }: { headline: HomeHeadline | null; team_id: string }) {
   if (!headline) return null
   return (
     <p className="text-base font-semibold">
-      <a href="#where-to-focus" className="hover:underline">
+      <Link to={prioritiesHref(team_id)} className="hover:underline">
         {headline.text}
-      </a>
+      </Link>
     </p>
   )
 }
 
+/** Records by status, each number a link to the list page holding them, filtered (D-47). */
 export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_id: string }) {
   const { label } = useLabels()
   return (
@@ -112,6 +117,112 @@ export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_i
         <span className="font-mono tabular-nums">{summary.installation_count}</span> installations have support dates
       </Link>
     </div>
+  )
+}
+
+// --- Risk by criticality (D-53) ---
+
+/** Records by business criticality and their own support-ends band; each count opens the list
+ *  holding them (Platforms when any platform has it), filtered to the criticality, band and team. */
+export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; team_id: string }) {
+  const { label } = useLabels()
+  const bands = rows[0]?.cells.map((c) => c.band) ?? []
+  const unassessed = rows.find((r) => r.business_criticality === 'not_assessed')
+  return (
+    <Panel id="home-risk" title="Risk by criticality" tip={TOOLTIPS.riskByCriticality} aside="Records by support ends">
+      <table className="w-full table-fixed text-[13px]">
+        <thead>
+          <tr>
+            <th scope="col" className={cn(TH, 'w-[28%]')}>
+              Criticality
+            </th>
+            {bands.map((b) => (
+              <th key={b} scope="col" className={cn(TH, 'text-right')}>
+                <span className="inline-flex items-center gap-1.5">
+                  <StatusIcon tone={BAND_TONE[b]} />
+                  {label('SupportEndsBand', b)}
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const crit = label('BusinessCriticality', r.business_criticality)
+            return (
+              <tr key={r.business_criticality}>
+                <th scope="row" className={cn(TD, 'text-left font-medium')}>
+                  {crit}
+                </th>
+                {r.cells.map((c) => (
+                  <td key={c.band} className={cn(TD, 'text-right font-mono tabular-nums')}>
+                    {c.count === 0 ? (
+                      <span className="text-text-muted" aria-label={`0 ${crit} ${label('SupportEndsBand', c.band)}`}>
+                        0
+                      </span>
+                    ) : (
+                      <Link
+                        to={listHref(c.platform_count > 0 ? 'platforms' : 'services', {
+                          status: c.band,
+                          criticality: r.business_criticality,
+                          team_id,
+                        })}
+                        className={cn('hover:underline', RISK_TEXT[c.band])}
+                        aria-label={`${c.count} ${crit} ${label('SupportEndsBand', c.band)}: ${plural(c.platform_count, 'platform')}, ${plural(c.service_count, 'service')}`}
+                      >
+                        {c.count}
+                      </Link>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {unassessed && unassessed.count > 0 && (
+        <p className="text-xs text-text-muted">
+          Not assessed records are left out of Where to focus.{' '}
+          <Link className="text-primary hover:underline" to={MISSING_DATA}>
+            Assess them on Missing data
+          </Link>
+        </p>
+      )}
+    </Panel>
+  )
+}
+
+/** EOL and Ends soon counts in their tone (with the band's shape in the column head). */
+const RISK_TEXT: Record<SupportEndsBand, string> = {
+  red: 'font-semibold text-error',
+  amber: 'font-semibold text-warning',
+  green: 'text-text',
+  gray: 'text-text',
+}
+
+// --- Priorities: data gaps line (D-53) ---
+
+/** One muted line with Missing data's counts for the team, a link to Missing data; hidden at 0. */
+export function DataGapsLine({ gaps }: { gaps: DataGaps }) {
+  if (gaps.total === 0) return null
+  const parts = [
+    gaps.support_dates > 0 && `${plural(gaps.support_dates, 'version')} without support dates`,
+    gaps.criticality > 0 && `${plural(gaps.criticality, 'record')} with criticality Not assessed`,
+    gaps.other_dimensions > 0 && `${plural(gaps.other_dimensions, 'critical record')} with other assessment gaps`,
+    gaps.jira_component > 0 && `${plural(gaps.jira_component, 'record')} with no Jira component`,
+  ].filter((p): p is string => !!p)
+  return (
+    <Link
+      to={MISSING_DATA}
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border bg-surface-muted px-4 py-2.5 text-[13px] hover:bg-surface"
+    >
+      <StatusIcon tone="neutral" />
+      <span>
+        <span className="font-mono font-semibold tabular-nums">{gaps.total}</span> data{' '}
+        {gaps.total === 1 ? 'gap weakens' : 'gaps weaken'} this page: {parts.join(', ')}.
+      </span>
+      <span className="ml-auto text-primary">Fix on Missing data</span>
+    </Link>
   )
 }
 
@@ -203,7 +314,7 @@ export function SupportEndsPanel({ data }: { data: HomeSupportEnds }) {
 
 const WORK_ORDER: WorkMixEntry['work_type'][] = ['unplanned', 'maintenance', 'feature', 'unspecified']
 
-export function CompletedWorkPanel({ data }: { data: HomeCompletedWork }) {
+export function CompletedWorkPanel({ data }: { data: WorkByMonth }) {
   const { label } = useLabels()
   const name = (t: WorkMixEntry['work_type']) => (t === 'unspecified' ? 'Not set' : label('JiraWorkType', t))
   const max = Math.max(1, ...data.months.map((m) => m.ticket_count))

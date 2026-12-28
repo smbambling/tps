@@ -3,7 +3,8 @@
 
 export type LifecycleStatus = 'supported' | 'maintenance' | 'extended' | 'eol' | 'unknown'
 export type SupportEndsBand = 'red' | 'amber' | 'green' | 'gray'
-export type SummaryStatus = 'red' | 'amber' | 'update' | 'gray'
+/** `green` (Supported) is a list filter with no card (D-53). */
+export type SummaryStatus = 'red' | 'amber' | 'update' | 'gray' | 'green'
 export type CurrencyBand = 'amber' | 'green' | 'gray'
 export type SupportEndRule = 'vendor' | 'n-minus-2'
 export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'extended'
@@ -454,7 +455,18 @@ export interface FocusRow {
   oldest_months: number | null
   oldest_past: boolean
   facts_text: string | null
+  /** D-53: the first rule's findings counted by kind, most severe first. */
+  why: FocusWhy[]
   tags: FocusTag[]
+}
+
+/** D-53: "2 past end", its versions for the hover. */
+export interface FocusWhy {
+  code: FindingCode
+  support_ends_band: SupportEndsBand
+  count: number
+  text: string
+  versions: string[]
 }
 
 /** D-51: records whose first rule is `rule`; `record_count` counts every page. */
@@ -484,6 +496,7 @@ export interface PlatformsView {
   meta: SnapshotMeta
   summary: SummaryCard[]
   status: SummaryStatus | null
+  criticality: string | null
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -495,6 +508,7 @@ export interface ServicesView {
   meta: SnapshotMeta
   summary: SummaryCard[]
   status: SummaryStatus | null
+  criticality: string | null
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -581,6 +595,8 @@ export interface CompletedWorkView {
   meta: SnapshotMeta
   work_type: WorkFilter
   sort: CompletedWorkSort
+  /** D-53: Completed work by month for the team; search and work type aside. */
+  by_month: WorkByMonth
   rows: CompletedWorkRow[]
 }
 
@@ -995,7 +1011,7 @@ export interface WorkQuarter {
   unplanned_percent: number
 }
 
-export interface HomeCompletedWork {
+export interface WorkByMonth {
   first_month: string
   last_month: string
   ticket_count: number
@@ -1019,7 +1035,7 @@ export interface HomeRecordRow {
   unplanned_count: number
 }
 
-/** Overview's headline (D-48): records with a default Where to focus suggestion. */
+/** Summary's headline (D-48): records with a default Where to focus suggestion. */
 export interface HomeHeadline {
   record_count: number
   rule: FocusRule
@@ -1027,27 +1043,64 @@ export interface HomeHeadline {
   text: string
 }
 
+/** D-53: records of one criticality in one support-ends band. */
+export interface RiskCell {
+  band: SupportEndsBand
+  count: number
+  platform_count: number
+  service_count: number
+}
+
+export interface RiskRow {
+  business_criticality: string
+  /** EOL, Ends soon, Supported, Unknown. */
+  cells: RiskCell[]
+  count: number
+}
+
+/** Summary (D-53). */
 export interface HomeView {
   meta: SnapshotMeta
   headline: HomeHeadline | null
   summary: HomeSummary
+  /** Critical, High, Moderate, Low, then Not assessed. */
+  risk_by_criticality: RiskRow[]
   support_ends: HomeSupportEnds
-  completed_work: HomeCompletedWork
   services: HomeRecordRow[]
   service_total: number
   platforms: HomeRecordRow[]
   platform_total: number
+}
+
+/** D-53: Missing data's counts for the team. */
+export interface DataGaps {
+  support_dates: number
+  criticality: number
+  other_dimensions: number
+  jira_component: number
+  total: number
+}
+
+/** Priorities (D-53). */
+export interface PrioritiesView {
+  meta: SnapshotMeta
+  /** The team's platforms and services. */
+  record_count: number
+  gaps: DataGaps
   focus_all: boolean
+  /** "Show all N": every record, paged at 10; otherwise the first 5. */
+  focus_expanded: boolean
   /** Records on view across every focus page (D-51). */
   focus_count: number
   focus_page: Page
   focus_groups: FocusGroup[]
 }
 
-export interface HomeParams {
+export interface PrioritiesParams {
   team_id?: string
   focus_page?: number
   focus_all?: boolean
+  focus_expanded?: boolean
 }
 
 // --- Record detail pages (D-29) ---

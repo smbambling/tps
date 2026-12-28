@@ -8,25 +8,27 @@ beforeEach(() => sessionStorage.clear())
 /** Labels load with the page; the summary line's EOL link needs them. */
 const ready = () => screen.findByRole('link', { name: /^9 EOL/ })
 
-test('Overview opens with the summary line, not the four cards; each number links to its list page, filtered (D-47)', async () => {
-  sessionStorage.setItem('tps:view:overview', JSON.stringify({ team_id: 'ops' }))
+test('Summary opens with the summary line, not the four cards; each number links to its list page, filtered (D-47)', async () => {
+  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
   const eol = await screen.findByRole('link', { name: '9 EOL: 7 platforms, 2 services' })
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Overview')
-  expect(document.title).toBe('Overview | TPS')
-  // The search and page are cleared so the list holds what Overview counted.
-  expect(eol).toHaveAttribute('href', '/platforms?status=red&team_id=ops&q=&page=')
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Summary')
+  expect(document.title).toBe('Summary | TPS')
+  // The search and page are cleared so the list holds what Summary counted.
+  expect(eol).toHaveAttribute('href', '/platforms?status=red&team_id=ops&q=&page=&criticality=')
   // Unknown is only a service here, so it opens the Services page.
   expect(screen.getByRole('link', { name: '1 Unknown: 0 platforms, 1 service' })).toHaveAttribute(
     'href',
-    '/services?status=gray&team_id=ops&q=&page=',
+    '/services?status=gray&team_id=ops&q=&page=&criticality=',
   )
   expect(eol.parentElement).toHaveTextContent('of 11 records (8 platforms, 3 services)')
   expect(screen.getByText(/installations have support dates/)).toHaveTextContent('16 of 20 installations have support dates')
-  // D-46: no summary cards and no Needs attention on Overview.
+  // D-46: no summary cards and no Needs attention on Summary; D-53: Where to focus is on Priorities.
   expect(screen.queryByRole('link', { name: /^EOL: \d+ of \d+/ })).toBeNull()
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
+  expect(screen.queryByRole('region', { name: /where to focus/i })).toBeNull()
+  expect(screen.queryByRole('region', { name: /completed work by month/i })).toBeNull()
 })
 
 test('Support ends lists ended versions with months past end, the next 12 months and versions with no date', async () => {
@@ -46,28 +48,6 @@ test('Support ends lists ended versions with months past end, the next 12 months
   expect(panel).toHaveTextContent('Bars scaled to 36 months')
 })
 
-test('Completed work by month writes every bar\'s count and names it, with the unplanned share per quarter', async () => {
-  mockApi({ 'GET /report/home': () => homeView() })
-  renderApp('/')
-  await ready()
-  const panel = await screen.findByRole('region', { name: /^Completed work by month/ })
-  expect(panel).toHaveTextContent('14 tickets resolved Jan–Dec 2026, each counted once')
-  expect(within(panel).getByLabelText('January 2026: 4 tickets (1 unplanned, 2 maintenance, 1 feature)')).toHaveTextContent('4')
-  expect(within(panel).getByLabelText('February 2026: 0 tickets')).toBeInTheDocument()
-  expect(within(panel).getByText('Oct–Dec 2026 unplanned').nextSibling).toHaveTextContent('40% 4 of 10')
-  // The legend lists only the work types that occur.
-  expect(within(panel).getByRole('list', { name: 'Work types' })).toHaveTextContent('UnplannedMaintenanceFeature')
-})
-
-test('Completed work with no tickets says so and offers the Jira import', async () => {
-  const empty = homeView().completed_work
-  mockApi({ 'GET /report/home': () => homeView({ completed_work: { ...empty, ticket_count: 0 } }) })
-  renderApp('/')
-  const panel = await screen.findByRole('region', { name: /^Completed work by month/ })
-  expect(panel).toHaveTextContent('No tickets resolved Jan–Dec 2026.')
-  expect(within(panel).getByRole('link', { name: 'Import from Jira' })).toHaveAttribute('href', '/jira')
-})
-
 test('Status by service and Platforms most at risk show the backend\'s top 5 with their facts and totals', async () => {
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
@@ -78,12 +58,12 @@ test('Status by service and Platforms most at risk show the backend\'s top 5 wit
   expect(within(services).getByRole('img', { name: 'Software: 2 EOL, 1 Unknown' })).toBeInTheDocument()
   expect(services).toHaveTextContent('2 EOL (PostgreSQL 9.0, Python 3.9), oldest ended 2015-10-08')
   expect(services).toHaveTextContent('17 tickets, 4 unplanned')
-  expect(within(services).getByRole('link', { name: 'All 1 shown' })).toHaveAttribute('href', '/services?status=&team_id=&q=&page=')
+  expect(within(services).getByRole('link', { name: 'All 1 shown' })).toHaveAttribute('href', '/services?status=&team_id=&q=&page=&criticality=')
 
   const platforms = screen.getByRole('region', { name: /^Platforms most at risk/ })
   expect(within(platforms).getByRole('link', { name: 'Top 1 of 8, all on Platforms' })).toHaveAttribute(
     'href',
-    '/platforms?status=&team_id=&q=&page=',
+    '/platforms?status=&team_id=&q=&page=&criticality=',
   )
   const [, row] = within(platforms).getAllByRole('row')
   expect(within(row).getByRole('link', { name: 'irrd.iad' })).toHaveAttribute('href', '/platforms/irrd.iad')
@@ -101,7 +81,7 @@ test('empty states: nothing yet, no matches for a team, failed with Retry', asyn
   expect(screen.getByRole('link', { name: 'Open Inventory' })).toHaveAttribute('href', '/inventory')
   unmount()
 
-  sessionStorage.setItem('tps:view:overview', JSON.stringify({ team_id: 'ops' }))
+  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
   mockApi({ 'GET /report/home': () => empty })
   const second = renderApp('/')
   expect(await screen.findByText('No matches for these filters')).toBeInTheDocument()
@@ -110,11 +90,11 @@ test('empty states: nothing yet, no matches for a team, failed with Retry', asyn
 
   mockApi({ 'GET /report/home': () => ({ status: 500, body: { detail: 'boom' } }) })
   renderApp('/')
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load Overview')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load Summary')
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
 })
 
-test('the headline sits above the summary line, links to Where to focus and is hidden at 0 (D-48)', async () => {
+test('the headline sits above the summary line, links to Where to focus on Priorities and is hidden at 0 (D-48, D-53)', async () => {
   mockApi({
     'GET /report/home': () =>
       homeView({
@@ -123,8 +103,7 @@ test('the headline sits above the summary line, links to Where to focus and is h
   })
   const { unmount } = renderApp('/')
   const link = await screen.findByRole('link', { name: '5 critical records have lifecycle risk' })
-  expect(link).toHaveAttribute('href', '#where-to-focus')
-  expect(document.getElementById('where-to-focus')).toBeInTheDocument()
+  expect(link).toHaveAttribute('href', '/priorities?team_id=&focus_all=&focus_page=&focus_expanded=#where-to-focus')
   // Above the summary line.
   const eol = await ready()
   expect(link.compareDocumentPosition(eol) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -140,4 +119,37 @@ test('"N of M installations have support dates" links to Missing data (D-48)', a
   renderApp('/')
   await ready()
   expect(screen.getByRole('link', { name: '16 of 20 installations have support dates' })).toHaveAttribute('href', '/missing-data')
+})
+
+test('Risk by criticality counts records by criticality and band; each count opens the list filtered (D-53)', async () => {
+  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Risk by criticality/ })
+  const [head, ...rows] = within(panel).getAllByRole('row')
+  expect(head).toHaveTextContent('CriticalityEOLEnds soonSupportedUnknown')
+  expect(rows.map((r) => r.textContent)).toEqual([
+    'Critical2001',
+    'High5000',
+    'Moderate0010',
+    'Low0000',
+    'Not assessed1100',
+  ])
+  // A mixed cell opens Platforms (as the summary line does); its name gives both counts.
+  expect(within(panel).getByRole('link', { name: '2 Critical EOL: 1 platform, 1 service' })).toHaveAttribute(
+    'href',
+    '/platforms?status=red&team_id=ops&q=&page=&criticality=critical',
+  )
+  expect(within(panel).getByRole('link', { name: '1 Critical Unknown: 0 platforms, 1 service' })).toHaveAttribute(
+    'href',
+    '/services?status=gray&team_id=ops&q=&page=&criticality=critical',
+  )
+  expect(within(panel).getByRole('link', { name: '1 Moderate Supported: 1 platform, 0 services' })).toHaveAttribute(
+    'href',
+    '/platforms?status=green&team_id=ops&q=&page=&criticality=moderate',
+  )
+  // Zero is muted text, never a link.
+  expect(within(rows[3]).queryByRole('link')).toBeNull()
+  expect(within(panel).getByRole('link', { name: 'Assess them on Missing data' })).toHaveAttribute('href', '/missing-data')
 })

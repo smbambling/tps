@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from tps.domain import home, policy
+from tps.domain import policy, work_months
 from tps.domain.changes import diff
 from tps.schemas.changesets import ChangePreview, ImpactWarning
 from tps.schemas.common import JiraWorkType
@@ -98,13 +98,13 @@ def project_clause(projects: Sequence[JiraProject]) -> str:
     return f"project in {value_list(p.key for p in projects)}"
 
 
-# --- Dates: the 12 months Overview counts, split at calendar quarters ---
+# --- Dates: the 12 months Completed work by month counts, split at calendar quarters ---
 
 
 def export_periods(on: date) -> list[tuple[date, date]]:
     """[first, end) per calendar quarter inside the 12 months up to the assessment month
-    (home.window); the first and last may be part of a quarter."""
-    first, last_month = home.window(on)
+    (work_months.window); the first and last may be part of a quarter."""
+    first, last_month = work_months.window(on)
     end = policy.add_calendar_months(last_month, 1)
     periods: list[tuple[date, date]] = []
     start = first

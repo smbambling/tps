@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from report_fixtures import inst, lifecycle, platform, service, snap, ticket
 
-from tps.domain import focus, home, report
+from tps.domain import focus, priorities, report
 from tps.domain.evaluate import EvidenceIndex
 from tps.schemas.common import FocusFactCode as F
 from tps.schemas.common import FocusRule as R
@@ -260,9 +260,9 @@ def test_platforms_view_uses_own_facts_and_team_filter():
 def test_shown_filters_to_default_rules_unless_show_all():
     [d] = _items(views(), kind="service", show_all=False)
     assert [x.rule for x in d.suggestions] == [R.CRITICAL_LIFECYCLE]
-    h = home.home_view(views(), team_id=None)
+    h = expanded(views(), team_id=None)
     assert not h.focus_all and h.focus_count == 2  # records: old-vm and irrd, defaults only
-    all_rules = home.home_view(views(), team_id=None, focus_all=True)
+    all_rules = expanded(views(), team_id=None, focus_all=True)
     assert all_rules.focus_all and all_rules.focus_count == 3  # adds net-vm
 
 
@@ -293,16 +293,21 @@ def test_home_shows_the_first_ten_focus_records_and_pages_the_rest(team_id, tota
         ],
         evidence=EV,
     )
-    first = home.home_view(s, team_id=team_id)
-    assert first.focus_page.page_size == home.FOCUS_PAGE_SIZE == 10
+    first = expanded(s, team_id=team_id)
+    assert first.focus_page.page_size == priorities.FOCUS_PAGE_SIZE == 10
     assert first.focus_page.total == total
     assert sum(len(g.rows) for g in first.focus_groups) == min(10, total)
     pages = -(-total // 10)
     seen = [
         r.item_id
         for n in range(1, pages + 1)
-        for g in home.home_view(s, team_id=team_id, focus_page=n).focus_groups
+        for g in expanded(s, team_id=team_id, focus_page=n).focus_groups
         for r in g.rows
     ]
     assert len(seen) == len(set(seen)) == total
-    assert home.home_view(s, team_id=team_id, focus_page=99).focus_page.page == pages
+    assert expanded(s, team_id=team_id, focus_page=99).focus_page.page == pages
+
+
+def expanded(s, **kw):
+    """Priorities' Where to focus with "Show all" on: every record, paged at 10 (D-53)."""
+    return priorities.priorities_view(s, focus_expanded=True, **kw)

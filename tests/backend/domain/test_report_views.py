@@ -3,9 +3,9 @@ from datetime import date
 import pytest
 from report_fixtures import inst, lifecycle, platform, service, snap, ticket
 
-from tps.domain import home, report
+from tps.domain import priorities, report
 from tps.domain.evaluate import EvidenceIndex
-from tps.schemas.common import SummaryStatus, WorkFilter
+from tps.schemas.common import BusinessCriticality, SummaryStatus, WorkFilter
 
 EV = EvidenceIndex(
     lifecycle={
@@ -134,11 +134,36 @@ def test_status_filter_narrows_rows_not_cards():
     assert {r.product_id for r in sw.rows} == {"rhel", "postgresql"}
 
 
+def test_supported_and_criticality_filters_open_risk_by_criticality_cells():
+    """D-53: Summary's Risk by criticality links to a list at a criticality and band;
+    Supported is a filter with no card."""
+    s = fixture().model_copy(deep=True)
+    s.platforms[0].assessment.business_criticality = BusinessCriticality.HIGH  # old-vm
+    view = report.platforms_view(
+        s,
+        team_id=None,
+        page=1,
+        page_size=50,
+        status=SummaryStatus.GREEN,
+        criticality=BusinessCriticality.NOT_ASSESSED,
+    )
+    assert [p.platform_id for p in view.rows] == ["ok-vm"]
+    assert view.criticality == "not_assessed" and len(view.summary) == 4
+    high = report.platforms_view(
+        s, team_id=None, page=1, page_size=50, criticality=BusinessCriticality.HIGH
+    )
+    assert [p.platform_id for p in high.rows] == ["old-vm"]
+    svc = report.services_view(
+        s, team_id=None, page=1, page_size=50, criticality=BusinessCriticality.HIGH
+    )
+    assert svc.rows == []
+
+
 @pytest.mark.parametrize("team_id", [None, "ops", "net"])
 def test_overview_focus_count_matches_home(team_id):
     """D-46: each tab's way-back line counts Home's default suggestions for the team."""
     s = fixture()
-    h = home.home_view(s, team_id=team_id)
+    h = priorities.priorities_view(s, team_id=team_id)
     for view in (
         report.platforms_view(s, team_id=team_id, page=1, page_size=1),
         report.services_view(s, team_id=team_id, page=1, page_size=1),

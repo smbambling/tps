@@ -102,16 +102,12 @@ def test_home(client, seeded):
         "meta",
         "headline",
         "summary",
+        "risk_by_criticality",
         "support_ends",
-        "completed_work",
         "services",
         "service_total",
         "platforms",
         "platform_total",
-        "focus_all",
-        "focus_count",
-        "focus_page",
-        "focus_groups",
     }
     assert h["headline"] is None  # nothing assessed: no default suggestion
     assert [s["status"] for s in h["summary"]["statuses"]] == [
@@ -127,15 +123,42 @@ def test_home(client, seeded):
         "upcoming_months",
         "scale_months",
     }
-    assert len(h["completed_work"]["months"]) == 12 and len(h["completed_work"]["quarters"]) == 4
-    assert h["focus_page"]["page_size"] == 10
-    k = client.get(
-        "/api/v1/report/home",
-        params={"team_id": "ops", "focus_page": 2, "focus_all": "true"},
-    ).json()
-    assert k["focus_all"] is True
+    # Nothing assessed: every record sits in the Not assessed row.
+    risk = h["risk_by_criticality"]
+    assert risk[-1]["business_criticality"] == "not_assessed"
+    assert risk[-1]["count"] == h["summary"]["record_count"]
     # The record-kind filter left Home (D-46): the parameter is ignored.
     assert client.get("/api/v1/report/home", params={"kind": "software"}).status_code == 200
+
+
+def test_priorities_and_the_chart_on_completed_work(client, seeded):
+    p = client.get("/api/v1/report/priorities", params={"team_id": "ops"}).json()
+    assert set(p) == {
+        "meta",
+        "record_count",
+        "gaps",
+        "focus_all",
+        "focus_expanded",
+        "focus_count",
+        "focus_page",
+        "focus_groups",
+    }
+    assert p["focus_page"]["page_size"] == 5 and p["focus_expanded"] is False
+    assert p["gaps"]["criticality"] == 3 and p["gaps"]["total"] >= 3
+    k = client.get(
+        "/api/v1/report/priorities",
+        params={"focus_page": 2, "focus_all": "true", "focus_expanded": "true"},
+    ).json()
+    assert k["focus_all"] is True and k["focus_page"]["page_size"] == 10
+    w = client.get("/api/v1/report/completed-work", params={"team_id": "ops"}).json()
+    assert len(w["by_month"]["months"]) == 12 and len(w["by_month"]["quarters"]) == 4
+    crit = client.get(
+        "/api/v1/report/overview/platforms",
+        params={"criticality": "not_assessed", "status": "green"},
+    )
+    assert crit.status_code == 200 and crit.json()["criticality"] == "not_assessed"
+    bad = client.get("/api/v1/report/overview/platforms", params={"criticality": "x"})
+    assert bad.status_code == 422
 
 
 def test_missing_data(client, seeded):

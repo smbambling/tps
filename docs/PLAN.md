@@ -334,13 +334,62 @@ Requested after M29: Where to focus is hard to read at a glance (one rule name r
 - [x] Docs: SPEC §4 (Where to focus), DESIGN §3 (Overview Where to focus layout), GLOSSARY (Where to focus: records, paging at 10), help page `#where-to-focus` text, `.claude/rules/ui-design-system.md`; DECISIONS D-51 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Overview Where to focus with Show other rules off and on), the same dev data before and after (pending: no browser in the M30 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
 
+## M31: Summary and Priorities pages (D-53)
+Requested after M30: Overview splits into Summary and Priorities, and the trend chart moves to Completed work. Mostly existing panels moved; every value is still computed in `domain/`. The roadmap, Upgrades due and the new Summary panels come in M32–M35, so until then Summary keeps Support ends, Status by service and Platforms most at risk.
+- [x] Navigation: Report sidebar Summary (`/`), Priorities (`/priorities`), Completed work, then Platforms, Services, Software; page titles, browser tabs and ⌘K say Summary and Priorities; each page keeps its own team filter and view state (`usePreservedViewState`)
+- [x] Backend: a Priorities view (`GET /report/priorities`, team filter) with the Where to focus groups (first 5 records, then the D-51 paging at 10) and the data gaps counts for the team (`domain/gaps.py` gains a team filter); `HomeView` loses `focus_groups` and the monthly chart data moves to the Completed work view. Risk by criticality counts (criticality × support-ends band, records) in `domain/home.py`. Unit tests
+- [x] Priorities page: data gaps line (hidden at 0, links to Missing data), Where to focus without the Software chips column (Record, Criticality, Why, Oldest), "Show all N"
+- [x] Summary page: headline linking to `/priorities#where-to-focus`, summary line, Risk by criticality (each count opens the list filtered by criticality and status; Not assessed row with its note), then the existing panels until M32–M35 replace them
+- [x] Completed work: Completed work by month above the table
+- [x] Links: the list pages' "N records to focus on" opens Priorities with the team; help page `#where-to-focus` and tooltips say Priorities
+- [x] Tests: navigation and active item, per-page team filter, Priorities view (top 5, Show all, gaps per team), Risk by criticality counts and links, chart on Completed work
+- [x] Docs: SPEC §4, DESIGN §3, GLOSSARY (Summary, Priorities), help page, `.claude/rules/ui-design-system.md` (report pages, Overview line); DECISIONS D-53 built note (M31 part)
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary, Priorities, Completed work with a team filter set), the same dev data before and after (pending: no browser in the M31 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
+
+## M32: Support roadmap and Roadmap at a glance (D-53)
+Requested with D-53: where software past its support end sits, and which ends arrive in the next four quarters. Dates and counts only.
+- [ ] Data: catalog product flag **Orchestration** (model, Alembic autogenerate migration, Software page Details, preview → save with revision check, `updated_by`); set it on OpenShift, Docker and K3s in the dev data through the API, then `scripts/db_dump.sh`
+- [ ] Domain: `domain/support_roadmap.py` (pure): rows per service and per platform group (OS layer product, orchestration product, "Other platforms"), past-end count and oldest months, support ends placed in calendar quarters from the assessment date, 2028+; the glance counts (records past end, records per quarter). Platform groups use the platforms' own software only. Unit tests on dev-shaped data
+- [ ] List pages: a **Software** filter on Platforms and Services (product, optionally its version line), applied in the backend list views, shown as a removable filter chip
+- [ ] Priorities: Support roadmap panel, each row a link to the filtered list
+- [ ] Summary: Roadmap at a glance tiles, each linking to the Support roadmap; Support ends and Platforms most at risk removed
+- [ ] Tests: grouping, quarter placement and the 2028+ cut, glance counts match the roadmap, Software filter, links
+- [ ] Docs: SPEC, DESIGN, GLOSSARY (Support roadmap, Orchestration), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities roadmap, Summary glance, a list page with a Software filter), the same dev data before and after
+
+## M33: Upgrades due (D-53)
+Requested with D-53: which versions to upgrade, to what, most urgent first. Bands come from existing rules; nothing new is ranked.
+- [ ] Domain: `domain/upgrades.py` (pure): one row per installed product version with the records it affects, banded (past end, ends within 6 months, Likely unsupported, other confirmed updates) and ordered within a band by support end then criticality; the target and `update_to_url` from the evaluated installations. Unit tests
+- [ ] API: Upgrades due in the Priorities view (first 5 and the total, team filter); the Software page accepts a filter for the same set
+- [ ] Priorities: Upgrades due panel (band shapes, target links, "All N upgrades on Software")
+- [ ] Tests: bands and order, a shared software set counted once, link to the filtered Software page
+- [ ] Docs: SPEC, DESIGN, help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with Upgrades due, the Software page it links to), the same dev data before and after
+
+## M34: By team and Unplanned work on Summary (D-53)
+Requested with D-53: whether one team carries the risk, and whether operations is mostly reacting. Counts only, no capacity numbers (D-14).
+- [ ] Domain: per team (Unassigned included) records, records EOL, records Ends soon, unplanned and total tickets of the latest three-month group (a ticket counts once per team it is attributed to); the overall unplanned share of the latest group and the one before. Unit tests
+- [ ] Summary: Unplanned work tile (links to Completed work) beside Roadmap at a glance; By team panel (rows open Priorities with the team; Unassigned names its records and links to their Details tab)
+- [ ] Tests: team counts, the per-team ticket rule, links
+- [ ] Docs: SPEC, DESIGN, help page, tooltips; DECISIONS built note (amends D-48)
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with By team and Unplanned work), the same dev data before and after
+
+## M35: Customer-facing exposure (D-53)
+Requested with D-53: the customer-facing services, with their own status and their hosts' status side by side, never combined.
+- [ ] Data: service field **Customer-facing** (Yes / No / Not assessed, default Not assessed; model, Alembic autogenerate migration, Details tab, preview → save with revision check, `updated_by`)
+- [ ] Domain: per customer-facing service its own installations by band and its hosts with software past end ("2 of 2 EOL"); ordered by criticality, then own status; host software never counts against the service. Missing data gains "Customer-facing Not assessed" for services. Unit tests
+- [ ] Summary: Customer-facing exposure panel (hovers with versions and the oldest end; empty state linking to Services); Status by service removed
+- [ ] Tests: no inheritance either way, ordering, empty state, Missing data group
+- [ ] Docs: SPEC, DESIGN, GLOSSARY (Customer-facing), help page, `.claude/rules/ui-design-system.md`; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with services marked and with none), the same dev data before and after
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
 ### Roadmap by quarter with yearly goals (O-8)
 Deferred after M29: start only after TPS has been used with real data and the M27–M29 review checklists are closed. Facts only, every value computed in `domain/`; no effort, capacity or load numbers (D-14).
 - [ ] Resolve O-8's open questions with the user and record the result as a D-entry (replacing O-8)
-- [ ] Decide whether a deadlines-only quarter view (support ends by calendar quarter, no new data) ships first as its own milestone
+- [x] Decide whether a deadlines-only quarter view (support ends by calendar quarter, no new data) ships first as its own milestone (yes: the Support roadmap, D-53, M32; planned items and goals would attach to it)
 - [ ] Domain: `domain/roadmap.py` (pure): quarter placement, "planned after support ends" and "No plan" flags, goal progress counts, the "finding still present" check. Unit tests
 - [ ] Data: roadmap items and yearly goals (models, Alembic autogenerate migration), `created_by` / `updated_by` on every write
 - [ ] API: preview → save with a revision check (409) for items and goals; saving rebuilds the report snapshot

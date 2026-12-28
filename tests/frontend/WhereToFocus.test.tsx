@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { homeView, META, mockApi, renderApp } from './helpers'
+import { homeView, META, mockApi, prioritiesView, renderApp } from './helpers'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -14,28 +14,34 @@ const chip = (label: string, text: string, over: Record<string, unknown> = {}) =
   ...over,
 })
 
+const CENTOS = 'CentOS 7.9: Support ended (2024-06-30)'
+const DOCKER = 'Docker 26.1.4: Support ended (2025-02-17)'
+const PG = 'PostgreSQL 9.0.1: Support ended (2015-10-08) on IRRd IAD, IRRd SEA'
+
 const row = (id: string, over: Record<string, unknown> = {}) => ({
   item_type: 'platform',
   item_id: id,
   display_name: id,
   business_criticality: 'high',
   rule: 'critical_lifecycle',
-  chips: [
-    chip('CentOS 7.9', 'CentOS 7.9: Support ended (2024-06-30)'),
-    chip('Docker 26.1', 'Docker 26.1.4: Support ended (2025-02-17)', { support_end_date: '2025-02-17' }),
-  ],
+  chips: [chip('CentOS 7.9', CENTOS), chip('Docker 26.1', DOCKER, { support_end_date: '2025-02-17' })],
   oldest_end_date: '2024-06-30',
   oldest_months: 29,
   oldest_past: true,
   facts_text: null,
+  why: [{ code: 'support_ended', support_ends_band: 'red', count: 2, text: '2 past end', versions: [CENTOS, DOCKER] }],
   tags: [],
   ...over,
 })
 
-const LIFECYCLE = Array.from({ length: 9 }, (_, n) => row(`vm${n + 1}`))
+const LIFECYCLE = Array.from({ length: 11 }, (_, n) => row(`vm${String(n + 1).padStart(2, '0')}`))
 const IRRD = row('IRRd', {
   item_type: 'service',
-  chips: [chip('PostgreSQL 9.0', 'PostgreSQL 9.0.1: Support ended (2015-10-08) on IRRd IAD, IRRd SEA')],
+  chips: [chip('PostgreSQL 9.0', PG)],
+  why: [
+    { code: 'support_ended', support_ends_band: 'red', count: 1, text: '1 past end', versions: [PG] },
+    { code: 'support_ends_soon', support_ends_band: 'amber', count: 1, text: '1 ends soon', versions: ['Python 3.11: Support ends within 6 months (2027-04-01)'] },
+  ],
   oldest_end_date: '2015-10-08',
   oldest_months: 134,
 })
@@ -45,101 +51,153 @@ const RRDP = row('RRDP', {
   business_criticality: 'critical',
   rule: 'jira_strain',
   chips: [],
+  why: [],
   oldest_end_date: null,
   oldest_months: null,
   oldest_past: false,
   facts_text: 'Tickets: 10; Documentation: Basic',
 })
 
-/** The backend groups, filters by "Show other rules" and pages; the mock answers like it. */
-function home(params: URLSearchParams) {
+/** The backend groups, filters by "Show other rules", cuts to five and pages; the mock answers like it. */
+function priorities(params: URLSearchParams) {
   const all = params.get('focus_all') === 'true'
-  const page = Number(params.get('focus_page') ?? 1)
-  return homeView({
+  const expanded = params.get('focus_expanded') === 'true'
+  const page = expanded ? Number(params.get('focus_page') ?? 1) : 1
+  const records = [IRRD_ALL, ...LIFECYCLE].map((r) => (all ? r : { ...r, tags: [] }))
+  const lifecycle = expanded ? (page === 1 ? records.slice(0, 10) : records.slice(10)) : records.slice(0, 5)
+  const groups = [{ rule: 'critical_lifecycle', record_count: 12, rows: lifecycle }]
+  if (all && page === 2) groups.push({ rule: 'jira_strain', record_count: 1, rows: [RRDP] })
+  return prioritiesView({
     meta: { ...META, teams: [{ team_id: 'ops', display_name: 'Ops' }] },
-    headline: { record_count: 10, rule: 'critical_lifecycle', rule_count: 10, text: '10 critical records have lifecycle risk' },
     focus_all: all,
-    focus_count: all ? 11 : 10,
-    focus_page: { page, page_size: 10, total: all ? 11 : 10 },
-    focus_groups:
-      page === 2
-        ? [{ rule: 'jira_strain', record_count: 1, rows: [RRDP] }]
-        : [{ rule: 'critical_lifecycle', record_count: 10, rows: [...LIFECYCLE, all ? IRRD_ALL : IRRD] }],
+    focus_expanded: expanded,
+    focus_count: all ? 13 : 12,
+    focus_page: { page, page_size: expanded ? 10 : 5, total: all ? 13 : 12 },
+    focus_groups: groups,
   })
 }
 
-test('Where to focus is a table of records grouped by rule, with chips, oldest end and record counts (D-51)', async () => {
-  mockApi({ 'GET /report/home': (c) => home(c.params) })
-  renderApp('/')
+test('Priorities lists the first five records grouped by rule, with Why, Oldest and record counts (D-51, D-53)', async () => {
+  mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
+  renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /where to focus/i })
-  // Counts are records, as the headline counts them.
-  expect(screen.getByRole('heading', { name: /Where to focus/ })).toHaveTextContent('10 records')
-  expect(screen.getByRole('link', { name: '10 critical records have lifecycle risk' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Priorities')
+  expect(document.title).toBe('Priorities | TPS')
+  expect(screen.getByRole('heading', { name: /Where to focus/ })).toHaveTextContent('12 records, most critical first')
   // The rule is a group heading with its count, never repeated per row.
   const group = (await within(section).findByText('Critical with lifecycle risk')).closest('th')!
   expect(group).toHaveAttribute('scope', 'colgroup')
-  expect(group).toHaveTextContent('10 records')
-  expect(within(section).getAllByText('Critical with lifecycle risk')).toHaveLength(1)
-  expect(within(section).getAllByRole('row', { name: /^vm\d/ })).toHaveLength(9)
-  // A chip's accessible name is the full sentence; it is focusable.
-  const pg = within(section).getByLabelText('PostgreSQL 9.0.1: Support ended (2015-10-08) on IRRd IAD, IRRd SEA')
-  expect(pg).toHaveTextContent('PostgreSQL 9.0')
-  expect(pg).toHaveAttribute('tabindex', '0')
-  expect(within(section).getAllByLabelText('CentOS 7.9: Support ended (2024-06-30)')).toHaveLength(9)
-  expect(within(section).getAllByText('Jun 2024, 29 mo')).toHaveLength(9)
-  expect(within(section).getAllByText(/Oldest support end June 2024, 29 months ago/)).toHaveLength(9)
-  expect(within(section).queryByText('Heavy Jira activity')).toBeNull()
-  // 10 records fit one page: no paging.
+  expect(group).toHaveTextContent('12 records')
+  // Record, Criticality, Why, Oldest: no Software chips column (D-53).
+  const head = within(section).getAllByRole('columnheader').map((h) => h.textContent)
+  expect(head.slice(0, 4)).toEqual(['Record', 'Criticality', 'Why', 'Oldest'])
+  expect(within(section).queryByRole('columnheader', { name: 'Software' })).toBeNull()
+  expect(within(section).getAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(5)
+  // A Why count's accessible name is the versions; it is focusable.
+  const why = within(section).getByLabelText(PG)
+  expect(why).toHaveTextContent('1 past end')
+  expect(why).toHaveAttribute('tabindex', '0')
+  expect(within(section).getByText('1 ends soon')).toBeInTheDocument()
+  expect(within(section).getAllByLabelText(`${CENTOS}; ${DOCKER}`)).toHaveLength(4)
+  expect(within(section).getAllByText('Jun 2024, 29 mo')).toHaveLength(4)
+  expect(section).toHaveTextContent('Showing the 5 most critical of 12 records')
   expect(within(section).queryByRole('navigation', { name: 'Pagination' })).toBeNull()
 })
 
-test('Show other rules adds tags and groups; both settings are kept in view state', async () => {
-  const api = mockApi({ 'GET /report/home': (c) => home(c.params) })
-  renderApp('/')
+test('Show all pages at ten, Show other rules adds tags and groups; both are kept in view state', async () => {
+  const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
+  renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /where to focus/i })
+  await userEvent.click(within(section).getByRole('button', { name: 'Show all 12' }))
+  expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_expanded')).toBe('true')
+  expect(await within(section).findAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(10)
+
   await userEvent.click(within(section).getByRole('checkbox', { name: 'Show other rules' }))
-  expect(api.find('GET', '/report/home').at(-1)!.params.get('focus_all')).toBe('true')
-  // The tag sits in the row (once per layout: a column when wide, in the Software cell when narrow).
-  const tags = await within(section).findAllByLabelText('Heavy Jira activity: Tickets: 17; Documentation: Basic')
-  expect(tags.length).toBeGreaterThan(0)
-  expect(screen.getByRole('heading', { name: /Where to focus/ })).toHaveTextContent('11 records')
+  expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_all')).toBe('true')
+  expect(await within(section).findByLabelText('Heavy Jira activity: Tickets: 17; Documentation: Basic')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /Where to focus/ })).toHaveTextContent('13 records')
 
   await userEvent.click(within(section).getByRole('button', { name: 'Next' }))
-  expect(api.find('GET', '/report/home').at(-1)!.params.get('focus_page')).toBe('2')
+  expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_page')).toBe('2')
   expect((await within(section).findByText('Heavy Jira activity')).closest('th')).toHaveTextContent('1 record')
-  // A rule with no findings shows its facts in the Software slot.
+  // A rule with no findings shows its facts in the Why cell.
   expect(within(section).getByText('Tickets: 10; Documentation: Basic')).toBeInTheDocument()
   expect(within(section).getByRole('row', { name: /RRDP/ })).toHaveTextContent('None')
-  expect(JSON.parse(sessionStorage.getItem('tps:view:overview')!)).toMatchObject({ focus_all: '1', focus_page: '2' })
+  expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({
+    focus_all: '1',
+    focus_page: '2',
+    focus_expanded: '1',
+  })
+
+  await userEvent.click(within(section).getByRole('button', { name: 'Show the first 5' }))
+  const last = api.find('GET', '/report/priorities').at(-1)!.params
+  expect([last.get('focus_expanded'), last.get('focus_page')]).toEqual([null, '1'])
 })
 
 test('Where to focus says why it is empty', async () => {
-  mockApi({ 'GET /report/home': () => homeView({ focus_groups: [], focus_count: 0, headline: null }) })
-  renderApp('/')
+  mockApi({ 'GET /report/priorities': () => prioritiesView() })
+  renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /where to focus/i })
   expect(within(section).getByText(/No record has a default suggestion/)).toBeInTheDocument()
+  expect(within(section).queryByRole('button', { name: /Show all/ })).toBeNull()
 })
 
-test('Overview filters by team only; changing it returns to the first focus page (D-46)', async () => {
-  sessionStorage.setItem('tps:view:overview', JSON.stringify({ focus_page: '2' }))
-  const api = mockApi({ 'GET /report/home': (c) => home(c.params) })
-  renderApp('/')
+test('the data gaps line counts Missing data for the team, links to it and hides at 0 (D-53)', async () => {
+  mockApi({ 'GET /report/priorities': () => prioritiesView() })
+  const { unmount } = renderApp('/priorities')
+  const line = await screen.findByRole('link', { name: /data gaps weaken this page/ })
+  expect(line).toHaveAttribute('href', '/missing-data')
+  expect(line).toHaveTextContent(
+    '15 data gaps weaken this page: 4 versions without support dates, 2 records with criticality Not assessed, 9 critical records with other assessment gaps.Fix on Missing data',
+  )
+  // The line comes before Where to focus.
+  const section = screen.getByRole('region', { name: /where to focus/i })
+  expect(line.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  unmount()
+  const none = { support_dates: 0, criticality: 0, other_dimensions: 0, jira_component: 0, total: 0 }
+  mockApi({ 'GET /report/priorities': () => prioritiesView({ gaps: none }) })
+  renderApp('/priorities')
   await screen.findByRole('region', { name: /where to focus/i })
+  expect(screen.queryByRole('link', { name: /data gaps/ })).toBeNull()
+})
+
+test('Priorities filters by team only, its own view state; changing it returns to the first focus page', async () => {
+  sessionStorage.setItem('tps:view:priorities', JSON.stringify({ focus_page: '2', focus_expanded: '1' }))
+  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'net' }))
+  const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
+  renderApp('/priorities')
+  await screen.findByRole('region', { name: /where to focus/i })
+  // Summary's team is its own (D-53).
+  expect(api.find('GET', '/report/priorities').at(-1)!.params.get('team_id')).toBeNull()
   await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-  expect(screen.queryByRole('menuitemradio', { name: 'Services' })).toBeNull()
   await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Ops' }))
-  const last = api.find('GET', '/report/home').at(-1)!.params
-  expect([last.get('team_id'), last.get('focus_page'), last.get('kind')]).toEqual(['ops', '1', null])
+  const last = api.find('GET', '/report/priorities').at(-1)!.params
+  expect([last.get('team_id'), last.get('focus_page')]).toEqual(['ops', '1'])
   expect(screen.getByLabelText('Active filters')).toHaveTextContent('Team: Ops')
+  expect(JSON.parse(sessionStorage.getItem('tps:view:summary')!)).toEqual({ team_id: 'net' })
 })
 
-test('a link from a list page sets Overview to its team, with the records it counted', async () => {
-  sessionStorage.setItem('tps:view:overview', JSON.stringify({ focus_all: '1', focus_page: '2' }))
-  const api = mockApi({ 'GET /report/home': (c) => home(c.params) })
-  renderApp('/?team_id=ops&focus_all=&focus_page=')
+test('a link from a list page or the headline sets Priorities to its team, with the records it counted', async () => {
+  sessionStorage.setItem('tps:view:priorities', JSON.stringify({ focus_all: '1', focus_page: '2', focus_expanded: '1' }))
+  const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
+  renderApp('/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=#where-to-focus')
   await screen.findByRole('region', { name: /where to focus/i })
-  const last = api.find('GET', '/report/home').at(-1)!.params
+  const last = api.find('GET', '/report/priorities').at(-1)!.params
   expect([last.get('team_id'), last.get('focus_page')]).toEqual(['ops', '1'])
   expect(last.get('focus_all')).toBeNull()
+  expect(last.get('focus_expanded')).toBeNull()
   expect(screen.getByRole('checkbox', { name: 'Show other rules' })).not.toBeChecked()
+})
+
+test('Summary\'s headline opens Where to focus on Priorities for the same team', async () => {
+  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
+  mockApi({
+    'GET /report/home': () =>
+      homeView({ headline: { record_count: 12, rule: 'critical_lifecycle', rule_count: 12, text: '12 critical records have lifecycle risk' } }),
+    'GET /report/priorities': (c) => priorities(c.params),
+  })
+  renderApp('/')
+  await userEvent.click(await screen.findByRole('link', { name: '12 critical records have lifecycle risk' }))
+  expect(await screen.findByRole('region', { name: /where to focus/i })).toBeInTheDocument()
+  expect(screen.getByLabelText('Active filters')).toHaveTextContent('Team: Ops')
 })

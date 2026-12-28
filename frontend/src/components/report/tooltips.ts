@@ -52,17 +52,27 @@ export const TOOLTIPS = {
     help: 'versions',
   },
   whereToFocus: {
-    text: 'Records grouped under the first rule that fires for them, each finding a chip whose hover gives the facts; never effort or staffing. Shown by default for High or Critical records with lifecycle risk or a likely unsupported line; Show other rules lists the rest.',
+    text: 'Records grouped under the first rule that fires for them, most critical first; never effort or staffing. Shown by default for High or Critical records with lifecycle risk or a likely unsupported line; Show other rules lists the rest.',
     help: 'where-to-focus',
   },
   focusCounts: {
-    text: 'Records with a default Where to focus suggestion on Overview for this team, across platforms and services, whatever the status filter or search.',
+    text: 'Records with a default Where to focus suggestion on Priorities for this team, across platforms and services, whatever the filters or search.',
+  },
+  focusWhy: {
+    text: "The first rule's findings counted by kind, with the versions in the hover, then the record's other rules as tags.",
+  },
+  riskByCriticality: {
+    text: 'Records counted by business criticality and by their own support-ends status, so you see how much risk sits on the systems that matter most. Each count opens the list filtered to it.',
+    help: 'statuses',
+  },
+  dataGaps: {
+    text: "Missing data's counts for this team: product versions with no support dates, records with criticality or other dimensions Not assessed, and records with no Jira component.",
   },
   focusOldest: {
     text: 'The earliest support end among the record\'s findings, with the full months past it (or until it), as Support ends counts them.',
   },
   missingDates: {
-    text: "Installations with no support end date, by product version, each counted once: the ones Overview counts as without support dates. Fix them in the product's Sources: Find sources when it has none, else check the source it names.",
+    text: "Installations with no support end date, by product version, each counted once: the ones Summary counts as without support dates. Fix them in the product's Sources: Find sources when it has none, else check the source it names.",
   },
   missingCriticality: {
     text: "Business criticality is Not assessed, so Where to focus cannot tell whether a finding matters. Set it on the record's Assessment tab.",

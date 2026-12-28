@@ -13,12 +13,14 @@ const TONE: Record<SummaryStatus, StatusTone> = {
   amber: 'warning',
   update: 'neutral',
   gray: 'neutral',
+  green: 'success', // no card; the filter only (D-53)
 }
 const BAR: Record<SummaryStatus, string> = {
   red: 'bg-error',
   amber: 'bg-warning',
   update: 'bg-primary',
   gray: 'bg-neutral',
+  green: 'bg-success',
 }
 
 export function UpdateIcon() {

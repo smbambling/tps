@@ -151,12 +151,14 @@ class WorkFilter(StrEnum):
 
 
 class SummaryStatus(StrEnum):
-    """Summary card and Overview status filter (D-30): support-ends band or update."""
+    """Summary card and list status filter (D-30): support-ends band or update. Green
+    (Supported) has no card; it is a filter only, for Summary's Risk by criticality (D-53)."""
 
     RED = "red"
     AMBER = "amber"
     UPDATE = "update"
     GRAY = "gray"
+    GREEN = "green"
 
 
 class EvidenceProvider(StrEnum):
@@ -264,6 +266,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "amber": "Ends soon",
         "update": "Updates available",
         "gray": "Unknown",
+        "green": "Supported",
     },
     WorkFilter: {
         "all": "All work",

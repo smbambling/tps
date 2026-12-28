@@ -24,7 +24,7 @@ The Jira page fills in the project keys (`project in ("OPS", "OPSI")`) and names
 
 **Setup check (run first):** a query per kind that Jira rejects, naming the value, when a component or option exists in no project: `component in (…every jira_component…)`, `"Operations Portfolio Work Type" in ("Feature", "Maintenance", "Unplanned")`, `"Operations Portfolio Drivers" in (…the Drivers list…)`, `"Implementors" is not EMPTY`. Fix what the error names and run it again until it runs. A clean run proves each name exists in at least one project; a gap in one project shows on the page as "not seen in" that project (from imported tickets' key prefixes).
 
-**Completed work (main import), one query per calendar quarter of the 12 months Overview counts:**
+**Completed work (main import), one query per calendar quarter of the 12 months Completed work by month counts:**
 ```
 project in (OPS) AND component is not EMPTY AND statusCategory = Done
 AND resolved >= "2026-01-01" AND resolved < "2026-04-01"
@@ -33,7 +33,7 @@ ORDER BY resolved ASC
 
 **Data quality: run these before exporting, and fix anything they return:**
 ```
--- Each over the export window (the 12 months Overview counts), e.g. resolved >= "2026-01-01" AND resolved < "2027-01-01"
+-- Each over the export window (the 12 months Completed work by month counts), e.g. resolved >= "2026-01-01" AND resolved < "2027-01-01"
 -- Done tickets with no work type
 project in ("OPS", "OPSI") AND statusCategory = Done AND <window> AND "Operations Portfolio Work Type" is EMPTY
 -- Done tickets with no component (TPS can't attribute these)

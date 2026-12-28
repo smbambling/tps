@@ -4,7 +4,8 @@ Built from the report snapshot so its counts match the report: installations wit
 support end date (Overview's "N of M installations have support dates", each
 installation once and a shared software set once), platforms and services with
 business criticality Not assessed, High/Critical records with other dimensions Not
-assessed, and records with no Jira component. Counts only.
+assessed, and records with no Jira component. Counts only. Priorities' data gaps line
+(D-53) counts the same groups for one team (`gap_counts`).
 """
 
 from collections.abc import Sequence
@@ -12,6 +13,7 @@ from collections.abc import Sequence
 from tps.domain import focus, home, report
 from tps.schemas.common import BusinessCriticality
 from tps.schemas.report import (
+    DataGaps,
     MissingAssessment,
     MissingAssessments,
     MissingDataView,
@@ -35,24 +37,32 @@ def _id(r: Record) -> str:
     return r.platform_id if isinstance(r, EvaluatedPlatform) else r.service_id
 
 
-def _records(snap: ReportSnapshot) -> list[Record]:
-    """Platforms then services, each in report order."""
-    return [
-        *sorted(snap.platforms, key=lambda p: p.sort_key),
-        *sorted(snap.services, key=lambda s: s.sort_key),
-    ]
+def _platforms(snap: ReportSnapshot, team_id: str | None) -> list[EvaluatedPlatform]:
+    return sorted(
+        (p for p in snap.platforms if team_id is None or p.team_id == team_id),
+        key=lambda p: p.sort_key,
+    )
+
+
+def _services(snap: ReportSnapshot, team_id: str | None) -> list[EvaluatedService]:
+    return sorted(
+        (s for s in snap.services if team_id is None or s.team_id == team_id),
+        key=lambda s: s.sort_key,
+    )
+
+
+def _records(snap: ReportSnapshot, team_id: str | None = None) -> list[Record]:
+    """Platforms then services, each in report order; one team's when given."""
+    return [*_platforms(snap, team_id), *_services(snap, team_id)]
 
 
 # --- Installations with no support dates ---
 
 
-def missing_dates(snap: ReportSnapshot) -> list[MissingDatesVersion]:
+def missing_dates(snap: ReportSnapshot, team_id: str | None = None) -> list[MissingDatesVersion]:
     """Grouped by product and version label (as Support ends), name order; records in
     report order."""
-    where = home.placed(
-        sorted(snap.platforms, key=lambda p: p.sort_key),
-        sorted(snap.services, key=lambda s: s.sort_key),
-    )
+    where = home.placed(_platforms(snap, team_id), _services(snap, team_id))
     sourced = {p.product_id for p in snap.products if p.has_source}
     groups: dict[tuple[str, str | None], list[home.Placed]] = {}
     for w in where:
@@ -131,6 +141,27 @@ def jira_missing(records: Sequence[Record]) -> list[MissingJira]:
         for r in records
         if not (r.jira_component or "").strip()
     ]
+
+
+# --- Priorities' data gaps line (D-53) ---
+
+
+def gap_counts(snap: ReportSnapshot, *, team_id: str | None) -> DataGaps:
+    """Missing data's group totals for one team (all teams when None)."""
+    records = _records(snap, team_id)
+    counts = (
+        len(missing_dates(snap, team_id)),
+        len(criticality_missing(records)),
+        len(other_dimensions_missing(records)),
+        len(jira_missing(records)),
+    )
+    return DataGaps(
+        support_dates=counts[0],
+        criticality=counts[1],
+        other_dimensions=counts[2],
+        jira_component=counts[3],
+        total=sum(counts),
+    )
 
 
 # --- The view ---

@@ -19,7 +19,7 @@ import {
 import type { useTableSettings } from '@/components/table/tableState'
 import { Button } from '@/components/ui/button'
 import { TableHead } from '@/components/ui/table'
-import { LIST_CLEARED, STATUSES, type ListSort, type ListState } from '@/components/report/listState'
+import { CRITICALITIES, LIST_CLEARED, STATUSES, type ListSort, type ListState } from '@/components/report/listState'
 
 // The Platforms, Services and Software pages (D-47): the pieces their tables share.
 
@@ -124,6 +124,12 @@ export function ListToolbar({
       label: `Status: ${label('SummaryStatus', t.status)}`,
       onRemove: () => t.update({ status: '', page: '1' }),
     })
+  if (t.criticality)
+    filters.push({
+      key: 'criticality',
+      label: `Criticality: ${label('BusinessCriticality', t.criticality)}`,
+      onRemove: () => t.update({ criticality: '', page: '1' }),
+    })
   return (
     <>
       {summary ? (
@@ -154,6 +160,20 @@ export function ListToolbar({
               onChange: (v) => t.update({ status: v, page: '1' }),
               options: [{ value: '', label: 'Any status' }, ...STATUSES.map((s) => ({ value: s, label: label('SummaryStatus', s) }))],
             },
+            ...(t.page === 'software'
+              ? []
+              : [
+                  {
+                    key: 'criticality',
+                    label: 'Criticality',
+                    value: t.state.criticality,
+                    onChange: (v: string) => t.update({ criticality: v, page: '1' }),
+                    options: [
+                      { value: '', label: 'Any criticality' },
+                      ...CRITICALITIES.map((c) => ({ value: c, label: label('BusinessCriticality', c) })),
+                    ],
+                  },
+                ]),
           ]}
         />
         <ActiveFilters filters={filters} onClearAll={() => t.update(LIST_CLEARED)} />
@@ -168,7 +188,7 @@ export function ListToolbar({
 
 /** Nothing yet vs no matches (DESIGN.md §7). */
 export function ListEmpty({ t, nothing }: { t: ListState; nothing: ReactNode }) {
-  if (t.state.q.trim() || t.state.team_id || t.status) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
+  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
   return <>{nothing}</>
 }
 

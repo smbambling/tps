@@ -34,6 +34,7 @@ from tps.schemas.report import (
     FocusRow,
     FocusSuggestion,
     FocusTag,
+    FocusWhy,
 )
 from tps.schemas.snapshot import (
     EvaluatedInstallation,
@@ -308,6 +309,37 @@ def chips(findings: Iterable[Finding]) -> list[FocusChip]:
     ]
 
 
+# What a Why count says (D-53): "2 past end", "1 ends soon".
+WHY_WORDS: dict[FindingCode, str] = {
+    FindingCode.SUPPORT_ENDED: "past end",
+    FindingCode.EOL: "EOL",
+    FindingCode.SUPPORT_ENDS_SOON: "ends soon",
+    FindingCode.EXTENDED: "Extended",
+}
+
+
+def why(findings: Iterable[Finding]) -> list[FocusWhy]:
+    """The findings counted by code, most severe first; each count's hover names the
+    versions (the chips' sentences, in chip order)."""
+    by_code: dict[FindingCode, list[Finding]] = {}
+    ordered = sorted(
+        findings,
+        key=lambda f: (FINDING_ORDER.index(f.code), f.support_end_date or date.max),
+    )
+    for f in ordered:
+        by_code.setdefault(f.code, []).append(f)
+    return [
+        FocusWhy(
+            code=code,
+            support_ends_band=fs[0].support_ends_band,
+            count=len(fs),
+            text=f"{len(fs)} {WHY_WORDS[code]}",
+            versions=[finding_sentence(f) for f in fs],
+        )
+        for code, fs in by_code.items()
+    ]
+
+
 def facts_text(s: FocusSuggestion) -> str:
     """The rule's facts as short text; criticality has its own column, so it is left out."""
     return "; ".join(
@@ -337,6 +369,7 @@ def row(item: FocusItem, on: date) -> FocusRow:
         ),
         oldest_past=oldest is not None and oldest < on,
         facts_text=None if first.findings else facts_text(first),
+        why=why(first.findings),
         tags=[FocusTag(rule=s.rule, text=facts_text(s)) for s in others],
     )
 

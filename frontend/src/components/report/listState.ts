@@ -10,17 +10,28 @@ export const LIST_PAGES: readonly ListPage[] = ['platforms', 'services', 'softwa
 /** D-47: one team filter for the three list pages; changing it sends each back to page 1. */
 export const LIST_TEAM: SharedViewState = { key: 'lists', fields: ['team_id'], pages: LIST_PAGES, reset: ['page'] }
 
-export const LIST_DEFAULTS = { q: '', team_id: '', status: '', page: '1', open: '', sort: '' }
-export const LIST_CLEARED = { q: '', team_id: '', status: '', page: '1' }
-export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray']
+export const LIST_DEFAULTS = { q: '', team_id: '', status: '', criticality: '', page: '1', open: '', sort: '' }
+export const LIST_CLEARED = { q: '', team_id: '', status: '', criticality: '', page: '1' }
+/** The status filter's values: the cards' four, then Supported (no card; D-53). */
+export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray', 'green']
+/** Business criticality, for the Platforms and Services filter (D-53). */
+export const CRITICALITIES = ['critical', 'high', 'moderate', 'low', 'not_assessed']
 
 /** A list page's view state: its own status, search, page, sort and open rows, and the shared team. */
 export function useListState(page: ListPage) {
   const [state, update] = usePreservedViewState(page, LIST_DEFAULTS, LIST_TEAM)
   const [open, toggle] = useExpandedRows(state, update)
   const status = STATUSES.includes(state.status as SummaryStatus) ? (state.status as SummaryStatus) : undefined
-  const params = { team_id: state.team_id || undefined, page: Number(state.page) || 1, status, q: state.q.trim() || undefined }
-  return { state, update, open, toggle, params, status }
+  // Software has no criticality (D-53).
+  const criticality = page !== 'software' && CRITICALITIES.includes(state.criticality) ? state.criticality : undefined
+  const params = {
+    team_id: state.team_id || undefined,
+    page: Number(state.page) || 1,
+    status,
+    q: state.q.trim() || undefined,
+    criticality,
+  }
+  return { state, update, open, toggle, params, status, criticality, page }
 }
 
 export type ListState = ReturnType<typeof useListState>

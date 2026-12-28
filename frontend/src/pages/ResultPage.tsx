@@ -5,7 +5,7 @@ import { resultKind } from '@/lib/errors'
 export function ResultPage({
   kind,
   detail,
-  back = { to: '/', label: 'Back to Overview' },
+  back = { to: '/', label: 'Back to Summary' },
 }: {
   kind: 'not-found' | 'unavailable'
   detail?: string

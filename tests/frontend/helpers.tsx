@@ -9,7 +9,7 @@ import { makeQueryClient } from '@/lib/queryClient'
 export const LABELS = {
   LifecycleStatus: { supported: 'Supported', maintenance: 'Maintenance', extended: 'Extended', eol: 'EOL', unknown: 'Unknown' },
   SupportEndsBand: { red: 'EOL', amber: 'Ends soon', green: 'Supported', gray: 'Unknown' },
-  SummaryStatus: { red: 'EOL', amber: 'Ends soon', update: 'Updates available', gray: 'Unknown' },
+  SummaryStatus: { red: 'EOL', amber: 'Ends soon', update: 'Updates available', gray: 'Unknown', green: 'Supported' },
   PackageType: { software: 'Software', 'helm-chart': 'Helm chart' },
   PlatformCategory: { physical: 'Physical', vm: 'VM', cluster: 'Cluster', managed: 'Managed service', appliance: 'Appliance', other: 'Other' },
   SupportEndRule: { vendor: 'Vendor date', 'n-minus-2': 'N−2 rule' },
@@ -22,7 +22,7 @@ export const LABELS = {
   },
   JiraWorkType: { feature: 'Feature', maintenance: 'Maintenance', unplanned: 'Unplanned' },
   FindingCode: { support_ended: 'Support ended', eol: 'EOL', support_ends_soon: 'Support ends within 6 months', extended: 'Extended support' },
-  BusinessCriticality: { not_assessed: 'Not assessed', low: 'Low', high: 'High', critical: 'Critical' },
+  BusinessCriticality: { not_assessed: 'Not assessed', low: 'Low', moderate: 'Moderate', high: 'High', critical: 'Critical' },
   ObservabilityCoverage: { not_assessed: 'Not assessed' },
   DocumentationCoverage: { not_assessed: 'Not assessed' },
   StaffProficiency: { not_assessed: 'Not assessed' },
@@ -287,11 +287,49 @@ const month = (m: number, counts: [number, number, number, number] = [0, 0, 0, 0
   }
 }
 
-/** A Home view (D-46) as `GET /report/home` sends it; override any part. */
-export function homeView(over: Record<string, unknown> = {}) {
+/** Completed work by month (D-46, on Completed work since D-53), as the backend sends it. */
+export function workByMonth(over: Record<string, unknown> = {}) {
   const months = Array.from({ length: 12 }, (_, i) => month(i + 1))
   months[0] = month(1, [1, 2, 1, 0])
   months[9] = month(10, [0, 6, 4, 0])
+  return {
+    first_month: '2026-01-01',
+    last_month: '2026-12-01',
+    ticket_count: 14,
+    months,
+    quarters: [
+      { first_month: '2026-01-01', last_month: '2026-03-01', ticket_count: 4, unplanned_count: 1, unplanned_percent: 25 },
+      { first_month: '2026-04-01', last_month: '2026-06-01', ticket_count: 0, unplanned_count: 0, unplanned_percent: 0 },
+      { first_month: '2026-07-01', last_month: '2026-09-01', ticket_count: 0, unplanned_count: 0, unplanned_percent: 0 },
+      { first_month: '2026-10-01', last_month: '2026-12-01', ticket_count: 10, unplanned_count: 4, unplanned_percent: 40 },
+    ],
+    ...over,
+  }
+}
+
+const cell = (band: string, platform_count = 0, service_count = 0) => ({
+  band,
+  count: platform_count + service_count,
+  platform_count,
+  service_count,
+})
+const riskRow = (business_criticality: string, cells: ReturnType<typeof cell>[]) => ({
+  business_criticality,
+  cells,
+  count: cells.reduce((n, c) => n + c.count, 0),
+})
+
+/** Risk by criticality (D-53): Critical 2 EOL (1 platform, 1 service), High 5 EOL, Not assessed 1 Ends soon. */
+export const RISK = [
+  riskRow('critical', [cell('red', 1, 1), cell('amber'), cell('green'), cell('gray', 0, 1)]),
+  riskRow('high', [cell('red', 5), cell('amber'), cell('green'), cell('gray')]),
+  riskRow('moderate', [cell('red'), cell('amber'), cell('green', 1), cell('gray')]),
+  riskRow('low', [cell('red'), cell('amber'), cell('green'), cell('gray')]),
+  riskRow('not_assessed', [cell('red', 1), cell('amber', 1), cell('green'), cell('gray')]),
+]
+
+/** A Summary view (D-53) as `GET /report/home` sends it; override any part. */
+export function homeView(over: Record<string, unknown> = {}) {
   return {
     meta: META,
     headline: null,
@@ -365,18 +403,7 @@ export function homeView(over: Record<string, unknown> = {}) {
       upcoming_months: 12,
       scale_months: 36,
     },
-    completed_work: {
-      first_month: '2026-01-01',
-      last_month: '2026-12-01',
-      ticket_count: 14,
-      months,
-      quarters: [
-        { first_month: '2026-01-01', last_month: '2026-03-01', ticket_count: 4, unplanned_count: 1, unplanned_percent: 25 },
-        { first_month: '2026-04-01', last_month: '2026-06-01', ticket_count: 0, unplanned_count: 0, unplanned_percent: 0 },
-        { first_month: '2026-07-01', last_month: '2026-09-01', ticket_count: 0, unplanned_count: 0, unplanned_percent: 0 },
-        { first_month: '2026-10-01', last_month: '2026-12-01', ticket_count: 10, unplanned_count: 4, unplanned_percent: 40 },
-      ],
-    },
+    risk_by_criticality: RISK,
     services: [
       {
         kind: 'service',
@@ -413,9 +440,20 @@ export function homeView(over: Record<string, unknown> = {}) {
       },
     ],
     platform_total: 8,
+    ...over,
+  }
+}
+
+/** A Priorities view (D-53) as `GET /report/priorities` sends it; override any part. */
+export function prioritiesView(over: Record<string, unknown> = {}) {
+  return {
+    meta: META,
+    record_count: 11,
+    gaps: { support_dates: 4, criticality: 2, other_dimensions: 9, jira_component: 0, total: 15 },
     focus_all: false,
+    focus_expanded: false,
     focus_count: 0,
-    focus_page: { page: 1, page_size: 10, total: 0 },
+    focus_page: { page: 1, page_size: 5, total: 0 },
     focus_groups: [],
     ...over,
   }

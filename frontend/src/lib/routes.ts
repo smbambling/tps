@@ -18,20 +18,30 @@ export const recordEditHref = (kind: 'platform' | 'service', id: string, tab?: '
   `${kind === 'platform' ? platformEditHref(id) : serviceEditHref(id)}${tab ? `?tab=${tab}` : ''}`
 export const MISSING_DATA = '/missing-data'
 
-/** Overview's view for a team (D-46, D-47); empty values clear what Overview had stored. */
-export function overviewHref(team_id: string): string {
-  // focus_all is reset too: the count on the list pages is of the default suggestions (D-41).
-  return `/?${new URLSearchParams({ team_id, focus_all: '', focus_page: '' })}`
+export const PRIORITIES = '/priorities'
+
+/**
+ * Priorities for a team (D-53), at Where to focus; empty values clear what Priorities had
+ * stored. Show other rules and Show all are reset too: the counts that link here are of
+ * the default suggestions (D-41).
+ */
+export function prioritiesHref(team_id: string, hash = '#where-to-focus'): string {
+  return `${PRIORITIES}?${new URLSearchParams({ team_id, focus_all: '', focus_page: '', focus_expanded: '' })}${hash}`
 }
 
 export type ListPage = 'platforms' | 'services' | 'software'
 
 /**
- * A list page (D-47) filtered to a status (none: all) and team, from Overview. The search and
- * page are cleared so the list holds what Overview counted; the team is the list pages' shared one.
+ * A list page (D-47) filtered to a status (none: all), team and, on Platforms and Services, a
+ * business criticality (D-53), from Summary. The search and page are cleared so the list holds
+ * what Summary counted; the team is the list pages' shared one.
  */
-export function listHref(page: ListPage, params: { status?: string; team_id?: string } = {}): string {
+export function listHref(
+  page: ListPage,
+  params: { status?: string; team_id?: string; criticality?: string } = {},
+): string {
   // Empty values clear what the page had stored (usePreservedViewState).
   const q = new URLSearchParams({ status: params.status ?? '', team_id: params.team_id ?? '', q: '', page: '' })
+  if (page !== 'software') q.set('criticality', params.criticality ?? '')
   return `/${page}?${q}`
 }

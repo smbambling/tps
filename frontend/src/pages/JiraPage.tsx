@@ -310,7 +310,7 @@ function Export({ guide }: { guide: JiraGuide }) {
   return (
     <Step n={3} id="export" title="Export" label="Export">
       <p className="max-w-[72ch] text-sm text-text-muted">
-        One query per calendar quarter of the 12 months Overview counts, so each export stays under Data Center's
+        One query per calendar quarter of the 12 months Completed work by month counts, so each export stays under Data Center's
         default 1,000-row limit. If one hits the limit, split it at a month.
       </p>
       <ol className="max-w-[72ch] list-decimal space-y-1 pl-5 text-sm">

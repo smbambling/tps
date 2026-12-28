@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
-from tps.domain import gaps, home, report
+from tps.domain import gaps, home, priorities, report
 from tps.reporting import snapshot_builder
-from tps.schemas.common import LABELS, SummaryStatus, WorkFilter
+from tps.schemas.common import LABELS, BusinessCriticality, SummaryStatus, WorkFilter
 from tps.schemas.report import (
     CompletedWorkSort,
     CompletedWorkView,
@@ -15,6 +15,7 @@ from tps.schemas.report import (
     MissingDataView,
     PlatformDetail,
     PlatformsView,
+    PrioritiesView,
     ProductDetail,
     RecordStatuses,
     ServiceDetail,
@@ -32,6 +33,7 @@ PageQ = Annotated[int, Query(ge=1)]
 PageSizeQ = Annotated[int, Query(ge=1, le=200)]
 StatusQ = Annotated[SummaryStatus | None, Query()]
 SearchQ = Annotated[str | None, Query(max_length=200)]
+CriticalityQ = Annotated[BusinessCriticality | None, Query()]
 
 
 def _snapshot(session: SessionDep, user: UserDep) -> ReportSnapshot:
@@ -61,9 +63,16 @@ def overview_platforms(
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
     status: StatusQ = None,
     q: SearchQ = None,
+    criticality: CriticalityQ = None,
 ) -> PlatformsView:
     return report.platforms_view(
-        snap, team_id=team_id, page=page, page_size=page_size, status=status, q=q
+        snap,
+        team_id=team_id,
+        page=page,
+        page_size=page_size,
+        status=status,
+        q=q,
+        criticality=criticality,
     )
 
 
@@ -75,9 +84,16 @@ def overview_services(
     page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
     status: StatusQ = None,
     q: SearchQ = None,
+    criticality: CriticalityQ = None,
 ) -> ServicesView:
     return report.services_view(
-        snap, team_id=team_id, page=page, page_size=page_size, status=status, q=q
+        snap,
+        team_id=team_id,
+        page=page,
+        page_size=page_size,
+        status=status,
+        q=q,
+        criticality=criticality,
     )
 
 
@@ -96,13 +112,27 @@ def overview_software(
 
 
 @router.get("/report/home", response_model=HomeView)
-def home_page(
+def home_page(snap: SnapshotDep, team_id: TeamQ = None) -> HomeView:
+    """Summary (D-53)."""
+    return home.home_view(snap, team_id=team_id)
+
+
+@router.get("/report/priorities", response_model=PrioritiesView)
+def priorities_page(
     snap: SnapshotDep,
     team_id: TeamQ = None,
     focus_page: PageQ = 1,
     focus_all: bool = False,
-) -> HomeView:
-    return home.home_view(snap, team_id=team_id, focus_page=focus_page, focus_all=focus_all)
+    focus_expanded: bool = False,
+) -> PrioritiesView:
+    """Priorities (D-53): the data gaps line and Where to focus."""
+    return priorities.priorities_view(
+        snap,
+        team_id=team_id,
+        focus_page=focus_page,
+        focus_all=focus_all,
+        focus_expanded=focus_expanded,
+    )
 
 
 def _found[T](value: T | None, what: str, record_id: str) -> T:

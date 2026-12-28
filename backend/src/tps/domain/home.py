@@ -1,23 +1,29 @@
-"""Home, the leadership view (D-46): pure, every number a count or a date.
+"""Summary, the leadership view (D-46, D-53): pure, every number a count or a date.
 
-Summary line, Support ends (ended versions by months past end, the next 12 months, no
-date), Completed work by month (last 12 calendar months, each ticket once), Status by
-service and Platforms most at risk (top 5 by the report's `sort_key`), and the first
-records of Where to focus, grouped by first rule (D-51). No scores, no effort or
-staffing (CLAUDE.md).
+Headline (D-48), summary line, Risk by criticality (records by business criticality and
+support-ends band), Support ends (ended versions by months past end, the next 12
+months, no date), Status by service and Platforms most at risk (top 5 by the report's
+`sort_key`). Where to focus is on Priorities (`domain/priorities.py`), Completed work by
+month on Completed work (`domain/work_months.py`). No scores, no effort or staffing.
 """
 
-from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import date
 from typing import Literal, NamedTuple
 
 from tps.domain import focus, policy, report
 from tps.domain.currency import months_between
-from tps.schemas.common import FocusRule, JiraWorkType, SummaryStatus, SupportEndsBand, label
+from tps.domain.work_months import tickets_in_window
+from tps.schemas.common import (
+    BusinessCriticality,
+    FocusRule,
+    JiraWorkType,
+    SummaryStatus,
+    SupportEndsBand,
+    label,
+)
 from tps.schemas.report import (
     FocusItem,
-    HomeCompletedWork,
     HomeHeadline,
     HomeRecordRow,
     HomeStatusCount,
@@ -25,10 +31,9 @@ from tps.schemas.report import (
     HomeSupportEnds,
     HomeView,
     RecordRef,
+    RiskCell,
+    RiskRow,
     SupportVersion,
-    WorkMixEntry,
-    WorkMonth,
-    WorkQuarter,
 )
 from tps.schemas.snapshot import (
     EvaluatedInstallation,
@@ -39,10 +44,7 @@ from tps.schemas.snapshot import (
 )
 
 TOP_RECORDS = 5  # Status by service, Platforms most at risk
-FOCUS_PAGE_SIZE = 10  # Where to focus: records a page (D-51)
 UPCOMING_MONTHS = 12  # Support ends: "Next 12 months"
-WORK_MONTHS = 12  # Completed work by month
-QUARTER_MONTHS = 3
 SCALE_MONTHS = 36  # Support ends bars: a longer run is drawn full
 
 Kind = Literal["platform", "service"]
@@ -186,80 +188,49 @@ def support_ends(where: Sequence[Placed], on: date) -> HomeSupportEnds:
     )
 
 
-# --- Completed work by month ---
+# --- Risk by criticality (D-53) ---
+
+CRITICALITY_ORDER = (
+    BusinessCriticality.CRITICAL,
+    BusinessCriticality.HIGH,
+    BusinessCriticality.MODERATE,
+    BusinessCriticality.LOW,
+    BusinessCriticality.NOT_ASSESSED,
+)
+BAND_ORDER = (
+    SupportEndsBand.RED,
+    SupportEndsBand.AMBER,
+    SupportEndsBand.GREEN,
+    SupportEndsBand.GRAY,
+)
 
 
-def window(on: date) -> tuple[date, date]:
-    """First days of the first and last month: the assessment month and the 11 before."""
-    last = on.replace(day=1)
-    return policy.add_calendar_months(last, 1 - WORK_MONTHS), last
-
-
-def tickets_in_window(
-    snap: ReportSnapshot, *, service_ids: set[str], platform_ids: set[str]
-) -> list[SnapshotTicket]:
-    """Each ticket once, resolved in the window up to the assessment date, attributed to
-    any of the given records."""
-    first, _ = window(snap.assessment_date)
-    return [
-        t
-        for t in snap.tickets
-        if t.resolved_on is not None
-        and first <= t.resolved_on <= snap.assessment_date
-        and (service_ids.intersection(t.service_ids) or platform_ids.intersection(t.platform_ids))
+def risk_by_criticality(
+    platforms: Sequence[EvaluatedPlatform], services: Sequence[EvaluatedService]
+) -> list[RiskRow]:
+    """Records (platforms and services, each once) by business criticality and their own
+    support-ends band, the band the list pages' status filter uses."""
+    records: list[tuple[Kind, BusinessCriticality, SupportEndsBand]] = [
+        *(("platform", p.assessment.business_criticality, p.support_ends_band) for p in platforms),
+        *(("service", s.assessment.business_criticality, s.support_ends_band) for s in services),
     ]
-
-
-def _mix(tickets: Sequence[SnapshotTicket]) -> list[WorkMixEntry]:
-    total = len(tickets)
-    counts: list[tuple[JiraWorkType | Literal["unspecified"], int]] = [
-        (JiraWorkType.FEATURE, sum(1 for t in tickets if t.work_type == JiraWorkType.FEATURE)),
-        (
-            JiraWorkType.MAINTENANCE,
-            sum(1 for t in tickets if t.work_type == JiraWorkType.MAINTENANCE),
-        ),
-        (JiraWorkType.UNPLANNED, sum(1 for t in tickets if t.work_type == JiraWorkType.UNPLANNED)),
-        ("unspecified", sum(1 for t in tickets if t.work_type is None)),
-    ]
-    return [
-        WorkMixEntry(work_type=wt, count=n, percent=round(100 * n / total) if total else 0)
-        for wt, n in counts
-    ]
-
-
-def completed_work(tickets: Sequence[SnapshotTicket], on: date) -> HomeCompletedWork:
-    first, last = window(on)
-    starts = [policy.add_calendar_months(first, n) for n in range(WORK_MONTHS)]
-    by_month: dict[date, list[SnapshotTicket]] = {m: [] for m in starts}
-    for t in tickets:
-        assert t.resolved_on is not None  # tickets_in_window keeps dated tickets only
-        by_month[t.resolved_on.replace(day=1)].append(t)
-    months = [
-        WorkMonth(month=m, ticket_count=len(ts), work_mix=_mix(ts)) for m, ts in by_month.items()
-    ]
-    quarters: list[WorkQuarter] = []
-    for q in range(0, WORK_MONTHS, QUARTER_MONTHS):
-        group = months[q : q + QUARTER_MONTHS]
-        total = sum(m.ticket_count for m in group)
-        unplanned = sum(
-            e.count for m in group for e in m.work_mix if e.work_type == JiraWorkType.UNPLANNED
-        )
-        quarters.append(
-            WorkQuarter(
-                first_month=group[0].month,
-                last_month=group[-1].month,
-                ticket_count=total,
-                unplanned_count=unplanned,
-                unplanned_percent=round(100 * unplanned / total) if total else 0,
+    rows: list[RiskRow] = []
+    for crit in CRITICALITY_ORDER:
+        cells: list[RiskCell] = []
+        for band in BAND_ORDER:
+            kinds = [k for k, c, b in records if c == crit and b == band]
+            cells.append(
+                RiskCell(
+                    band=band,
+                    count=len(kinds),
+                    platform_count=kinds.count("platform"),
+                    service_count=kinds.count("service"),
+                )
             )
+        rows.append(
+            RiskRow(business_criticality=crit, cells=cells, count=sum(c.count for c in cells))
         )
-    return HomeCompletedWork(
-        first_month=first,
-        last_month=last,
-        ticket_count=len(tickets),
-        months=months,
-        quarters=quarters,
-    )
+    return rows
 
 
 # --- Status by service, Platforms most at risk ---
@@ -363,13 +334,7 @@ def headline(items: Sequence[FocusItem]) -> HomeHeadline | None:
 # --- The view ---
 
 
-def home_view(
-    snap: ReportSnapshot,
-    *,
-    team_id: str | None,
-    focus_page: int = 1,
-    focus_all: bool = False,
-) -> HomeView:
+def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
     platforms = sorted(
         (p for p in snap.platforms if team_id is None or p.team_id == team_id),
         key=lambda p: p.sort_key,
@@ -379,29 +344,14 @@ def home_view(
         key=lambda s: s.sort_key,
     )
     where = placed(platforms, services)
-    tickets = tickets_in_window(
-        snap,
-        service_ids={s.service_id for s in services},
-        platform_ids={p.platform_id for p in platforms},
-    )
-    items = report.focus_items(snap, team_id=team_id)
-    shown = focus.shown(items, show_all=focus_all)
-    last = max(1, -(-len(shown) // FOCUS_PAGE_SIZE))
-    pg, page_items = report.paginate(shown, min(focus_page, last), FOCUS_PAGE_SIZE)
-    totals = Counter(i.suggestions[0].rule for i in shown)
-    focus_rows = [focus.row(i, snap.assessment_date) for i in page_items]
     return HomeView(
         meta=report.meta(snap),
-        headline=headline(items),
+        headline=headline(report.focus_items(snap, team_id=team_id)),
         summary=summary(platforms, services, where),
+        risk_by_criticality=risk_by_criticality(platforms, services),
         support_ends=support_ends(where, snap.assessment_date),
-        completed_work=completed_work(tickets, snap.assessment_date),
         services=[service_row(snap, s) for s in services[:TOP_RECORDS]],
         service_total=len(services),
         platforms=[platform_row(snap, p) for p in platforms[:TOP_RECORDS]],
         platform_total=len(platforms),
-        focus_all=focus_all,
-        focus_count=len(shown),
-        focus_page=pg,
-        focus_groups=focus.groups(focus_rows, totals),
     )

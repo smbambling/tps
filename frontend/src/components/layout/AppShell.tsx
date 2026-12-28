@@ -1,5 +1,5 @@
 import { CircleHelpIcon, SearchIcon, SettingsIcon } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { LinkButton } from '@/components/page/LinkButton'
@@ -15,17 +15,28 @@ import { CommandMenu } from './CommandMenu'
 import { useCommandShortcut } from './useCommandShortcut'
 import { EvidenceFooter } from './EvidenceDrawer'
 
-/** `also`: other paths under the item, such as a list page's record pages. */
-type NavItem = { to: string; label: string; key: string | null; shared?: SharedViewState; also?: string[] }
+/**
+ * `also`: other paths under the item, such as a list page's record pages. `divider`: a rule
+ * above the item, between the report pages and the list pages (D-53).
+ */
+type NavItem = {
+  to: string
+  label: string
+  key: string | null
+  shared?: SharedViewState
+  also?: string[]
+  divider?: boolean
+}
 
-// D-30: the sidebar lists only the current area's pages; D-47 names the Report pages.
+// D-30: the sidebar lists only the current area's pages; D-47 and D-53 name the Report pages.
 const NAV: Record<Area, NavItem[]> = {
   report: [
-    { to: '/', label: 'Overview', key: 'overview' },
-    { to: '/platforms', label: 'Platforms', key: 'platforms', shared: LIST_TEAM },
+    { to: '/', label: 'Summary', key: 'summary' },
+    { to: '/priorities', label: 'Priorities', key: 'priorities' },
+    { to: '/work', label: 'Completed work', key: 'work' },
+    { to: '/platforms', label: 'Platforms', key: 'platforms', shared: LIST_TEAM, divider: true },
     { to: '/services', label: 'Services', key: 'services', shared: LIST_TEAM },
     { to: '/software', label: 'Software', key: 'software', shared: LIST_TEAM, also: ['/products'] },
-    { to: '/work', label: 'Completed work', key: 'work' },
   ],
   manage: [
     { to: '/inventory', label: 'Inventory', key: null },
@@ -102,8 +113,9 @@ export function AppShell() {
         </div>
         <nav className="flex flex-col gap-0.5 px-3" aria-label={area === 'report' ? 'Reports' : 'Manage'}>
           {NAV[area].map((n) => (
+            <Fragment key={n.to}>
+            {n.divider && <hr aria-hidden className="mx-2 my-2 border-border" />}
             <Link
-              key={n.to}
               to={hrefOf(n)}
               aria-current={isCurrent(n, location.pathname) ? 'page' : undefined}
               className={cn(
@@ -115,6 +127,7 @@ export function AppShell() {
             >
               {n.label}
             </Link>
+            </Fragment>
           ))}
         </nav>
         <div className="mt-auto flex items-end gap-1 border-t p-3">

@@ -2,7 +2,7 @@
 
 from test_focus import views
 
-from tps.domain import home, report
+from tps.domain import priorities, report
 from tps.schemas.common import FocusRule as R
 
 
@@ -43,13 +43,13 @@ def test_product_detail_and_unknown_ids():
 
 def test_home_orders_focus_across_platforms_and_services():
     s = views()
-    h = home.home_view(s, team_id=None, focus_all=True)
+    h = expanded(s, team_id=None, focus_all=True)
     assert [(i.item_type, i.item_id) for g in h.focus_groups for i in g.rows] == [
         ("platform", "old-vm"),  # one ordering across both record types
         ("service", "irrd"),
         ("platform", "net-vm"),  # critical_resilience ranks after critical_lifecycle
     ]
-    net = home.home_view(s, team_id="net", focus_all=True)
+    net = expanded(s, team_id="net", focus_all=True)
     assert [i.item_id for g in net.focus_groups for i in g.rows] == ["net-vm"]
 
 
@@ -69,3 +69,8 @@ def test_service_detail_obom_lists_hosts_without_counting_them():
     focus_facts = [f for sug in d.focus for f in sug.findings]
     assert all(f.product_id != "rhel" for f in focus_facts)
     assert d.service == next(x for x in s.services if x.service_id == "irrd")
+
+
+def expanded(s, **kw):
+    """Priorities' Where to focus with "Show all" on: every record, paged at 10 (D-53)."""
+    return priorities.priorities_view(s, focus_expanded=True, **kw)

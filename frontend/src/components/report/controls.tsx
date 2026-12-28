@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CellTip } from '@/components/page/CellTip'
-import { overviewHref } from '@/lib/routes'
+import { prioritiesHref } from '@/lib/routes'
 
 import { TOOLTIPS } from './tooltips'
 
@@ -78,14 +78,14 @@ export function SharedSetTag({ count, text }: { count: number; text: string }) {
 }
 
 /**
- * D-46, D-47, D-51: a list page's way back to Overview's Where to focus, with the records
+ * D-47, D-51, D-53: a list page's way to Where to focus on Priorities, with the records
  * the backend counted (a default suggestion) for the same team. Hidden when 0.
  */
 export function FocusCounts({ focus, team_id }: { focus: number; team_id: string }) {
   if (focus === 0) return null
   return (
     <p className="flex items-center gap-1 text-xs">
-      <Link className="hover:underline" to={overviewHref(team_id)}>
+      <Link className="hover:underline" to={prioritiesHref(team_id)}>
         <span className="font-mono tabular-nums">{focus}</span> {focus === 1 ? 'record' : 'records'} to focus on
       </Link>
       <Tooltip>

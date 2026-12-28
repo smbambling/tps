@@ -1,6 +1,7 @@
 import { useLabels } from '@/api/queries'
-import type { FocusChip, FocusGroup, FocusRow, FocusTag, Page } from '@/api/types'
+import type { FocusGroup, FocusRow, FocusTag, FocusWhy, Page } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { formatMonth, plural } from '@/lib/format'
 import { itemHref } from '@/lib/routes'
@@ -11,13 +12,14 @@ import { Pager } from './controls'
 import { TOOLTIPS } from './tooltips'
 
 /**
- * Overview's Where to focus as a compact table (D-51). The grouping by first rule, the
- * chips and their order, the oldest end and its months, the tags, the counts and the
- * paging all come from domain/; this only lays them out.
+ * Where to focus on Priorities as a compact table (D-51, D-53): Record, Criticality, Why and
+ * Oldest. The grouping by first rule, the Why counts and their hovers, the oldest end and
+ * its months, the tags, the counts, the first five and the paging all come from domain/;
+ * this only lays them out. The versions are named in the Why hovers (the Support roadmap,
+ * M32, names them on the page).
  *
- * Fit to width (D-38), a set order by container width: below 48rem the Other rules column
- * folds into the Software cell (the tags stay visible), below 36rem the Criticality column
- * folds into the Record cell as a short muted word.
+ * Fit to width (D-38): below 36rem the Criticality column folds into the Record cell as a
+ * short muted word.
  */
 export function WhereToFocus({
   groups,
@@ -26,6 +28,8 @@ export function WhereToFocus({
   onPage,
   showAll,
   onShowAll,
+  expanded,
+  onExpand,
 }: {
   groups: FocusGroup[]
   /** Records on view across every page. */
@@ -34,15 +38,19 @@ export function WhereToFocus({
   onPage: (n: number) => void
   showAll: boolean
   onShowAll: (v: boolean) => void
+  /** "Show all N": every record, paged at 10; otherwise the first five. */
+  expanded: boolean
+  onExpand: (v: boolean) => void
 }) {
   const { label } = useLabels()
+  const shown = groups.reduce((n, g) => n + g.rows.length, 0)
   return (
-    <section aria-labelledby="where-to-focus" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-surface p-4">
+    <section aria-labelledby="where-to-focus" className="flex min-w-0 scroll-mt-6 flex-col gap-3 rounded-lg border bg-surface p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 id="where-to-focus" className="text-base font-semibold">
           <ColumnHeader tip={TOOLTIPS.whereToFocus}>Where to focus</ColumnHeader>
           <span className="ml-2 text-xs font-normal text-text-muted">
-            <span className="font-mono tabular-nums">{count}</span> {count === 1 ? 'record' : 'records'}
+            <span className="font-mono tabular-nums">{count}</span> {count === 1 ? 'record' : 'records'}, most critical first
           </span>
         </h2>
         <label className="ml-auto inline-flex items-center gap-1.5 text-xs">
@@ -58,11 +66,10 @@ export function WhereToFocus({
         <div className="@container">
           <table className="w-full table-fixed text-[13px]">
             <colgroup>
-              <col className="w-[24%] @max-xl:w-[34%]" />
-              <col className="w-[11%] @max-xl:hidden" />
+              <col className="w-[30%] @max-xl:w-[42%]" />
+              <col className="w-[14%] @max-xl:hidden" />
               <col />
-              <col className="w-[14%] @max-xl:w-[22%]" />
-              <col className="w-[22%] @max-3xl:hidden" />
+              <col className="w-[18%] @max-xl:w-[26%]" />
             </colgroup>
             <thead>
               <tr>
@@ -73,20 +80,17 @@ export function WhereToFocus({
                   Criticality
                 </th>
                 <th scope="col" className={TH}>
-                  Software
+                  <ColumnHeader tip={TOOLTIPS.focusWhy}>Why</ColumnHeader>
                 </th>
                 <th scope="col" className={TH}>
                   <ColumnHeader tip={TOOLTIPS.focusOldest}>Oldest</ColumnHeader>
-                </th>
-                <th scope="col" className={cn(TH, '@max-3xl:hidden')}>
-                  Other rules
                 </th>
               </tr>
             </thead>
             {groups.map((g) => (
               <tbody key={g.rule}>
                 <tr>
-                  <th scope="colgroup" colSpan={5} className="border-t px-3 pt-3 pb-1 text-left text-xs font-semibold @max-xl:px-2">
+                  <th scope="colgroup" colSpan={4} className="border-t px-3 pt-3 pb-1 text-left text-xs font-semibold @max-xl:px-2">
                     <span>{label('FocusRule', g.rule)}</span>
                     <span className="ml-2 font-normal text-text-muted">
                       <span className="font-mono tabular-nums">{g.record_count}</span>{' '}
@@ -102,10 +106,34 @@ export function WhereToFocus({
           </table>
         </div>
       )}
-      <Pager page={page} onPage={onPage} />
+      {expanded ? (
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <Button size="sm" variant="outline" onClick={() => onExpand(false)}>
+            Show the first {FIRST}
+          </Button>
+          <span className="ml-auto">
+            <Pager page={page} onPage={onPage} />
+          </span>
+        </div>
+      ) : (
+        count > shown && (
+          <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
+            <span>
+              Showing the <span className="font-mono tabular-nums">{shown}</span> most critical of{' '}
+              <span className="font-mono tabular-nums">{count}</span> records
+            </span>
+            <Button size="sm" variant="outline" onClick={() => onExpand(true)}>
+              Show all {count}
+            </Button>
+          </div>
+        )
+      )}
     </section>
   )
 }
+
+/** Records before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
+const FIRST = 5
 
 const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-xl:px-2'
 const TD = 'border-t px-3 py-2 align-top @max-xl:px-2'
@@ -113,7 +141,6 @@ const TD = 'border-t px-3 py-2 align-top @max-xl:px-2'
 function Row({ row: r }: { row: FocusRow }) {
   const { label } = useLabels()
   const criticality = label('BusinessCriticality', r.business_criticality)
-  const tags = r.tags.map((t) => <Tag key={t.rule} tag={t} />)
   return (
     <tr className="hover:bg-surface-muted">
       <th scope="row" className={cn(TD, 'text-left font-normal')}>
@@ -127,34 +154,33 @@ function Row({ row: r }: { row: FocusRow }) {
       </th>
       <td className={cn(TD, '@max-xl:hidden')}>{criticality}</td>
       <td className={TD}>
-        <div className="flex flex-wrap items-center gap-1">
-          {r.chips.map((c) => (
-            <Chip key={c.installation_id} chip={c} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {r.why.map((w) => (
+            <Why key={w.code} why={w} />
           ))}
           {r.facts_text && (
             <CellTip text={r.facts_text} className="text-xs text-text-muted">
               {r.facts_text}
             </CellTip>
           )}
-          {tags.length > 0 && <span className="contents @3xl:hidden">{tags}</span>}
+          {r.tags.map((t) => (
+            <Tag key={t.rule} tag={t} />
+          ))}
         </div>
       </td>
       <td className={cn(TD, 'whitespace-nowrap text-xs')}>
         <Oldest row={r} />
       </td>
-      <td className={cn(TD, '@max-3xl:hidden')}>
-        <div className="flex flex-wrap gap-1">{tags}</div>
-      </td>
     </tr>
   )
 }
 
-/** "CentOS 7.9" with its band shape; the hover and accessible name are the full sentence. */
-function Chip({ chip: c }: { chip: FocusChip }) {
+/** "2 past end" with its band shape; the hover and accessible name name the versions. */
+function Why({ why: w }: { why: FocusWhy }) {
   return (
-    <CellTip inline text={c.text} className="inline-flex items-center gap-1 rounded-[6px] border px-1.5 py-0.5 text-xs whitespace-nowrap">
-      <BandIcon band={c.support_ends_band} />
-      <span className="font-mono tabular-nums">{c.label}</span>
+    <CellTip inline text={w.versions.join('; ')} className="inline-flex items-center gap-1 text-xs whitespace-nowrap">
+      <BandIcon band={w.support_ends_band} />
+      <span>{w.text}</span>
     </CellTip>
   )
 }

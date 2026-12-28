@@ -12,7 +12,8 @@ import { HelpPage } from '@/pages/HelpPage'
 import { InventoryPage } from '@/pages/InventoryPage'
 import { JiraPage } from '@/pages/JiraPage'
 import { MissingDataPage } from '@/pages/MissingDataPage'
-import { OverviewPage } from '@/pages/OverviewPage'
+import { PrioritiesPage } from '@/pages/PrioritiesPage'
+import { SummaryPage } from '@/pages/SummaryPage'
 import { PlatformsPage } from '@/pages/PlatformsPage'
 import { ServicesPage } from '@/pages/ServicesPage'
 import { SoftwarePage } from '@/pages/SoftwarePage'
@@ -28,8 +29,9 @@ import { NotFoundPage } from '@/pages/ResultPage'
 /** Route table; a data router so editors can guard unsaved changes (useBlocker). */
 export const routes = createRoutesFromElements(
   <Route element={<AppShell />}>
-    <Route index element={<OverviewPage />} />
-    {/* D-47: the list pages; each record's page sits under its list. */}
+    {/* D-53: the report pages, then the list pages (D-47); each record's page sits under its list. */}
+    <Route index element={<SummaryPage />} />
+    <Route path="priorities" element={<PrioritiesPage />} />
     <Route path="platforms" element={<PlatformsPage />} />
     <Route path="services" element={<ServicesPage />} />
     <Route path="software" element={<SoftwarePage />} />

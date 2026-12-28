@@ -20,7 +20,7 @@ export function PageHeader({
   actions?: ReactNode
   className?: string
 }) {
-  // The browser tab names the page (D-47: "Overview | TPS").
+  // The browser tab names the page (D-47: "Summary | TPS").
   useEffect(() => {
     if (typeof title !== 'string') return
     const before = document.title

@@ -20,7 +20,7 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
 - **Navigation:**
   - A Reports | Manage switch at the top of the sidebar; the sidebar shows only the current area's pages.
   - The sidebar footer holds the evidence status, Refresh evidence and Settings.
-  - ⌘K searches records and offers create actions.
+  - ⌘K searches records, offers the report pages once something is typed, and offers create actions.
 - **Tables:**
   - Dense and scannable: `tabular-nums`, one line per row, long names truncated with a tooltip.
   - No horizontal scrolling where possible, no zebra stripes, no repeated headers, no row subtext.
@@ -32,11 +32,13 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
   - Explanations go in column tooltips plus an aria-label, never a legend on a report page.
   - Tooltips are at most two sentences (a test checks `tooltips.ts`); more goes on the help page (`/help`, D-49), linked from the tooltip by its section name. The help page is the one place statuses are explained at length; it is reached from tooltips and the sidebar footer, not a sidebar item.
   - Never colour alone.
-- **Summary cards:** at most one row of four, on the Platforms, Services and Software pages only (Overview has a one-line summary, D-46, D-47). Each holds a real number, what's behind it and an optional share bar, and links to the filter.
+- **Summary cards:** at most one row of four, on the Platforms, Services and Software pages only (Summary has a one-line summary, D-46, D-53). Each holds a real number, what's behind it and an optional share bar, and links to the filter.
 - **Version column:** shows the update indicator inline (`15.2 → 15.20`). There is no separate update column. The target links to the backend's `update_to_url`; record pages and expanded rows add a copy icon button, list rows nothing (D-49). Quiet line shows on record pages only.
 - **Software rows:** show only the most-at-risk version, with no "+N" count.
-- **Report pages (D-47):** sidebar Overview, Platforms, Services, Software, Completed work; no tab bars. The team filter is shared by the three list pages; everything else is per page.
-- **Overview (D-46, D-48):** headline (default focus records, a link to Where to focus, hidden at 0), summary line (its installations count links to Missing data), Support ends, Completed work by month, Status by service, Platforms most at risk, Where to focus (D-51: a compact table grouped by first rule, "N records", 10 a page, one chip per finding with the full sentence in its hover, Oldest, other rules as tags); team filter only. Charts show real data only, with the count written beside every bar. The list pages show one line, "N records to focus on", linking to Overview.
+- **Report pages (D-47, D-53):** sidebar Summary, Priorities, Completed work, a rule, then Platforms, Services, Software; no tab bars. The team filter is shared by the three list pages; everything else is per page (Summary, Priorities and Completed work each keep their own team).
+- **Summary (D-46, D-48, D-53):** headline (default focus records, a link to Where to focus on Priorities, hidden at 0), summary line (its installations count links to Missing data), Risk by criticality (criticality × support-ends band, each count a link to the list filtered to both) beside Status by service, Support ends, Platforms most at risk (the last three until M32–M35); team filter only.
+- **Priorities (D-53):** data gaps line (Missing data's counts for the team, a link to Missing data, hidden at 0), then Where to focus (D-51: a compact table grouped by first rule, "N records, most critical first", Record, Criticality, Why (finding counts by kind with the versions in the hover, then other rules as tags), Oldest; the first 5, "Show all N" pages at 10); team filter only. The list pages show one line, "N records to focus on", linking to Where to focus on Priorities.
+- **Completed work (D-53):** Completed work by month above the table, for the team (search and work type narrow the table only). Charts show real data only, with the count written beside every bar.
 - **Jira import (D-50, Manage):** four panels in task order (Jira setup, Before you export, Export, Upload); every query comes from the backend with a Copy query button; several CSV files, one combined preview. The frontend never builds JQL or dates.
 - **Service page OBOM (D-50):** per instance, the host platform's software then the instance software; host rows never count.
 - **Abbreviations:** a label or header that is one uses `<Abbr>` (full name); each term has a help anchor `/help#term-<id>` (`terms.ts`, every term in GLOSSARY).

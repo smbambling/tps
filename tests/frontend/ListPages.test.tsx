@@ -283,18 +283,18 @@ test('a narrow table shrinks in order, says what it hid, and scrolls before clip
   }
 })
 
-test('list pages have no attention panels; one line links to Overview with the focus count and team (D-46, D-47)', async () => {
+test('list pages have no attention panels; one line links to Priorities with the focus count and team (D-47, D-53)', async () => {
   mockApi({ 'GET /report/overview/platforms': () => ({ ...view, focus_count: 2 }) })
   renderApp('/platforms?team_id=ops')
   await screen.findByRole('table')
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
   expect(screen.queryByRole('region', { name: /where to focus/i })).toBeNull()
   const link = screen.getByRole('link', { name: '2 records to focus on' })
-  expect(link).toHaveAttribute('href', '/?team_id=ops&focus_all=&focus_page=')
+  expect(link).toHaveAttribute('href', '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=#where-to-focus')
   expect(screen.getByLabelText(/^About these counts:/)).toBeInTheDocument()
 })
 
-test('the Overview line names one suggestion from Software and is hidden when the count is 0', async () => {
+test('the Priorities line names one suggestion from Software and is hidden when the count is 0', async () => {
   const software = {
     meta: META,
     summary: SUMMARY,
@@ -310,10 +310,10 @@ test('the Overview line names one suggestion from Software and is hidden when th
   })
   renderApp('/software')
   const link = await screen.findByRole('link', { name: '1 record to focus on' })
-  expect(link).toHaveAttribute('href', '/?team_id=&focus_all=&focus_page=')
+  expect(link).toHaveAttribute('href', '/priorities?team_id=&focus_all=&focus_page=&focus_expanded=#where-to-focus')
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Reports' })).getByRole('link', { name: 'Platforms' }))
   await screen.findByRole('table')
-  expect(screen.queryByRole('link', { name: /on Overview$/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /to focus on$/ })).toBeNull()
 })
 
 test('a long record name truncates in its cell and becomes a tooltip trigger once cut, never pushing columns out (M22)', async () => {
@@ -483,7 +483,7 @@ test('each list page has its own sidebar item, title and tab name, with no tab b
   expect(document.title).toBe('Platforms | TPS')
   expect(screen.queryByRole('tablist')).toBeNull()
   expect(nav().getByRole('link', { name: 'Platforms' })).toHaveAttribute('aria-current', 'page')
-  expect(nav().getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current')
+  expect(nav().getByRole('link', { name: 'Summary' })).not.toHaveAttribute('aria-current')
 
   await userEvent.click(nav().getByRole('link', { name: 'Services' }))
   expect(currentLocation).toBe('/services')
@@ -494,9 +494,9 @@ test('each list page has its own sidebar item, title and tab name, with no tab b
   expect(currentLocation).toBe('/software')
   expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Software')
 
-  await userEvent.click(nav().getByRole('link', { name: 'Overview' }))
+  await userEvent.click(nav().getByRole('link', { name: 'Summary' }))
   expect(currentLocation).toBe('/')
-  expect(nav().getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+  expect(nav().getByRole('link', { name: 'Summary' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('/overview and /matrix are not redirected (D-47)', async () => {
@@ -516,7 +516,7 @@ test("a record's page keeps its list's sidebar item; Software's records are prod
   expect(screen.getByRole('link', { name: 'Back to Software' })).toHaveAttribute('href', '/software')
 })
 
-test('the team filter is shared by the three list pages, not Overview; status and search stay per page', async () => {
+test('the team filter is shared by the three list pages, not Summary; status and search stay per page', async () => {
   const api = listApi()
   renderApp('/platforms?status=red&q=zeta&page=2')
   await screen.findByRole('table')
@@ -544,8 +544,8 @@ test('the team filter is shared by the three list pages, not Overview; status an
   await userEvent.click(nav().getByRole('link', { name: 'Platforms' }))
   expect(currentLocation).toBe('/platforms?q=zeta&status=red&team_id=ops')
 
-  // Overview keeps its own team filter.
-  await userEvent.click(nav().getByRole('link', { name: 'Overview' }))
+  // Summary keeps its own team filter.
+  await userEvent.click(nav().getByRole('link', { name: 'Summary' }))
   await screen.findByRole('link', { name: /^9 EOL/ })
   expect(currentLocation).toBe('/')
   expect(api.find('GET', '/report/home').at(-1)!.params.get('team_id')).toBeNull()
@@ -571,7 +571,7 @@ test('Clear all on a list page clears the shared team too', async () => {
   expect(nav().getByRole('link', { name: 'Platforms' })).toHaveAttribute('href', '/platforms')
 })
 
-test("Overview's summary line opens a list page with the status and team, its search and page cleared", async () => {
+test("Summary's summary line opens a list page with the status and team, its search and page cleared", async () => {
   sessionStorage.setItem('tps:view:platforms', JSON.stringify({ q: 'old', page: '4', status: 'gray' }))
   const api = listApi()
   renderApp('/')
@@ -581,4 +581,24 @@ test("Overview's summary line opens a list page with the status and team, its se
   const p = api.find('GET', '/report/overview/platforms').at(-1)!.params
   expect([p.get('status'), p.get('q'), p.get('page')]).toEqual(['red', null, '1'])
   expect(screen.getByRole('searchbox', { name: 'Search platforms' })).toHaveValue('')
+})
+
+test('Platforms and Services filter by criticality (D-53): a removable chip, sent to the API; Software has none', async () => {
+  const api = listApi()
+  renderApp('/platforms?status=green&criticality=critical')
+  await screen.findByRole('table')
+  const p = api.find('GET', '/report/overview/platforms').at(-1)!.params
+  expect([p.get('status'), p.get('criticality')]).toEqual(['green', 'critical'])
+  const active = screen.getByLabelText('Active filters')
+  expect(active).toHaveTextContent('Status: Supported')
+  expect(active).toHaveTextContent('Criticality: Critical')
+  await userEvent.click(screen.getByRole('button', { name: 'Remove filter Criticality: Critical' }))
+  expect(api.find('GET', '/report/overview/platforms').at(-1)!.params.get('criticality')).toBeNull()
+
+  await userEvent.click(nav().getByRole('link', { name: 'Software' }))
+  await waitFor(() => expect(api.find('GET', '/report/overview/software').length).toBeGreaterThan(0))
+  expect(api.find('GET', '/report/overview/software').at(-1)!.params.get('criticality')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  expect(await screen.findByRole('menuitemradio', { name: 'Any status' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitemradio', { name: 'Any criticality' })).toBeNull()
 })

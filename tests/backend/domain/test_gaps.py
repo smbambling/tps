@@ -118,3 +118,39 @@ def test_nothing_missing():
     view = gaps.missing_data_view(snap())
     assert view.support_dates.versions == view.criticality.records == []
     assert view.other_dimensions.total == view.jira_component.total == 0
+
+
+def test_gap_counts_match_the_page_and_narrow_by_team():
+    """Priorities' data gaps line (D-53): Missing data's group totals for one team."""
+    s = snap(
+        [
+            platform("ops-vm", [inst("os", "rhel", "6.1", is_os_layer=True)], jira="ops-vm"),
+            platform("net-vm", [inst("os", "k3s", "1.30.2", is_os_layer=True)], team_id="net"),
+        ],
+        [
+            service(
+                "irrd",
+                {"p": [inst("db", "postgresql", "16.1")]},
+                [("irrd-a", "ops-vm", "p")],
+                assessment=CRIT,
+            )
+        ],
+    )
+    view = gaps.missing_data_view(s)
+    every = gaps.gap_counts(s, team_id=None)
+    assert (every.support_dates, every.criticality, every.other_dimensions) == (
+        view.support_dates.total,
+        view.criticality.total,
+        view.other_dimensions.total,
+    ) == (3, 2, 1)
+    assert every.jira_component == view.jira_component.total == 2
+    assert every.total == 8
+    net = gaps.gap_counts(s, team_id="net")
+    assert (net.support_dates, net.criticality, net.other_dimensions, net.jira_component) == (
+        1,
+        1,
+        0,
+        1,
+    )
+    assert net.total == 3
+    assert gaps.gap_counts(s, team_id="nobody").total == 0

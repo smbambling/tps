@@ -100,6 +100,16 @@ class FocusTag(StrictModel):
     text: str = Field(description="The rule's facts, criticality left out; may be empty.")
 
 
+class FocusWhy(StrictModel):
+    """A count of one kind of finding on a Where to focus row (D-53): "2 past end"."""
+
+    code: FindingCode
+    support_ends_band: SupportEndsBand
+    count: int
+    text: str = Field(description='The count and its words, e.g. "2 past end".')
+    versions: list[str] = Field(description="The chips' hover sentences, for the cell's hover.")
+
+
 class FocusRow(StrictModel):
     """One record in Where to focus (D-51), under its first rule."""
 
@@ -114,6 +124,9 @@ class FocusRow(StrictModel):
     oldest_past: bool = Field(description="True when the oldest end is before the assessment date.")
     facts_text: str | None = Field(
         description="A rule with no findings: its facts as short text (criticality left out)."
+    )
+    why: list[FocusWhy] = Field(
+        description="The first rule's findings counted by kind (D-53), most severe first."
     )
     tags: list[FocusTag] = Field(description="The record's other rules on view, in rule order.")
 
@@ -155,6 +168,7 @@ class PlatformsView(StrictModel):
     meta: SnapshotMeta
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
+    criticality: BusinessCriticality | None = None
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -174,6 +188,7 @@ class ServicesView(StrictModel):
     meta: SnapshotMeta
     summary: list[SummaryCard]
     status: SummaryStatus | None = None
+    criticality: BusinessCriticality | None = None
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -315,8 +330,9 @@ class WorkQuarter(StrictModel):
     unplanned_percent: int
 
 
-class HomeCompletedWork(StrictModel):
-    """Tickets resolved in the last 12 calendar months, each counted once."""
+class WorkByMonth(StrictModel):
+    """Completed work by month (D-46; on Completed work since D-53): tickets resolved in
+    the last 12 calendar months, each counted once."""
 
     first_month: date
     last_month: date
@@ -355,24 +371,61 @@ class HomeHeadline(StrictModel):
     text: str
 
 
+class RiskCell(StrictModel):
+    """Records of one criticality in one support-ends band (D-53)."""
+
+    band: SupportEndsBand
+    count: int
+    platform_count: int
+    service_count: int
+
+
+class RiskRow(StrictModel):
+    business_criticality: BusinessCriticality
+    cells: list[RiskCell] = Field(description="EOL, Ends soon, Supported, Unknown.")
+    count: int
+
+
 class HomeView(StrictModel):
-    """Home (D-46): summary line, Support ends, Completed work by month, Status by
-    service, Platforms most at risk, Where to focus (first records, paged)."""
+    """Summary (D-53): headline, summary line, Risk by criticality, and until M32-M35
+    Support ends, Status by service and Platforms most at risk."""
 
     meta: SnapshotMeta
     headline: HomeHeadline | None = Field(
         description="None when no record has a default suggestion."
     )
     summary: HomeSummary
+    risk_by_criticality: list[RiskRow] = Field(
+        description="Critical, High, Moderate, Low, then Not assessed; records by band."
+    )
     support_ends: HomeSupportEnds
-    completed_work: HomeCompletedWork
     services: list[HomeRecordRow]
     service_total: int
     platforms: list[HomeRecordRow]
     platform_total: int
+
+
+class DataGaps(StrictModel):
+    """Priorities' data gaps line (D-53): Missing data's counts for the team."""
+
+    support_dates: int = Field(description="Product versions with no support end date.")
+    criticality: int = Field(description="Records with business criticality Not assessed.")
+    other_dimensions: int = Field(description="High/Critical records with other gaps.")
+    jira_component: int = Field(description="Records with no Jira component.")
+    total: int
+
+
+class PrioritiesView(StrictModel):
+    """Priorities (D-53): the data gaps line and Where to focus (first 5 records, or
+    every record paged at 10 with `focus_expanded`)."""
+
+    meta: SnapshotMeta
+    record_count: int = Field(description="The team's platforms and services.")
+    gaps: DataGaps
     focus_all: bool = Field(description='"Show other rules": every rule, not only defaults.')
+    focus_expanded: bool = Field(description='"Show all N": every record, paged at 10.')
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")
-    focus_page: Page = Field(description="Paging over records in Where to focus, 10 a page.")
+    focus_page: Page = Field(description="Paging over records in Where to focus.")
     focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
 
 
@@ -445,6 +498,9 @@ class CompletedWorkView(StrictModel):
     meta: SnapshotMeta
     work_type: WorkFilter
     sort: CompletedWorkSort
+    by_month: WorkByMonth = Field(
+        description="Completed work by month for the team (D-53); search and work type aside."
+    )
     rows: list[CompletedWorkRow]
 
 
