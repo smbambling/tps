@@ -45,7 +45,9 @@ def _item(
         findings=[_finding()] if findings is None else findings,
     )
     others = [
-        FocusSuggestion(rule=r, facts=[FocusFact(code=F.TICKETS, value=v)], findings=[])
+        FocusSuggestion(
+            rule=r, facts=[FocusFact(code=F.SINGLE_POINT_OF_FAILURE, value=v)], findings=[]
+        )
         for r, v in tags
     ]
     return FocusItem(
@@ -103,17 +105,20 @@ def test_each_part_of_the_key_breaks_the_fold():
         _item("version", findings=[_finding(version="7.6")]),
         _item("kind", findings=[_finding(code=C.EOL)]),
         _item("two", findings=[_finding(), _finding(version="7.6")]),
-        _item("tags", tags=[(R.JIRA_STRAIN, "9")]),
+        _item("tags", tags=[(R.CRITICAL_RESILIENCE, "Yes")]),
     ]
     for other in others:
         assert len(focus.rows([base, other], TODAY)) == 2, other.item_id
     # A rule with no findings folds only on the same facts.
-    facts = [FocusFact(code=F.TICKETS, value="9")]
-    same = [_item(i, rule=R.JIRA_STRAIN, findings=[], facts=facts) for i in "xy"]
+    facts = [FocusFact(code=F.SINGLE_POINT_OF_FAILURE, value="Yes")]
+    same = [_item(i, rule=R.CRITICAL_RESILIENCE, findings=[], facts=facts) for i in "xy"]
     assert _shape(folded := focus.rows(same, TODAY)) == [("x", ["x", "y"])]
     assert folded[0].fold_label == "X, Y"  # no versions: their names
     other = _item(
-        "z", rule=R.JIRA_STRAIN, findings=[], facts=[FocusFact(code=F.TICKETS, value="8")]
+        "z",
+        rule=R.CRITICAL_RESILIENCE,
+        findings=[],
+        facts=[FocusFact(code=F.OBSERVABILITY_COVERAGE, value="Basic (up/down)")],
     )
     assert len(focus.rows([same[0], other], TODAY)) == 2
 

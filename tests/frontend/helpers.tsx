@@ -32,10 +32,14 @@ export const LABELS = {
     critical_lifecycle: 'Critical with lifecycle risk',
     likely_unsupported: 'Support unknown, release line likely unsupported',
     critical_resilience: 'Critical with a single point of failure or thin observability',
-    jira_strain: 'Heavy Jira activity',
     upgrade_work: 'Other upgrade work',
   },
-  FocusFactCode: { business_criticality: 'Business criticality', tickets: 'Tickets', unplanned: 'Unplanned', release_line: 'Release line' },
+  FocusFactCode: {
+    business_criticality: 'Business criticality',
+    single_point_of_failure: 'Single point of failure',
+    observability_coverage: 'Observability',
+    release_line: 'Release line',
+  },
   ReleaseLineTier: { quiet: 'Quiet line', likely_unsupported: 'Likely unsupported' },
   UpgradeBand: {
     past_end: 'Past support end or EOL',

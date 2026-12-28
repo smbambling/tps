@@ -222,7 +222,8 @@ function WhereToFocus() {
         or until it, and the record's other rules as small tags whose hover gives their facts. A rule with no findings
         shows its facts in place of the counts. Facts only, never effort or staffing. Every rule is always on view. The list
         pages show how many records match a rule and link to Priorities. Assessment gaps are not a rule here: Missing
-        data lists them.
+        data lists them. Jira tickets are not a rule either: Completed work, By team on Summary and each record page's
+        Jira section show them.
       </p>
       <p>
         Kind, in the heading, narrows the table to platforms or services (All by default). The order stays the same; the
@@ -243,7 +244,6 @@ function WhereToFocus() {
           [label('FocusRule', 'critical_lifecycle'), 'High or Critical business criticality and a finding: support ended, EOL, support ends within 6 months, or Extended.'],
           [label('FocusRule', 'likely_unsupported'), 'High or Critical, no lifecycle evidence, and the installed line has had no stable release for 12 months while a newer line exists. For other criticality it is Other upgrade work.'],
           [label('FocusRule', 'critical_resilience'), 'High or Critical with a single point of failure, or Observability None or Basic.'],
-          [label('FocusRule', 'jira_strain'), '5 or more tickets with 50% or more unplanned, a single participant, or Documentation None or Basic.'],
           [label('FocusRule', 'upgrade_work'), 'Moderate, Low or Not assessed, and the record\'s own software is past its support end or EOL, ends within 6 months, or is on a Likely unsupported line. The last group, ordered past end first, then ends soon, then Likely unsupported, each by the earliest end.'],
         ]}
       />

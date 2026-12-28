@@ -12,16 +12,11 @@ export type FocusRule =
   | 'critical_lifecycle'
   | 'likely_unsupported'
   | 'critical_resilience'
-  | 'jira_strain'
   | 'upgrade_work'
 export type FocusFactCode =
   | 'business_criticality'
   | 'single_point_of_failure'
   | 'observability_coverage'
-  | 'documentation_coverage'
-  | 'tickets'
-  | 'unplanned'
-  | 'participants'
   | 'release_line'
 export type ReleaseLineTier = 'quiet' | 'likely_unsupported'
 /** Upgrades due (D-53), in urgency order. */

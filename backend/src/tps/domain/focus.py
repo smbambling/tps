@@ -1,5 +1,5 @@
-"""'Where to focus' (D-18, D-28, D-58): deterministic rules that combine assessments,
-findings and Jira facts, every rule always on view. Each suggestion cites the facts that
+"""'Where to focus' (D-18, D-28, D-58): deterministic rules that combine assessments
+and findings, every rule always on view; no Jira facts (D-59). Each suggestion cites the facts that
 triggered it. Facts only (D-14): never effort, staffing or capacity.
 """
 
@@ -12,17 +12,14 @@ from tps.domain import policy
 from tps.domain.currency import months_between
 from tps.schemas.common import (
     BusinessCriticality,
-    DocumentationCoverage,
     FindingCode,
     FocusFactCode,
     FocusRule,
     ObservabilityCoverage,
     ReleaseLineTier,
     SinglePointOfFailure,
-    WorkFilter,
     label,
 )
-from tps.schemas.evidence import JiraWorkSummary
 from tps.schemas.inventory import OperationalAssessment
 from tps.schemas.report import (
     AttentionItem,
@@ -44,17 +41,11 @@ from tps.schemas.snapshot import (
     SortKey,
 )
 
-MIN_TICKETS = 5
-UNPLANNED_SHARE_PERCENT = 50
-
 HIGH_PLUS = (BusinessCriticality.CRITICAL, BusinessCriticality.HIGH)  # rank order
 THIN_OBSERVABILITY = {ObservabilityCoverage.NONE, ObservabilityCoverage.BASIC}
-THIN_DOCUMENTATION = {DocumentationCoverage.NONE, DocumentationCoverage.BASIC}
 # D-56: findings that are upgrade work (the Upgrades due record bands; Extended is not).
 UPGRADE_FINDINGS = {FindingCode.SUPPORT_ENDED, FindingCode.EOL, FindingCode.SUPPORT_ENDS_SOON}
 RULE_ORDER = list(FocusRule)
-
-Summaries = Mapping[tuple[str, str], JiraWorkSummary]
 
 
 @dataclass(frozen=True)
@@ -65,7 +56,6 @@ class FocusInput:
     assessment: OperationalAssessment
     sort_key: SortKey
     findings: list[Finding] = field(default_factory=list[Finding])
-    work: JiraWorkSummary | None = None
     # D-36: installations whose release line is Likely unsupported (no lifecycle evidence).
     quiet_lines: list[EvaluatedInstallation] = field(default_factory=list[EvaluatedInstallation])
     # D-44: chart installation ID → "kube-prometheus-stack 82.2.0", to cite a component's chart.
@@ -139,7 +129,6 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
     a = x.assessment
     high = a.business_criticality in HIGH_PLUS
     crit = _fact(FocusFactCode.BUSINESS_CRITICALITY, label(a.business_criticality))
-    tickets = x.work.ticket_count if x.work else 0
     out: list[FocusSuggestion] = []
 
     # 1. High+ criticality with a lifecycle finding.
@@ -176,29 +165,7 @@ def suggestions(x: FocusInput) -> list[FocusSuggestion]:
         if facts:
             out.append(_suggestion(FocusRule.CRITICAL_RESILIENCE, [crit, *facts]))
 
-    # 3. Enough tickets plus an unplanned-heavy mix, one participant, or thin documentation.
-    if x.work and tickets >= MIN_TICKETS:
-        w = x.work
-        facts = []
-        if 100 * w.unplanned_count >= UNPLANNED_SHARE_PERCENT * tickets:
-            pct = round(100 * w.unplanned_count / tickets)
-            facts.append(
-                _fact(FocusFactCode.UNPLANNED, f"{w.unplanned_count} of {tickets} ({pct}%)")
-            )
-        if w.participant_count == 1:
-            facts.append(_fact(FocusFactCode.PARTICIPANTS, "1"))
-        if a.documentation_coverage in THIN_DOCUMENTATION:
-            facts.append(
-                _fact(FocusFactCode.DOCUMENTATION_COVERAGE, label(a.documentation_coverage))
-            )
-        if facts:
-            out.append(
-                _suggestion(
-                    FocusRule.JIRA_STRAIN, [_fact(FocusFactCode.TICKETS, str(tickets)), *facts]
-                )
-            )
-
-    # 4. Other upgrade work (D-56): below High, the record's own software is past its
+    # 3. Other upgrade work (D-56): below High, the record's own software is past its
     #    support end or EOL, ends within 6 months, or is on a Likely unsupported line. High+
     #    records with the same findings are under rules 1 and 1b.
     due = [f for f in x.findings if f.code in UPGRADE_FINDINGS]
@@ -501,9 +468,9 @@ def _findings(attention: Iterable[AttentionItem]) -> dict[str, list[Finding]]:
 
 
 def platform_inputs(
-    platforms: Iterable[EvaluatedPlatform], attention: Iterable[AttentionItem], work: Summaries
+    platforms: Iterable[EvaluatedPlatform], attention: Iterable[AttentionItem]
 ) -> list[FocusInput]:
-    """Uses only the platform's own installations and Jira (never its services')."""
+    """Uses only the platform's own installations (never its services')."""
     findings = _findings(attention)
     return [
         FocusInput(
@@ -513,7 +480,6 @@ def platform_inputs(
             assessment=p.assessment,
             sort_key=p.sort_key,
             findings=findings.get(p.platform_id, []),
-            work=work.get(("platform", p.platform_id)),
             quiet_lines=likely_unsupported(p.installations),
             chart_names=chart_names(p.installations),
         )
@@ -522,10 +488,9 @@ def platform_inputs(
 
 
 def service_inputs(
-    services: Iterable[EvaluatedService], attention: Iterable[AttentionItem], work: Summaries
+    services: Iterable[EvaluatedService], attention: Iterable[AttentionItem]
 ) -> list[FocusInput]:
-    """Findings are the report's (shared-profile findings once); Jira from the
-    service-level summary, which counts each ticket once."""
+    """Findings are the report's (shared-profile findings once)."""
     findings = _findings(attention)
     return [
         FocusInput(
@@ -535,7 +500,6 @@ def service_inputs(
             assessment=s.assessment,
             sort_key=s.sort_key,
             findings=findings.get(s.service_id, []),
-            work=work.get(("service", s.service_id)),
             quiet_lines=likely_unsupported(i for inst in s.instances for i in inst.installations),
             chart_names=chart_names(i for inst in s.instances for i in inst.installations),
         )
@@ -544,16 +508,12 @@ def service_inputs(
 
 
 def platform_focus(
-    platforms: Iterable[EvaluatedPlatform], attention: Iterable[AttentionItem], work: Summaries
+    platforms: Iterable[EvaluatedPlatform], attention: Iterable[AttentionItem]
 ) -> list[FocusItem]:
-    return focus(platform_inputs(platforms, attention, work))
+    return focus(platform_inputs(platforms, attention))
 
 
 def service_focus(
-    services: Iterable[EvaluatedService], attention: Iterable[AttentionItem], work: Summaries
+    services: Iterable[EvaluatedService], attention: Iterable[AttentionItem]
 ) -> list[FocusItem]:
-    return focus(service_inputs(services, attention, work))
-
-
-def all_work(summaries: Mapping[WorkFilter, list[JiraWorkSummary]]) -> Summaries:
-    return {(s.boundary_type, s.boundary_id): s for s in summaries.get(WorkFilter.ALL, [])}
+    return focus(service_inputs(services, attention))

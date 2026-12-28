@@ -1,7 +1,42 @@
 def test_labels_include_focus_rules(client):
     labels = client.get("/api/v1/labels").json()
     assert labels["FocusRule"]["critical_lifecycle"] == "Critical with lifecycle risk"
-    assert labels["FocusFactCode"]["tickets"] == "Tickets"
+    assert "jira_strain" not in labels["FocusRule"]  # D-59
+    assert set(labels["FocusFactCode"]) == {
+        "business_criticality",
+        "single_point_of_failure",
+        "observability_coverage",
+        "release_line",
+    }
+
+
+HEAD = (
+    "Issue key,Status,Resolved,Component/s,Assignee,Custom field (Operations Portfolio Work Type)\n"
+)
+
+
+def test_where_to_focus_cites_no_jira(client, seeded, service_payload):
+    """D-59: 8 unplanned tickets, one participant and no documentation place no record and
+    add no tag or fact, on Priorities or the record page."""
+    seeded(
+        "service",
+        "irrd",
+        {
+            **service_payload,
+            "jira_component": "irrd",
+            "assessment": {"business_criticality": "low", "documentation_coverage": "none"},
+        },
+        base=1,
+    )
+    csv = HEAD + "".join(f"OPS-{n},Done,24/Mar/26 3:15 PM,irrd,Ana,Unplanned\n" for n in range(8))
+    upload = {"files": [{"filename": "q1.csv", "content": csv}]}
+    assert client.post("/api/v1/jira/imports", json=upload).status_code == 200
+    p = client.get("/api/v1/report/priorities", params={"focus_expanded": "true"}).json()
+    rows = [r for g in p["focus_groups"] for r in g["rows"]]
+    assert "irrd" not in {r["item_id"] for r in rows}
+    assert all(t["rule"] != "jira_strain" for r in rows for t in r["tags"])
+    d = client.get("/api/v1/report/services/irrd").json()
+    assert d["focus"] == [] and d["work"]["ticket_count"] == 8
 
 
 def test_overview_tabs_and_completed_work(client, seeded):

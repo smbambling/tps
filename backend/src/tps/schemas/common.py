@@ -201,7 +201,6 @@ class FocusRule(StrEnum):
     CRITICAL_LIFECYCLE = "critical_lifecycle"
     LIKELY_UNSUPPORTED = "likely_unsupported"
     CRITICAL_RESILIENCE = "critical_resilience"
-    JIRA_STRAIN = "jira_strain"
     UPGRADE_WORK = "upgrade_work"  # D-56: below High, software past end, ending or quiet
 
 
@@ -211,10 +210,6 @@ class FocusFactCode(StrEnum):
     BUSINESS_CRITICALITY = "business_criticality"
     SINGLE_POINT_OF_FAILURE = "single_point_of_failure"
     OBSERVABILITY_COVERAGE = "observability_coverage"
-    DOCUMENTATION_COVERAGE = "documentation_coverage"
-    TICKETS = "tickets"
-    UNPLANNED = "unplanned"
-    PARTICIPANTS = "participants"
     RELEASE_LINE = "release_line"
 
 
@@ -344,17 +339,12 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "critical_lifecycle": "Critical with lifecycle risk",
         "likely_unsupported": "Support unknown, release line likely unsupported",
         "critical_resilience": "Critical with a single point of failure or thin observability",
-        "jira_strain": "Heavy Jira activity",
         "upgrade_work": "Other upgrade work",
     },
     FocusFactCode: {
         "business_criticality": "Business criticality",
         "single_point_of_failure": "Single point of failure",
         "observability_coverage": "Observability",
-        "documentation_coverage": "Documentation",
-        "tickets": "Tickets",
-        "unplanned": "Unplanned",
-        "participants": "Participants",
         "release_line": "Release line",
     },
     UpgradeBand: {

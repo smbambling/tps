@@ -143,7 +143,7 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 - **D-28 Where to focus (M7, refines D-18):** rules in `domain/focus.py`, applied to each platform and service (own facts only; platform risk is never inherited). "High+" = business criticality High or Critical. Rules in priority order:
   1. **Critical with lifecycle risk**: High+ and at least one Needs-attention finding. Cites the criticality and the findings. **The only rule shown by default.**
   2. **Single point of failure or thin observability**: High+ and (SPOF Yes, or Observability None/Basic).
-  3. **Heavy Jira activity**: 5 or more tickets (All work) and (50% or more unplanned, exactly 1 participant, or Documentation None/Basic). A service uses its service-level count (each ticket once).
+  3. **Heavy Jira activity**: 5 or more tickets (All work) and (50% or more unplanned, exactly 1 participant, or Documentation None/Basic). A service uses its service-level count (each ticket once). *Retired by D-59.*
   4. **Assessment incomplete**: criticality Not assessed on a record with findings or 5+ tickets, or High+ with other dimensions Not assessed.
   - Each suggestion cites only the facts that triggered it. "Not assessed" never counts as None, Basic or Yes.
   - Records are ordered by best rule, then Critical before High, then the platform/service sort key.
@@ -477,6 +477,17 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **Rules (rule order kept):** Critical with lifecycle risk; Support unknown, release line likely unsupported (High+); Critical with a single point of failure or thin observability; Other upgrade work. Where to focus uses no Jira facts.
   - **Removed:** `FocusRule.JIRA_STRAIN` and its label, `focus.MIN_TICKETS`, `UNPLANNED_SHARE_PERCENT`, `THIN_DOCUMENTATION`, the fact codes only it used (`TICKETS`, `UNPLANNED`, `PARTICIPANTS`, `DOCUMENTATION_COVERAGE`), `FocusInput.work` and `focus.all_work` (the Jira summaries stay in the snapshot for Completed work and the record pages).
   - **Effects:** a record with only Jira strain leaves Where to focus, so its count and the list pages' "N records to focus on" can fall; Jira tags leave other rows, so more platforms can fold (D-57). Facts only (D-14), unchanged.
+  - **Built (M39, 2026-12-28):** `domain/focus.py` has four rules and no Jira input; `domain/report.py` reads the record pages' Jira summaries itself; `FocusRule` / `FocusFactCode` (API and frontend types) lose `jira_strain` and the Jira fact codes; the help page, tooltip and docs list four rules.
+
+- **D-60 Where to focus columns instead of rule tags (2026-12-28, user, after M39; amends D-51's row, D-53's Why, D-57's fold key; Documentation stays out per D-59):** the other rules showed as tags carrying the full rule name ("Critical with a single point of failure or thin observability"), with the facts that mattered only in the hover. Every rule's facts now have a column, so a row reads across.
+  - **Columns:** Record, Criticality, **Support** (replaces Why), **SPOF**, **Observability**, Oldest. Rows stay grouped by first rule, with the same headings, counts, order and paging.
+  - **Support:** the finding counts as before ("2 past end", "1 ends soon"), then, when a Likely unsupported line is cited (the rule Support unknown, release line likely unsupported, or Other upgrade work with a line only), a count in the same style: **"1 likely unsupported version"** with the Likely unsupported diamond; its hover names each one ("IRRd 4.2: no 4.2 release in 14 months, newest 4.4"). "Line" leaves the visible text: users read versions. Empty: a muted "—".
+  - **Rule label:** "Support unknown, release line likely unsupported" becomes **"Support unknown, version likely unsupported"** (group heading, record pages, help page). The Likely unsupported badge, the Upgrades due band and the help page's `#release-line` section keep their names.
+  - **SPOF and Observability:** a value only when a rule cites it (today High or Critical, D-18: cite only what triggered): SPOF "Yes", Observability "None" or "Basic (up/down)", in the warning tone; otherwise a muted "—". Never shown for a value the rule did not use.
+  - **Removed:** the tags (`FocusRow.tags`, `FocusTag`) and `FocusRow.facts_text`: every rule's facts are in a column. The fold key compares the columns' values instead of tags and facts text; folds otherwise unchanged (D-57).
+  - **Documentation:** no column (D-59: no rule uses it; Missing data and the Assessment tab show it).
+  - **Fit to width (D-38):** below 36rem Criticality folds into the kind line (as now) and SPOF and Observability fold into one **Resilience** cell ("SPOF, Basic obs."), "—" when neither.
+  - Every cell's value, words and order come from `domain/focus.py`; the frontend renders them. Facts only (D-14).
 
 ## Open
 

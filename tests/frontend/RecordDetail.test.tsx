@@ -79,8 +79,8 @@ const SERVICE = {
   findings: [FINDING],
   focus: [
     {
-      rule: 'jira_strain',
-      facts: [{ code: 'tickets', value: '5' }],
+      rule: 'critical_resilience',
+      facts: [{ code: 'single_point_of_failure', value: 'Yes' }],
       findings: [],
     },
   ],
@@ -96,7 +96,10 @@ test('service detail shows status, findings, focus, instances and work, with lin
   expect((await screen.findAllByLabelText('Lifecycle: EOL')).length).toBeGreaterThan(0)
   const attention = screen.getByRole('region', { name: 'Needs attention' })
   expect(within(attention).getByRole('link', { name: 'PostgreSQL' })).toHaveAttribute('href', '/products/postgresql')
-  expect(screen.getByRole('region', { name: 'Where to focus' })).toHaveTextContent('Heavy Jira activity')
+  const focus = screen.getByRole('region', { name: 'Where to focus' })
+  expect(focus).toHaveTextContent('Critical with a single point of failure or thin observability')
+  expect(focus).toHaveTextContent('Single point of failure: Yes')
+  expect(focus).not.toHaveTextContent('Heavy Jira activity')
   expect(screen.getByRole('link', { name: 'SEA VM' })).toHaveAttribute('href', '/platforms/sea-vm')
   expect(screen.getByRole('region', { name: 'Completed work' })).toHaveTextContent('Unplanned 5 (100%)')
   expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/edit/service/irrd')

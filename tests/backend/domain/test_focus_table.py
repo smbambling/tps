@@ -80,9 +80,9 @@ def test_default_view_groups_nine_records_under_one_rule():
         ["RHEL 7.9"],
     )
     assert [w.text for w in gap.why] == ["1 past end"] and gap.facts_text is None
-    # Critical first, then High; only irrd has another rule as a tag (D-58: always on view).
+    # Critical first, then High; irrd's unplanned tickets add no tag (D-59).
     assert [r.item_id for r in rows(v)][:2] == ["crit1", "crit2"]
-    assert [r.item_id for r in rows(v)[:9] if r.tags] == ["irrd"]
+    assert [r.item_id for r in rows(v)[:9] if r.tags] == []
     assert all(r.facts_text is None for r in rows(v)[:9])
     rhel = [r for r in rows(v)[:9] if any(c.label.startswith("RHEL 7.") for c in r.chips)]
     assert len(rhel) == 5 and {r.business_criticality for r in rhel} == {"high"}
@@ -107,7 +107,8 @@ def test_chips_are_most_severe_then_earliest_with_the_sentence_and_oldest_end():
 
 
 def test_every_rule_on_view_gives_tags_and_groups():
-    """D-58: Jira tags without a toggle; Not assessed criticality is Other upgrade work only."""
+    """D-58: every rule on view; Not assessed criticality is Other upgrade work only.
+    D-59: no Jira tags."""
     s = dev_like()
     v = expanded(s, team_id=None)
     assert [(g.rule, g.record_count) for g in v.focus_groups] == [
@@ -116,9 +117,7 @@ def test_every_rule_on_view_gives_tags_and_groups():
     ]
     assert v.focus_count == 10
     irrd = next(r for r in rows(v) if r.item_id == "irrd")
-    assert [(t.rule, t.text) for t in irrd.tags] == [
-        (R.JIRA_STRAIN, "Tickets: 5; Unplanned: 5 of 5 (100%); Participants: 1")
-    ]
+    assert irrd.tags == []
     [gap] = v.focus_groups[1].rows
     assert gap.item_id == "gap-vm" and [c.label for c in gap.chips] == ["RHEL 7.9"]
     assert gap.facts_text is None and gap.tags == []

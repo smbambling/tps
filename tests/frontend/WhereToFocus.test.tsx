@@ -47,27 +47,27 @@ const IRRD = row('IRRd', {
   oldest_end_date: '2015-10-08',
   oldest_months: 134,
 })
-const IRRD_JIRA = { ...IRRD, tags: [{ rule: 'jira_strain', text: 'Tickets: 17; Documentation: Basic' }] }
+const IRRD_TAGGED = { ...IRRD, tags: [{ rule: 'critical_resilience', text: 'Single point of failure: Yes' }] }
 const RRDP = row('RRDP', {
   item_type: 'service',
   business_criticality: 'critical',
-  rule: 'jira_strain',
+  rule: 'critical_resilience',
   chips: [],
   why: [],
   oldest_end_date: null,
   oldest_months: null,
   oldest_past: false,
-  facts_text: 'Tickets: 10; Documentation: Basic',
+  facts_text: 'Single point of failure: Yes; Observability: Basic (up/down)',
 })
 
 /** The backend groups (every rule on view, D-58), cuts to five and pages; the mock answers like it. */
 function priorities(params: URLSearchParams) {
   const expanded = params.get('focus_expanded') === 'true'
   const page = expanded ? Number(params.get('focus_page') ?? 1) : 1
-  const records = [IRRD_JIRA, ...LIFECYCLE]
+  const records = [IRRD_TAGGED, ...LIFECYCLE]
   const lifecycle = expanded ? (page === 1 ? records.slice(0, 10) : records.slice(10)) : records.slice(0, 5)
   const groups = [{ rule: 'critical_lifecycle', record_count: 12, rows: lifecycle }]
-  if (page === 2) groups.push({ rule: 'jira_strain', record_count: 1, rows: [RRDP] })
+  if (page === 2) groups.push({ rule: 'critical_resilience', record_count: 1, rows: [RRDP] })
   return prioritiesView({
     meta: { ...META, teams: [{ team_id: 'ops', display_name: 'Ops' }] },
     focus_expanded: expanded,
@@ -104,7 +104,7 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   expect(within(section).queryByRole('navigation', { name: 'Pagination' })).toBeNull()
 })
 
-test('Show all pages at ten; Jira tags and groups are on view without a toggle (D-58); kept in view state', async () => {
+test('Show all pages at ten; tags and groups are on view without a toggle (D-58), no Jira rule (D-59); kept in view state', async () => {
   const api = mockApi({ 'GET /report/priorities': (c) => priorities(c.params) })
   renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
@@ -113,13 +113,17 @@ test('Show all pages at ten; Jira tags and groups are on view without a toggle (
   expect(await within(section).findAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(10)
   expect(within(section).queryByRole('checkbox')).toBeNull()
   expect(within(section).queryByText(/Show other rules/)).toBeNull()
-  expect(within(section).getByLabelText('Heavy Jira activity: Tickets: 17; Documentation: Basic')).toBeInTheDocument()
+  expect(
+    within(section).getByLabelText('Critical with a single point of failure or thin observability: Single point of failure: Yes'),
+  ).toBeInTheDocument()
+  expect(section).not.toHaveTextContent(/Heavy Jira activity|Tickets:/)
 
   await userEvent.click(within(section).getByRole('button', { name: 'Next' }))
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_page')).toBe('2')
-  expect((await within(section).findByText('Heavy Jira activity')).closest('th')).toHaveTextContent('1 record')
-  // A rule with no findings shows its facts in the Why cell.
-  expect(within(section).getByText('Tickets: 10; Documentation: Basic')).toBeInTheDocument()
+  const heading = await within(section).findByText('Critical with a single point of failure or thin observability', { selector: 'th *, th' })
+  expect(heading.closest('th')).toHaveTextContent('1 record')
+  // A resilience row (a rule with no findings) shows its facts in the Why cell.
+  expect(within(section).getByText('Single point of failure: Yes; Observability: Basic (up/down)')).toBeInTheDocument()
   expect(within(section).getByRole('row', { name: /RRDP/ })).toHaveTextContent('None')
   expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({
     focus_page: '2',

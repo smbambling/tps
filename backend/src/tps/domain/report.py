@@ -723,10 +723,9 @@ def focus_items(snap: ReportSnapshot, *, team_id: str | None) -> list[FocusItem]
     """Every record's suggestions for one team, platforms and services in one ordering."""
     platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
-    work = focus.all_work(snap.work_summaries)
     return focus.focus(
-        focus.platform_inputs(platforms, platform_attention(platforms), work)
-        + focus.service_inputs(services, service_attention(services), work)
+        focus.platform_inputs(platforms, platform_attention(platforms))
+        + focus.service_inputs(services, service_attention(services))
     )
 
 
@@ -739,13 +738,20 @@ def home_focus_count(snap: ReportSnapshot, *, team_id: str | None) -> int:
 # --- Record detail pages (D-29) ---
 
 
+def _all_work(snap: ReportSnapshot) -> dict[tuple[str, str], JiraWorkSummary]:
+    """Every boundary's all-work Jira summary, for the record pages' Jira section."""
+    return {
+        (w.boundary_type, w.boundary_id): w for w in snap.work_summaries.get(WorkFilter.ALL, [])
+    }
+
+
 def platform_detail(snap: ReportSnapshot, platform_id: str) -> PlatformDetail | None:
     p = next((p for p in snap.platforms if p.platform_id == platform_id), None)
     if p is None:
         return None
-    work = focus.all_work(snap.work_summaries)
+    work = _all_work(snap)
     attention = platform_attention([p])
-    focus_items = focus.platform_focus([p], attention, work)
+    focus_items = focus.platform_focus([p], attention)
     hosted = [
         HostedInstance(
             service_id=s.service_id,
@@ -779,9 +785,9 @@ def service_detail(snap: ReportSnapshot, service_id: str) -> ServiceDetail | Non
     s = next((s for s in snap.services if s.service_id == service_id), None)
     if s is None:
         return None
-    work = focus.all_work(snap.work_summaries)
+    work = _all_work(snap)
     attention = service_attention([s])
-    focus_items = focus.service_focus([s], attention, work)
+    focus_items = focus.service_focus([s], attention)
     instances = [
         _work_row(
             "instance",

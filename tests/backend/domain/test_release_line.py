@@ -166,7 +166,7 @@ def test_where_to_focus_rule(crit, rule):
         products=PRODUCTS,
         evidence=EvidenceIndex(releases={"irrd": IRRD}),
     )
-    items = focus.platform_focus(s.platforms, [], {})
+    items = focus.platform_focus(s.platforms, [])
     [sug] = items[0].suggestions
     assert sug.rule == rule
     assert sug.facts[1].value == "IRRd 4.2.7: no 4.2 release in 14 months, newest line 4.5"
@@ -182,7 +182,7 @@ def test_quiet_line_has_no_rule_and_services_count_shared_profiles_once():
         evidence=EvidenceIndex(releases={"irrd": quiet}),
     )
     assert s.services[0].instances[0].installations[0].release_line_activity.tier == "quiet"
-    assert focus.service_focus(s.services, [], {}) == []
+    assert focus.service_focus(s.services, []) == []
     s = snap(
         services=[
             service("svc", {"p": [inst("i", "irrd", "4.2.7")]}, [("a", "x", "p"), ("b", "y", "p")])

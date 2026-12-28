@@ -192,7 +192,7 @@ def test_chart_row_and_chart_owned_component_get_tiers_and_the_chart_arrow_stays
 
 
 def test_where_to_focus_cites_the_chart_and_the_component():
-    items = focus.service_focus(_service().services, [], {})
+    items = focus.service_focus(_service().services, [])
     sug = next(x for x in items[0].suggestions if x.rule == FocusRule.LIKELY_UNSUPPORTED)
     assert sug.facts[1].value == (
         "kube-prometheus-stack chart 82.2.0: no 82.2 release in 14 months, newest line 96.11; "
