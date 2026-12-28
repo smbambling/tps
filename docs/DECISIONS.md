@@ -417,6 +417,11 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **The backend computes it:** grouping, the row's oldest date and months, chip labels and their order (most severe finding first, then earliest end) come from `domain/home.py` / `domain/focus.py`; the frontend renders them. Rules, thresholds, ranking and "Show other rules" are unchanged.
   - **Not now:** grouping by the software to upgrade ("CentOS 7.9 on 5 High platforms") and merging with the Support ends panel; both change what the domain ranks, so they wait until this layout has been used.
 
+- **D-52 Warn when an ID names another product (2026-12-28, user):** an editor bug saved 6 installations and 1 runtime dependency as `alertmanager` on other products and an OS layer as `rhel` on CentOS (fixed in the "installation IDs follow their product" bugfix). The editor now renames a default ID when the product changes, but a hand-typed ID (Advanced, Show installation IDs) can still name another product, and Duplicate copies whatever IDs a record has.
+  - **The rule (`domain/changes.py`):** an installation ID or runtime dependency ID that is another catalog product's ID, or that product's free-ID form (`docker`, `docker-2`), while the item's own product differs, gives a warning `id_names_other_product`: "ID alertmanager is used for Docker". `postgresql-2` on PostgreSQL and custom IDs such as `pg-main` never warn.
+  - **A warning, never blocking:** it needs Confirm save like other D-4 warnings, and lists every such item in the proposal, stored ones included, so an old mismatch surfaces at the next edit of its record. Every create, edit and Duplicate preview runs it, because they share the preview.
+  - **Not now:** renaming IDs automatically, and a Missing data group for mismatched IDs.
+
 ## Open
 
 - **O-6 Summary cards on Home and Overview:** resolved by D-46 (2026-12-27): the cards leave Home; Overview keeps them.
