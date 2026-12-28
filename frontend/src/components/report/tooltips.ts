@@ -13,6 +13,7 @@ export const HELP_SECTIONS = {
   'where-to-focus': 'Where to focus rules',
   'support-roadmap': 'Support roadmap',
   'upgrades-due': 'Upgrades due',
+  'unplanned-work': 'Unplanned work and By team',
   terms: 'Terms and abbreviations',
 } as const
 
@@ -85,6 +86,14 @@ export const TOOLTIPS = {
   roadmapGlance: {
     text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; each tile opens the Support roadmap on Priorities.',
     help: 'support-roadmap',
+  },
+  unplannedWork: {
+    text: 'The share of resolved Jira tickets marked Unplanned in the latest three months, each ticket counted once, with the three months before. Counts only, never effort or staffing.',
+    help: 'unplanned-work',
+  },
+  byTeam: {
+    text: "Each team's records by their own support-ends status, and its unplanned tickets in the latest three months. A ticket on records of two teams counts for each, so the rows can add up to more than Unplanned work.",
+    help: 'unplanned-work',
   },
   riskByCriticality: {
     text: 'Records counted by business criticality and by their own support-ends status, so you see how much risk sits on the systems that matter most. Each count opens the list filtered to it.',

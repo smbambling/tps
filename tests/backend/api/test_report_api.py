@@ -104,9 +104,15 @@ def test_home(client, seeded):
         "summary",
         "risk_by_criticality",
         "glance",
+        "unplanned",
+        "by_team",
         "services",
         "service_total",
     }
+    assert set(h["unplanned"]) == {"latest", "previous"}
+    # The team filter: By team holds that team alone.
+    assert [r["team_id"] for r in h["by_team"]] == ["ops"]
+    assert h["by_team"][0]["record_count"] == h["summary"]["record_count"]
     assert h["headline"] is None  # nothing assessed: no default suggestion
     assert [s["status"] for s in h["summary"]["statuses"]] == [
         "red",

@@ -171,3 +171,90 @@ def test_a_snapshot_stored_before_m25_is_rebuilt():
     del payload["tickets"]
     with pytest.raises(ValidationError):
         ReportSnapshot.model_validate(payload)
+
+
+# --- Unplanned work and By team (D-53, M34) ---
+
+
+def _team_snap():
+    return snap(
+        [
+            platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)], jira="old-vm"),
+            platform(
+                "net-vm",
+                [inst("os", "rhel", "9.4", is_os_layer=True)],
+                team_id="net",
+                jira="net-vm",
+            ),
+            platform(
+                "lost-vm", [inst("os", "rhel", "7.9", is_os_layer=True)], team_id="unassigned"
+            ),
+        ],
+        [
+            service(
+                "irrd",
+                {"p": [inst("db", "postgresql", "10.4")]},
+                [("irrd-sea", "old-vm", "p")],
+                jira="irrd",
+            )
+        ],
+        evidence=EV,
+        tickets=[
+            # The latest group is Apr–Jun 2026 (assessment 2026-06-01); the one before Jan–Mar.
+            ticket("A-1", ["irrd", "net-vm"], "unplanned", resolved=date(2026, 4, 2)),  # 2 teams
+            ticket("A-2", ["old-vm"], "maintenance", resolved=date(2026, 5, 3)),
+            ticket("A-3", ["net-vm"], "feature", resolved=date(2026, 6, 1)),
+            ticket("A-4", ["irrd"], "unplanned", resolved=date(2026, 2, 1)),
+            ticket("A-5", ["old-vm"], "feature", resolved=date(2026, 3, 1)),
+        ],
+    )
+
+
+def test_unplanned_work_gives_the_latest_group_and_the_one_before_each_ticket_once():
+    u = home.home_view(_team_snap(), team_id=None).unplanned
+    assert (u.latest.first_month, u.latest.last_month) == (date(2026, 4, 1), date(2026, 6, 1))
+    assert (u.latest.unplanned_count, u.latest.ticket_count, u.latest.unplanned_percent) == (
+        1,
+        3,
+        33,
+    )
+    assert (u.previous.first_month, u.previous.unplanned_count, u.previous.ticket_count) == (
+        date(2026, 1, 1),
+        1,
+        2,
+    )
+
+
+def test_unplanned_work_follows_the_team_filter():
+    u = home.home_view(_team_snap(), team_id="net").unplanned
+    assert (u.latest.unplanned_count, u.latest.ticket_count) == (1, 2)
+    assert u.previous.ticket_count == 0
+
+
+def test_by_team_counts_records_by_band_and_a_ticket_once_per_team():
+    rows = home.home_view(_team_snap(), team_id=None).by_team
+    assert [r.team_id for r in rows] == [
+        "ops",
+        "net",
+        "unassigned",
+    ]  # most EOL first, then Unassigned
+    ops, net, lost = rows
+    assert (ops.record_count, ops.platform_count, ops.service_count) == (2, 1, 1)
+    assert (ops.eol_count, ops.ends_soon_count) == (2, 0)
+    # A-1 is on irrd (ops) and net-vm (net): it counts for both teams.
+    assert (ops.work.unplanned_count, ops.work.ticket_count, ops.work.unplanned_percent) == (
+        1,
+        2,
+        50,
+    )
+    assert (net.work.unplanned_count, net.work.ticket_count) == (1, 2)
+    assert (net.eol_count, net.ends_soon_count) == (0, 0)
+    assert ops.records == [] and net.records == []
+    assert (lost.display_name, lost.eol_count, lost.work.ticket_count) == ("Unassigned", 1, 0)
+    assert [(r.kind, r.record_id) for r in lost.records] == [("platform", "lost-vm")]
+
+
+def test_by_team_follows_the_team_filter_and_leaves_out_teams_without_records():
+    assert [r.team_id for r in home.home_view(_team_snap(), team_id="net").by_team] == ["net"]
+    no_unassigned = snap([platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)])])
+    assert [r.team_id for r in home.home_view(no_unassigned, team_id=None).by_team] == ["ops"]

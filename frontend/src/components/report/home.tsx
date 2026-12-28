@@ -6,7 +6,11 @@ import type {
   DataGaps,
   HomeHeadline,
   RiskRow,
+  TeamRecordRef,
+  TeamRow,
+  UnplannedWork,
   WorkByMonth,
+  WorkQuarter,
   HomeRecordRow,
   HomeSummary,
   ReportRollup,
@@ -16,7 +20,7 @@ import type {
 } from '@/api/types'
 import { NameLink } from '@/components/page/CellTip'
 import { formatMonth, formatMonthRange, plural } from '@/lib/format'
-import { itemHref, listHref, MISSING_DATA, prioritiesHref } from '@/lib/routes'
+import { itemHref, listHref, MISSING_DATA, prioritiesHref, recordEditHref, workHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { ColumnHeader } from './badges'
@@ -115,6 +119,185 @@ export function SummaryLine({ summary, team_id }: { summary: HomeSummary; team_i
         <span className="font-mono tabular-nums">{summary.installation_count}</span> installations have support dates
       </Link>
     </div>
+  )
+}
+
+// --- Unplanned work and By team (D-53) ---
+
+const groupRange = (g: WorkQuarter) => formatMonthRange(g.first_month, g.last_month)
+
+/** "29% 5 of 17 tickets", or "No tickets" for a group with none. */
+function shareText(g: WorkQuarter): string {
+  return g.ticket_count === 0 ? 'No tickets' : `${g.unplanned_percent}% (${g.unplanned_count} of ${g.ticket_count})`
+}
+
+/** The unplanned share of the latest three-month group, with the group before; one link to
+ *  Completed work for the team. */
+export function UnplannedWorkPanel({ data, team_id }: { data: UnplannedWork; team_id: string }) {
+  const { latest, previous } = data
+  return (
+    <Panel id="home-unplanned" title="Unplanned work" tip={TOOLTIPS.unplannedWork} className="lg:h-full">
+      {latest.ticket_count === 0 && previous.ticket_count === 0 ? (
+        <p className="text-sm text-text-muted">
+          No tickets resolved {formatMonthRange(previous.first_month, latest.last_month)}.{' '}
+          <Link className="text-primary hover:underline" to="/jira">
+            Import from Jira
+          </Link>
+        </p>
+      ) : (
+        <Link
+          to={workHref(team_id)}
+          aria-label={`Unplanned work, ${groupRange(latest)}: ${shareText(latest)}. ${groupRange(previous)}: ${shareText(previous)}. Completed work`}
+          className="group flex flex-col gap-1.5"
+        >
+          {latest.ticket_count === 0 ? (
+            <span className="text-sm text-text-muted">No tickets resolved {groupRange(latest)}</span>
+          ) : (
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-mono text-2xl font-semibold tabular-nums">{latest.unplanned_percent}%</span>
+              <span className="text-[13px] text-text-muted">
+                <span className="font-mono tabular-nums">{latest.unplanned_count}</span> of{' '}
+                <span className="font-mono tabular-nums">{latest.ticket_count}</span> tickets, {groupRange(latest)}
+              </span>
+            </span>
+          )}
+          <span className="text-xs text-text-muted">
+            {groupRange(previous)}:{' '}
+            {previous.ticket_count === 0 ? (
+              'no tickets'
+            ) : (
+              <>
+                <span className="font-mono tabular-nums">{previous.unplanned_percent}%</span> (
+                <span className="font-mono tabular-nums">{previous.unplanned_count}</span> of{' '}
+                <span className="font-mono tabular-nums">{previous.ticket_count}</span>)
+              </>
+            )}
+          </span>
+          <span className="text-xs text-primary group-hover:underline">Completed work</span>
+        </Link>
+      )}
+    </Panel>
+  )
+}
+
+/** A count in its band's tone (EOL, Ends soon), zeros muted. */
+function BandCount({ n, band }: { n: number; band: SupportEndsBand }) {
+  return (
+    <span className={cn('font-mono tabular-nums', n === 0 ? 'text-text-muted' : RISK_TEXT[band])}>{n}</span>
+  )
+}
+
+/** "irrd-sjc and irrd.sea", each a link to the record's Details tab; past 5, "and N more". */
+function RecordLinks({ records }: { records: TeamRecordRef[] }) {
+  const shown = records.slice(0, UNASSIGNED_SHOWN)
+  const more = records.length - shown.length
+  return (
+    <>
+      {shown.map((r, i) => (
+        <span key={`${r.kind}:${r.record_id}`}>
+          {i > 0 && (i === shown.length - 1 && more === 0 ? ' and ' : ', ')}
+          <Link className="text-primary hover:underline" to={recordEditHref(r.kind, r.record_id)}>
+            {r.display_name}
+          </Link>
+        </span>
+      ))}
+      {more > 0 && ` and ${more} more`}
+    </>
+  )
+}
+
+const UNASSIGNED_SHOWN = 5
+
+/** Per team: records, records EOL and Ends soon, the latest group's unplanned share. Each team
+ *  opens Priorities for it; Unassigned names its records under the table. */
+export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: string }) {
+  if (rows.length === 0) return null
+  const range = groupRange(rows[0].work)
+  const unassigned = rows.find((r) => r.records.length > 0)
+  return (
+    <Panel
+      id="home-teams"
+      title="By team"
+      tip={TOOLTIPS.byTeam}
+      aside={team_id ? undefined : plural(rows.length, 'team')}
+    >
+      <div className="@container">
+        <table className="w-full table-fixed text-[13px]">
+          <thead>
+            <tr>
+              <th scope="col" className={cn(TH, 'w-[32%]')}>
+                Team
+              </th>
+              <th scope="col" className={cn(TH, 'text-right')}>
+                Records
+              </th>
+              <th scope="col" className={cn(TH, 'text-right')}>
+                <span className="inline-flex items-center gap-1.5">
+                  <StatusIcon tone="error" />
+                  EOL
+                </span>
+              </th>
+              <th scope="col" className={cn(TH, 'text-right')}>
+                <span className="inline-flex items-center gap-1.5">
+                  <StatusIcon tone="warning" />
+                  Ends soon
+                </span>
+              </th>
+              <th scope="col" className={cn(TH, 'w-[28%] text-right')}>
+                Unplanned, {range}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.team_id}>
+                <th scope="row" className={cn(TD, 'text-left font-medium')}>
+                  <Link
+                    to={prioritiesHref(r.team_id)}
+                    className="hover:underline"
+                    aria-label={`${r.display_name}: ${plural(r.record_count, 'record')}, ${r.eol_count} EOL, ${r.ends_soon_count} Ends soon. Priorities`}
+                    title={r.display_name}
+                  >
+                    {r.display_name}
+                  </Link>
+                </th>
+                <td className={cn(TD, 'text-right font-mono tabular-nums')}>
+                  <span aria-label={`${plural(r.platform_count, 'platform')}, ${plural(r.service_count, 'service')}`}>
+                    {r.record_count}
+                  </span>
+                </td>
+                <td className={cn(TD, 'text-right')}>
+                  <BandCount n={r.eol_count} band="red" />
+                </td>
+                <td className={cn(TD, 'text-right')}>
+                  <BandCount n={r.ends_soon_count} band="amber" />
+                </td>
+                <td className={cn(TD, 'text-right')}>
+                  {r.work.ticket_count === 0 ? (
+                    <span className="text-text-muted">No tickets</span>
+                  ) : (
+                    <>
+                      <span className="font-mono tabular-nums">{r.work.unplanned_percent}%</span>{' '}
+                      <span className="font-mono text-text-muted tabular-nums">
+                        {r.work.unplanned_count} of {r.work.ticket_count}
+                      </span>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {unassigned && (
+        <p className="text-xs text-text-muted">
+          Unassigned: <RecordLinks records={unassigned.records} />{' '}
+          {unassigned.records.length === 1
+            ? "has no owning team. Set one on the record's Details tab."
+            : "have no owning team. Set one on each record's Details tab."}
+        </p>
+      )}
+    </Panel>
   )
 }
 

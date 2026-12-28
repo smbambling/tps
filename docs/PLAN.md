@@ -368,11 +368,11 @@ Requested with D-53: which versions to upgrade, to what, most urgent first. Band
 
 ## M34: By team and Unplanned work on Summary (D-53)
 Requested with D-53: whether one team carries the risk, and whether operations is mostly reacting. Counts only, no capacity numbers (D-14).
-- [ ] Domain: per team (Unassigned included) records, records EOL, records Ends soon, unplanned and total tickets of the latest three-month group (a ticket counts once per team it is attributed to); the overall unplanned share of the latest group and the one before. Unit tests
-- [ ] Summary: Unplanned work tile (links to Completed work) beside Roadmap at a glance; By team panel (rows open Priorities with the team; Unassigned names its records and links to their Details tab)
-- [ ] Tests: team counts, the per-team ticket rule, links
-- [ ] Docs: SPEC, DESIGN, help page, tooltips; DECISIONS built note (amends D-48)
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with By team and Unplanned work), the same dev data before and after
+- [x] Domain: per team (Unassigned included) records, records EOL, records Ends soon, unplanned and total tickets of the latest three-month group (a ticket counts once per team it is attributed to); the overall unplanned share of the latest group and the one before. Unit tests
+- [x] Summary: Unplanned work tile (links to Completed work) beside Roadmap at a glance; By team panel (rows open Priorities with the team; Unassigned names its records and links to their Details tab)
+- [x] Tests: team counts, the per-team ticket rule, links
+- [x] Docs: SPEC, DESIGN, help page, tooltips; DECISIONS built note (amends D-48)
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary with By team and Unplanned work), the same dev data before and after (pending: no browser in the M34 session; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
 
 ## M35: Customer-facing exposure (D-53)
 Requested with D-53: the customer-facing services, with their own status and their hosts' status side by side, never combined.

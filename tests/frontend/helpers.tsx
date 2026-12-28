@@ -421,6 +421,60 @@ export const ROADMAP = {
   service_count: 1,
 }
 
+const quarter = (first_month: string, last_month: string, unplanned_count: number, ticket_count: number) => ({
+  first_month,
+  last_month,
+  unplanned_count,
+  ticket_count,
+  unplanned_percent: ticket_count ? Math.round((100 * unplanned_count) / ticket_count) : 0,
+})
+
+/** Unplanned work (D-53): Oct–Dec 2026 5 of 17, Jul–Sep 3 of 16. */
+export const UNPLANNED = {
+  latest: quarter('2026-10-01', '2026-12-01', 5, 17),
+  previous: quarter('2026-07-01', '2026-09-01', 3, 16),
+}
+
+/** By team (D-53): Ops, then Unassigned with two records; Network has no tickets. */
+export const BY_TEAM = [
+  {
+    team_id: 'ops',
+    display_name: 'Ops',
+    record_count: 8,
+    platform_count: 6,
+    service_count: 2,
+    eol_count: 7,
+    ends_soon_count: 1,
+    work: quarter('2026-10-01', '2026-12-01', 5, 16),
+    records: [],
+  },
+  {
+    team_id: 'net',
+    display_name: 'Network',
+    record_count: 1,
+    platform_count: 1,
+    service_count: 0,
+    eol_count: 0,
+    ends_soon_count: 0,
+    work: quarter('2026-10-01', '2026-12-01', 0, 0),
+    records: [],
+  },
+  {
+    team_id: 'unassigned',
+    display_name: 'Unassigned',
+    record_count: 2,
+    platform_count: 1,
+    service_count: 1,
+    eol_count: 2,
+    ends_soon_count: 0,
+    work: quarter('2026-10-01', '2026-12-01', 1, 3),
+    records: [
+      { kind: 'platform', record_id: 'irrd-sjc-vm', display_name: 'irrd-sjc' },
+      { kind: 'service', record_id: 'irrd-sea', display_name: 'irrd.sea' },
+    ],
+  },
+]
+
 /** A Summary view (D-53) as `GET /report/home` sends it; override any part. */
 export function homeView(over: Record<string, unknown> = {}) {
   return {
@@ -440,6 +494,8 @@ export function homeView(over: Record<string, unknown> = {}) {
       dated_installation_count: 16,
     },
     glance: GLANCE,
+    unplanned: UNPLANNED,
+    by_team: BY_TEAM,
     risk_by_criticality: RISK,
     services: [
       {

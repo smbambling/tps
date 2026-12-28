@@ -1,8 +1,9 @@
 """Summary, the leadership view (D-46, D-53): pure, every number a count or a date.
 
-Headline (D-48), summary line, Roadmap at a glance (`domain/support_roadmap.py`), Risk by
-criticality (records by business criticality and support-ends band), and until M35 Status
-by service (top 5 by the report's `sort_key`). Where to focus is on Priorities
+Headline (D-48), summary line, Roadmap at a glance (`domain/support_roadmap.py`),
+Unplanned work and By team (tickets of the latest three-month group), Risk by criticality
+(records by business criticality and support-ends band), and until M35 Status by service
+(top 5 by the report's `sort_key`). Where to focus is on Priorities
 (`domain/priorities.py`), Completed work by month on Completed work
 (`domain/work_months.py`). No scores, no effort or staffing.
 """
@@ -12,7 +13,7 @@ from typing import Literal, NamedTuple
 
 from tps.domain import focus, report, support_roadmap
 from tps.domain.report import version_name
-from tps.domain.work_months import tickets_in_window
+from tps.domain.work_months import latest_groups, tickets_in_window
 from tps.schemas.common import (
     BusinessCriticality,
     FocusRule,
@@ -21,6 +22,7 @@ from tps.schemas.common import (
     SupportEndsBand,
     label,
 )
+from tps.schemas.inventory import UNASSIGNED_TEAM_ID
 from tps.schemas.report import (
     FocusItem,
     HomeHeadline,
@@ -30,6 +32,9 @@ from tps.schemas.report import (
     HomeView,
     RiskCell,
     RiskRow,
+    TeamRecordRef,
+    TeamRow,
+    UnplannedWork,
 )
 from tps.schemas.snapshot import (
     EvaluatedInstallation,
@@ -152,6 +157,90 @@ def risk_by_criticality(
     return rows
 
 
+# --- Unplanned work and By team (D-53) ---
+
+
+def unplanned(
+    snap: ReportSnapshot,
+    platforms: Sequence[EvaluatedPlatform],
+    services: Sequence[EvaluatedService],
+) -> UnplannedWork:
+    """The unplanned share of the latest three-month group and the one before, each ticket
+    once however many of the records it is attributed to."""
+    tickets = tickets_in_window(
+        snap,
+        service_ids={s.service_id for s in services},
+        platform_ids={p.platform_id for p in platforms},
+    )
+    latest, previous = latest_groups(tickets, snap.assessment_date)
+    return UnplannedWork(latest=latest, previous=previous)
+
+
+def _refs(
+    platforms: Sequence[EvaluatedPlatform], services: Sequence[EvaluatedService]
+) -> list[TeamRecordRef]:
+    refs = [
+        *(
+            TeamRecordRef(kind="platform", record_id=p.platform_id, display_name=p.display_name)
+            for p in platforms
+        ),
+        *(
+            TeamRecordRef(kind="service", record_id=s.service_id, display_name=s.display_name)
+            for s in services
+        ),
+    ]
+    return sorted(refs, key=lambda r: r.display_name.lower())
+
+
+def by_team(
+    snap: ReportSnapshot,
+    platforms: Sequence[EvaluatedPlatform],
+    services: Sequence[EvaluatedService],
+) -> list[TeamRow]:
+    """Each team with records (Unassigned included): records by their own support-ends band,
+    and the tickets of the latest three-month group attributed to any of its records. A
+    ticket on records of two teams counts once for each, so rows can add up to more than
+    Unplanned work's count. Most EOL records first, then Ends soon, then name; Unassigned
+    last."""
+    teams: dict[str, tuple[str, list[EvaluatedPlatform], list[EvaluatedService]]] = {}
+    for p in platforms:
+        teams.setdefault(p.team_id, (p.team_name, [], []))[1].append(p)
+    for s in services:
+        teams.setdefault(s.team_id, (s.team_name, [], []))[2].append(s)
+    rows: list[TeamRow] = []
+    for team_id, (name, ps, ss) in teams.items():
+        bands = [r.support_ends_band for r in (*ps, *ss)]
+        tickets = tickets_in_window(
+            snap,
+            service_ids={s.service_id for s in ss},
+            platform_ids={p.platform_id for p in ps},
+        )
+        latest, _ = latest_groups(tickets, snap.assessment_date)
+        unassigned = team_id == UNASSIGNED_TEAM_ID
+        rows.append(
+            TeamRow(
+                team_id=team_id,
+                display_name=name,
+                record_count=len(bands),
+                platform_count=len(ps),
+                service_count=len(ss),
+                eol_count=bands.count(SupportEndsBand.RED),
+                ends_soon_count=bands.count(SupportEndsBand.AMBER),
+                work=latest,
+                records=_refs(ps, ss) if unassigned else [],
+            )
+        )
+    return sorted(
+        rows,
+        key=lambda r: (
+            r.team_id == UNASSIGNED_TEAM_ID,
+            -r.eol_count,
+            -r.ends_soon_count,
+            r.display_name.lower(),
+        ),
+    )
+
+
 # --- Status by service (until M35) ---
 
 
@@ -258,6 +347,8 @@ def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
         summary=summary(platforms, services, where),
         risk_by_criticality=risk_by_criticality(platforms, services),
         glance=support_roadmap.glance(snap, team_id=team_id),
+        unplanned=unplanned(snap, platforms, services),
+        by_team=by_team(snap, platforms, services),
         services=[service_row(snap, s) for s in services[:TOP_RECORDS]],
         service_total=len(services),
     )

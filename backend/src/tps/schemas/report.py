@@ -456,9 +456,42 @@ class RiskRow(StrictModel):
     count: int
 
 
+class TeamRecordRef(StrictModel):
+    """A record named in By team (Unassigned's records, D-53)."""
+
+    kind: Literal["platform", "service"]
+    record_id: str
+    display_name: str
+
+
+class TeamRow(StrictModel):
+    """One By team row (D-53): the team's records by their own support-ends band, and its
+    tickets of the latest three-month group (a ticket once per team it is attributed to)."""
+
+    team_id: str
+    display_name: str
+    record_count: int
+    platform_count: int
+    service_count: int
+    eol_count: int = Field(description="Records whose own support-ends band is EOL.")
+    ends_soon_count: int = Field(description="Records whose own support-ends band is Ends soon.")
+    work: WorkQuarter = Field(description="The latest three-month group's tickets for the team.")
+    records: list[TeamRecordRef] = Field(
+        description="Unassigned only: its records, by name; empty for a team."
+    )
+
+
+class UnplannedWork(StrictModel):
+    """Summary's Unplanned work tile (D-53): the latest three-month group and the one
+    before, each ticket once."""
+
+    latest: WorkQuarter
+    previous: WorkQuarter
+
+
 class HomeView(StrictModel):
-    """Summary (D-53): headline, summary line, Roadmap at a glance, Risk by criticality,
-    and until M35 Status by service."""
+    """Summary (D-53): headline, summary line, Roadmap at a glance, Unplanned work, By team,
+    Risk by criticality, and until M35 Status by service."""
 
     meta: SnapshotMeta
     headline: HomeHeadline | None = Field(
@@ -470,6 +503,10 @@ class HomeView(StrictModel):
     )
     glance: list[GlanceTile] = Field(
         description="Past end, the roadmap's four quarters, then later (D-53)."
+    )
+    unplanned: UnplannedWork
+    by_team: list[TeamRow] = Field(
+        description="Teams with records, most EOL then Ends soon records first, Unassigned last."
     )
     services: list[HomeRecordRow]
     service_total: int

@@ -44,6 +44,7 @@ export function HelpPage() {
       <WhereToFocus />
       <SupportRoadmapSection />
       <UpgradesDueSection />
+      <UnplannedWorkSection />
       <TermsSection />
     </div>
   )
@@ -286,6 +287,26 @@ function UpgradesDueSection() {
         count a shared software set once, and a service counts only its own software, never its hosts'. The target is
         the confirmed update and links to its release page; a version with no newer release says so. All N upgrades on
         Software opens the Software page filtered to the same installations.
+      </p>
+    </Section>
+  )
+}
+
+function UnplannedWorkSection() {
+  return (
+    <Section id="unplanned-work">
+      <p>
+        Unplanned work, on Summary, is the share of resolved Jira tickets whose work type is Unplanned in the latest
+        three-month group of Completed work by month (the assessment month and the two before), with the group before it
+        for comparison. Each ticket counts once, however many records it is attributed to; tickets with no matching
+        component or no resolved date are left out. It opens Completed work for the same team.
+      </p>
+      <p>
+        By team gives each team's records (platforms and services, Unassigned included), those whose own support ends
+        are EOL or Ends soon, and the team's unplanned share in the same three months. A ticket attributed to records of
+        two teams counts once for each team, so the rows can add up to more than Unplanned work. Each team opens
+        Priorities for that team; Unassigned names its records, each linking to its Details tab to set a team. These are
+        counts only: they never stand for effort, capacity or staffing.
       </p>
     </Section>
   )

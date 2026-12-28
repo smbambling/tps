@@ -88,3 +88,10 @@ def by_month(tickets: Sequence[SnapshotTicket], on: date) -> WorkByMonth:
         months=months,
         quarters=quarters,
     )
+
+
+def latest_groups(tickets: Sequence[SnapshotTicket], on: date) -> tuple[WorkQuarter, WorkQuarter]:
+    """The window's last three-month group and the one before it (Summary's Unplanned work
+    and By team, D-53): the same groups Completed work by month shows."""
+    quarters = by_month(tickets, on).quarters
+    return quarters[-1], quarters[-2]

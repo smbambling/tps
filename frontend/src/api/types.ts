@@ -1119,8 +1119,38 @@ export interface HomeView {
   risk_by_criticality: RiskRow[]
   /** Past end, the roadmap's four quarters, then later. */
   glance: GlanceTile[]
+  /** D-53: the latest three-month group and the one before, each ticket once. */
+  unplanned: UnplannedWork
+  /** Teams with records, most EOL then Ends soon records first, Unassigned last. */
+  by_team: TeamRow[]
   services: HomeRecordRow[]
   service_total: number
+}
+
+export interface UnplannedWork {
+  latest: WorkQuarter
+  previous: WorkQuarter
+}
+
+export interface TeamRecordRef {
+  kind: RecordKind
+  record_id: string
+  display_name: string
+}
+
+/** One By team row (D-53); a ticket counts once per team it is attributed to. */
+export interface TeamRow {
+  team_id: string
+  display_name: string
+  record_count: number
+  platform_count: number
+  service_count: number
+  eol_count: number
+  ends_soon_count: number
+  /** The latest three-month group's tickets for the team. */
+  work: WorkQuarter
+  /** Unassigned only: its records by name. */
+  records: TeamRecordRef[]
 }
 
 /** D-53: Missing data's counts for the team. */

@@ -61,3 +61,6 @@ export function listHref(
 /** Priorities for a team at the Support roadmap (D-53), from Roadmap at a glance. */
 export const roadmapHref = (team_id: string) =>
   `${PRIORITIES}?${new URLSearchParams({ team_id })}#support-roadmap`
+
+/** Completed work for a team (D-53), from Summary's Unplanned work: its search and work type cleared. */
+export const workHref = (team_id: string) => `/work?${new URLSearchParams({ team_id, q: '', work_type: 'all' })}`

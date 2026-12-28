@@ -153,3 +153,51 @@ test('Risk by criticality counts records by criticality and band; each count ope
   expect(within(rows[3]).queryByRole('link')).toBeNull()
   expect(within(panel).getByRole('link', { name: 'Assess them on Missing data' })).toHaveAttribute('href', '/missing-data')
 })
+
+test('Unplanned work gives the latest three months with the three before, a link to Completed work (D-53)', async () => {
+  sessionStorage.setItem('tps:view:summary', JSON.stringify({ team_id: 'ops' }))
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Unplanned work/ })
+  const link = within(panel).getByRole('link')
+  expect(link).toHaveAttribute('href', '/work?team_id=ops&q=&work_type=all')
+  expect(link).toHaveTextContent('29%5 of 17 tickets, Oct–Dec 2026')
+  expect(link).toHaveTextContent('Jul–Sep 2026: 19% (3 of 16)')
+})
+
+test('Unplanned work with no tickets says so and links to the Jira import', async () => {
+  const none = (a: string, b: string) => ({ first_month: a, last_month: b, unplanned_count: 0, ticket_count: 0, unplanned_percent: 0 })
+  mockApi({
+    'GET /report/home': () =>
+      homeView({ unplanned: { latest: none('2026-10-01', '2026-12-01'), previous: none('2026-07-01', '2026-09-01') } }),
+  })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Unplanned work/ })
+  expect(panel).toHaveTextContent('No tickets resolved Jul–Dec 2026.')
+  expect(within(panel).getByRole('link', { name: 'Import from Jira' })).toHaveAttribute('href', '/jira')
+})
+
+test('By team: each team opens Priorities for it; Unassigned names its records with links to their Details tab (D-53)', async () => {
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^By team/ })
+  expect(within(panel).getByRole('columnheader', { name: 'Unplanned, Oct–Dec 2026' })).toBeInTheDocument()
+  const rows = within(panel).getAllByRole('row').slice(1)
+  expect(rows.map((r) => r.textContent)).toEqual([
+    'Ops87131% 5 of 16',
+    'Network100No tickets',
+    'Unassigned22033% 1 of 3',
+  ])
+  expect(within(panel).getByRole('link', { name: /^Ops: 8 records, 7 EOL, 1 Ends soon/ })).toHaveAttribute(
+    'href',
+    '/priorities?team_id=ops&focus_all=&focus_page=&focus_expanded=#where-to-focus',
+  )
+  expect(within(rows[0]).getByText('7')).toHaveClass('text-error')
+  expect(within(rows[1]).getAllByText('0')[0]).toHaveClass('text-text-muted')
+  expect(panel).toHaveTextContent("Unassigned: irrd-sjc and irrd.sea have no owning team. Set one on each record's Details tab.")
+  expect(within(panel).getByRole('link', { name: 'irrd-sjc' })).toHaveAttribute('href', '/edit/platform/irrd-sjc-vm')
+  expect(within(panel).getByRole('link', { name: 'irrd.sea' })).toHaveAttribute('href', '/edit/service/irrd-sea')
+})
