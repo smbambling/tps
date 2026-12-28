@@ -315,6 +315,15 @@ Requested after M28: explain the site's terms (OBOM first), and make sure Jira i
 - [x] Docs: SPEC (Jira page, settings, OBOM), JIRA.md (the queries now come from the Jira page; two projects; components per project), DESIGN (Jira page layout, OBOM section, terms section), GLOSSARY (OBOM, SBOM, Jira projects), `.claude/rules/ui-design-system.md`; DECISIONS D-50 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Jira page, a service page with its OBOM, the terms section), the same dev data before and after (pending: no browser on this machine for screenshots; checklist run from code and tests: PASS on Fit, Workflow, States and Accessibility; Layout and Same start need the screenshots)
 
+## M30: Where to focus as a compact table (D-51)
+Requested after M29: Where to focus is hard to read at a glance (one rule name repeated per record, sentence findings, paging at 5). Display only: rules, thresholds, ranking and "Show other rules" are unchanged; every value is computed in `domain/`.
+- [ ] Backend: the Where to focus view groups records under their best rule (heading label and record count per group); each row carries criticality, finding chips (label "CentOS 7.9", band, full sentence for the hover; most severe first, then earliest end), the oldest support end with months past or until it, other-rule tags (default-visible only unless Show other rules), and a short facts line for rules with no findings. Count records, not suggestions; page at 10 records. Snapshot or view schema updated; unit tests on dev-shaped data (9 records, CentOS 7.9 on 5 platforms, a record with two rules, Show other rules on and off)
+- [ ] Frontend: `components/report/WhereToFocus.tsx` as a compact table per rule group: Record, Criticality, Software chips (focusable tooltips with the sentence), Oldest, tags; "N records" in the heading; empty, loading and failed states (DESIGN §7); fit to width (D-38) with a set hide order
+- [ ] Headline (D-48) and the list pages' "N focus suggestions on Overview" line: check their wording against a record count (rename to "N records to focus on" if the panel no longer says suggestions)
+- [ ] Tests: grouping and record counts match the headline, chips and hovers (accessible names), paging at 10, Show other rules adds groups and tags
+- [ ] Docs: SPEC §4 (Where to focus), DESIGN §3 (Overview Where to focus layout), GLOSSARY (Where to focus: records, paging at 10), help page `#where-to-focus` text, `.claude/rules/ui-design-system.md`; DECISIONS D-51 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Overview Where to focus with Show other rules off and on), the same dev data before and after
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

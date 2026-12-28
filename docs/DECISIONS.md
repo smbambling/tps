@@ -409,6 +409,14 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
 
 - **O-5 Jira Drivers:** keep the Jira multi-select field. The starting values are Lifecycle/EOL, Security, Incident, Upgrade, Automation, Documentation, Request, Compliance/Audit, Observability, Tech debt, and Performance/Scaling. Values are data, not code: TPS keeps an editable list, and import warns about values it doesn't recognize instead of rejecting them.
 
+- **D-51 Where to focus as a compact table (2026-12-28, user; display only, refines D-28's UI and D-46's placement):** with 9 records and 11 suggestions the panel repeated one rule name and "Business criticality: High" on every record, wrote each finding as a wrapping sentence, hid half the records behind paging at 5, and counted suggestions while the headline counts records.
+  - **Grouped by best rule:** each record sits under its first rule in rule order; the rule name is a group heading with its record count ("Critical with lifecycle risk, 9 records"), never repeated per row. A record's other rules show as small tags on its row ("Release line likely unsupported"); with "Show other rules" off, only default-visible rules make tags.
+  - **One row per record:** Record (name link and kind), Criticality, Software (one short chip per finding: product and version, "CentOS 7.9", the band shape for its finding), Oldest (the earliest support end among the findings with months past or until it, "Jun 2024, 30 mo", as the Support ends panel writes months), then the other-rule tags. A chip's hover holds the finding's full sentence (D-46 wording, instance names included) and the facts of its rule; facts that only repeat a column (criticality) are not written again. A rule with no findings (Assessment incomplete, Heavy Jira activity) puts its facts in the row as short text in the Software slot.
+  - **Counts are records:** the panel heading reads "9 records", matching the headline (D-48); the suggestion count goes.
+  - **Paging at 10 records**, so today's data needs no paging.
+  - **The backend computes it:** grouping, the row's oldest date and months, chip labels and their order (most severe finding first, then earliest end) come from `domain/home.py` / `domain/focus.py`; the frontend renders them. Rules, thresholds, ranking and "Show other rules" are unchanged.
+  - **Not now:** grouping by the software to upgrade ("CentOS 7.9 on 5 High platforms") and merging with the Support ends panel; both change what the domain ranks, so they wait until this layout has been used.
+
 ## Open
 
 - **O-6 Summary cards on Home and Overview:** resolved by D-46 (2026-12-27): the cards leave Home; Overview keeps them.
