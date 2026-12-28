@@ -433,6 +433,14 @@ Requested after M39: the tags named whole rules and hid their facts in the hover
 - [x] Docs: SPEC (Where to focus), DESIGN (Where to focus: columns and widths), GLOSSARY (Where to focus), help page (`#where-to-focus`: the columns, the renamed rule), tooltips (`whereToFocus`, `focusWhy` → the Support column, new SPOF and Observability tips), `.claude/rules/ui-design-system.md`; DECISIONS D-60 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (IRRd with all columns filled, a folded row, a resilience-first row, the narrow Resilience cell), the same dev data before and after
 
+## M41: Search and rule chips in Where to focus (D-61)
+Requested after M40: find a version or record in Where to focus as on Completed work. No new data, no migration; narrowing, counts and folding in `domain/`.
+- [ ] Domain: `domain/priorities.py priorities_view` takes `focus_q` and `focus_rule`, narrowing the records before folding (`domain/focus.py` match: name, chip labels, finding product names, Likely unsupported versions; case-insensitive); counts, groups and pages from the narrowed set; roadmap, gaps and upgrade counts unchanged; `FocusRuleChip` labels in `schemas/common.py`. Unit tests (a version search keeps a whole fold, a name search keeps one member, a rule narrows to its group with the right counts, search and rule combine with Kind and team, the roadmap and gaps are unchanged, an empty result)
+- [ ] API: `GET /report/priorities` with `focus_q` and `focus_rule` (echoed; a bad rule is 422); endpoint tests
+- [ ] Frontend: Priorities toolbar with the search (debounced), rule chips and + Filter (Team), active filters with Clear all; view state and URL (`focus_q`, `focus_rule`), reset to page 1 on change, reset by links from Summary and the list pages; the panel's no-matches state with Clear filters. Tests (search sent and kept, a chip toggles, the active filters, Clear all, the empty state, the roadmap untouched)
+- [ ] Docs: SPEC (Priorities, Where to focus), DESIGN (Priorities toolbar), GLOSSARY (Where to focus), help page (`#where-to-focus`), tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-61 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a version search across a fold, a rule chip, no matches), the same dev data before and after
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
