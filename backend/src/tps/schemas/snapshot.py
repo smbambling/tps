@@ -111,6 +111,11 @@ class EvaluatedInstallation(StrictModel):
     # has a newer version: counted once in Updates available, unconfirmed.
     update_unconfirmed: bool = False
     tags_not_checked: str | None = None  # D-72: a base image row's reason, for its hover
+    # M52 (D-72, amends D-54): a content's image (`postgres:14.3-bullseye`) and, when it
+    # has a finding, its upgrade target through that image ("postgres 14.18-bullseye
+    # brings 14.18"), from `images.content_target`.
+    image_reference: str | None = None
+    image_target: str | None = None
     sort_key: SortKey
 
 

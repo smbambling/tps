@@ -72,7 +72,7 @@ test('Customer-facing exposure keeps own software and host platforms apart, in t
   // Own software: the service's own band and count, the versions in the hover.
   expect(
     within(irrd).getByLabelText(
-      'EOL: PostgreSQL 9.0 ended 2015-10-08, Python 3.9 ended 2025-10-31. Unknown: IRRd 4.2, no date.',
+      'EOL: PostgreSQL 9.0 ended 2015-10-08, Python 3.9 in python:3.9.18-slim ended 2025-10-31. Unknown: IRRd 4.2, no date.',
     ),
   ).toHaveTextContent('2 EOL')
   expect(within(rrdp).getByLabelText('Unknown: RRDP 1.0, no date, nginx 1.20, no date.')).toHaveTextContent('2 Unknown')

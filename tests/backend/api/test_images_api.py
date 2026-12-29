@@ -1,6 +1,9 @@
 """D-65 endpoints: image platforms with base images through preview → save (409), the
 Platforms category filter, report rows and Missing data's base image group."""
 
+import importlib.util
+from pathlib import Path
+
 from test_inventory_api import change
 
 IMAGE = {
@@ -169,7 +172,14 @@ ALL = [{"profile_id": "shared", "scope": "all_instances"}]
 
 
 def _service_with_image(*, distro: bool) -> dict:
-    from conftest import SERVICE
+    # Not `from conftest import SERVICE`: in a full run `conftest` may be providers/'s.
+    spec = importlib.util.spec_from_file_location(
+        "backend_conftest", Path(__file__).parents[1] / "conftest.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    SERVICE = module.SERVICE
 
     profile = SERVICE["component_profiles"][0]
     items = [
@@ -312,3 +322,63 @@ def test_tag_typed_as_the_whole_image_name_keeps_only_the_tag(client, seeded):
     assert blocked.status_code == 422
     codes = {i["code"] for i in blocked.json()["detail"]["preview"]["impacts"]}
     assert "image_tag_other_image" in codes
+
+
+def test_findings_inside_a_container_image_name_it_and_its_target(client, seeded):
+    """M52: record pages' findings, Where to focus's hover and Customer-facing exposure name
+    the image; the upgrade target is the image's (tags not checked: none fetched)."""
+    seeded(
+        "software_product",
+        "debian",
+        {
+            "product_id": "debian",
+            "display_name": "Debian",
+            "purpose": "x",
+            "lifecycle_source": "manual",
+            "manual_lifecycle": [{"version_line": "11", "support_end_date": "2024-08-14"}],
+        },
+    )
+    seeded(
+        "software_product",
+        "postgres-image",
+        {
+            "product_id": "postgres-image",
+            "display_name": "postgres",
+            "purpose": "x",
+            "package_type": "image",
+            "image_repository": "docker.io/library/postgres",
+        },
+    )
+    svc = _service_with_image(distro=True)
+    items = svc["component_profiles"][0]["installations"]
+    items[0]["base_image"] = {"tag": "14.3-bullseye"}
+    items[1]["recorded_version"] = "14.3"
+    items[2]["recorded_version"] = "11"
+    svc |= {"customer_facing": "yes"}
+    ok = client.post(
+        "/api/v1/changes/save", json=change("service", "irrd", svc, base=1, choices=ALL)
+    )
+    assert ok.status_code == 200, ok.json()
+
+    detail = client.get("/api/v1/report/services/irrd").json()
+    (debian,) = [f for f in detail["findings"] if f["product_id"] == "debian"]
+    assert debian["image_reference"] == "postgres:14.3-bullseye"
+    assert debian["image_target"] == "tags not checked"
+
+    p = client.get("/api/v1/report/priorities").json()
+    row = next(r for g in p["focus_groups"] for r in g["rows"] if r["item_id"] == "irrd")
+    chip = next(c for c in row["chips"] if c["label"] == "Debian 11")
+    assert chip["text"].startswith(
+        "Debian 11 in postgres:14.3-bullseye: Support ended (2024-08-14)"
+    )
+    assert any(
+        v.endswith(", tags not checked") and "in postgres:14.3-bullseye" in v
+        for w in row["why"]
+        for v in w["versions"]
+    )
+
+    home = client.get("/api/v1/report/home").json()
+    (exposure,) = home["customer_facing"]["rows"]
+    assert "Debian 11 in postgres:14.3-bullseye ended 2024-08-14" in {
+        v["text"] for v in exposure["versions"]
+    }

@@ -12,7 +12,6 @@ import type {
   WorkQuarter,
   CustomerFacingExposure,
   ExposureRow,
-  ExposureVersion,
   ReportRollup,
   SupportEndsBand,
   WorkMixEntry,
@@ -442,11 +441,6 @@ const BANDS: [SupportEndsBand, keyof ReportRollup][] = [
   ['green', 'green_count'],
 ]
 
-/** "PostgreSQL 9.0 ended 2015-10-08" or "nginx 1.20, no date". */
-function versionText(v: ExposureVersion, past: boolean) {
-  if (!v.support_end_date) return `${v.name}, no date`
-  return `${v.name} ${past ? 'ended' : 'ends'} ${v.support_end_date}`
-}
 
 /** The service's own status: its band and the products in it; the versions in the hover. */
 function OwnSoftware({ row }: { row: ExposureRow }) {
@@ -456,7 +450,7 @@ function OwnSoftware({ row }: { row: ExposureRow }) {
   const band = label('SupportEndsBand', row.support_ends_band)
   const hover = BANDS.map(([b]) => {
     const vs = row.versions.filter((v) => v.support_ends_band === b)
-    return vs.length ? `${label('SupportEndsBand', b)}: ${vs.map((v) => versionText(v, b === 'red')).join(', ')}.` : ''
+    return vs.length ? `${label('SupportEndsBand', b)}: ${vs.map((v) => v.text).join(', ')}.` : ''
   })
     .filter(Boolean)
     .join(' ')
@@ -475,7 +469,7 @@ function HostPlatforms({ row }: { row: ExposureRow }) {
   const hover = row.hosts
     .map((h) =>
       h.past_end.length
-        ? `${h.display_name}: ${h.past_end.map((v) => versionText(v, true)).join(', ')}.`
+        ? `${h.display_name}: ${h.past_end.map((v) => v.text).join(', ')}.`
         : `${h.display_name}: nothing past end.`,
     )
     .join(' ')

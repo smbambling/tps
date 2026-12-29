@@ -268,10 +268,20 @@ def _worst_per_product(
 
 
 def _version(i: EvaluatedInstallation) -> ExposureVersion:
+    """The hover's words (D-53): "PostgreSQL 9.0 ended 2015-10-08", "nginx 1.20, no date";
+    inside an image (M52) it names the image: "Debian 11 in postgres:14.3-bullseye …"."""
+    name = version_name(i)
+    where = f"{name} in {i.image_reference}" if i.image_reference else name
+    end = i.support_end_date
+    if end is None:
+        text = f"{where}, no date"
+    else:
+        text = f"{where} {'ended' if i.support_ends_band == SupportEndsBand.RED else 'ends'} {end}"
     return ExposureVersion(
-        name=version_name(i),
+        name=name,
         support_ends_band=i.support_ends_band,
-        support_end_date=i.support_end_date,
+        support_end_date=end,
+        text=text,
     )
 
 

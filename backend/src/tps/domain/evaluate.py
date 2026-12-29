@@ -7,14 +7,25 @@ only its own installations; service installations are evaluated per instance.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import partial
 from typing import Any
 
-from tps.domain import chart_upgrade, currency, helm, images, jira, lifecycle, policy
+from tps.domain import (
+    chart_upgrade,
+    currency,
+    helm,
+    image_contents,
+    images,
+    jira,
+    lifecycle,
+    policy,
+)
 from tps.schemas.common import (
     CurrencyBand,
     EvidenceValidity,
     JiraWorkType,
     LifecycleStatus,
+    PackageType,
     SupportEndRule,
     SupportEndsBand,
     WorkFilter,
@@ -422,6 +433,17 @@ class _Ctx:
         }
         self.evidence = evidence
         self.assessment_date = assessment_date
+        # D-70: the catalog's software, as a known image's tag names it (M52).
+        self.catalog = [
+            image_contents.CatalogProduct(
+                p.product_id,
+                p.display_name,
+                tuple(x for x in (p.lifecycle_source, p.release_source) if x),
+                p.operating_system,
+            )
+            for p in products
+            if p.package_type == PackageType.SOFTWARE
+        ]
 
     def name(self, product_id: str) -> str:
         return self.names.get(product_id, product_id)
@@ -436,6 +458,70 @@ class _Ctx:
             repositories={pid: prod.image_repository for pid, prod in self.by_id.items()},
             image_tags=self.evidence.image_tags,
         )
+
+    def tag_version(self, repository: str | None, tag: str, product_id: str) -> str | None:
+        """The version of `product_id` a known image's tag names (D-70: `14.18-bullseye`
+        names PostgreSQL 14.18 and Debian 11), or None when the tag says nothing of it."""
+        name = image_contents.known_name(repository)
+        if name is None:
+            return None
+        reads, _ = image_contents.read_tag(name, tag)
+        for r in reads:
+            found = image_contents.match(r.product, self.catalog)
+            if found is not None and found.product_id == product_id:
+                return r.version
+        return None
+
+    def clears(self, e: EvaluatedInstallation, version: str, phase: LifecycleStatus | None) -> bool:
+        """Would `version` of this content have no finding, on the same evidence?"""
+        h = evaluate_installation(
+            installation_id=e.installation_id,
+            product_id=e.product_id,
+            product_name=e.product_display_name,
+            version=version,
+            provenance=e.provenance,
+            validity=EvidenceValidity(e.evidence_validity),
+            is_os_layer=e.is_os_layer,
+            recorded_phase=phase,
+            evidence=self.evidence,
+            assessment_date=self.assessment_date,
+            config=self.config(e.product_id),
+            kind=e.kind,
+        )
+        return policy.finding_code(h.support_ends_band, h.lifecycle_status) is None
+
+    def image_targets(
+        self,
+        installations: Sequence[EvaluatedInstallation],
+        base_images: Sequence[EvaluatedBaseImage],
+        items: Sequence[SoftwareInstallation],
+    ) -> list[EvaluatedInstallation]:
+        """M52 (D-72, amends D-54): each content names its image, and a content with a
+        finding gets its upgrade target through the image, never on its own."""
+        by_ref = {b.installation_id: b for b in base_images}
+        phases: dict[str, LifecycleStatus | None] = {}
+        for x in items:
+            phases[x.installation_id] = x.recorded_lifecycle_phase
+            for d in x.runtime_dependencies:
+                phases[d.dependency_id] = d.recorded_lifecycle_phase
+        out: list[EvaluatedInstallation] = []
+        for e in installations:
+            b = by_ref.get(e.image_installation_id or "")
+            if b is None:
+                out.append(e)
+                continue
+            target: str | None = None
+            if policy.finding_code(e.support_ends_band, e.lifecycle_status) is not None:
+                target = images.content_target(
+                    e,
+                    b,
+                    named=partial(self.tag_version, b.repository, product_id=e.product_id),
+                    clears=partial(self.clears, e, phase=phases.get(e.installation_id)),
+                )
+            out.append(
+                e.model_copy(update={"image_reference": b.reference, "image_target": target})
+            )
+        return out
 
     def config(self, product_id: str) -> ProductConfig | None:
         return self.configs.get(product_id)
@@ -547,6 +633,7 @@ def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> Evalu
     )
     base_images = ctx.base_images(refs, installations)
     installations = images.mark_contents(installations, base_images)
+    installations = ctx.image_targets(installations, base_images, p.installations)
     return EvaluatedPlatform(
         platform_id=p.platform_id,
         display_name=p.display_name,
@@ -631,6 +718,7 @@ def evaluate_service(
             )
         base_images = ctx.base_images(refs, installations)
         installations = images.mark_contents(installations, base_images)
+        installations = ctx.image_targets(installations, base_images, items)
         instances.append(
             EvaluatedInstance(
                 instance_id=i.instance_id,

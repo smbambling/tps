@@ -12,7 +12,6 @@ from tps.schemas.common import (
     CurrencyBand,
     FindingCode,
     JiraWorkType,
-    LifecycleStatus,
     PackageType,
     PlatformCategory,
     SummaryStatus,
@@ -273,23 +272,16 @@ def filter_status[T](
 
 
 def finding_code(inst: EvaluatedInstallation) -> FindingCode | None:
-    """The single most severe finding for an installation, or None.
-
-    Red covers EOL with a date, so one installation never yields two findings.
-    Update availability and Gray/Unknown are not findings.
-    """
-    if inst.support_ends_band == SupportEndsBand.RED:
-        return FindingCode.SUPPORT_ENDED
-    if inst.lifecycle_status == LifecycleStatus.EOL:
-        return FindingCode.EOL
-    if inst.support_ends_band == SupportEndsBand.AMBER:
-        return FindingCode.SUPPORT_ENDS_SOON
-    if inst.lifecycle_status == LifecycleStatus.EXTENDED:
-        return FindingCode.EXTENDED
-    return None
+    """The single most severe finding for an installation, or None (`policy.finding_code`)."""
+    return policy.finding_code(inst.support_ends_band, inst.lifecycle_status)
 
 
 def _finding(inst: EvaluatedInstallation, code: FindingCode, **extra: Any) -> Finding:
+    fields: dict[str, Any] = {
+        "image_reference": inst.image_reference,
+        "image_target": inst.image_target,
+        **extra,
+    }
     return Finding(
         code=code,
         installation_id=inst.installation_id,
@@ -303,7 +295,7 @@ def _finding(inst: EvaluatedInstallation, code: FindingCode, **extra: Any) -> Fi
         update_to=inst.update_to,
         update_basis=inst.update_basis,
         chart_version=inst.chart_version,
-        **extra,
+        **fields,  # M52: the image it is inside, unless `extra` says otherwise
     )
 
 
@@ -323,8 +315,14 @@ def _platform_findings(p: EvaluatedPlatform) -> list[Finding]:
         key = (i.product_id, i.recorded_version, code)
         if key in seen:
             if i.image_role == BaseImageRole.FINAL:
-                n = seen[key]
-                out[n] = out[n].model_copy(update={"image_role": BaseImageRole.FINAL})
+                n = seen[key]  # the final stage's image names it (M52)
+                out[n] = out[n].model_copy(
+                    update={
+                        "image_role": BaseImageRole.FINAL,
+                        "image_reference": i.image_reference,
+                        "image_target": i.image_target,
+                    }
+                )
             continue
         seen[key] = len(out)
         out.append(_finding(i, code, image_role=i.image_role))
@@ -396,8 +394,9 @@ def software_attention(rows: Iterable[SoftwareRow]) -> list[AttentionItem]:
                 continue
             first, first_code, n = by_version.get(i.recorded_version, (i, code, 0))
             by_version[i.recorded_version] = (first, first_code, n + 1)
+        # A product's row spans records and images: no one image names it (M52).
         findings = [
-            _finding(i, code, installation_count=n)
+            _finding(i, code, installation_count=n, image_reference=None, image_target=None)
             for i, code, n in sorted(by_version.values(), key=lambda g: g[0].sort_key)
         ]
         if findings:

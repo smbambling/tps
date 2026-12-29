@@ -341,6 +341,63 @@ test("the service page OBOM shows the container image over its contents", async 
   expect(rows[3]).toContain("IRRd");
 });
 
+test("a finding inside the container image names the image and its target (M52)", async () => {
+  mockApi({
+    "GET /report/services/irrd": () => ({
+      meta: { ...META, teams: [] },
+      service: {
+        ...RISK,
+        service_id: "irrd",
+        display_name: "IRRd",
+        team_id: "ops",
+        team_name: "Ops",
+        jira_component: null,
+        assessment: ASSESSMENT,
+        instances: [],
+      },
+      findings: [
+        {
+          code: "support_ended",
+          installation_id: "debian",
+          product_id: "debian",
+          product_display_name: "Debian",
+          recorded_version: "11",
+          lifecycle_status: "eol",
+          support_ends_band: "red",
+          support_end_date: "2024-08-14",
+          support_end_rule: "vendor",
+          instance_ids: ["irrd-iad"],
+          instance_names: ["irrd-iad"],
+          installation_count: 1,
+          image_reference: "postgres:14.3-bullseye",
+          image_target: "no -bullseye tag fixes it; the image needs a newer distro",
+        },
+      ],
+      focus: [],
+      work: {
+        record_type: "service",
+        record_id: "irrd",
+        display_name: "IRRd",
+        team_id: "ops",
+        ticket_count: 0,
+        shared_ticket_count: 0,
+        work_mix: [],
+        participant_count: 0,
+        participants: [],
+        driver_counts: {},
+        instances: [],
+      },
+      hosts: [],
+    }),
+  });
+  renderApp("/services/irrd");
+  const item = (await screen.findByText("postgres:14.3-bullseye")).closest("li")!;
+  expect(item).toHaveTextContent(/^Debian11in postgres:14\.3-bullseye.*\(2024-08-14\)on irrd-iad/);
+  expect(item).toHaveTextContent(
+    "Upgrade target: no -bullseye tag fixes it; the image needs a newer distro",
+  );
+});
+
 test("Missing data lists a service container image with its instances, linking to the Software tab", async () => {
   const empty = { count: 0, total: 0, records: [] };
   mockApi({

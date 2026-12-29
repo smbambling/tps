@@ -9,10 +9,10 @@ own: its support end is the earliest of its contents' and it is never a finding 
 """
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal
 
-from tps.domain import currency, policy
+from tps.domain import currency, image_tags, policy
 from tps.schemas.common import (
     BaseImageRole,
     CurrencyBand,
@@ -338,6 +338,43 @@ def content_update(b: EvaluatedBaseImage) -> ImageUpdate:
     return ImageUpdate.NO_NEWER_TAG
 
 
+def image_name(b: EvaluatedBaseImage) -> str:
+    """The image as its row names it (`postgres`), not the catalog product's name."""
+    return b.reference.rsplit(":", 1)[0]
+
+
+def content_target(
+    e: EvaluatedInstallation,
+    b: EvaluatedBaseImage,
+    *,
+    named: Callable[[str], str | None],
+    clears: Callable[[str], bool],
+) -> str:
+    """M52 (D-72, amends D-54): a content's upgrade target is its image, never the product
+    on its own. `named(tag)`: the version of this content a tag names (D-70), or None;
+    `clears(version)`: that version would have no finding. A fix is claimed only where a tag
+    names the content; the distro is never changed for the user."""
+    if b.tags_not_checked is not None:
+        return "tags not checked"
+    if named(b.tag) is None:
+        if b.update_to:
+            return f"upgrade the image (newest in its line: {b.update_to})"
+        return "no newer tag in the image's line"
+    name = image_name(b)
+    for tag in (b.update_to, b.newer_line_tag):
+        version = named(tag) if tag else None
+        if tag and version and clears(version):
+            lead = "" if tag == b.update_to else "no tag in its line fixes it; "
+            return f"{lead}{name} {tag} brings {version}"
+    distro = image_tags.parse(b.tag).distro
+    tags = f"-{distro} tag" if distro else "tag"
+    if e.is_os_layer:
+        needs = "a newer distro"
+    else:
+        needs = "a newer line or distro" if distro else "a newer line"
+    return f"no {tags} fixes it; the image needs {needs}"
+
+
 def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
     """The image's entry in a rollup's updates list: its newer tag, or (tags not checked
     while a content has a newer version) one unconfirmed entry."""
@@ -345,8 +382,7 @@ def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
         return None
     return UpdateItem(
         installation_id=b.installation_id,
-        # The image as its row names it (`postgres`), not the catalog product's name.
-        product_display_name=b.reference.rsplit(":", 1)[0],
+        product_display_name=image_name(b),
         recorded_version=b.tag,
         update_to=b.update_to if b.currency_band == CurrencyBand.AMBER else None,
         newer_line_release=b.newer_line_tag,

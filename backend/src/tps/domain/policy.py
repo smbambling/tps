@@ -8,6 +8,7 @@ from datetime import date
 from tps.schemas.common import (
     CurrencyBand,
     EvidenceValidity,
+    FindingCode,
     LifecycleStatus,
     SupportEndRule,
     SupportEndsBand,
@@ -28,6 +29,26 @@ def add_calendar_months(start: date, months: int) -> date:
     total = (start.month - 1) + months
     year, month = start.year + total // 12, total % 12 + 1
     return date(year, month, min(start.day, calendar.monthrange(year, month)[1]))
+
+
+# --- Findings ---
+
+
+def finding_code(band: SupportEndsBand, status: LifecycleStatus) -> FindingCode | None:
+    """The single most severe finding for an installation's band and lifecycle, or None.
+
+    Red covers EOL with a date, so one installation never yields two findings.
+    Update availability and Gray/Unknown are not findings.
+    """
+    if band == SupportEndsBand.RED:
+        return FindingCode.SUPPORT_ENDED
+    if status == LifecycleStatus.EOL:
+        return FindingCode.EOL
+    if band == SupportEndsBand.AMBER:
+        return FindingCode.SUPPORT_ENDS_SOON
+    if status == LifecycleStatus.EXTENDED:
+        return FindingCode.EXTENDED
+    return None
 
 
 # --- Support-ends band (dates only) ---

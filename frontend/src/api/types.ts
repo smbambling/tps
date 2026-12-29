@@ -328,6 +328,9 @@ export interface EvaluatedInstallation {
   update_unconfirmed?: boolean
   /** D-72: a base image row whose tags were not checked, and why. */
   tags_not_checked?: string | null
+  /** M52: a content's image reference, and with a finding its target through the image. */
+  image_reference?: string | null
+  image_target?: string | null
   sort_key: unknown[]
 }
 
@@ -491,6 +494,10 @@ export interface Finding {
   installation_count: number
   /** D-65: inside a base image; `build` only when every stage it is in builds. */
   image_role?: BaseImageRole | null
+  /** M52 (D-72): the image it is inside, `postgres:14.3-bullseye`. */
+  image_reference?: string | null
+  /** M52: the upgrade target through the image, worded by the backend. */
+  image_target?: string | null
 }
 
 export interface AttentionItem {
@@ -1232,6 +1239,8 @@ export interface ExposureVersion {
   name: string
   support_ends_band: SupportEndsBand
   support_end_date: string | null
+  /** The hover sentence, worded by the backend (M52 names an image). */
+  text: string
 }
 
 /** A host platform of a customer-facing service, with its own status only. */

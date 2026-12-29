@@ -250,6 +250,15 @@ function BaseImages() {
         the products inside the image.
       </p>
       <p>
+        A finding on a product inside an image names the image, such as Debian 11 in postgres:14.3-bullseye, and its
+        upgrade target is the image, never the product on its own. Where the tag names the product's version or distro
+        (14.18 is PostgreSQL 14.18, bullseye is Debian 11), TPS checks whether a newer tag clears the finding:
+        postgres 14.18-bullseye brings 14.18. When no tag of that variant does, it says so and that the image needs a
+        newer line or distro; TPS never picks another distro for you. When the tag says nothing about the product, the
+        target is to upgrade the image, naming the newest tag in its line, without claiming a fix. Tags not checked
+        means the image's tags weren't compared.
+      </p>
+      <p>
         A product inside an image with a newer version, such as Debian 13 with 13.8 out, can't be upgraded apart from
         the image, so its row shows only its version, with no arrow: the image row carries the upgrade. Its hover gives
         the newer version and the image's newer tag, if any. It is not counted as an update of its own, so a container

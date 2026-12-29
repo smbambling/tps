@@ -519,8 +519,8 @@ export function homeView(over: Record<string, unknown> = {}) {
           support_ends_band: 'gray',
           software: { red_count: 0, amber_count: 0, green_count: 0, gray_count: 2, confirmed_update_count: 0 },
           versions: [
-            { name: 'RRDP 1.0', support_ends_band: 'gray', support_end_date: null },
-            { name: 'nginx 1.20', support_ends_band: 'gray', support_end_date: null },
+            { name: 'RRDP 1.0', support_ends_band: 'gray', support_end_date: null, text: 'RRDP 1.0, no date' },
+            { name: 'nginx 1.20', support_ends_band: 'gray', support_end_date: null, text: 'nginx 1.20, no date' },
           ],
           hosts: [
             { platform_id: 'a-vm', display_name: 'a-vm', support_ends_band: 'green', past_end: [] },
@@ -528,7 +528,7 @@ export function homeView(over: Record<string, unknown> = {}) {
               platform_id: 'b-vm',
               display_name: 'b-vm',
               support_ends_band: 'red',
-              past_end: [{ name: 'CentOS 7.9', support_ends_band: 'red', support_end_date: '2024-06-30' }],
+              past_end: [{ name: 'CentOS 7.9', support_ends_band: 'red', support_end_date: '2024-06-30', text: 'CentOS 7.9 ended 2024-06-30' }],
             },
           ],
           host_past_end_count: 1,
@@ -540,16 +540,16 @@ export function homeView(over: Record<string, unknown> = {}) {
           support_ends_band: 'red',
           software: { red_count: 2, amber_count: 0, green_count: 0, gray_count: 1, confirmed_update_count: 2 },
           versions: [
-            { name: 'PostgreSQL 9.0', support_ends_band: 'red', support_end_date: '2015-10-08' },
-            { name: 'Python 3.9', support_ends_band: 'red', support_end_date: '2025-10-31' },
-            { name: 'IRRd 4.2', support_ends_band: 'gray', support_end_date: null },
+            { name: 'PostgreSQL 9.0', support_ends_band: 'red', support_end_date: '2015-10-08', text: 'PostgreSQL 9.0 ended 2015-10-08' },
+            { name: 'Python 3.9', support_ends_band: 'red', support_end_date: '2025-10-31', text: 'Python 3.9 in python:3.9.18-slim ended 2025-10-31' },
+            { name: 'IRRd 4.2', support_ends_band: 'gray', support_end_date: null, text: 'IRRd 4.2, no date' },
           ],
           hosts: [
             {
               platform_id: 'irrd-sea-vm',
               display_name: 'irrd.sea',
               support_ends_band: 'red',
-              past_end: [{ name: 'CentOS 7.9', support_ends_band: 'red', support_end_date: '2024-06-30' }],
+              past_end: [{ name: 'CentOS 7.9', support_ends_band: 'red', support_end_date: '2024-06-30', text: 'CentOS 7.9 ended 2024-06-30' }],
             },
           ],
           host_past_end_count: 1,

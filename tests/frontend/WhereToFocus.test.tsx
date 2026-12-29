@@ -349,3 +349,24 @@ test('a row reads across: Support counts, the likely unsupported count with its 
   expect(within(section).getByLabelText(/^Documentation: The record's assessed Documentation, on every row/)).toBeInTheDocument()
   expect(within(section).getByLabelText(/^Support: Findings counted by kind/)).toBeInTheDocument()
 })
+
+test('a finding inside an image: the Support hover names the image and its target, as the backend words it (M52)', async () => {
+  const DEBIAN = 'Debian 11 in postgres:14.3-bullseye: Support ended (2024-08-14) on IRRd IAD, no -bullseye tag fixes it; the image needs a newer distro'
+  const irrd = row('IRRd', {
+    item_type: 'service',
+    chips: [chip('Debian 11', 'Debian 11 in postgres:14.3-bullseye: Support ended (2024-08-14) on IRRd IAD')],
+    why: [{ code: 'support_ended', support_ends_band: 'red', count: 1, text: '1 past end', versions: [DEBIAN] }],
+  })
+  mockApi({
+    'GET /report/priorities': () =>
+      prioritiesView({
+        meta: { ...META, teams: [] },
+        focus_count: 1,
+        focus_page: { page: 1, page_size: 5, total: 1 },
+        focus_groups: [{ rule: 'critical_lifecycle', record_count: 1, rows: [irrd] }],
+      }),
+  })
+  renderApp('/priorities')
+  const section = await screen.findByRole('region', { name: /^Where to focus/ })
+  expect(await within(section).findByLabelText(DEBIAN)).toHaveTextContent('1 past end')
+})

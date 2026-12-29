@@ -84,9 +84,18 @@ export function FindingList({ findings }: { findings: Finding[] }) {
           <span className="font-mono text-xs tabular-nums">
             {f.recorded_version ? displayVersion(f.recorded_version) : 'Not recorded'}
           </span>
+          {f.image_reference && (
+            <span className="text-text-muted">
+              in <span className="font-mono text-xs text-foreground">{f.image_reference}</span>
+            </span>
+          )}
           <span>{label('FindingCode', f.code)}</span>
           {f.support_end_date && <span className="tabular-nums text-text-muted">({f.support_end_date})</span>}
           {findingWhere(f) && <span className="text-xs text-text-muted">{findingWhere(f)}</span>}
+          {/* M52: inside an image the upgrade target is the image's, worded by the backend. */}
+          {f.image_reference && f.image_target && (
+            <span className="text-xs text-text-muted">Upgrade target: {f.image_target}</span>
+          )}
         </li>
       ))}
     </ul>

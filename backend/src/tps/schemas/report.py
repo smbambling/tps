@@ -58,6 +58,13 @@ class Finding(StrictModel):
     installation_count: int = 1  # Software tab
     # D-65: a finding inside a base image; "build" only when every stage it is in builds.
     image_role: BaseImageRole | None = None
+    # M52 (D-72): the image it is inside (`postgres:14.3-bullseye`) and the upgrade target
+    # through that image; never the product on its own.
+    image_reference: str | None = None
+    image_target: str | None = Field(
+        default=None,
+        description='"postgres 14.18-bullseye brings 14.18", "tags not checked", …',
+    )
 
 
 # D-66: image platforms are their own kind in reports; "platform" excludes them.
@@ -522,6 +529,10 @@ class ExposureVersion(StrictModel):
     name: str = Field(description='Product and version line, e.g. "PostgreSQL 9.0".')
     support_ends_band: SupportEndsBand
     support_end_date: date | None
+    text: str = Field(
+        description='The hover sentence: "PostgreSQL 9.0 ended 2015-10-08", "Debian 11 in '
+        'postgres:14.3-bullseye ended 2026-08-31", "nginx 1.20, no date".'
+    )
 
 
 class ExposureHost(StrictModel):

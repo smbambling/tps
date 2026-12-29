@@ -261,9 +261,11 @@ def chip_label(f: Finding) -> str:
 
 
 def finding_sentence(f: Finding) -> str:
-    """D-46 wording: "Prometheus 3.9.1: Support ended (2026-02-17) on PROM1 IAD"."""
+    """D-46 wording: "Prometheus 3.9.1: Support ended (2026-02-17) on PROM1 IAD"; inside an
+    image (M52) it names the image: "Debian 11 in postgres:14.3-bullseye: Support ended …"."""
     version = f" {_shown_version(f.recorded_version)}" if f.recorded_version else ""
-    text = f"{f.product_display_name}{version}: {label(f.code)}"
+    image = f" in {f.image_reference}" if f.image_reference else ""
+    text = f"{f.product_display_name}{version}{image}: {label(f.code)}"
     if f.support_end_date:
         text += f" ({f.support_end_date.isoformat()})"
     names = f.instance_names or f.instance_ids
@@ -277,7 +279,11 @@ def finding_sentence(f: Finding) -> str:
 
 
 def upgrade_target(f: Finding) -> str:
-    """D-54: what to upgrade to, for Where to focus's Support hover ("upgrade to 15.20")."""
+    """D-54: what to upgrade to, for Where to focus's Support hover ("upgrade to 15.20").
+    Inside an image (M52, D-72) the target is the image: "postgres 14.18-bullseye brings
+    14.18", never the product on its own."""
+    if f.image_reference is not None:
+        return f.image_target or "tags not checked"
     if not f.update_to:
         return "no newer release known"
     to = _shown_version(f.update_to)
