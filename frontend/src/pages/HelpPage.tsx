@@ -240,7 +240,9 @@ function BaseImages() {
       </p>
       <p>
         The image is what gets upgraded, so its tag is its version. On Refresh evidence TPS asks Docker Hub or Quay for
-        the tags in each tag line in use; nothing is pulled and no login is used. postgres 15.20-trixie → 15.21-trixie
+        the tags in each tag line in use, and any other public registry, such as ghcr.io, registry.k8s.io or
+        public.ecr.aws, through the standard registry API; nothing is pulled and no login is used. Most registries
+        give no push dates, so the hover then says No push date known. postgres 15.20-trixie → 15.21-trixie
         (19.0-trixie) means 15.21-trixie is the newest tag in the 15 line and 19.0-trixie the newest line, information
         only. The distro never changes: a -trixie tag compares only with -trixie tags. A suffix the tag names, such as
         -slim, must match; one it doesn't name is ignored, and the plain form is suggested when it exists. A floating
@@ -251,11 +253,12 @@ function BaseImages() {
         A product inside an image with a newer version, such as Debian 13 with 13.8 out, can't be upgraded apart from
         the image, so its row shows only its version, with no arrow: the image row carries the upgrade. Its hover gives
         the newer version and the image's newer tag, if any. It is not counted as an update of its own, so a container
-        counts once. Tags not checked means TPS couldn't compare the tag: a registry it can't query yet, such as
-        ghcr.io, no tags fetched for its line yet, or a floating tag; the hover says which. The image then counts once
+        counts once. Tags not checked means TPS couldn't compare the tag: a registry that needs a login, more tags
+        than TPS reads, no tags fetched for its line yet, or a floating tag; the hover says which. The image then counts once
         in Updates available, unconfirmed, when a product inside it has a newer version.
         Rebuilt means the registry republished the tag since its digest was recorded, usually with distro fixes; it is
-        a note only. A registry that refuses (for example Docker Hub's limit of 180 requests a minute) is listed in the
+        a note only. No longer rebuilt means a Docker official image's tag, such as postgres 14.3-bullseye, is no
+        longer in the official-images list, so it gets no more fixes; also a note only. A registry that refuses (for example Docker Hub's limit of 180 requests a minute) is listed in the
         Refresh evidence results, and the last tags fetched are kept.
       </p>
       <p>

@@ -4,7 +4,8 @@ Provider tests never touch the network.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,7 +20,71 @@ _AH = "https://artifacthub.io/api/v1/packages"
 _ANITYA = "https://release-monitoring.org/api/v2"
 _HUB = "https://hub.docker.com/v2/namespaces/library/repositories/postgres/tags"
 _QUAY = "https://quay.io/api/v1/repository/prometheus/prometheus/tag/?onlyActiveTags=true&limit=100"
-ROUTES: dict[str, str] = {
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """A recorded response with a status or headers. `bearer`: the registry answered 401
+    with this `WWW-Authenticate` challenge until a token was sent (the anonymous flow)."""
+
+    file: str | None = None
+    status: int = 200
+    headers: Mapping[str, str] = field(default_factory=dict[str, str])
+    bearer: str | None = None
+
+
+_GHCR = "https://ghcr.io/v2/dexidp/dex"
+_GHCR_CHALLENGE = (
+    'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:dexidp/dex:pull"'
+)
+_DEX_PAGES = [
+    "n=1000",
+    "last=sha256-a1a6ef1799dac316809ff9601815430631433e18b5aa9aa237ae9fb8518e476a.sig&n=1000",
+    "last=sha256-d54e978dece4343a3854493d2ea353f51ec92f2a048e35202ca1de2137837934&n=1000",
+    "last=sha256-a677c7f1a8d741aa8abc860f72c2aba4b65cbf7968a9a5567c52ac351f18bc5a&n=1000",
+]
+_APP_CHALLENGE = (
+    'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:owner/app:pull"'
+)
+# Recorded 2026-12-29 (M51b). The ghcr.io dex pages keep the Link chain as served; their
+# cosign signature tags (`sha256-….sig`, about 3,300) were trimmed, and pause's manifest map
+# keeps the tagged manifests only.
+REGISTRY_ROUTES: dict[str, str | Recorded] = {
+    **{
+        f"{_GHCR}/tags/list?{q}": Recorded(
+            f"ghcr_dex_tags_p{i + 1}.json",
+            headers=(
+                {"link": f'</v2/dexidp/dex/tags/list?{_DEX_PAGES[i + 1]}>; rel="next"'}
+                if i + 1 < len(_DEX_PAGES)
+                else {}
+            ),
+            bearer=_GHCR_CHALLENGE,
+        )
+        for i, q in enumerate(_DEX_PAGES)
+    },
+    "https://ghcr.io/token?scope=repository%3Adexidp%2Fdex%3Apull&service=ghcr.io": (
+        "ghcr_token.json"
+    ),
+    f"HEAD {_GHCR}/manifests/v2.41.1-alpine": Recorded(
+        headers={
+            "docker-content-digest": (
+                "sha256:bc7cfce7c17f52864e2bb2a4dc1d2f86a41e3019f6d42e81d92a301fad0c8a1d"
+            )
+        },
+        bearer=_GHCR_CHALLENGE,
+    ),
+    # A repository with no public tags: ghcr.io denies the anonymous token (403).
+    "https://ghcr.io/v2/owner/app/tags/list?n=1000": Recorded(bearer=_APP_CHALLENGE),
+    "https://ghcr.io/token?scope=repository%3Aowner%2Fapp%3Apull&service=ghcr.io": Recorded(
+        "ghcr_denied.json", status=403
+    ),
+    "https://registry.k8s.io/v2/pause/tags/list?n=1000": "k8s_pause_tags.json",
+    "https://raw.githubusercontent.com/docker-library/official-images/master/library/postgres": (
+        "official_images_postgres.txt"
+    ),
+}
+
+ROUTES: dict[str, str | Recorded] = {
     "https://endoflife.date/api/v1/products": "endoflife_products.json",
     "https://endoflife.date/api/v1/products/rhel": "endoflife_rhel.json",
     "https://endoflife.date/api/v1/products/kubernetes": "endoflife_kubernetes.json",
@@ -52,20 +117,27 @@ ROUTES: dict[str, str] = {
     f"{_HUB}/15.20-trixie": "dockerhub_postgres_15.20-trixie.json",
     f"{_QUAY}&page=1&filter_tag_name=like%3A-distroless": "quay_prometheus_distroless.json",
     f"{_QUAY}&specificTag=v3.0.0": "quay_prometheus_v3.0.0.json",
+    **REGISTRY_ROUTES,
 }
 
 
-def recorded(routes: dict[str, str] | None = None, *, calls: list[str] | None = None):
+def recorded(routes: Mapping[str, str | Recorded] | None = None, *, calls: list[str] | None = None):
+    """Routes are keyed by URL (`GET`) or `HEAD <url>`."""
     table = ROUTES if routes is None else routes
 
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
+        key = url if request.method == "GET" else f"{request.method} {url}"
         if calls is not None:
-            calls.append(url)
-        name = table.get(url)
-        if name is None:
+            calls.append(key)
+        entry = table.get(key)
+        if entry is None:
             return httpx.Response(404, text="not recorded")
-        return httpx.Response(200, content=(FIXTURES / name).read_bytes())
+        rec = Recorded(entry) if isinstance(entry, str) else entry
+        if rec.bearer and not request.headers.get("authorization", "").startswith("Bearer "):
+            return httpx.Response(401, headers={"www-authenticate": rec.bearer})
+        body = (FIXTURES / rec.file).read_bytes() if rec.file else b""
+        return httpx.Response(rec.status, content=body, headers=dict(rec.headers))
 
     return httpx.MockTransport(handler)
 

@@ -416,6 +416,8 @@ export interface EvaluatedBaseImage {
   tags_not_checked: string | null
   update_unconfirmed: boolean
   rebuilt: boolean
+  /** M51b: the Docker official-images list no longer builds this tag; a note only. */
+  no_longer_rebuilt?: boolean
   currency_note: string | null
 }
 

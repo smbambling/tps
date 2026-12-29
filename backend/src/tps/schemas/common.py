@@ -206,6 +206,7 @@ class EvidenceProvider(StrEnum):
     # D-72: image tags, fetched for image products (never a catalog source).
     DOCKERHUB = "dockerhub"
     QUAY = "quay"
+    REGISTRY = "registry"  # M51b: the standard registry API, for any other public registry
 
 
 class FindingCode(StrEnum):
@@ -332,6 +333,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "kubernetes-fallback": "Kubernetes upstream (fallback)",
         "dockerhub": "Docker Hub",
         "quay": "Quay",
+        "registry": "Registry API",
     },
     VersionProvenance: {
         "manual": "Manual",

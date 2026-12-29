@@ -127,10 +127,17 @@ test('no newer tag yet', async () => {
 })
 
 test('tags not checked names the registry, and the image counts once, unconfirmed', async () => {
-  const base = image({ ...Object.fromEntries(Object.keys(TAGS).map((k) => [k, null])), currency_band: 'gray', rebuilt: false, update_unconfirmed: true, tags_not_checked: "ghcr.io: TPS can't check its tags yet" })
+  const base = image({ ...Object.fromEntries(Object.keys(TAGS).map((k) => [k, null])), currency_band: 'gray', rebuilt: false, update_unconfirmed: true, tags_not_checked: "ghcr.io needs a login to list owner/app's tags" })
   const update = { installation_id: 'pg', product_display_name: 'postgres', recorded_version: '15.20-trixie', update_to: null, update_basis: 'upstream', chart_version: null, newer_line_release: null, unconfirmed: true }
   const { table, ref, content } = await expand(platform(base, debian('tags_not_checked'), [update]))
-  expect(within(ref).getByLabelText(/Tags not checked: ghcr\.io: TPS can't check its tags yet\./)).toHaveTextContent('Tags not checked')
+  expect(within(ref).getByLabelText(/Tags not checked: ghcr\.io needs a login to list owner\/app's tags\./)).toHaveTextContent('Tags not checked')
   expect(within(content).getByLabelText(/check the image for a newer tag/)).toBeInTheDocument()
   expect(within(table).getByRole('button', { name: /1 update for PG-IMAGE: postgres 15\.20-trixie: newer contents, tags not checked/ })).toBeInTheDocument()
+})
+
+test('no longer rebuilt is a note chip beside the tag', async () => {
+  const base = image({ currency_band: 'green', update_to: null, rebuilt: false, no_longer_rebuilt: true, currency_note: 'No newer -trixie tag in the 15 line on Docker Hub' })
+  const { ref } = await expand(platform(base, debian('no_newer_tag'), []))
+  expect(within(ref).getByLabelText(/No longer rebuilt: the Docker official-images list no longer builds this tag/)).toHaveTextContent('No longer rebuilt')
+  expect(ref).not.toHaveTextContent(/Rebuilt(?! )/)
 })

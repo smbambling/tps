@@ -76,7 +76,14 @@ def test_upstream_registry():
     quay = image_tags.upstream("quay.io/prometheus/prometheus")
     assert quay and (quay.registry, quay.name) == ("quay", "Quay")
     ghcr = image_tags.upstream("ghcr.io/owner/app")
-    assert ghcr and ghcr.registry is None and ghcr.name == "ghcr.io"
+    # M51b: every other registry is asked through the standard registry API.
+    assert ghcr and ghcr.registry == "registry" and ghcr.name == "ghcr.io"
+    assert ghcr.official_name is None
+    assert hub.official_name == "postgres"
+    redis = image_tags.upstream("docker.io/bitnami/redis")
+    assert redis and redis.official_name is None
+    alias = image_tags.upstream("index.docker.io/library/postgres")
+    assert alias and alias.registry == "dockerhub"
     assert image_tags.upstream(None) is None
 
 
@@ -170,7 +177,7 @@ def test_image_currency_states():
     )
     ghcr = cur(repo="ghcr.io/owner/app", update=True)
     assert ghcr.band == "gray" and ghcr.update_unconfirmed
-    assert ghcr.tags_not_checked == "ghcr.io: TPS can't check its tags yet"
+    assert ghcr.tags_not_checked == "ghcr.io: no tags fetched yet; run Refresh evidence"
     assert (
         cur(update=True).tags_not_checked == "Docker Hub: no tags fetched yet; run Refresh evidence"
     )
@@ -266,7 +273,7 @@ def test_tags_not_checked_counts_the_image_once_unconfirmed():
     p = pg_snap(pg_image(product_id="app-image", tag="1.4.2-trixie")).platforms[0]
     (b,) = p.base_images
     assert b.currency_band == "gray" and b.update_unconfirmed
-    assert b.tags_not_checked == "ghcr.io: TPS can't check its tags yet"
+    assert b.tags_not_checked == "ghcr.io: no tags fetched yet; run Refresh evidence"
     assert {i.image_update for i in p.installations} == {"tags_not_checked"}
     assert p.update_count == 1 and p.updates[0].unconfirmed and p.updates[0].update_to is None
 
@@ -310,3 +317,60 @@ def test_a_service_counts_a_shared_image_once():
     assert sv.update_count == 1 and [u.installation_id for u in sv.updates] == ["c"]
     for i in sv.instances:
         assert i.update_count == 1
+
+
+# --- M51b: other registries and the official-images list ---
+
+
+def test_a_registry_that_needs_a_login_is_not_checked():
+    login = ev("app", provider="ghcr.io").model_copy(
+        update={"not_checked": "ghcr.io needs a login to list owner/app's tags", "filters": [""]}
+    )
+    c = cur(tag="1.0", repo="ghcr.io/owner/app", evidence=login, update=True)
+    assert c.band == "gray" and c.update_unconfirmed and c.provider == "ghcr.io"
+    assert c.tags_not_checked == "ghcr.io needs a login to list owner/app's tags"
+
+
+def test_no_push_date_known():
+    e = ev("app", "1.0", "1.1", provider="ghcr.io").model_copy(update={"filters": [""]})
+    e = e.model_copy(update={"tags": [t.model_copy(update={"pushed_on": None}) for t in e.tags]})
+    c = cur(tag="1.0", repo="ghcr.io/owner/app", evidence=e)
+    assert c.band == "amber" and c.update_to and c.update_to.name == "1.1"
+    assert c.note == "1.1 is on ghcr.io; No push date known (the registry gives no dates)"
+
+
+def test_no_longer_rebuilt_is_a_note_only():
+    built = ["15.21-trixie", "15-trixie", "trixie"]
+    e = ev("pg", "15.20-trixie", "15.21-trixie").model_copy(update={"official_tags": built})
+    old = cur(evidence=e)
+    assert old.no_longer_rebuilt and old.band == "amber"  # the update is the tag's, as before
+    assert not cur(tag="15.21-trixie", evidence=e).no_longer_rebuilt
+    # A floating tag no longer built still says so; no list read, no note.
+    gone = cur(tag="14-bullseye", evidence=e.model_copy(update={"filters": ["bullseye"]}))
+    assert gone.tags_not_checked and gone.no_longer_rebuilt
+    assert not cur(evidence=ev("pg", "15.20-trixie", "15.21-trixie")).no_longer_rebuilt
+
+
+def test_no_longer_rebuilt_reaches_the_reference_row_and_counts_nothing():
+    e = ev("postgres-image", "15.20-trixie").model_copy(update={"official_tags": ["15.21-trixie"]})
+    p = pg_snap(pg_image(), {"postgres-image": e}).platforms[0]
+    (b,) = p.base_images
+    assert b.no_longer_rebuilt and b.currency_band == "green"
+    plain = pg_snap(pg_image(), {"postgres-image": ev("postgres-image", "15.20-trixie")})
+    q = plain.platforms[0]
+    assert not q.base_images[0].no_longer_rebuilt
+    assert (p.update_count, p.lifecycle_status, p.support_ends_band) == (
+        q.update_count,
+        q.lifecycle_status,
+        q.support_ends_band,
+    )
+
+
+def test_a_full_listing_keeps_versioned_tags_of_the_lines_in_use():
+    def t(name: str):
+        return ImageTag(name=name)
+
+    keep = lambda name: image_tags.kept(t(name), ["alpine"], ["v2.41.1-alpine"])  # noqa: E731
+    assert keep("v2.46.1-alpine") and keep("v2.41.1-alpine")
+    assert not keep("v2.46.1-distroless") and not keep("latest-alpine")
+    assert not keep("sha256-a1a6ef1799dac316809ff9601815430631433e18b5aa9aa237ae9fb8518e476a.sig")

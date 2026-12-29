@@ -40,11 +40,15 @@ export const TOOLTIPS = {
     help: 'base-images',
   },
   tagsNotChecked: {
-    text: "TPS couldn't compare this image's tag with its registry's tags. Its contents' newer versions still count, once, for the image.",
+    text: "TPS couldn't compare this image's tag with its registry's tags (a login needed, too many tags, none fetched yet, or a floating tag). Its contents' newer versions still count, once, for the image.",
     help: 'base-images',
   },
   rebuiltTag: {
     text: 'Rebuilt since your digest was recorded: the registry republished this tag, usually with distro fixes. A note only, never an update.',
+    help: 'base-images',
+  },
+  noLongerRebuilt: {
+    text: "No longer rebuilt: the Docker official-images list no longer builds this tag, so it gets no distro fixes. A note only, never an update or finding.",
     help: 'base-images',
   },
   upgradeImage: {

@@ -519,7 +519,15 @@ function TagsNotChecked({ reason }: { reason: string }) {
 
 /** D-72: the tag was republished since its digest was recorded (a note, never an update). */
 export function RebuiltTag() {
-  const tip = TOOLTIPS.rebuiltTag
+  return <NoteChip tip={TOOLTIPS.rebuiltTag} label="Rebuilt" />
+}
+
+/** M51b: the official-images list no longer builds the tag (a note, never an update). */
+export function NoLongerRebuiltTag() {
+  return <NoteChip tip={TOOLTIPS.noLongerRebuilt} label="No longer rebuilt" />
+}
+
+function NoteChip({ tip, label }: { tip: Tip; label: string }) {
   return (
     <Tooltip>
       <TooltipTrigger
@@ -527,7 +535,7 @@ export function RebuiltTag() {
         className="inline-flex h-5 cursor-help items-center rounded-sm border px-1.5 font-sans text-xs text-text-muted"
         aria-label={tip.text}
       >
-        Rebuilt
+        {label}
       </TooltipTrigger>
       <TooltipContent className="max-w-sm">
         <TipBody text={tip.text} help={tip.help} />

@@ -145,9 +145,11 @@ class EvaluatedBaseImage(StrictModel):
     update_to_pushed_on: date | None = None
     newer_line_tag: str | None = None  # the parentheses: the newest line's newest tag
     newer_line_pushed_on: date | None = None
-    tags_not_checked: str | None = None  # why, for the hover ("ghcr.io: not supported yet")
+    tags_not_checked: str | None = None  # why, for the hover ("ghcr.io needs a login …")
     update_unconfirmed: bool = False  # tags not checked and a content has a newer version
     rebuilt: bool = False  # the tag's current digest differs from the recorded one
+    # M51b: the Docker official-images list no longer builds this tag. A note only.
+    no_longer_rebuilt: bool = False
     currency_note: str | None = None  # plain sentence for the hover
 
 

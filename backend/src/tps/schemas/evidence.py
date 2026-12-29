@@ -55,11 +55,17 @@ class ImageTagsEvidence(StrictModel):
     a later refresh fails). The installed tags are among them, with their current digests."""
 
     product_id: str
-    provider_name: str  # "Docker Hub", "Quay"
+    provider_name: str  # "Docker Hub", "Quay", or the host (`ghcr.io`) for the registry API
     tags: list[ImageTag] = Field(default_factory=list[ImageTag])
     # The name filters queried (`domain/image_tags.query_filter`): a tag line not among
     # them was not fetched, so its tags are not checked rather than "no newer tag".
     filters: list[str] = Field(default_factory=list[str])
+    # M51b: why the tags can't be compared though the registry answered ("needs a login",
+    # more tags than TPS lists): the image's tags are not checked.
+    not_checked: str | None = None
+    # M51b: the tags the Docker official-images list still builds (None: not an official
+    # image, or the list couldn't be read). An installed tag missing is "No longer rebuilt".
+    official_tags: list[str] | None = None
     source_url: str | None = None
     retrieved_at: datetime
 

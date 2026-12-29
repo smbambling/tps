@@ -7,7 +7,7 @@ never matters. Missing or unparseable data → None (Gray).
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from tps.domain import image_tags, policy, versions
@@ -437,6 +437,7 @@ class ImageCurrency:
     tags_not_checked: str | None = None  # why, when the tags could not be compared
     update_unconfirmed: bool = False
     rebuilt: bool = False
+    no_longer_rebuilt: bool = False  # M51b: the official-images list no longer builds it
     note: str | None = None
 
 
@@ -465,10 +466,10 @@ def image_currency(
     up = image_tags.upstream(repository)
     if up is None:
         return unchecked("The catalog product names no image repository")
-    if up.registry is None:
-        return unchecked(image_tags.not_supported(up), provider=up.name)
     if evidence is None:
         return unchecked(f"{up.name}: no tags fetched yet; run Refresh evidence", provider=up.name)
+    if evidence.not_checked:
+        return unchecked(evidence.not_checked, evidence.provider_name, evidence.source_url)
     line_filter = image_tags.query_filter(tag)
     if line_filter not in evidence.filters:
         what = f"-{line_filter} tags" if line_filter else "tags for this line"
@@ -478,12 +479,14 @@ def image_currency(
             evidence.source_url,
         )
     cmp = image_tags.compare(tag, evidence.tags)
+    gone = image_tags.no_longer_rebuilt(tag, evidence.official_tags)
     if not cmp.comparable:
-        return unchecked(
+        floating = unchecked(
             f"{tag} is a floating tag: it names no version to compare",
             evidence.provider_name,
             evidence.source_url,
         )
+        return replace(floating, no_longer_rebuilt=gone)
     parsed = image_tags.parse(tag)
     line = ".".join(str(n) for n in parsed.line)
     kind = f"-{parsed.distro} tag" if parsed.distro else "tag"
@@ -495,7 +498,7 @@ def image_currency(
         return (
             f"{t.name} was pushed to {where} on {t.pushed_on.isoformat()}"
             if t.pushed_on
-            else (f"{t.name} is on {where} (no push date)")
+            else f"{t.name} is on {where}; No push date known (the registry gives no dates)"
         )
 
     lines = [
@@ -511,6 +514,7 @@ def image_currency(
         update_to=cmp.update_to,
         newer_line=cmp.newer_line,
         rebuilt=image_tags.rebuilt(recorded_digest, cmp.installed),
+        no_longer_rebuilt=gone,
         note="\n".join(x for x in lines if x),
     )
 

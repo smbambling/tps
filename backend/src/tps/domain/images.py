@@ -308,6 +308,7 @@ def evaluated_base_images(
                 tags_not_checked=cur.tags_not_checked,
                 update_unconfirmed=cur.update_unconfirmed,
                 rebuilt=cur.rebuilt,
+                no_longer_rebuilt=cur.no_longer_rebuilt,
                 currency_note=cur.note,
             )
         )

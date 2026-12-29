@@ -439,10 +439,13 @@ def image_platform(catalog):
 def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_platform, upstream):
     run = evidence.refresh(db, get_current_user())
     tags = [r for r in run.results if r.kind == "tags"]
-    # Docker Hub only: ghcr.io is not queried (Tags not checked).
+    # M51b: ghcr.io is asked through the registry API; it wants a login, which is stored
+    # as Tags not checked (the source answered, so it is no failure).
     assert [(r.source, r.product_ids, r.ok) for r in tags] == [
-        ("dockerhub:library/postgres", ["postgres-image"], True)
+        ("dockerhub:library/postgres", ["postgres-image"], True),
+        ("registry:ghcr.io/owner/app", ["app-image"], True),
     ]
+    assert tags[1].note and tags[1].note.startswith("ghcr.io needs a login")
     assert _count(db, kind="tags", product_id="postgres-image") == 1
     plat = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
     pg, app = sorted(plat.base_images, key=lambda b: b.installation_id != "pg")
@@ -452,7 +455,8 @@ def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_pla
         pg.tag_provider == "Docker Hub" and pg.tags_url == "https://hub.docker.com/_/postgres/tags"
     )
     assert pg.rebuilt  # the recorded digest is not the tag's current one
-    assert app.tags_not_checked == "ghcr.io: TPS can't check its tags yet"
+    assert not pg.no_longer_rebuilt  # the official-images list still builds 15.20-trixie
+    assert app.tags_not_checked == "ghcr.io needs a login to list owner/app's tags"
 
 
 def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_platform, upstream):
@@ -478,8 +482,8 @@ def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(db, image_platform,
     before = _count(db, kind="tags")
     del upstream[_HUB_P1]  # unrecorded → 404; a 429 is checked below
     run = evidence.refresh(db, get_current_user())
-    (failed,) = [r for r in run.results if r.kind == "tags"]
-    assert not failed.ok and failed.message == "Docker Hub lists no repository library/postgres"
+    (failed,) = [r for r in run.results if r.kind == "tags" and not r.ok]
+    assert failed.message == "Docker Hub lists no repository library/postgres"
     assert _count(db, kind="tags") == before
     pg = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
     assert pg.base_images[0].newer_line_tag == "19.0-trixie"
@@ -495,7 +499,7 @@ def test_a_429_names_docker_hub(db, image_platform, monkeypatch):
         evidence, "make_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(limited))
     )
     run = evidence.refresh(db, get_current_user())
-    (failed,) = [r for r in run.results if r.kind == "tags"]
+    (failed,) = [r for r in run.results if r.source == "dockerhub:library/postgres"]
     assert failed.message.startswith("Docker Hub library/postgres: rate limit reached")
 
 

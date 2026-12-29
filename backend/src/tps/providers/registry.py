@@ -15,6 +15,8 @@ from tps.providers import (
     gitlab,
     helm,
     k3s_rke2,
+    oci,
+    official_images,
     quay,
     rgs,
 )
@@ -110,38 +112,79 @@ async def fetch_chart_images(
     )
 
 
+_TAG_PROVIDERS = {"dockerhub": P.DOCKERHUB, "quay": P.QUAY, "registry": P.REGISTRY}
+
+
 def image_tags_ref(product: SoftwareProductDraft) -> SourceRef | None:
-    """D-72: the registry an image product's tags are fetched from (None: one TPS can't
-    query yet, or no repository). A mirror is never asked: the upstream repository is."""
+    """D-72: the registry an image product's tags are fetched from (None: no repository).
+    A mirror is never asked: the upstream repository is. Docker Hub and Quay are keyed by
+    path, any other registry (M51b) by `host/path`."""
     up = image_tags.upstream(product.image_repository)
-    if up is None or up.registry is None:
+    if up is None:
         return None
-    return SourceRef(P.DOCKERHUB if up.registry == "dockerhub" else P.QUAY, up.path)
+    key = up.path if up.registry != "registry" else f"{up.host}/{up.path}"
+    return SourceRef(_TAG_PROVIDERS[up.registry], key)
 
 
 async def fetch_image_tags(
     http: Http, product: SoftwareProductDraft, ref: SourceRef, in_use: Iterable[str], now: datetime
-) -> ImageTagsEvidence:
-    """One name-filtered query per tag line in use, then each installed tag on its own when
-    a line's query didn't list it (its current digest)."""
-    if ref.provider not in (P.DOCKERHUB, P.QUAY) or not ref.key:
+) -> tuple[ImageTagsEvidence, str | None]:
+    """The image's tags and a note for the refresh results (or None). Docker Hub and Quay:
+    one name-filtered query per tag line in use, then each installed tag on its own when a
+    line's query didn't list it (its current digest). Any other registry (M51b): the whole
+    tag list, kept to the lines in use, and a manifest `HEAD` per installed tag; a login
+    demanded is stored as Tags not checked. A Docker Hub official image also reads the
+    official-images list (No longer rebuilt); failing to read it only drops that note."""
+    if not ref.key or ref.provider not in (P.DOCKERHUB, P.QUAY, P.REGISTRY):
         raise ProviderError(f"{ref} is not an image tag source")
-    mod = dockerhub if ref.provider == P.DOCKERHUB else quay
-    path = ref.key
     installed = sorted(set(in_use))
-    found: dict[str, ImageTag] = {}
     filters = sorted({image_tags.query_filter(t) for t in installed})
-    for name_filter in filters:
-        for t in await mod.tags(http, path, name_filter):
-            found.setdefault(t.name, t)
-    for name in installed:
-        if name not in found and (t := await mod.tag(http, path, name)) is not None:
-            found[name] = t
-    return ImageTagsEvidence(
-        product_id=product.product_id,
-        provider_name=label(ref.provider),
-        tags=list(found.values()),
-        filters=filters,
-        source_url=mod.page_url(path),
-        retrieved_at=now,
+    found: dict[str, ImageTag] = {}
+    not_checked: str | None = None
+    note: str | None = None
+    if ref.provider == P.REGISTRY:
+        host, _, path = ref.key.partition("/")
+        provider_name, source_url = host, oci.page_url(host, path)
+        try:
+            listing, digests = await oci.tagged(http, host, path, installed)
+        except oci.LoginRequired as exc:
+            not_checked = str(exc)
+            note = f"{exc}; TPS uses no credentials, so its tags are not checked."
+        else:
+            for t in listing.tags:
+                if image_tags.kept(t, filters, installed):
+                    d = digests.get(t.name)
+                    found.setdefault(t.name, t.model_copy(update={"digest": d}) if d else t)
+            if listing.truncated:
+                n = oci.PAGE_SIZE * oci.MAX_PAGES
+                not_checked = f"{host} lists more than {n:,} tags; TPS reads at most {n:,}"
+                note = f"{not_checked}, so the newest may be past them: tags not checked."
+    else:
+        mod = dockerhub if ref.provider == P.DOCKERHUB else quay
+        provider_name, source_url = label(ref.provider), mod.page_url(ref.key)
+        for name_filter in filters:
+            for t in await mod.tags(http, ref.key, name_filter):
+                found.setdefault(t.name, t)
+        for name in installed:
+            if name not in found and (t := await mod.tag(http, ref.key, name)) is not None:
+                found[name] = t
+    official: list[str] | None = None
+    up = image_tags.upstream(product.image_repository)
+    if ref.provider == P.DOCKERHUB and up is not None and up.official_name:
+        try:
+            official = await official_images.tags(http, up.official_name)
+        except ProviderError as exc:
+            note = f"{exc}: No longer rebuilt is not shown until it can be read."
+    return (
+        ImageTagsEvidence(
+            product_id=product.product_id,
+            provider_name=provider_name,
+            tags=list(found.values()),
+            filters=filters,
+            not_checked=not_checked,
+            official_tags=official,
+            source_url=source_url,
+            retrieved_at=now,
+        ),
+        note,
     )

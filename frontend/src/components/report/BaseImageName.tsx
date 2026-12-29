@@ -2,7 +2,7 @@ import type { EvaluatedBaseImage } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { imageName } from '@/lib/installations'
 
-import { RebuiltTag, VersionCell } from './badges'
+import { NoLongerRebuiltTag, RebuiltTag, VersionCell } from './badges'
 import { TOOLTIPS } from './tooltips'
 
 /** D-65: a base image reference row's name (`python`; its tag sits in the Version column), a
@@ -21,7 +21,8 @@ export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
 
 /** A reference row's Version cell (D-72): the tag with the newest tag in its line as the
  * arrow (to the registry's tags page), the newest line in grey parentheses, "Tags not checked"
- * when the registry wasn't compared, and "Rebuilt" when the recorded digest is out of date. */
+ * when the registry wasn't compared, "Rebuilt" when the recorded digest is out of date, and
+ * "No longer rebuilt" when the official-images list dropped the tag (M51b). */
 export function ImageTagCell({ image, copy = false }: { image: EvaluatedBaseImage; copy?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5">
@@ -41,6 +42,7 @@ export function ImageTagCell({ image, copy = false }: { image: EvaluatedBaseImag
         }}
       />
       {image.rebuilt && <RebuiltTag />}
+      {image.no_longer_rebuilt && <NoLongerRebuiltTag />}
     </span>
   )
 }

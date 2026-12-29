@@ -28,7 +28,7 @@ class HttpStatusError(ProviderError):
         self.headers = response.headers
 
 
-_Key = tuple[str, tuple[tuple[str, str], ...]]
+_Key = tuple[str, str, tuple[tuple[str, str], ...]]
 
 
 class Http:
@@ -55,12 +55,14 @@ class Http:
             self._host_sems[host] = asyncio.Semaphore(self._per_host)
         return self._host_sems[host]
 
-    async def _fetch(self, url: str, headers: Mapping[str, str]) -> httpx.Response:
+    async def _fetch(self, method: str, url: str, headers: Mapping[str, str]) -> httpx.Response:
         # Per-host slot first, so requests queued for a busy host don't hold global slots.
         async with self._host_sem(url), self._sem:
             for attempt in range(self._retries + 1):
                 try:
-                    resp = await self.client.get(url, headers=dict(headers), follow_redirects=True)
+                    resp = await self.client.request(
+                        method, url, headers=dict(headers), follow_redirects=True
+                    )
                     break
                 except RETRYABLE as exc:
                     if attempt < self._retries:
@@ -76,9 +78,18 @@ class Http:
         return resp
 
     async def get(self, url: str, headers: Mapping[str, str] | None = None) -> httpx.Response:
-        key = (url, tuple(sorted((headers or {}).items())))
+        return await self._cached("GET", url, headers)
+
+    async def head(self, url: str, headers: Mapping[str, str] | None = None) -> httpx.Response:
+        """A `HEAD` (a registry manifest's digest without pulling it, D-72)."""
+        return await self._cached("HEAD", url, headers)
+
+    async def _cached(
+        self, method: str, url: str, headers: Mapping[str, str] | None
+    ) -> httpx.Response:
+        key = (method, url, tuple(sorted((headers or {}).items())))
         if key not in self._cache:
-            self._cache[key] = asyncio.ensure_future(self._fetch(url, headers or {}))
+            self._cache[key] = asyncio.ensure_future(self._fetch(method, url, headers or {}))
         return await self._cache[key]
 
     async def json(self, url: str, headers: Mapping[str, str] | None = None) -> Any:

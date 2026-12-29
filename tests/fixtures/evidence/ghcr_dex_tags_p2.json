@@ -1,0 +1,20 @@
+{
+ "name": "dexidp/dex",
+ "tags": [
+  "v2.42.0",
+  "v2.42.0-alpine",
+  "v2.42.0-distroless",
+  "v2.42.1-distroless",
+  "v2.42.1",
+  "v2.42.1-alpine",
+  "v2.43.0-distroless",
+  "v2.43.0",
+  "v2.43.0-alpine",
+  "v2.43.1",
+  "v2.43.1-alpine",
+  "v2.43.1-distroless",
+  "v2.44.0",
+  "v2.44.0-alpine",
+  "v2.44.0-distroless"
+ ]
+}

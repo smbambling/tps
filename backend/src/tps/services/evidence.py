@@ -161,9 +161,8 @@ async def _fetch_job(http: Http, job: Job, now: datetime) -> Outcome:
         if job.kind == "chart":
             return await _chart_job(http, job, now)
         if job.kind == "tags":
-            return Outcome(
-                job, [await registry.fetch_image_tags(http, job.product, job.ref, job.tags, now)]
-            )
+            found, note = await registry.fetch_image_tags(http, job.product, job.ref, job.tags, now)
+            return Outcome(job, [found], note=note)
         if job.kind == "lifecycle":
             items = list(await registry.fetch_lifecycle(http, job.product.product_id, job.ref, now))
         else:

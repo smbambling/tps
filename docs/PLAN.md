@@ -556,11 +556,11 @@ Planned 2026-12-29 (the optional milestone's second half; the user split the oth
 
 ## M51b: Tags from other registries and the official-images list (D-72)
 Planned 2026-12-29 (split from M51 by the user). Depends on M51.
-- [ ] Provider: the standard registry API (`/v2/<name>/tags/list` with the anonymous token flow, `Link` paging capped; a manifest `HEAD` for the digest) for public registries other than Docker Hub and Quay; a login demanded → Tags not checked ("needs a login"). Tests with recorded responses
-- [ ] Provider: the Docker official-images list (`library/<name>` from `docker-library/official-images`) for Docker Hub official images; the installed tag missing from it → "No longer rebuilt" (a note only). Tests
-- [ ] Domain and frontend: "No push date known" where a registry gives no dates; the No longer rebuilt note on reference rows. Tests
-- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440
+- [x] Provider: the standard registry API (`/v2/<name>/tags/list` with the anonymous token flow, `Link` paging capped; a manifest `HEAD` for the digest) for public registries other than Docker Hub and Quay; a login demanded → Tags not checked ("needs a login"). Tests with recorded responses (built: `providers/oci.py`, `Http.head`, source `registry:<host>/<path>`; 20 pages of 1,000, more → Tags not checked; Artifact Registry's upload dates and digests used; recorded 2026-12-29 from ghcr.io `dexidp/dex` (4 pages, signature tags trimmed) and `registry.k8s.io/pause`; checked live against ghcr.io, registry.k8s.io, public.ecr.aws and mcr.microsoft.com)
+- [x] Provider: the Docker official-images list (`library/<name>` from `docker-library/official-images`) for Docker Hub official images; the installed tag missing from it → "No longer rebuilt" (a note only). Tests (built: `providers/official_images.py`, `ImageTagsEvidence.official_tags`; an unreadable list drops only the note; recorded `library/postgres`)
+- [x] Domain and frontend: "No push date known" where a registry gives no dates; the No longer rebuilt note on reference rows. Tests (built: `image_tags.kept`, `no_longer_rebuilt`, `Upstream.official_name`; `EvaluatedBaseImage.no_longer_rebuilt`; `NoLongerRebuiltTag` beside Rebuilt in `ImageTagCell`)
+- [x] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (not run: no browser tools in the build session; local data after Refresh evidence has IRRd's `postgres:14.3-bullseye` → `14.18-bullseye (17.5-bullseye)` with No longer rebuilt, checked through the API)
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

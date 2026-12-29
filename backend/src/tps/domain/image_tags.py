@@ -21,7 +21,7 @@ from tps.domain.image_contents import DEBIAN_CODENAMES, UBUNTU_CODENAMES
 from tps.schemas.evidence import ImageTag
 from tps.schemas.inventory import Platform, Service
 
-Registry = Literal["dockerhub", "quay"]
+Registry = Literal["dockerhub", "quay", "registry"]
 
 _VERSION = re.compile(r"^[vV]?(\d+(?:\.\d+)*)$")
 _PRERELEASE = re.compile(r"^(?:\d+(?:\.\d+)*)?(?:a|b|alpha|beta|rc|dev|pre|preview)\.?\d*$")
@@ -32,7 +32,13 @@ _DISTRO = re.compile(
 _DISTRO_NAMES = frozenset(
     {*DEBIAN_CODENAMES, *UBUNTU_CODENAMES, "sid", "alpine", "distroless", "chainguard", "wolfi"}
 )
-_REGISTRIES: dict[str, Registry] = {"docker.io": "dockerhub", "quay.io": "quay"}
+_REGISTRIES: dict[str, Registry] = {
+    "docker.io": "dockerhub",
+    "index.docker.io": "dockerhub",
+    "registry-1.docker.io": "dockerhub",
+    "registry.hub.docker.com": "dockerhub",
+    "quay.io": "quay",
+}
 _NAMES: dict[Registry, str] = {"dockerhub": "Docker Hub", "quay": "Quay"}
 
 
@@ -96,11 +102,20 @@ def query_filter(tag: str) -> str:
 class Upstream:
     host: str  # `docker.io`
     path: str  # `library/postgres`
-    registry: Registry | None  # None: TPS can't query it yet
+    registry: Registry  # Docker Hub's or Quay's API, else the standard registry API (M51b)
 
     @property
     def name(self) -> str:
-        return _NAMES[self.registry] if self.registry else self.host
+        return _NAMES.get(self.registry, self.host)
+
+    @property
+    def official_name(self) -> str | None:
+        """A Docker Hub official image's name (`library/postgres` → `postgres`), whose
+        still-built tags the official-images list names."""
+        ns, _, name = self.path.partition("/")
+        if self.registry != "dockerhub" or ns != "library" or not name or "/" in name:
+            return None
+        return name
 
 
 def upstream(repository: str | None) -> Upstream | None:
@@ -110,11 +125,9 @@ def upstream(repository: str | None) -> Upstream | None:
         return None
     host, _, path = repository.strip().strip("/").partition("/")
     host = host.lower()
-    return Upstream(host, path, _REGISTRIES.get(host))
-
-
-def not_supported(up: Upstream) -> str:
-    return f"{up.host}: TPS can't check its tags yet"
+    if not host or not path:
+        return None
+    return Upstream(host, path, _REGISTRIES.get(host, "registry"))
 
 
 # --- Comparison ---
@@ -174,6 +187,21 @@ def compare(installed_tag: str, tags: Iterable[ImageTag]) -> TagComparison:
         newer_line=newest if newest is not None and newest is not update_to else None,
         installed=current,
     )
+
+
+def no_longer_rebuilt(tag: str, official_tags: Iterable[str] | None) -> bool:
+    """The official-images list no longer builds this tag (M51b): a note, never a finding."""
+    return official_tags is not None and tag.strip() not in set(official_tags)
+
+
+def kept(tag: ImageTag, filters: Iterable[str], installed: Iterable[str]) -> bool:
+    """Whether a tag from a full listing (the registry API filters nothing) is kept as
+    evidence: an installed tag, or one that names a version and matches a line's filter
+    (as Docker Hub's and Quay's own name filters would). Signatures and floating tags go."""
+    if tag.name in set(installed):
+        return True
+    p = parse(tag.name)
+    return p.numbers is not None and any(f in tag.name for f in filters)
 
 
 def rebuilt(recorded_digest: str | None, installed: ImageTag | None) -> bool:
