@@ -536,6 +536,32 @@ Requested 2026-12-29 (the optional "Base image contents from the tag", D-65 late
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page (`#base-images`), terms, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md`; DECISIONS D-70
 - [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 on IRRd's `postgres:15.20-trixie` (one inside, one new; Debian ticked and added, its badge beside Version, the pin hint gone; the tag changed to `16.4-slim`: a differing version, Add ticked disabled), the same dev data before and after. REVISE, fixed: the tag's no-distro note repeated the pin hint (dropped), and Add ticked looked enabled with nothing ticked (now disabled). PASS after: no page or box scrolls sideways at 768, 1024 or 1440. Still open: at 768 the contents table's Product select was already narrow ("Postgr…") and the badge narrows it a little more; the not-in-catalog line was checked by tests only (no golang product in dev data)
 
+## M50: Base images from a Dockerfile (D-71)
+Requested 2026-12-29 (the optional "Dockerfile reading and registry tags", first half; the user split it: registry tags are M51). Image platforms only. No migration, no new stored data.
+- [x] Domain (pure): `domain/dockerfile.py` reads FROM lines after parser directives, comments, continuations and heredoc bodies; global ARG defaults (the `${X:-w}` forms; an ARG with no default leaves the line unread); stage names; scratch and earlier-stage FROMs add no image; the root image of the last stage is final, the rest build (a scratch final gets a note); untagged reads as `latest` with a note; matched to catalog images by repository, then by name through a mirror, and to the draft by stage name, else image and role (new, inside, differs, not in the catalog). Unit tests
+- [x] API: `POST /images/dockerfile` (read-only, 256 KB, 422 above); endpoint tests
+- [x] Editor: Read a Dockerfile… beside Add base image (platform variant only): file picker and text box, Read, a fixed-column table with a checkbox per new or differing reference, Add ticked (new rows, or the differing row updated with its contents kept), a final-stage clash note, "Add it" links to `/catalog/new?type=image&image=…` (the Catalog prefills the repository). Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY, help page (`#base-images`), `.claude/rules/ui-design-system.md`; DECISIONS D-71 (and D-72 planned)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a multi-stage Dockerfile with ARG defaults and `--platform`: python final differing from the draft's `3.12.16-slim`, golang not in the catalog, `FROM base`; after Add ticked the tag, stage name and Suggested from the tag updated), the same dev data before and after. REVISE, fixed: at 768 the Image column cut `python:3.12.16-slim…` (Stage and Role narrowed). PASS after: no page or dialog scrolls sideways at 768, 1024 or 1440. Still open: the local database lacked the seed's image platforms (not restored, to keep local edits), so a stand-in image platform was served to the browser; keyboard path checked by tests only
+
+## M51: Newer tags from Docker Hub and Quay (D-72)
+Planned 2026-12-29 (the optional milestone's second half; the user split the other registries off as M51b). Depends on M50. The image is the upgrade unit (user): a newer tag is the image row's version currency, counted in Updates available; contents point to the image instead of counting their own updates. Never a support finding, band or lifecycle rule.
+- [x] Plan: tag comparison (distro fixed, same line and newest line, unnamed suffixes ignored), the rebuilt-digest note, Tags not checked, failures in the refresh results (D-72, user, 2026-12-29)
+- [ ] Providers: `providers/dockerhub.py`, `providers/quay.py` (anonymous, name-filtered tag queries, push dates and digests, paging capped; 429 → a refresh failure naming the registry). Tests with recorded responses
+- [ ] Domain (pure): a tag's version, distro and suffixes; the newest tag in the line and the newest line among fetched tags (suffix rule, floating tags compare nothing); the image row's currency (`domain/currency.py`); the rebuilt-digest note; contents' updates marked as coming with the image and left out of update counts; Tags not checked with the image counted once as unconfirmed. Unit tests (no double count across an image and its contents, support ends unchanged, `-slim` ignored and required, another distro never suggested)
+- [ ] Evidence: run on Refresh evidence for each image product's tag lines in use; stored as release evidence for the image product with the installed tag's digest (Alembic autogenerate migration only if a column is needed); snapshot rows carry the newest tags and the note
+- [ ] Frontend: the image row's Version indicator (`15.20-trixie → 15.21-trixie (19.0-trixie)`, link and copy button on record pages and expanded rows; the push date in its hover), "Rebuilt since your digest was recorded", "Tags not checked" with its hover, the content rows' "Upgrade the image" / "No newer tag yet" / "Comes with the image; check the image for a newer tag" in place of their own indicator, the base image's Software row; Updates available and Upgrades due counts from the backend. Tests
+- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440
+
+## M51b: Tags from other registries and the official-images list (D-72)
+Planned 2026-12-29 (split from M51 by the user). Depends on M51.
+- [ ] Provider: the standard registry API (`/v2/<name>/tags/list` with the anonymous token flow, `Link` paging capped; a manifest `HEAD` for the digest) for public registries other than Docker Hub and Quay; a login demanded → Tags not checked ("needs a login"). Tests with recorded responses
+- [ ] Provider: the Docker official-images list (`library/<name>` from `docker-library/official-images`) for Docker Hub official images; the installed tag missing from it → "No longer rebuilt" (a note only). Tests
+- [ ] Domain and frontend: "No push date known" where a registry gives no dates; the No longer rebuilt note on reference rows. Tests
+- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
@@ -553,5 +579,6 @@ Deferred after M29: start only after TPS has been used with real data and the M2
 
 
 ### Dockerfile reading and registry tags (D-65, later)
-- [ ] Read a pasted or uploaded Dockerfile's `FROM` lines, stage names and `ARG` defaults (no build, no pull), listing each reference to tick
-- [ ] A Docker Hub / Quay release source: newer tags in the same line and variant (check their APIs and rate limits first)
+Started 2026-12-29 and split by the user: Dockerfile reading is M50 (D-71), registry tags M51 (Docker Hub, Quay) and M51b (other registries, the official-images list) (D-72).
+- [x] Read a pasted or uploaded Dockerfile's `FROM` lines, stage names and `ARG` defaults (no build, no pull), listing each reference to tick (M50)
+- [x] A Docker Hub / Quay release source: newer tags in the same line and variant (APIs and rate limits checked 2026-12-29, D-72; scheduled as M51 and M51b)

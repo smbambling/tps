@@ -1,14 +1,15 @@
-import { PlusIcon, Trash2Icon } from 'lucide-react'
-import { useId } from 'react'
+import { FileCodeIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { useId, useState } from 'react'
 
 import { useLabels, useProducts } from '@/api/queries'
-import type { BaseImageRef, BaseImageRole, SoftwareInstallation } from '@/api/types'
+import type { BaseImageRef, BaseImageRole, DockerfileReference, SoftwareInstallation } from '@/api/types'
 import { Advanced } from '@/components/page/Advanced'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
+import { DockerfileDialog } from './DockerfileDialog'
 import { ImageTagSuggestions } from './ImageTagSuggestions'
 import { freeId, isDefaultId, newInstallation, splitImage } from './installation'
 import { InstallationsEditor } from './InstallationsEditor'
@@ -87,6 +88,41 @@ export function BaseImagesEditor({
       base_image: { tag: '', registry: null, digest: null, role, stage_name: null },
     }
     onChange(join([...refs, ref], contents, tools))
+  }
+
+  // D-71: base images ticked in the Dockerfile dialog; a differing one updates its draft row.
+  const [reading, setReading] = useState(false)
+  const draftRefs = refs.map((r) => ({
+    installation_id: r.installation_id,
+    product_id: r.product_id,
+    tag: r.base_image?.tag ?? '',
+    role: r.base_image?.role ?? 'final',
+    stage_name: r.base_image?.stage_name ?? null,
+  }))
+  const otherFinal = (picked: DockerfileReference[]) =>
+    picked.some((p) => p.role === 'final') &&
+    refs.some(
+      (r) => r.base_image?.role === 'final' && !picked.some((p) => p.existing_installation_id === r.installation_id),
+    )
+  const fromDockerfile = (picked: DockerfileReference[]) => {
+    const taken = [...ids]
+    const ref = (p: DockerfileReference): BaseImageRef => ({
+      tag: p.tag ?? '',
+      registry: p.registry,
+      digest: p.digest,
+      role: p.role ?? 'build',
+      stage_name: p.stage_name,
+    })
+    let next = refs.map((r) => {
+      const p = picked.find((x) => x.state === 'differs' && x.existing_installation_id === r.installation_id)
+      return p ? { ...r, product_id: p.product_id as string, base_image: ref(p) } : r
+    })
+    for (const p of picked.filter((x) => x.state === 'new')) {
+      const row = { ...newInstallation(p.product_id as string, taken), base_image: ref(p) }
+      taken.push(row.installation_id)
+      next = [...next, row]
+    }
+    onChange(join(next, contents, tools))
   }
 
   return (
@@ -278,6 +314,11 @@ export function BaseImagesEditor({
         <Button size="sm" variant="outline" onClick={add}>
           <PlusIcon /> Add {nounLower}
         </Button>
+        {!service && (
+          <Button size="sm" variant="outline" onClick={() => setReading(true)}>
+            <FileCodeIcon /> Read a Dockerfile…
+          </Button>
+        )}
         <a href="/catalog/new?type=image" target="_blank" rel="noreferrer" className="text-sm underline">
           New container image in the Catalog
         </a>
@@ -287,6 +328,15 @@ export function BaseImagesEditor({
           </span>
         )}
       </div>
+      {!service && (
+        <DockerfileDialog
+          open={reading}
+          onOpenChange={setReading}
+          draft={draftRefs}
+          hasOtherFinal={otherFinal}
+          onAdd={fromDockerfile}
+        />
+      )}
     </section>
   )
 }

@@ -261,6 +261,12 @@ function BaseImages() {
         the version makes it entered by hand. If the tag later changes, saving asks you to check the contents read from
         the old tag. A suggestion whose product is not in the catalog links to adding it there.
       </p>
+      <p>
+        On an image platform, Read a Dockerfile takes a pasted or uploaded Dockerfile and lists each FROM line as a base
+        image to tick: its tag after the ARG defaults, its stage name, and its role. The image the last stage is built
+        on is the final stage; every other image is a build stage. FROM scratch and FROM an earlier stage add no image.
+        Nothing is built or pulled and the text is not kept. An image not in the catalog links to adding it there.
+      </p>
     </Section>
   )
 }

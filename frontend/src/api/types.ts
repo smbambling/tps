@@ -1507,6 +1507,38 @@ export interface ImageContentsProposal {
   notes: string[]
 }
 
+/** D-71: one FROM line of a Dockerfile as a base image to tick (backend `domain/dockerfile.py`). */
+export interface DockerfileReference {
+  line: number
+  written: string
+  stage_index: number
+  stage_name: string | null
+  kind: 'image' | 'scratch' | 'stage' | 'unresolved'
+  reference: string | null
+  repository: string | null
+  pull_name: string | null
+  tag: string | null
+  digest: string | null
+  registry: string | null
+  role: BaseImageRole | null
+  product_id: string | null
+  product_name: string | null
+  state: 'new' | 'inside' | 'differs' | 'not_in_catalog' | 'no_image'
+  existing_installation_id: string | null
+  existing_tag: string | null
+  note: string | null
+}
+
+export interface DockerfileRead {
+  references: DockerfileReference[]
+  notes: string[]
+}
+
+export interface DockerfileRequest {
+  text: string
+  base_images: { installation_id: string; product_id: string; tag: string; role: BaseImageRole; stage_name: string | null }[]
+}
+
 export interface ImageContentsRequest {
   product_id: string
   tag: string

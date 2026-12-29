@@ -4,7 +4,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from tps.db.session import get_session
-from tps.schemas.images import ImageContentsProposal, ImageContentsRequest
+from tps.schemas.images import (
+    DockerfileRead,
+    DockerfileRequest,
+    ImageContentsProposal,
+    ImageContentsRequest,
+)
 from tps.services import images
 
 router = APIRouter(prefix="/images", tags=["images"])
@@ -16,3 +21,10 @@ def contents(req: ImageContentsRequest, session: SessionDep) -> ImageContentsPro
     """Read-only (D-70): what a known base image's tag says is inside it, each a
     suggestion the user ticks; unknown repositories propose nothing."""
     return images.propose(session, req)
+
+
+@router.post("/dockerfile", response_model=DockerfileRead)
+def read_dockerfile(req: DockerfileRequest, session: SessionDep) -> DockerfileRead:
+    """Read-only (D-71): each FROM line of a pasted or uploaded Dockerfile as a base image
+    reference to tick. Nothing is built or pulled, and the text is not kept."""
+    return images.read_dockerfile(session, req)

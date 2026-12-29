@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from tps.schemas.common import StrictModel
+from tps.schemas.common import BaseImageRole, StrictModel
 
 
 class ContentInside(StrictModel):
@@ -45,4 +45,52 @@ class ImageContentsProposal(StrictModel):
     tag: str
     known: bool  # a repository whose tags TPS reads; unknown ones propose nothing
     proposals: list[ContentProposal] = Field(default_factory=list[ContentProposal])
+    notes: list[str] = Field(default_factory=list[str])
+
+
+class DraftBaseImage(StrictModel):
+    """D-71: one base image already in the unsaved draft."""
+
+    installation_id: str
+    product_id: str
+    tag: str = ""
+    role: BaseImageRole = BaseImageRole.FINAL
+    stage_name: str | None = None
+
+
+class DockerfileRequest(StrictModel):
+    text: str = Field(max_length=262144)  # 256 KB
+    base_images: list[DraftBaseImage] = Field(default_factory=list[DraftBaseImage])
+
+
+DockerfileKind = Literal["image", "scratch", "stage", "unresolved"]
+# new: tick to add; inside: already in the draft; differs: in the draft with another image,
+# tag or role (ticking updates it); not_in_catalog: add the image on the Catalog page first;
+# no_image: scratch, an earlier stage or a line TPS can't read.
+DockerfileState = Literal["new", "inside", "differs", "not_in_catalog", "no_image"]
+
+
+class DockerfileReference(StrictModel):
+    line: int
+    written: str  # the FROM instruction as written
+    stage_index: int
+    stage_name: str | None
+    kind: DockerfileKind
+    reference: str | None  # `python:3.12.16-slim-bookworm` after ARG defaults
+    repository: str | None  # `docker.io/library/python`
+    pull_name: str | None  # `python`, for the Catalog link
+    tag: str | None
+    digest: str | None
+    registry: str | None  # a mirror the reference goes through (`harbor.example.com/library`)
+    role: BaseImageRole | None
+    product_id: str | None
+    product_name: str | None
+    state: DockerfileState
+    existing_installation_id: str | None = None
+    existing_tag: str | None = None
+    note: str | None = None
+
+
+class DockerfileRead(StrictModel):
+    references: list[DockerfileReference] = Field(default_factory=list[DockerfileReference])
     notes: list[str] = Field(default_factory=list[str])

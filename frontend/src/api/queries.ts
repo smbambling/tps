@@ -26,6 +26,8 @@ import type {
   HelmAdoptResult,
   HelmDiscovery,
   ImageContentsProposal,
+  DockerfileRead,
+  DockerfileRequest,
   ImageContentsRequest,
   ChartRead,
   EnvironmentReplace,
@@ -379,6 +381,10 @@ export const addChartComponent = (body: ChartTarget & { product_id: string; vers
   api<HelmAdoptResult>('/helm/add-component', { method: 'POST', body })
 export const adoptChart = (body: HelmAdoptRequest) =>
   api<HelmAdoptResult>('/helm/adopt', { method: 'POST', body })
+
+/** D-71: the base images a pasted or uploaded Dockerfile names (read-only). */
+export const readDockerfile = (body: DockerfileRequest) =>
+  api<DockerfileRead>('/images/dockerfile', { method: 'POST', body })
 
 /** D-70: what a known base image's tag says is inside it (read-only). */
 export const useImageContents = (body: ImageContentsRequest) =>

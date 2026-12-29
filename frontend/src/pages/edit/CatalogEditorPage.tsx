@@ -147,6 +147,10 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     ...BLANK,
     ...(params.get('type') === 'image' ? { package_type: 'image' as const } : {}),
     ...(params.get('name') ? { display_name: params.get('name') as string } : {}),
+    // D-71: the Dockerfile dialog's "Add it" opens `/catalog/new?type=image&image=python`.
+    ...(params.get('type') === 'image' && params.get('image')
+      ? { image_repository: params.get('image') as string, display_name: params.get('name') ?? (params.get('image') as string).split('/').pop() ?? '' }
+      : {}),
   }))
   const initial = product ? (stripMeta(product) as SoftwareProductDraft) : blank
   const base = product?.meta.revision ?? 0
