@@ -11,6 +11,7 @@ from functools import partial
 from typing import Any
 
 from tps.domain import (
+    build_upgrades,
     builds,
     chart_upgrade,
     currency,
@@ -382,10 +383,11 @@ def update_items(
             )
         )
     for b in base_images:
-        item = images.update_item(b)
-        if item is not None and b.installation_id not in seen:
-            seen.add(b.installation_id)
-            out.append(item)
+        # M55: a custom build's base counts once on its own (`build_upgrades`).
+        for item in (images.update_item(b), build_upgrades.base_update_item(b)):
+            if item is not None and item.installation_id not in seen:
+                seen.add(item.installation_id)
+                out.append(item)
     return out
 
 
@@ -468,7 +470,65 @@ class _Ctx:
             repositories={pid: prod.image_repository for pid, prod in self.by_id.items()},
             image_tags=self.evidence.image_tags,
             sources=self.builds.sources,
+            catalog=self.builds,
         )
+
+    def build_bases(
+        self, rows: Sequence[EvaluatedBaseImage], evaluated: Sequence[EvaluatedInstallation]
+    ) -> list[EvaluatedBaseImage]:
+        """M55: each custom build's base, with its own currency (`build_upgrades`)."""
+        out: list[EvaluatedBaseImage] = []
+        for b in rows:
+            if b.build and b.image_source == ImageSource.CUSTOM:
+                inside = [e for e in evaluated if e.image_installation_id == b.installation_id]
+                base = build_upgrades.build_base(
+                    b,
+                    inside,
+                    self.builds,
+                    names=self.image_names,
+                    repositories={pid: prod.image_repository for pid, prod in self.by_id.items()},
+                    tags=self.evidence.image_tags,
+                )
+                b = b.model_copy(update={"base": base})
+            out.append(b)
+        return out
+
+    def build_targets(
+        self,
+        installations: Sequence[EvaluatedInstallation],
+        rows: Sequence[EvaluatedBaseImage],
+        items: Sequence[SoftwareInstallation],
+    ) -> list[EvaluatedInstallation]:
+        """M55 (D-73): a finding inside a custom build gets its target from the image's newer
+        builds, then its own layer: the team's software its own release, the base's contents
+        a rebuild on the base's newer tag or build."""
+        by_ref = {
+            b.installation_id: b for b in rows if b.build and b.image_source == ImageSource.CUSTOM
+        }
+        phases = {x.installation_id: x.recorded_lifecycle_phase for x in items}
+        out: list[EvaluatedInstallation] = []
+        for e in installations:
+            b = by_ref.get(e.image_installation_id or "")
+            if b is None or policy.finding_code(e.support_ends_band, e.lifecycle_status) is None:
+                out.append(e)
+                continue
+            base = b.base
+            target = build_upgrades.target(
+                e,
+                b,
+                self.builds,
+                names=self.image_names,
+                clears=partial(self.clears, e, phase=phases.get(e.installation_id)),
+                base_named=partial(
+                    self.tag_version,
+                    self.by_id[base.product_id].image_repository
+                    if base and base.product_id in self.by_id
+                    else None,
+                    product_id=e.product_id,
+                ),
+            )
+            out.append(e.model_copy(update={"image_target": target}))
+        return out
 
     def tag_version(self, repository: str | None, tag: str, product_id: str) -> str | None:
         """The version of `product_id` a known image's tag names (D-70: `14.18-bullseye`
@@ -754,16 +814,18 @@ def evaluate_service(
                     helm.service_charts(s),
                 )
             )
-        base_images = ctx.base_images(refs, installations)
-        installations = images.mark_contents(installations, base_images)
-        installations = ctx.image_targets(installations, base_images, items)
         installations = ctx.build_origins(installations, built)
         base_images = [
             b.model_copy(update={"build": True})
             if service_builds.is_build_row(b.installation_id)
             else b
-            for b in base_images
+            for b in ctx.base_images(refs, installations)
         ]
+        base_images = ctx.build_bases(base_images, installations)
+        installations = images.mark_contents(installations, base_images)
+        installations = build_upgrades.mark(installations, base_images, ctx.builds)
+        installations = ctx.image_targets(installations, base_images, items)
+        installations = ctx.build_targets(installations, base_images, items)
         instances.append(
             EvaluatedInstance(
                 instance_id=i.instance_id,

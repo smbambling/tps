@@ -60,6 +60,9 @@ class UpdateItem(StrictModel):
     # D-72: an image's contents have newer versions but its tags were not checked: the
     # image counts once, with no tag to name (`update_to` None).
     unconfirmed: bool = False
+    # D-73 (M55): a custom build's base with a newer tag or build: the image to rebuild on it
+    # (`arin-irrd4`), so the line reads "python 3.12.16-slim → 3.12.17-slim, rebuild arin-irrd4".
+    rebuild_of: str | None = None
 
 
 class EvaluatedInstallation(StrictModel):
@@ -121,7 +124,41 @@ class EvaluatedInstallation(StrictModel):
     # the build, and the build that records it (`python:3.12.16-slim`).
     build_origin: Literal["base", "added"] | None = None
     from_build: str | None = None
+    # M55: `image_update` comes through the build's base (its newer tag or build), not the
+    # image's newer build.
+    through_base: bool = False
     sort_key: SortKey
+
+
+class BuildBase(StrictModel):
+    """D-73 (M55): the base build under a custom build an instance runs, with its own
+    currency: an external base's registry tags (D-72), a custom base's newer builds in the
+    catalog. The build's contents from the base upgrade through it ("rebuild arin-irrd4 on
+    python 3.12.17-slim"); counted once, and not at all when the image's newer build already
+    runs that base (`comes_with`)."""
+
+    installation_id: str  # `<the build's reference row>#base`
+    product_id: str
+    image_name: str  # `python`
+    reference: str  # `python:3.12.16-slim`
+    tag: str
+    image_source: ImageSource
+    lifecycle_status: LifecycleStatus  # the contents from the base, most urgent
+    support_ends_band: SupportEndsBand
+    support_end_date: date | None
+    currency_band: CurrencyBand = CurrencyBand.GRAY
+    tag_provider: str | None = None
+    tags_url: str | None = None  # a registry's tags page; None for a custom base
+    update_to: str | None = None
+    newer_line_tag: str | None = None
+    tags_not_checked: str | None = None
+    update_unconfirmed: bool = False
+    rebuilt: bool = False
+    no_longer_rebuilt: bool = False
+    currency_note: str | None = None
+    rebuild: str | None = None  # "rebuild arin-irrd4 on python 3.12.17-slim"
+    comes_with: str | None = None  # the image's newer build already on it (`2026.12.1`)
+    counted: bool = False  # counts in Updates available on its own
 
 
 class EvaluatedBaseImage(StrictModel):
@@ -165,6 +202,7 @@ class EvaluatedBaseImage(StrictModel):
     # image's source; a custom image's tags are never asked of a registry.
     build: bool = False
     image_source: ImageSource | None = None
+    base: BuildBase | None = None  # D-73 (M55): a custom build's base, with its currency
 
 
 class RiskSummary(StrictModel):

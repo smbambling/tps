@@ -150,3 +150,29 @@ def test_local_host_platform(client):
     saved = client.post(SAVE, json=change("platform", "ci-runner-local", payload))
     assert saved.status_code == 200, saved.text
     assert client.get("/api/v1/platforms/ci-runner-local").json()["category"] == "local_host"
+
+
+def test_upgrade_rules_for_builds(client, save):
+    """M55: SEA's newer build is the image row's update, IRRd 4.2.9 comes with it (counted
+    once), and the base under the build carries its own currency."""
+    _setup(save)
+    assert client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
+    detail = client.get("/api/v1/report/services/irrd").json()["service"]
+    iad, sea = detail["instances"]
+    (ref,) = sea["base_images"]
+    assert (ref["currency_band"], ref["update_to"], ref["tags_url"]) == (
+        "amber",
+        "2026.12.1",
+        None,
+    )
+    assert ref["base"]["reference"] == "python:3.12.15-slim"
+    assert ref["base"]["tags_not_checked"]  # no tags fetched in the test database
+    assert iad["base_images"][0]["currency_band"] == "green"
+    assert [(u["product_display_name"], u["update_to"]) for u in detail["updates"]] == [
+        ("arin-irrd4", "2026.12.1")
+    ]
+    rows = client.get("/api/v1/report/overview/services").json()["rows"]
+    (row,) = [r for r in rows if r["service_id"] == "irrd"]
+    assert row["update_count"] == 1
+    sw = client.get("/api/v1/report/overview/software", params={"upgrades": True}).json()
+    assert "arin-irrd4" in {r["product_id"] for r in sw["rows"]}

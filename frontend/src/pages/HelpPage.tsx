@@ -224,11 +224,12 @@ function BaseImages() {
         Dockerfile on a custom build sets the base build from the final FROM line and build stages from the others.
       </p>
       <p>
-        Builds are compared by version first, such as 2026.12.1 after 2026.11.3, within the same tag line, so a hotfix
-        2026.11.4 built later is the update for 2026.11.3 while 2026.12.1 stays current. The build date only decides
-        between two builds of one version and orders tags with no version, such as latest. A custom image's newest
-        build is the newest your catalog holds; TPS never asks a registry for it. A build is never a record in the
-        reports and never counts on its own.
+        Builds are compared by version first, such as 2026.12.1 after 2026.11.3. An instance's update is the newest
+        build in its tag line, else the newest overall: 2026.11.3 → 2026.12.1, or, once a hotfix 2026.11.4 is built,
+        2026.11.3 → 2026.11.4 with 2026.12.1 in grey parentheses, while 2026.12.1 stays current. The build date only
+        decides between two builds of one version and orders tags with no version, such as latest. A custom image's
+        newest build is the newest your catalog holds; TPS never asks a registry for it, so its arrow has no tags page.
+        A build is never a record in the reports.
       </p>
       <p>
         A service runs builds: each software set picks the image its instances run and a default build, and an instance
@@ -238,6 +239,18 @@ function BaseImages() {
         builds count apart, and a finding names the build, such as IRRd 4.2.8 in arin-irrd4:2026.11.3. A custom image's
         tags are never asked of a registry. Tool images run on a Local host platform, such as a workstation or a CI
         runner, which needs no operating system or orchestration layer recorded.
+      </p>
+      <p>
+        Each layer of a custom build upgrades its own way. The build's row shows your team's newer build. Under it, the
+        base row shows the base's newer tag (or, for a custom base, its newer build): the products from the base come
+        with it, so they show their version alone and the base counts once, as "rebuild arin-irrd4 on python
+        3.12.17-slim". It doesn't count when your newer build already runs that base. Software your team added, such as
+        IRRd, has its own arrow and counts on its own, unless your newer build already carries a newer version of it,
+        such as arin-irrd4 2026.12.1 with IRRd 4.2.9: then it comes with that build and counts once. A finding's
+        upgrade target looks first for your newer build that fixes it ("arin-irrd4 2026.12.1 brings 4.2.9"), then the
+        product's own layer: its own release for added software ("upgrade to 4.5.6"), a rebuild on a newer base for
+        the base's products. The image's support still comes only from its contents, and never reads Unknown because
+        added software has no support date.
       </p>
       <p>
         An image platform is a container image the team builds, such as a tool image with Ansible and Molecule. Its

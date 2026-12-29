@@ -455,7 +455,7 @@ def platforms_view(
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(
             (i for p in platforms for i in p.installations),
-            (images.as_installation(b) for p in platforms for b in p.base_images),
+            (x for p in platforms for b in p.base_images for x in images.as_installations(b)),
         ),
         focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,
@@ -514,10 +514,11 @@ def services_view(
         installation_rollup=installation_rollup(
             (i for s in services for inst in s.instances for i in inst.installations),
             (
-                images.as_installation(b)
+                x
                 for s in services
                 for inst in s.instances
                 for b in inst.base_images
+                for x in images.as_installations(b)
             ),
         ),
         focus_count=home_focus_count(snap, team_id=team_id),
@@ -530,7 +531,7 @@ def services_view(
 def _with_base_images(p: EvaluatedPlatform | EvaluatedInstance) -> list[EvaluatedInstallation]:
     """The platform's or (D-68) instance's installations and (D-66 note) its base image uses,
     for the Software page and the Software filter only; base image uses never count."""
-    return [*p.installations, *(images.as_installation(b) for b in p.base_images)]
+    return [*p.installations, *(x for b in p.base_images for x in images.as_installations(b))]
 
 
 def is_base_image_row(r: SoftwareRow) -> bool:

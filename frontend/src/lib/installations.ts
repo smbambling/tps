@@ -1,4 +1,4 @@
-import type { EvaluatedBaseImage, EvaluatedInstallation, EvaluatedInstance } from '@/api/types'
+import type { BuildBase, EvaluatedBaseImage, EvaluatedInstallation, EvaluatedInstance } from '@/api/types'
 
 /**
  * Nesting depth of each row in a list the backend already ordered (M23): a chart's
@@ -35,6 +35,8 @@ export function groupBySoftwareSet<T extends Pick<EvaluatedInstance, 'component_
 
 export type InstallationEntry =
   | { type: 'base_image'; ref: EvaluatedBaseImage; depth: 0 }
+  /** M55: a custom build's base, one level under the build's row and above its contents. */
+  | { type: 'build_base'; base: BuildBase; ref: EvaluatedBaseImage; depth: 1 }
   | { type: 'installation'; inst: EvaluatedInstallation; depth: number }
 
 /**
@@ -51,6 +53,7 @@ export function withBaseImages(
   const out: InstallationEntry[] = []
   for (const ref of baseImages) {
     out.push({ type: 'base_image', ref, depth: 0 })
+    if (ref.base) out.push({ type: 'build_base', base: ref.base, ref, depth: 1 })
     for (const r of rows)
       if (r.inst.image_installation_id === ref.installation_id)
         out.push({ type: 'installation', inst: r.inst, depth: r.depth + 1 })
@@ -65,4 +68,13 @@ export function withBaseImages(
 export function imageName(image: Pick<EvaluatedBaseImage, 'reference' | 'tag'>): string {
   const suffix = `:${image.tag}`
   return image.reference.endsWith(suffix) ? image.reference.slice(0, -suffix.length) : image.reference
+}
+
+/** M55: the image a content's "comes with the image" hover names: the build's base when the
+ * backend says its update comes through the base, else the build itself. Selection only. */
+export function contentImage(
+  inst: Pick<EvaluatedInstallation, 'through_base'>,
+  image: EvaluatedBaseImage | undefined,
+): Pick<EvaluatedBaseImage, 'update_to' | 'tags_url' | 'reference' | 'tag'> | undefined {
+  return inst.through_base && image?.base ? image.base : image
 }

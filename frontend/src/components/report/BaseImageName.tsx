@@ -1,4 +1,4 @@
-import type { EvaluatedBaseImage, EvaluatedInstallation } from '@/api/types'
+import type { BuildBase, EvaluatedBaseImage, EvaluatedInstallation } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { imageName } from '@/lib/installations'
 
@@ -23,7 +23,26 @@ export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
  * arrow (to the registry's tags page), the newest line in grey parentheses, "Tags not checked"
  * when the registry wasn't compared, "Rebuilt" when the recorded digest is out of date, and
  * "No longer rebuilt" when the official-images list dropped the tag (M51b). */
-export function ImageTagCell({ image, copy = false }: { image: EvaluatedBaseImage; copy?: boolean }) {
+export function ImageTagCell({
+  image,
+  copy = false,
+}: {
+  image: Pick<
+    EvaluatedBaseImage | BuildBase,
+    | 'tag'
+    | 'update_to'
+    | 'tags_url'
+    | 'newer_line_tag'
+    | 'tag_provider'
+    | 'currency_band'
+    | 'currency_note'
+    | 'image_source'
+    | 'tags_not_checked'
+    | 'rebuilt'
+    | 'no_longer_rebuilt'
+  >
+  copy?: boolean
+}) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <VersionCell
@@ -46,6 +65,19 @@ export function ImageTagCell({ image, copy = false }: { image: EvaluatedBaseImag
       />
       {image.rebuilt && <RebuiltTag />}
       {image.no_longer_rebuilt && <NoLongerRebuiltTag />}
+    </span>
+  )
+}
+
+/** M55 (D-73): the base under a custom build (`python`, the full reference in its hover) with a
+ * "base" tag; its Version cell carries the base's own newer tag or build. */
+export function BuildBaseName({ base }: { base: BuildBase }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2">
+      <CellTip inline text={`${base.reference}. ${TOOLTIPS.buildBase.text}`} help={TOOLTIPS.buildBase.help}>
+        <span>{base.image_name}</span>
+      </CellTip>
+      <span className="shrink-0 rounded-md border px-1.5 text-xs text-text-muted">base</span>
     </span>
   )
 }

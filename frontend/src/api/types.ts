@@ -389,6 +389,8 @@ export interface EvaluatedInstallation {
   /** D-73: a build's content, from the base chain or added, and the build recording it. */
   build_origin?: 'base' | 'added' | null
   from_build?: string | null
+  /** M55: `image_update` comes through the build's base, not the image's newer build. */
+  through_base?: boolean
   sort_key: unknown[]
 }
 
@@ -417,6 +419,8 @@ export interface UpdateItem {
   newer_line_release: string | null
   /** D-72: an image whose tags were not checked while a content has a newer version. */
   unconfirmed?: boolean
+  /** M55: a custom build's base with a newer tag: the image to rebuild on it. */
+  rebuild_of?: string | null
 }
 
 export interface RiskSummary {
@@ -483,6 +487,35 @@ export interface EvaluatedBaseImage {
   /** D-73: a catalog build a service instance runs, and its image's source. */
   build?: boolean
   image_source?: ImageSource | null
+  /** M55: a custom build's base build, with its own currency. */
+  base?: BuildBase | null
+}
+
+/** M55 (D-73): the base under a custom build an instance runs. Counted once on its own
+ * (`counted`), not when the image's newer build already runs it (`comes_with`). */
+export interface BuildBase {
+  installation_id: string
+  product_id: string
+  image_name: string
+  reference: string
+  tag: string
+  image_source: ImageSource
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  support_end_date: string | null
+  currency_band: CurrencyBand
+  tag_provider: string | null
+  tags_url: string | null
+  update_to: string | null
+  newer_line_tag: string | null
+  tags_not_checked: string | null
+  update_unconfirmed: boolean
+  rebuilt: boolean
+  no_longer_rebuilt: boolean
+  currency_note: string | null
+  rebuild: string | null
+  comes_with: string | null
+  counted: boolean
 }
 
 /** D-72: what a content's newer version says about its image. */

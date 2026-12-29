@@ -155,7 +155,7 @@ export function ReleaseLineMark({ activity }: { activity: ReleaseLineActivity })
 /** One update as a line, worded as the Version column (D-39): "IRRd 4.2.7 → 4.2.9 (4.5.6)",
  * with the chart for chart-owned software (D-34): "Prometheus 3.17.0 → 3.18.0 (3.19.0) with chart 96.10.0". */
 function updateLine(
-  x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release' | 'unconfirmed'>,
+  x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release' | 'unconfirmed' | 'rebuild_of'>,
 ): string {
   const chart = x.update_basis === 'chart'
   const from = `${x.product_display_name} ${x.recorded_version ? displayVersion(x.recorded_version) : ''}`
@@ -163,7 +163,7 @@ function updateLine(
   if (x.unconfirmed || !x.update_to) return `${from}: newer contents, tags not checked`
   return `${from} → ${shortVersion(x.update_to)}${
     x.newer_line_release ? ` (${shortVersion(x.newer_line_release)})` : ''
-  }${chart ? ` with chart ${x.chart_version}` : ''}`
+  }${chart ? ` with chart ${x.chart_version}` : ''}${x.rebuild_of ? `, rebuild ${x.rebuild_of}` : ''}`
 }
 
 /** D-37: "N updates" from the backend's count; hover or focus lists each one. */
@@ -176,7 +176,15 @@ export function UpdatesCount({
   count: number
   items: Pick<
     UpdateItem,
-    'installation_id' | 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release' | 'unconfirmed'
+    | 'installation_id'
+    | 'product_display_name'
+    | 'recorded_version'
+    | 'update_to'
+    | 'update_basis'
+    | 'chart_version'
+    | 'newer_line_release'
+    | 'unconfirmed'
+    | 'rebuild_of'
   >[]
   name: string
   /** Just the number (compact cells). */

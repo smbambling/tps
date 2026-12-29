@@ -71,8 +71,12 @@ export const TOOLTIPS = {
     text: 'Inside the build the instance runs: from the base build named here, or added by the team in this build.',
     help: 'base-images',
   },
+  buildBase: {
+    text: 'The base build under this custom build. A newer base tag means rebuilding the image on it; it counts once, and not when your newer build already runs it.',
+    help: 'base-images',
+  },
   customImageTag: {
-    text: 'Built by your team: TPS never asks a registry for its tags. Newer builds come from the catalog.',
+    text: "Built by your team: TPS never asks a registry for its tags. The arrow is your newest build in this line, else your newest build in the catalog.",
     help: 'base-images',
   },
   localHost: {

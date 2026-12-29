@@ -13,11 +13,11 @@ import type {
 } from '@/api/types'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { displayVersion, findingWhere } from '@/lib/format'
-import { withBaseImages } from '@/lib/installations'
+import { contentImage, withBaseImages } from '@/lib/installations'
 import { productHref } from '@/lib/routes'
 
 import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, UpdatesCount, VersionCell } from './badges'
-import { BASE_IMAGE_NOTE, BaseImageName, BuildOriginTag, ImageTagCell } from './BaseImageName'
+import { BASE_IMAGE_NOTE, BaseImageName, BuildBaseName, BuildOriginTag, ImageTagCell } from './BaseImageName'
 import { TOOLTIPS } from './tooltips'
 
 // Shared blocks for the record detail pages (D-29). Everything shown is computed by
@@ -171,6 +171,23 @@ export function InstallationTable({
                 </TableCell>
               </TableRow>
             )
+          if (e.type === 'build_base')
+            return (
+              <TableRow key={`base/${e.base.installation_id}`}>
+                <TableCell style={{ paddingLeft: '2rem' }}>
+                  <BuildBaseName base={e.base} />
+                </TableCell>
+                <TableCell>
+                  <ImageTagCell image={e.base} copy />
+                </TableCell>
+                <TableCell>
+                  <LifecycleBadge status={e.base.lifecycle_status} />
+                </TableCell>
+                <TableCell>
+                  <RunwayCell band={e.base.support_ends_band} date={e.base.support_end_date} note={BASE_IMAGE_NOTE} />
+                </TableCell>
+              </TableRow>
+            )
           const i = e.inst
           return (
           <TableRow key={`${i.parent_installation_id ?? ''}/${i.installation_id}`}>
@@ -188,7 +205,10 @@ export function InstallationTable({
             <TableCell>
               <VersionCell
                 inst={i}
-                image={baseImages?.find((b) => b.installation_id === i.image_installation_id)}
+                image={contentImage(
+                  i,
+                  baseImages?.find((b) => b.installation_id === i.image_installation_id),
+                )}
                 copy
               />
             </TableCell>

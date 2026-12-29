@@ -160,9 +160,12 @@ def test_one_shared_build_counts_once():
         ["irrd-iad-instance", "irrd-sea-instance"],
     )
     assert s.services[0].update_count == 0
-    # SEA on its own build: IRRd 4.2.8 has its own update (counted once, on the service).
+    # SEA on its own build: IRRd 4.2.9 comes with the newer build 2026.12.1 (M55), so the
+    # image counts once and IRRd's own release does not count again.
     split = irrd_snap()
-    assert [u.update_to for u in split.services[0].updates] == ["4.2.9"]
+    assert [(u.product_display_name, u.update_to) for u in split.services[0].updates] == [
+        ("arin-irrd4", "2026.12.1")
+    ]
 
 
 def test_a_direct_external_build():

@@ -12,7 +12,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal
 
-from tps.domain import currency, image_tags, policy
+from tps.domain import build_upgrades, currency, image_tags, policy
+from tps.domain.builds import Catalog
 from tps.schemas.common import (
     BaseImageRole,
     CurrencyBand,
@@ -32,7 +33,7 @@ from tps.schemas.snapshot import (
 )
 
 ROLLUP_NOTE = "From the products inside it: the earliest support end among them"
-CUSTOM_NOTE = "Built by your team: TPS never asks a registry for its tags."
+CUSTOM_NOTE = build_upgrades.CUSTOM_NOTE
 PIN_HINT = "Pin the distro, such as -slim-bookworm, and add it as content marked as the distro."
 
 
@@ -259,26 +260,31 @@ def evaluated_base_images(
     repositories: Mapping[str, str | None],
     image_tags: Mapping[str, ImageTagsEvidence] | None = None,
     sources: Mapping[str, ImageSource] | None = None,
+    catalog: Catalog | None = None,
 ) -> list[EvaluatedBaseImage]:
     """One row per reference: its support end is the earliest of its contents' (the
     contents' worst band and that band's date, as a platform rollup), never a finding. Its
     version currency is its tag's, from the registry's tags (D-72); a custom image's tags
-    are never asked of a registry (D-73)."""
+    are never asked of a registry: its newer builds come from the catalog (D-73, M55)."""
     out: list[EvaluatedBaseImage] = []
     for ref in refs:
         assert ref.base_image is not None
         inside = [e for e in evaluated if e.image_installation_id == ref.installation_id]
-        band = policy.worst_support_ends_band(e.support_ends_band for e in inside)
+        source = (sources or {}).get(ref.product_id)
+        # M55: never Unknown because the team's added software has no support date.
+        rolled = build_upgrades.rollup_contents(inside, source)
+        band = policy.worst_support_ends_band(e.support_ends_band for e in rolled)
         # The earliest dated end among the contents with the worst band (D-65), so the date
         # never sits beside a band it didn't produce (D-37).
-        dates = [e.support_end_date for e in inside if e.support_ends_band == band]
+        dates = [e.support_end_date for e in rolled if e.support_ends_band == band]
         end = min((d for d in dates if d), default=None) if band != SupportEndsBand.GRAY else None
         distro = next((e for e in inside if e.is_os_layer), None)
         repo = repositories.get(ref.product_id)
         b = ref.base_image
-        source = (sources or {}).get(ref.product_id)
         cur = (
-            currency.ImageCurrency(note=CUSTOM_NOTE)
+            build_upgrades.custom_currency((ref.product_id, b.tag.strip()), catalog)
+            if source == ImageSource.CUSTOM and catalog is not None
+            else currency.ImageCurrency(note=CUSTOM_NOTE)
             if source == ImageSource.CUSTOM
             else currency.image_currency(
                 tag=b.tag,
@@ -304,7 +310,7 @@ def evaluated_base_images(
                 content_ids=[e.installation_id for e in inside if e.kind != "runtime_dependency"],
                 distro_installation_id=distro.installation_id if distro else None,
                 distro_known=distro is not None,
-                lifecycle_status=policy.most_urgent_lifecycle(e.lifecycle_status for e in inside),
+                lifecycle_status=policy.most_urgent_lifecycle(e.lifecycle_status for e in rolled),
                 support_ends_band=band,
                 support_end_date=end,
                 currency_band=cur.band,
@@ -443,3 +449,54 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
             name=b.reference,
         ),
     )
+
+
+def base_as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation | None:
+    """M55 (D-73): a custom build's base as a Software page row of the base image (`python`
+    under `arin-irrd4:2026.11.3`): its tag, the rollup of the contents from it, and its
+    newer tag only when it counts on its own (not when the image's newer build runs it)."""
+    base = b.base
+    if base is None:
+        return None
+    counted = base.counted and base.currency_band == CurrencyBand.AMBER
+    # A newer tag the image's newer build already runs is not this row's update.
+    band = CurrencyBand.GREEN if base.comes_with else base.currency_band
+    return EvaluatedInstallation(
+        installation_id=base.installation_id,
+        kind="base_image",
+        product_id=base.product_id,
+        product_display_name=base.image_name,
+        recorded_version=base.tag,
+        provenance="manual",
+        evidence_validity=EvidenceValidity.VALID,
+        owner_chart_installation_id=None,
+        is_os_layer=False,
+        image_installation_id=b.installation_id,
+        image_role=b.role,
+        lifecycle_status=base.lifecycle_status,
+        lifecycle_note=ROLLUP_NOTE,
+        support_ends_band=base.support_ends_band,
+        support_end_date=base.support_end_date,
+        support_end_rule=None,
+        currency_band=band,
+        release_provider=base.tag_provider,
+        update_to=base.update_to if counted else None,
+        update_to_url=base.tags_url if counted else None,
+        newer_line_release=base.newer_line_tag,
+        currency_note=base.currency_note,
+        update_unconfirmed=base.update_unconfirmed and base.counted,
+        tags_not_checked=base.tags_not_checked,
+        sort_key=policy.installation_sort_key(
+            lifecycle_status=base.lifecycle_status,
+            is_os_layer=False,
+            support_end_date=base.support_end_date,
+            currency_band=band,
+            name=base.reference,
+        ),
+    )
+
+
+def as_installations(b: EvaluatedBaseImage) -> list[EvaluatedInstallation]:
+    """A reference row and (M55) its build's base, as Software page rows."""
+    base = base_as_installation(b)
+    return [as_installation(b), *([base] if base else [])]
