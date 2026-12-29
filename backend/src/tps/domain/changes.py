@@ -678,23 +678,57 @@ def _image_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
             )
         return out
     if isinstance(draft, ServiceDraft):
-        bad = [
-            i.installation_id
-            for i in _all_installations(draft)
-            if i.product_id in ctx.image_products
-            or any(d.product_id in ctx.image_products for d in i.runtime_dependencies)
-            or i.base_image is not None
-            or i.owner_image_installation_id is not None
-        ]
-        if bad:
-            return [
-                _blocking(
-                    "image_as_software",
-                    "Container images belong to image platforms, never to a service.",
-                    bad,
+        out: list[ImpactWarning] = []
+        unknown: list[str] = []
+        beside: list[SoftwareInstallation] = []
+        for profile in draft.component_profiles:
+            items = profile.installations
+            out.extend(
+                _blocking(c, m, ids) for c, m, ids in images.set_problems(items, ctx.image_products)
+            )
+            unknown.extend(images.distro_unknown(items))
+            ids = set(images.listed_beside(items))
+            beside.extend(i for i in items if i.installation_id in ids)
+        if beside:
+            names = ", ".join(
+                dict.fromkeys(ctx.product_names.get(i.product_id, i.product_id) for i in beside)
+            )
+            out.append(
+                ImpactWarning(
+                    code="image_content_listed_beside",
+                    severity="warning",
+                    message=f"{names} is inside a container image and also listed beside it "
+                    "in the same software set, so it counts twice. Remove the plain row: the "
+                    "image replaces it.",
+                    affected_ids=[i.installation_id for i in beside],
                 )
-            ]
+            )
+        if unknown:
+            out.append(
+                ImpactWarning(
+                    code="base_image_distro_unknown",
+                    severity="info",
+                    message="Missing data lists a container image with no content marked as "
+                    f"its distro. {images.PIN_HINT}",
+                    affected_ids=unknown,
+                )
+            )
+        return _merge_by_code(out)
     return []
+
+
+def _merge_by_code(items: list[ImpactWarning]) -> list[ImpactWarning]:
+    """One warning per code across software sets, its affected IDs joined."""
+    out: dict[str, ImpactWarning] = {}
+    for w in items:
+        if w.code in out:
+            prev = out[w.code]
+            out[w.code] = prev.model_copy(
+                update={"affected_ids": [*prev.affected_ids, *w.affected_ids]}
+            )
+        else:
+            out[w.code] = w
+    return list(out.values())
 
 
 def _os_impacts(draft: Draft, current: Draft | None, ctx: ChangeContext) -> list[ImpactWarning]:

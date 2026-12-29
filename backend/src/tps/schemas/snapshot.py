@@ -105,7 +105,8 @@ class EvaluatedInstallation(StrictModel):
 
 
 class EvaluatedBaseImage(StrictModel):
-    """D-65: a base image reference row on an image platform. Not an installation: its
+    """D-65: a base image reference row on an image platform, or (D-68) the container image
+    a service instance runs (final role, no stage). Not an installation: its
     support end is the earliest of its contents' (`domain/images.py`) and it never counts as
     a finding, so nothing counts twice."""
 
@@ -167,6 +168,8 @@ class EvaluatedInstance(RiskSummary):
     component_profile_id: str
     profile_shared_with: list[str]  # other instances using the same profile
     installations: list[EvaluatedInstallation]
+    # D-68: the container images it runs; their contents are in `installations`.
+    base_images: list[EvaluatedBaseImage] = Field(default_factory=list[EvaluatedBaseImage])
 
 
 class EvaluatedService(RiskSummary):

@@ -177,43 +177,53 @@ function JiraTable({ rows, fix }: { rows: MissingJira[]; fix: 'jira' | 'customer
   )
 }
 
-/** D-65: base images with no content marked as their distro; the fix opens the image's Software tab. */
+/** D-65: base images with no content marked as their distro; the fix opens the record's Software
+ * tab. D-68: a service's container image names its record and the instances that run it. */
 function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
   const { label } = useLabels()
   return (
-    <Table className="table-fixed">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Image</TableHead>
-          <TableHead>Base image</TableHead>
-          <TableHead className="w-28">Stage</TableHead>
-          <TableHead className="w-32">Team</TableHead>
-          <TableHead className="w-12">
-            <span className="sr-only">Fix</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((r) => (
-          <TableRow key={`${r.platform_id}:${r.installation_id}`}>
-            <TableCell>
-              <NameLink to={itemHref('platform', r.platform_id)}>{r.display_name}</NameLink>
-            </TableCell>
-            <TableCell className="truncate font-mono text-xs">{r.reference}</TableCell>
-            <TableCell className="text-text-muted">{r.stage_name ?? label('BaseImageRole', r.role)}</TableCell>
-            <TableCell className="text-text-muted">{r.team_name}</TableCell>
-            <TableCell className="text-right">
-              <IconAction
-                label={`Record the distro of ${r.reference} on ${r.display_name}`}
-                to={recordEditHref('platform', r.platform_id, 'software')}
-              >
-                <LayersIcon />
-              </IconAction>
-            </TableCell>
+    <div className="@container">
+      <Table className="table-fixed">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Record</TableHead>
+            <TableHead>Image</TableHead>
+            <TableHead className="w-36">Stage or instances</TableHead>
+            <TableHead className="w-32 @max-xl:hidden">Team</TableHead>
+            <TableHead className="w-12">
+              <span className="sr-only">Fix</span>
+            </TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => {
+            const where =
+              r.kind === 'service' ? r.instance_names.join(', ') : (r.stage_name ?? label('BaseImageRole', r.role))
+            return (
+              <TableRow key={`${r.kind}:${r.record_id}:${r.installation_id}:${r.instance_names[0] ?? ''}`}>
+                <TableCell>
+                  <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
+                </TableCell>
+                <TableCell className="truncate font-mono text-xs">{r.reference}</TableCell>
+                <TableCell className="text-text-muted">
+                  <CellTip text={where}>{where}</CellTip>
+                </TableCell>
+                <TableCell className="text-text-muted @max-xl:hidden">{r.team_name}</TableCell>
+                <TableCell className="text-right">
+                  <IconAction
+                    label={`Record the distro of ${r.reference} on ${r.display_name}`}
+                    to={recordEditHref(r.kind, r.record_id, 'software')}
+                  >
+                    <LayersIcon />
+                  </IconAction>
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      <p className="mt-1 hidden text-xs text-text-muted @max-xl:block">Team hidden to fit</p>
+    </div>
   )
 }
 

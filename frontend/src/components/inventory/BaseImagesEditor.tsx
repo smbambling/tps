@@ -1,4 +1,5 @@
 import { PlusIcon, Trash2Icon } from 'lucide-react'
+import { useId } from 'react'
 
 import { useLabels, useProducts } from '@/api/queries'
 import type { BaseImageRef, BaseImageRole, SoftwareInstallation } from '@/api/types'
@@ -22,7 +23,8 @@ function join(
 }
 
 /**
- * D-65: Base images on an image platform. Each reference (`python:3.12.16-slim`) has a role,
+ * D-65: Base images on an image platform. D-68: with `variant="service"`, the container images
+ * a service's software set runs: the same model with one role (final) and no stage name. Each reference (`python:3.12.16-slim`) has a role,
  * an optional stage name, registry and digest, and owns the products inside it; one content
  * may be marked as its distro. The preview checks the rules (one final stage, an image
  * product, no orphans); this only edits the draft.
@@ -32,12 +34,18 @@ export function BaseImagesEditor({
   onChange,
   pathPrefix,
   showIds,
+  variant = 'platform',
 }: {
   installations: SoftwareInstallation[]
   onChange: (v: SoftwareInstallation[]) => void
   pathPrefix: string
   showIds: boolean
+  variant?: 'platform' | 'service'
 }) {
+  const uid = `bi${useId().replace(/:/g, '')}`
+  const service = variant === 'service'
+  const noun = service ? 'Container image' : 'Base image'
+  const nounLower = service ? 'container image' : 'base image'
   const products = useProducts()
   const { label } = useLabels()
   const images = (products.data ?? []).filter((p) => p.package_type === 'image')
@@ -71,7 +79,7 @@ export function BaseImagesEditor({
     )
   const add = () => {
     const pid = images[0]?.product_id ?? ''
-    const role: BaseImageRole = refs.some((r) => r.base_image?.role === 'final') ? 'build' : 'final'
+    const role: BaseImageRole = !service && refs.some((r) => r.base_image?.role === 'final') ? 'build' : 'final'
     const ref: SoftwareInstallation = {
       ...newInstallation(pid, ids),
       base_image: { tag: '', registry: null, digest: null, role, stage_name: null },
@@ -80,34 +88,37 @@ export function BaseImagesEditor({
   }
 
   return (
-    <section aria-label="Base images" className="space-y-3">
+    <section aria-label={`${noun}s`} className="space-y-3">
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold">Base images</h3>
+        <h3 className="text-sm font-semibold">{noun}s</h3>
         <p className="text-xs text-text-muted">
-          The images this one is built from, one per stage. A base image has no support dates of its own: record the
-          products inside it, such as Python and its distro, and each keeps its own.
+          {service
+            ? "A container these instances run, such as postgres:16.4-bookworm. The image has no support dates of its own: record the products inside it, such as PostgreSQL and its distro. They count as this software set's software."
+            : 'The images this one is built from, one per stage. A base image has no support dates of its own: record the products inside it, such as Python and its distro, and each keeps its own.'}
         </p>
       </div>
-      {refs.length === 0 && <p className="text-sm text-text-muted">No base image yet. Add the final stage's.</p>}
+      {refs.length === 0 && (
+        <p className="text-sm text-text-muted">{service ? 'No container image.' : "No base image yet. Add the final stage's."}</p>
+      )}
       {refs.map((ref, idx) => {
         const b = ref.base_image as BaseImageRef
         const inside = contents(ref.installation_id)
         const name = images.find((p) => p.product_id === ref.product_id)?.display_name ?? ref.product_id
-        const shown = `${name || 'Base image'}${b.tag ? `:${b.tag}` : ''}`
+        const shown = `${name || noun}${b.tag ? `:${b.tag}` : ''}`
         return (
           <div
             key={idx}
             role="group"
-            aria-label={`Base image ${shown}`}
+            aria-label={`${noun} ${shown}`}
             className="space-y-3 rounded-lg border bg-surface p-4"
           >
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex flex-col gap-1">
-                <label htmlFor={`bi-${idx}-image`} className="text-xs font-medium">
+                <label htmlFor={`${uid}-${idx}-image`} className="text-xs font-medium">
                   Image
                 </label>
                 <NativeSelect
-                  id={`bi-${idx}-image`}
+                  id={`${uid}-${idx}-image`}
                   size="sm"
                   value={ref.product_id}
                   onChange={(e) => {
@@ -134,53 +145,57 @@ export function BaseImagesEditor({
                 </NativeSelect>
               </div>
               <div className="flex flex-col gap-1">
-                <label htmlFor={`bi-${idx}-tag`} className="text-xs font-medium">
+                <label htmlFor={`${uid}-${idx}-tag`} className="text-xs font-medium">
                   Tag
                 </label>
                 <Input
-                  id={`bi-${idx}-tag`}
+                  id={`${uid}-${idx}-tag`}
                   className="h-8 w-56 font-mono text-xs"
                   placeholder="3.12.16-slim-bookworm"
                   value={b.tag}
                   onChange={(e) => setBase(idx, { tag: e.target.value })}
                 />
               </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor={`bi-${idx}-role`} className="text-xs font-medium">
-                  Role
-                </label>
-                <NativeSelect
-                  id={`bi-${idx}-role`}
-                  size="sm"
-                  value={b.role}
-                  onChange={(e) => setBase(idx, { role: e.target.value as BaseImageRole })}
-                >
-                  {ROLES.map((r) => (
-                    <NativeSelectOption key={r} value={r}>
-                      {label('BaseImageRole', r)}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor={`bi-${idx}-stage`} className="text-xs font-medium">
-                  Stage name
-                </label>
-                <Input
-                  id={`bi-${idx}-stage`}
-                  className="h-8 w-36 font-mono text-xs"
-                  placeholder="builder"
-                  value={b.stage_name ?? ''}
-                  onChange={(e) => setBase(idx, { stage_name: e.target.value || null })}
-                />
-              </div>
+              {!service && (
+                <>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor={`${uid}-${idx}-role`} className="text-xs font-medium">
+                      Role
+                    </label>
+                    <NativeSelect
+                      id={`${uid}-${idx}-role`}
+                      size="sm"
+                      value={b.role}
+                      onChange={(e) => setBase(idx, { role: e.target.value as BaseImageRole })}
+                    >
+                      {ROLES.map((r) => (
+                        <NativeSelectOption key={r} value={r}>
+                          {label('BaseImageRole', r)}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor={`${uid}-${idx}-stage`} className="text-xs font-medium">
+                      Stage name
+                    </label>
+                    <Input
+                      id={`${uid}-${idx}-stage`}
+                      className="h-8 w-36 font-mono text-xs"
+                      placeholder="builder"
+                      value={b.stage_name ?? ''}
+                      onChange={(e) => setBase(idx, { stage_name: e.target.value || null })}
+                    />
+                  </div>
+                </>
+              )}
               {showIds && (
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={`bi-${idx}-id`} className="text-xs font-medium">
+                  <label htmlFor={`${uid}-${idx}-id`} className="text-xs font-medium">
                     Installation ID
                   </label>
                   <Input
-                    id={`bi-${idx}-id`}
+                    id={`${uid}-${idx}-id`}
                     className="h-8 w-40 font-mono text-xs"
                     value={ref.installation_id}
                     onChange={(e) => setRef(idx, { ...ref, installation_id: e.target.value })}
@@ -191,8 +206,8 @@ export function BaseImagesEditor({
                 size="icon-sm"
                 variant="ghost"
                 className="ml-auto"
-                aria-label={`Remove base image ${shown} and its contents`}
-                title="Remove this base image and its contents"
+                aria-label={`Remove ${nounLower} ${shown} and its contents`}
+                title={`Remove this ${nounLower} and its contents`}
                 onClick={() => setRef(idx, null)}
               >
                 <Trash2Icon />
@@ -201,11 +216,11 @@ export function BaseImagesEditor({
             <Advanced title="Registry and digest" defaultOpen={!!(b.registry || b.digest)}>
               <div className="flex flex-wrap gap-3">
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={`bi-${idx}-registry`} className="text-xs font-medium">
+                  <label htmlFor={`${uid}-${idx}-registry`} className="text-xs font-medium">
                     Registry mirror
                   </label>
                   <Input
-                    id={`bi-${idx}-registry`}
+                    id={`${uid}-${idx}-registry`}
                     className="h-8 w-56 font-mono text-xs"
                     placeholder="harbor.example.com/library"
                     value={b.registry ?? ''}
@@ -213,11 +228,11 @@ export function BaseImagesEditor({
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={`bi-${idx}-digest`} className="text-xs font-medium">
+                  <label htmlFor={`${uid}-${idx}-digest`} className="text-xs font-medium">
                     Digest
                   </label>
                   <Input
-                    id={`bi-${idx}-digest`}
+                    id={`${uid}-${idx}-digest`}
                     className="h-8 w-96 max-w-full font-mono text-xs"
                     placeholder="sha256:…"
                     value={b.digest ?? ''}
@@ -251,7 +266,7 @@ export function BaseImagesEditor({
       })}
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" variant="outline" onClick={add}>
-          <PlusIcon /> Add base image
+          <PlusIcon /> Add {nounLower}
         </Button>
         <a href="/catalog/new?type=image" target="_blank" rel="noreferrer" className="text-sm underline">
           New container image in the Catalog

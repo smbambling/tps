@@ -50,6 +50,7 @@ from tps.schemas.report import (
 )
 from tps.schemas.snapshot import (
     EvaluatedInstallation,
+    EvaluatedInstance,
     EvaluatedPlatform,
     EvaluatedService,
     ReportRollup,
@@ -482,7 +483,7 @@ def services_view(
         for s in filter_status(services, records, status)
         if matches(q, *service_texts(s))
         and _criticality_ok(s, criticality)
-        and _software_ok((i for inst in s.instances for i in inst.installations), software)
+        and _software_ok((i for inst in s.instances for i in _with_base_images(inst)), software)
         and (due is None or due(i for inst in s.instances for i in inst.installations))
     ]
     pg, rows = paginate(shown, page, page_size)
@@ -504,9 +505,9 @@ def services_view(
     )
 
 
-def _with_base_images(p: EvaluatedPlatform) -> list[EvaluatedInstallation]:
-    """The platform's installations and (D-66 note) its base image uses, for the Software
-    page and the Software filter only; base image uses never count."""
+def _with_base_images(p: EvaluatedPlatform | EvaluatedInstance) -> list[EvaluatedInstallation]:
+    """The platform's or (D-68) instance's installations and (D-66 note) its base image uses,
+    for the Software page and the Software filter only; base image uses never count."""
     return [*p.installations, *(images.as_installation(b) for b in p.base_images)]
 
 
@@ -536,7 +537,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
         if not _team_ok(s.team_id, team_id):
             continue
         for inst in s.instances:
-            for i in inst.installations:
+            for i in _with_base_images(inst):
                 usages.setdefault(i.product_id, []).append(
                     SoftwareUsage(
                         owner_type="instance",

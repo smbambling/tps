@@ -32,7 +32,7 @@ export type Tip = { text: string; help?: HelpSection }
 
 export const TOOLTIPS = {
   baseImage: {
-    text: 'A base image has no support dates of its own: its support end is the earliest of the products inside it, and it never counts as a finding. A build stage counts like the final stage.',
+    text: 'A base or container image has no support dates of its own: its support end is the earliest of the products inside it, and it never counts as a finding. A build stage counts like the final stage.',
     help: 'base-images',
   },
   lifecycle: {
@@ -145,7 +145,7 @@ export const TOOLTIPS = {
     help: 'customer-facing',
   },
   missingBaseImageDistro: {
-    text: 'Base images with no content marked as their distro, such as a floating -slim tag whose distro TPS cannot see without pulling the image. Pin the codename (-slim-bookworm) and record the distro inside the base image.',
+    text: 'Base images and service container images with no content marked as their distro, such as a floating -slim tag whose distro TPS cannot see without pulling the image. Pin the codename (-slim-bookworm) and record the distro inside the image.',
     help: 'base-images',
   },
   missingCustomerFacing: {

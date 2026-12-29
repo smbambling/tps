@@ -239,6 +239,12 @@ function BaseImages() {
         products count instead.
       </p>
       <p>
+        A service can record the container image its instances run, such as postgres:16.4-bookworm, under Container
+        images in its software set. It works the same way with one stage: the products inside it are the instance's
+        software and count once per software set, the image row never does, and its findings name the service, never
+        the host platform.
+      </p>
+      <p>
         Products the catalog marks Operating system, such as RHEL, Debian or Alpine, are offered first when you pick a
         platform's operating system or a base image's distro. Picking another product there, or recording an operating
         system as an ordinary layer, asks you to confirm before saving.

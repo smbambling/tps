@@ -106,7 +106,7 @@ def test_a_build_stage_finding_alone_counts_like_the_final_stage():
 def test_unknown_distro_is_missing_data_never_a_finding():
     s = image_snap(age_image(final_distro=False))
     missing = gaps.base_image_distro_missing(s.platforms)
-    assert [(m.platform_id, m.reference, m.role) for m in missing] == [
+    assert [(m.record_id, m.reference, m.role) for m in missing] == [
         ("ops-age-image", "alpine:3.20", "final")
     ]
     assert gaps.gap_counts(s, team_id=None).base_image_distro == 1

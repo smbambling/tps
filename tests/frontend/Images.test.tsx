@@ -164,7 +164,7 @@ test('Missing data lists base images with no known distro, each linking to the S
       base_image_distro: {
         count: 1,
         total: 1,
-        records: [{ platform_id: 'ops-age-image', display_name: 'ops-age', team_name: 'Ops', installation_id: 'golang-image', reference: 'golang:1.23-alpine3.20', role: 'build', stage_name: 'builder' }],
+        records: [{ kind: 'platform', record_id: 'ops-age-image', display_name: 'ops-age', team_name: 'Ops', instance_names: [], installation_id: 'golang-image', reference: 'golang:1.23-alpine3.20', role: 'build', stage_name: 'builder' }],
       },
     }),
   })

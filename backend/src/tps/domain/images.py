@@ -92,7 +92,6 @@ def problems(
     out: list[tuple[str, str, list[str]]] = []
     items = draft.installations
     refs = [i for i in items if i.base_image is not None]
-    ref_ids = {i.installation_id for i in refs}
     if refs and not is_image(draft):
         out.append(
             (
@@ -113,6 +112,67 @@ def problems(
                     finals,
                 )
             )
+    out.extend(_shared_problems(items, image_products, "platform"))
+    stages = Counter(
+        (i.base_image.stage_name or "").strip().casefold()
+        for i in refs
+        if i.base_image and (i.base_image.stage_name or "").strip()
+    )
+    repeated = sorted(k for k, n in stages.items() if n > 1)
+    if repeated:
+        out.append(("duplicate_stage_name", "Two base images have the same stage name.", repeated))
+    return out
+
+
+def set_problems(
+    items: Sequence[SoftwareInstallation], image_products: frozenset[str]
+) -> list[tuple[str, str, list[str]]]:
+    """D-68: blocking issues for the container images on one software set (a service
+    instance's software). A running container has one image: no build stages, no stage names."""
+    out: list[tuple[str, str, list[str]]] = []
+    staged = [
+        i.installation_id
+        for i in items
+        if i.base_image is not None
+        and (i.base_image.role != BaseImageRole.FINAL or (i.base_image.stage_name or "").strip())
+    ]
+    if staged:
+        out.append(
+            (
+                "container_image_stage",
+                "A running container has one image: build stages and stage names belong to "
+                "image platforms.",
+                staged,
+            )
+        )
+    out.extend(_shared_problems(items, image_products, "set"))
+    charted = [
+        i.installation_id
+        for i in items
+        if (i.base_image is not None or i.owner_image_installation_id is not None)
+        and i.owner_chart_installation_id is not None
+    ]
+    if charted:
+        out.append(
+            (
+                "container_image_chart",
+                "A container image and its contents are recorded beside the charts, never "
+                "under one.",
+                charted,
+            )
+        )
+    return out
+
+
+def _shared_problems(
+    items: Sequence[SoftwareInstallation],
+    image_products: frozenset[str],
+    where: Literal["platform", "set"],
+) -> list[tuple[str, str, list[str]]]:
+    """D-65's rules shared by image platforms and software sets (D-68)."""
+    out: list[tuple[str, str, list[str]]] = []
+    refs = [i for i in items if i.base_image is not None]
+    ref_ids = {i.installation_id for i in refs}
     wrong_product = [i.installation_id for i in refs if i.product_id not in image_products]
     if wrong_product:
         out.append(
@@ -123,13 +183,19 @@ def problems(
             )
         )
     as_software = [
-        i.installation_id for i in items if i.base_image is None and i.product_id in image_products
+        i.installation_id
+        for i in items
+        if (i.base_image is None and i.product_id in image_products)
+        or any(d.product_id in image_products for d in i.runtime_dependencies)
     ]
     if as_software:
         out.append(
             (
                 "image_as_software",
-                "A container image is added under Base images, never as software or content.",
+                "A container image is added under Base images, never as software or content."
+                if where == "platform"
+                else "A container image is added with Add container image, never as software, "
+                "content or a runtime dependency.",
                 as_software,
             )
         )
@@ -143,7 +209,9 @@ def problems(
         out.append(
             (
                 "unknown_base_image",
-                "The owning base image is not on this platform.",
+                "The owning base image is not on this platform."
+                if where == "platform"
+                else "The owning container image is not in this software set.",
                 orphans,
             )
         )
@@ -158,15 +226,18 @@ def problems(
                     distros,
                 )
             )
-    stages = Counter(
-        (i.base_image.stage_name or "").strip().casefold()
-        for i in refs
-        if i.base_image and (i.base_image.stage_name or "").strip()
-    )
-    repeated = sorted(k for k, n in stages.items() if n > 1)
-    if repeated:
-        out.append(("duplicate_stage_name", "Two base images have the same stage name.", repeated))
     return out
+
+
+def listed_beside(items: Sequence[SoftwareInstallation]) -> list[str]:
+    """D-68: plain rows (not inside an image, not a reference) whose product is also inside a
+    container image on the same software set; the preview warns, as the image replaces them."""
+    inside = {i.product_id for i in items if i.owner_image_installation_id is not None}
+    return [
+        i.installation_id
+        for i in items
+        if i.base_image is None and i.owner_image_installation_id is None and i.product_id in inside
+    ]
 
 
 # --- Evaluation (the reference rows' rollups) ---

@@ -241,7 +241,12 @@ function InstanceGroupRows({
         {show('software') && <TableCell>{counts && <RollupCounts rollup={counts} />}</TableCell>}
         <TableCell />
       </TableRow>
-      {open && <InstallationRows installations={first.installations} indent={2} columns={childColumns(show, true)} />}
+      {open && <InstallationRows
+          installations={first.installations}
+          baseImages={first.base_images}
+          indent={2}
+          columns={childColumns(show, true)}
+        />}
     </>
   )
 }

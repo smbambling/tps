@@ -512,12 +512,13 @@ Requested after M46. Depends on M46's image platforms.
 
 ## M48: Container images on service software (D-68)
 Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`postgres:16.4-bookworm`: PostgreSQL 16.4, Debian 12) on `irrd-iad-instance` and `irrd-sea-instance`.
-- [ ] Domain: base image references and contents on instance software and shared software sets (one role, no stages); D-65's rules per instance or set; a preview warning when a product is inside an image and also listed beside it; reference rows display only (never a finding or count); `base_image_distro_missing` covers services; the Software page's base image rows list instances. Unit tests (no double count across instances sharing a set, findings on the service only, never on the host platform)
-- [ ] Data and API: instance installations carry `base_image` and `owner_image_installation_id` (Alembic autogenerate migration if the columns need it), service preview → save with a revision check (409), snapshot rows for references and contents, `created_by` / `updated_by`; endpoint tests
-- [ ] Frontend: the service editor's instance software and software sets offer Add container image (the Base images editor without Role or Stage name); the service page OBOM and expanded rows show the reference over its contents; Missing data rows for services. Tests (editor, 409, rows, panel)
-- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-68 built note
-- [ ] Dev data: IRRd's PostgreSQL as `postgres` image with PostgreSQL and Debian inside, on both instances, then `scripts/db_dump.sh`
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the service editor's container image group, the service page OBOM, the Missing data panel)
+- [x] Domain: base image references and contents on instance software and shared software sets (one role, no stages); D-65's rules per instance or set; a preview warning when a product is inside an image and also listed beside it; reference rows display only (never a finding or count); `base_image_distro_missing` covers services; the Software page's base image rows list instances. Unit tests (no double count across instances sharing a set, findings on the service only, never on the host platform)
+- [x] Data and API: instance installations carry `base_image` and `owner_image_installation_id` (Alembic autogenerate migration if the columns need it), service preview → save with a revision check (409), snapshot rows for references and contents, `created_by` / `updated_by`; endpoint tests
+- [x] Frontend: the service editor's instance software and software sets offer Add container image (the Base images editor without Role or Stage name); the service page OBOM and expanded rows show the reference over its contents; Missing data rows for services. Tests (editor, 409, rows, panel)
+- [x] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-68 built note
+- [x] Dev data: IRRd's PostgreSQL as `postgres` image with PostgreSQL and Debian inside, on both instances, then `scripts/db_dump.sh`
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the service editor's container image group, the service page OBOM, the Missing data panel). REVISE, fixed: at 768 Missing data's base image table squeezed Record and Image to one or two letters; Team now hides below 36rem ("Team hidden to fit") and Stage or instances truncates with a tooltip. PASS after: no page scrolls sideways at 768, 1024 or 1440
+- [x] Added in the build: `container_image_chart` (an image or its content under a chart) and `image_as_software` for a container image as a runtime dependency; no migration was needed
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

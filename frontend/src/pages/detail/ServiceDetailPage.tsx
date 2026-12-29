@@ -148,11 +148,12 @@ function HostSoftware({ group, hosts }: { group: Instance[]; hosts: ObomHost[] }
   )
 }
 
-function InstanceSoftware({ installations, caption }: { installations: Instance['installations']; caption: string }) {
+/** D-68: a container image's reference row sits over its contents. */
+function InstanceSoftware({ inst, caption }: { inst: Instance; caption: string }) {
   return (
     <div className="space-y-1.5">
       <h4 className="text-xs font-medium text-text-muted">Instance software</h4>
-      <InstallationTable installations={installations} caption={caption} />
+      <InstallationTable installations={inst.installations} baseImages={inst.base_images} caption={caption} />
     </div>
   )
 }
@@ -169,7 +170,7 @@ function SingleInstance({ inst, editHref, hosts }: { inst: Instance; editHref: s
       </div>
       <div className="space-y-3">
         <HostSoftware group={[inst]} hosts={hosts} />
-        <InstanceSoftware installations={inst.installations} caption={`${inst.display_name} software`} />
+        <InstanceSoftware inst={inst} caption={`${inst.display_name} software`} />
       </div>
     </div>
   )
@@ -230,7 +231,7 @@ function SharedSoftware({
       <div className="space-y-3 bg-surface px-4 py-3">
         <HostSoftware group={group} hosts={hosts} />
         <InstanceSoftware
-          installations={group[0].installations}
+          inst={group[0]}
           caption={`Software on ${group.map((i) => i.display_name).join(', ')}`}
         />
       </div>

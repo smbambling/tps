@@ -132,3 +132,115 @@ def test_images_as_their_own_kind_in_reports(client, save):
     none = client.get("/api/v1/report/completed-work", params={"kind": "platform"}).json()
     assert none["rows"] == []
     assert client.get("/api/v1/report/completed-work", params={"kind": "x"}).status_code == 422
+
+
+# --- D-68: container images on service software ---
+
+
+ALL = [{"profile_id": "shared", "scope": "all_instances"}]
+
+
+def _service_with_image(*, distro: bool) -> dict:
+    from conftest import SERVICE
+
+    profile = SERVICE["component_profiles"][0]
+    items = [
+        {
+            "installation_id": "pg-image",
+            "product_id": "postgres-image",
+            "base_image": {"tag": "16.4-bookworm"},
+        },
+        {
+            "installation_id": "db",
+            "product_id": "postgresql",
+            "recorded_version": "16.4",
+            "owner_image_installation_id": "pg-image",
+        },
+        *(
+            [
+                {
+                    "installation_id": "debian",
+                    "product_id": "debian",
+                    "recorded_version": "12",
+                    "is_os_layer": True,
+                    "owner_image_installation_id": "pg-image",
+                }
+            ]
+            if distro
+            else []
+        ),
+        profile["installations"][1],  # nginx
+    ]
+    return SERVICE | {"component_profiles": [profile | {"installations": items}]}
+
+
+def test_service_container_image_save_409_report_and_missing_data(client, seeded):
+    seeded(
+        "software_product",
+        "debian",
+        {"product_id": "debian", "display_name": "Debian", "purpose": "x"},
+    )
+    seeded(
+        "software_product",
+        "postgres-image",
+        {
+            "product_id": "postgres-image",
+            "display_name": "postgres",
+            "purpose": "x",
+            "package_type": "image",
+            "image_repository": "docker.io/library/postgres",
+        },
+    )
+    no_distro = _service_with_image(distro=False)
+    saved = client.post(
+        "/api/v1/changes/save",
+        json=change("service", "irrd", no_distro, base=1, choices=ALL),
+    )
+    assert saved.status_code == 200, saved.json()["detail"]["preview"]["impacts"]
+    assert "base_image_distro_unknown" in {i["code"] for i in saved.json()["preview"]["impacts"]}
+    stored = client.get("/api/v1/services/irrd").json()
+    pg = stored["component_profiles"][0]["installations"][0]
+    assert pg["base_image"]["tag"] == "16.4-bookworm"
+    assert stored["meta"]["updated_by"] == "local-user"
+
+    missing = client.get("/api/v1/report/missing-data").json()["base_image_distro"]
+    (m,) = missing["records"]
+    assert (m["kind"], m["record_id"], len(m["instance_names"])) == (
+        "service",
+        "irrd",
+        2,
+    )
+
+    stale = client.post(
+        "/api/v1/changes/save",
+        json=change("service", "irrd", no_distro, base=1, choices=ALL),
+    )
+    assert stale.status_code == 409
+
+    staged = _service_with_image(distro=True)
+    staged["component_profiles"][0]["installations"][0]["base_image"] |= {"role": "build"}
+    blocked = client.post(
+        "/api/v1/changes/save",
+        json=change("service", "irrd", staged, base=2, choices=ALL),
+    )
+    assert blocked.status_code == 422
+    codes = {i["code"] for i in blocked.json()["detail"]["preview"]["impacts"]}
+    assert "container_image_stage" in codes
+
+    ok = client.post(
+        "/api/v1/changes/save",
+        json=change("service", "irrd", _service_with_image(distro=True), base=2, choices=ALL),
+    )
+    assert ok.status_code == 200, ok.json()
+    detail = client.get("/api/v1/report/services/irrd").json()
+    inst = detail["service"]["instances"][0]
+    assert [b["reference"] for b in inst["base_images"]] == ["postgres:16.4-bookworm"]
+    assert {i["installation_id"]: i["image_installation_id"] for i in inst["installations"]} == {
+        "db": "pg-image",
+        "debian": "pg-image",
+        "web": None,
+    }
+    assert client.get("/api/v1/report/missing-data").json()["base_image_distro"]["total"] == 0
+    sw = client.get("/api/v1/report/overview/software").json()["rows"]
+    pg_row = next(r for r in sw if r["product_id"] == "postgres-image")
+    assert pg_row["installation_count"] == 2

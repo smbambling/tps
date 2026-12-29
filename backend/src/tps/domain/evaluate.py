@@ -549,11 +549,29 @@ def evaluate_service(
         charts = profile.chart_installations if profile else []
         items = profile.installations if profile else []
         chart_ids = {c.chart_installation_id for c in charts}
-        # Display order: independent software first (each followed by its runtime
-        # dependencies), then each chart followed by the components it owns (M23).
-        installations = ctx.installations(
-            [x for x in items if x.owner_chart_installation_id not in chart_ids],
-            helm.service_charts(s),
+        # D-68: each container image's contents first, under its reference row (which goes
+        # to `base_images`, never into `installations`); then independent software (each
+        # followed by its runtime dependencies), then each chart followed by the components
+        # it owns (M23).
+        refs = images.references(items)
+        ref_ids = {r.installation_id for r in refs}
+        installations: list[EvaluatedInstallation] = []
+        for ref in refs:
+            installations.extend(
+                e.model_copy(update={"image_installation_id": ref.installation_id})
+                for e in ctx.installations(images.contents(items, ref.installation_id))
+            )
+        installations.extend(
+            ctx.installations(
+                [
+                    x
+                    for x in items
+                    if x.owner_chart_installation_id not in chart_ids
+                    and x.base_image is None
+                    and x.owner_image_installation_id not in ref_ids
+                ],
+                helm.service_charts(s),
+            )
         )
         for chart in charts:
             installations.append(
@@ -597,6 +615,12 @@ def evaluate_service(
                     x for x in users[i.component_profile_id] if x != i.instance_id
                 ],
                 installations=installations,
+                base_images=images.evaluated_base_images(
+                    refs,
+                    installations,
+                    names=ctx.names,
+                    repositories={pid: prod.image_repository for pid, prod in ctx.by_id.items()},
+                ),
                 **summarize_risk(installations, name=i.display_name),
             )
         )

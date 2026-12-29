@@ -396,6 +396,8 @@ export interface EvaluatedInstance extends RiskSummary {
   component_profile_id: string
   profile_shared_with: string[]
   installations: EvaluatedInstallation[]
+  /** D-68: the container images it runs; their contents are in `installations`. */
+  base_images?: EvaluatedBaseImage[]
 }
 
 export interface EvaluatedService extends RiskSummary {
@@ -1457,9 +1459,13 @@ export interface MissingDataView {
 }
 
 export interface MissingBaseImage {
-  platform_id: string
+  /** D-68: an image platform's base image, or a container image on a service. */
+  kind: 'platform' | 'service'
+  record_id: string
   display_name: string
   team_name: string
+  /** D-68: the service instances running it (one software set). */
+  instance_names: string[]
   installation_id: string
   reference: string
   role: BaseImageRole

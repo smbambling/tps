@@ -4,10 +4,11 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { suggestId, useEnvironments } from '@/api/queries'
-import type { ComponentProfile, Platform, ServiceDraft, ServiceInstance } from '@/api/types'
+import type { ComponentProfile, Platform, ServiceDraft, ServiceInstance, SoftwareInstallation } from '@/api/types'
+import { BaseImagesEditor } from '@/components/inventory/BaseImagesEditor'
 import { ChartInstallations } from '@/components/inventory/ChartInstallations'
 import { InstallationsEditor } from '@/components/inventory/InstallationsEditor'
-import { freeId } from '@/components/inventory/installation'
+import { freeId, splitImage } from '@/components/inventory/installation'
 import { TextField } from '@/components/inventory/fields'
 import type { ReviewMarks } from '@/components/inventory/marks'
 import {
@@ -428,16 +429,9 @@ export function SoftwareTab({ state }: { state: ServiceEditorState }) {
             </div>
 
             {profile ? (
-              <InstallationsEditor
-                value={profile.installations.filter((i) => i.owner_chart_installation_id === null)}
-                onChange={(independent) =>
-                  setProfile(profileIdx, {
-                    installations: [
-                      ...independent,
-                      ...profile.installations.filter((i) => i.owner_chart_installation_id !== null),
-                    ],
-                  })
-                }
+              <SetSoftware
+                installations={profile.installations}
+                onChange={(installations) => setProfile(profileIdx, { installations })}
                 pathPrefix={`component_profiles[${profile.profile_id}].installations`}
                 showIds={showIds}
               />
@@ -573,5 +567,44 @@ function MergeDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * A software set's own rows: its software (not under a chart), then (D-68) the container
+ * images it runs, each owning its contents. Chart-owned rows stay as they are.
+ */
+function SetSoftware({
+  installations,
+  onChange,
+  pathPrefix,
+  showIds,
+}: {
+  installations: SoftwareInstallation[]
+  onChange: (v: SoftwareInstallation[]) => void
+  pathPrefix: string
+  showIds: boolean
+}) {
+  const charted = installations.filter((i) => i.owner_chart_installation_id !== null)
+  const independent = installations.filter((i) => i.owner_chart_installation_id === null)
+  const { tools } = splitImage(independent)
+  const imageRows = independent.filter((i) => !tools.includes(i))
+  return (
+    <>
+      <InstallationsEditor
+        value={tools}
+        onChange={(next) => onChange([...next, ...imageRows, ...charted])}
+        pathPrefix={pathPrefix}
+        showIds={showIds}
+        takenIds={[...imageRows, ...charted].map((i) => i.installation_id)}
+      />
+      <BaseImagesEditor
+        variant="service"
+        installations={imageRows}
+        onChange={(next) => onChange([...tools, ...next, ...charted])}
+        pathPrefix={pathPrefix}
+        showIds={showIds}
+      />
+    </>
   )
 }

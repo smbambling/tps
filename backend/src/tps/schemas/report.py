@@ -811,11 +811,15 @@ class MissingCustomerFacing(MissingGroupCount):
 
 
 class MissingBaseImage(StrictModel):
-    """D-65: a base image with no content marked as its distro (a floating `-slim` tag)."""
+    """D-65: a base image with no content marked as its distro (a floating `-slim` tag); on
+    an image platform, or (D-68) a container image in a service's software set."""
 
-    platform_id: str
-    display_name: str  # the image platform
+    kind: Literal["platform", "service"] = "platform"
+    record_id: str  # the image platform, or the service
+    display_name: str  # the record's name
     team_name: str
+    # D-68: the service instances running the image (one software set), in page order.
+    instance_names: list[str] = Field(default_factory=list[str])
     installation_id: str  # the reference row, for the editor link
     reference: str  # `python:3.12-slim`
     role: BaseImageRole
