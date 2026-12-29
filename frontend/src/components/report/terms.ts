@@ -45,7 +45,7 @@ export const TERMS = [
   { id: 'software-set', term: 'Software set', text: 'The software, versions and Helm charts an instance runs. Instances with the same versions share one set.' },
   { id: 'chart-installation', term: 'Chart installation', text: 'A Helm release in a software set. It owns only the components chosen for it.' },
   { id: 'custom-chart', term: 'Custom chart', text: 'A Helm chart with no release source in the catalog. Its software compares with its own upstream releases.' },
-  { id: 'version-provenance', term: 'Version provenance', text: 'Where a recorded version came from: chart default, imported values or manifest, or entered by hand. Imported configuration does not prove what is running.' },
+  { id: 'version-provenance', term: 'Version provenance', text: 'Where a recorded version came from: chart default, imported values or manifest, a base image tag, or entered by hand. Imported configuration or a tag does not prove what is running.' },
   { id: 'entered-by-hand', term: 'Entered by hand', text: 'A version typed in, kept when the chart changes. Changing the chart version asks to check it.' },
   { id: 'stale-chart-context', term: 'Stale chart context', text: "Versions discovered from a chart whose version or repository has since changed. They count as Unknown until rediscovered." },
   { id: 'lifecycle-status', term: 'Lifecycle status', text: 'The upstream support phase: Supported, Maintenance, Extended, EOL or Unknown. Separate from Support ends.' },

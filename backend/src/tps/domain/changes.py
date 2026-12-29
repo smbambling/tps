@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, assert_never, cast
 
-from tps.domain import environments, helm, image_names, images, policy, sources
+from tps.domain import environments, helm, image_contents, image_names, images, policy, sources
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
     ChangePreview,
@@ -21,6 +21,7 @@ from tps.schemas.changesets import (
     TargetType,
 )
 from tps.schemas.common import PackageType, VersionProvenance
+from tps.schemas.images import ContentInside
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     ChartInstallation,
@@ -90,6 +91,8 @@ class ChangeContext:
     image_repositories: Mapping[str, str] = field(default_factory=dict[str, str])
     # D-67: products marked Operating system in the catalog
     os_products: frozenset[str] = frozenset()
+    # D-70: catalog software products as a tag's proposals match them
+    catalog_products: Sequence[image_contents.CatalogProduct] = ()
 
 
 @dataclass(frozen=True)
@@ -663,6 +666,63 @@ def _manual_component_impacts(
     return out
 
 
+def _installation_lists(draft: Draft | None) -> dict[str, list[SoftwareInstallation]]:
+    """Each installation list of a platform or service, keyed by its owner."""
+    if isinstance(draft, PlatformDraft):
+        return {"": draft.installations}
+    if isinstance(draft, ServiceDraft):
+        return {p.profile_id: p.installations for p in draft.component_profiles}
+    return {}
+
+
+def _tag_change_impacts(
+    current: Draft | None, effective: Draft, ctx: ChangeContext
+) -> list[ImpactWarning]:
+    """D-70: a base image whose tag changed still holds contents read from the old tag
+    (provenance image-tag) that the new tag does not say: a warning to check them."""
+    old_lists = _installation_lists(current)
+    stale: list[str] = []
+    changed: list[str] = []
+    for owner, items in _installation_lists(effective).items():
+        old = {i.installation_id: i for i in old_lists.get(owner, [])}
+        for ref in images.references(items):
+            before = old.get(ref.installation_id)
+            if before is None or before.base_image is None or ref.base_image is None:
+                continue
+            inside = images.contents(items, ref.installation_id)
+            ids = image_contents.tag_changed_contents(
+                before.base_image.tag,
+                ref.base_image.tag,
+                ctx.image_repositories.get(ref.product_id),
+                [
+                    ContentInside(
+                        installation_id=c.installation_id,
+                        product_id=c.product_id,
+                        recorded_version=c.recorded_version,
+                        is_os_layer=c.is_os_layer,
+                    )
+                    for c in inside
+                ],
+                [c.installation_id for c in inside if c.provenance == VersionProvenance.IMAGE_TAG],
+                ctx.catalog_products,
+            )
+            if ids:
+                stale.extend(ids)
+                changed.append(f"{before.base_image.tag} → {ref.base_image.tag}")
+    if not stale:
+        return []
+    return [
+        ImpactWarning(
+            code="image_tag_contents_changed",
+            severity="warning",
+            message=f"A base image's tag changed ({', '.join(changed)}), but contents read "
+            "from the old tag stay as they were. Check their versions, or tick the new tag's "
+            "suggestions under Inside.",
+            affected_ids=stale,
+        )
+    ]
+
+
 def _image_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
     """D-65: base images on image platforms; a container image is never software."""
     if isinstance(draft, PlatformDraft):
@@ -1070,6 +1130,7 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
             # The proposal, not the effective draft: a fork renames its charts.
             impacts.extend(_manual_component_impacts(current, proposed, ctx))
     impacts.extend(_image_impacts(effective, ctx))
+    impacts.extend(_tag_change_impacts(current, effective, ctx))
     impacts.extend(_os_impacts(effective, current, ctx))
     impacts.extend(_advisory_impacts(effective))
     if isinstance(effective, SoftwareProductDraft):

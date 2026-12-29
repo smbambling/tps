@@ -1484,3 +1484,31 @@ export interface MissingBaseImage {
   role: BaseImageRole
   stage_name: string | null
 }
+
+/** D-70: one content a known base image's tag suggests (backend `domain/image_contents.py`). */
+export interface ContentProposal {
+  name: string
+  version: string
+  distro: boolean
+  reason: string
+  product_id: string | null
+  product_name: string | null
+  state: 'new' | 'inside' | 'differs' | 'not_in_catalog'
+  existing_installation_id: string | null
+  existing_version: string | null
+  lifecycle_source: string
+}
+
+export interface ImageContentsProposal {
+  repository: string | null
+  tag: string
+  known: boolean
+  proposals: ContentProposal[]
+  notes: string[]
+}
+
+export interface ImageContentsRequest {
+  product_id: string
+  tag: string
+  contents: { installation_id: string; product_id: string; recorded_version: string | null; is_os_layer: boolean }[]
+}

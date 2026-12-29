@@ -142,7 +142,12 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   const creating = product === null
   const [params] = useSearchParams()
   // D-65: the platform editor's Add base image opens `/catalog/new?type=image`.
-  const blank = params.get('type') === 'image' ? { ...BLANK, package_type: 'image' as const } : BLANK
+  // D-70: a base image's "Add Go in the Catalog" opens `/catalog/new?name=Go&find=1`.
+  const [blank] = useState<SoftwareProductDraft>(() => ({
+    ...BLANK,
+    ...(params.get('type') === 'image' ? { package_type: 'image' as const } : {}),
+    ...(params.get('name') ? { display_name: params.get('name') as string } : {}),
+  }))
   const initial = product ? (stripMeta(product) as SoftwareProductDraft) : blank
   const base = product?.meta.revision ?? 0
   const [tab, setTab] = useEditorTab(creating ? STEPS : TABS)

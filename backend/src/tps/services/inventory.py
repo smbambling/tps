@@ -18,7 +18,7 @@ from tps.db.models import (
     SoftwareProductRow,
     TeamRow,
 )
-from tps.domain import helm, ids
+from tps.domain import helm, ids, image_contents
 from tps.domain.changes import ChangeContext
 from tps.schemas.changesets import TargetType
 from tps.schemas.common import (
@@ -327,6 +327,7 @@ def build_context(
                 )
             )
         ),
+        catalog_products=catalog_products(session),
         image_repositories={
             pid: repo
             for pid, repo in session.execute(
@@ -338,6 +339,24 @@ def build_context(
             if repo
         },
     )
+
+
+def catalog_products(session: Session) -> list[image_contents.CatalogProduct]:
+    """D-70: the catalog's software products, as a base image tag's proposals match them."""
+    return [
+        image_contents.CatalogProduct(pid, name, tuple(s for s in (lc, rel) if s), bool(os))
+        for pid, name, lc, rel, os in session.execute(
+            select(
+                SoftwareProductRow.product_id,
+                SoftwareProductRow.display_name,
+                SoftwareProductRow.lifecycle_source,
+                SoftwareProductRow.release_source,
+                SoftwareProductRow.operating_system,
+            )
+            .where(SoftwareProductRow.package_type == PackageType.SOFTWARE)
+            .order_by(SoftwareProductRow.product_id)
+        )
+    ]
 
 
 IdKind = TargetType | str  # plus "instance", "profile", "jira_component"

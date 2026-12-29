@@ -25,6 +25,8 @@ import type {
   HelmAdoptRequest,
   HelmAdoptResult,
   HelmDiscovery,
+  ImageContentsProposal,
+  ImageContentsRequest,
   ChartRead,
   EnvironmentReplace,
   Environments,
@@ -377,3 +379,12 @@ export const addChartComponent = (body: ChartTarget & { product_id: string; vers
   api<HelmAdoptResult>('/helm/add-component', { method: 'POST', body })
 export const adoptChart = (body: HelmAdoptRequest) =>
   api<HelmAdoptResult>('/helm/adopt', { method: 'POST', body })
+
+/** D-70: what a known base image's tag says is inside it (read-only). */
+export const useImageContents = (body: ImageContentsRequest) =>
+  useQuery({
+    queryKey: [...keys.inventory, 'image-contents', body],
+    queryFn: () => api<ImageContentsProposal>('/images/contents', { method: 'POST', body }),
+    enabled: !!body.product_id && !!body.tag.trim(),
+    ...keep,
+  })

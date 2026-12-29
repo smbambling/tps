@@ -13,6 +13,7 @@ export const LABELS = {
   PackageType: { software: 'Software', 'helm-chart': 'Helm chart', image: 'Container image' },
   PlatformCategory: { physical: 'Physical', vm: 'VM', cluster: 'Cluster', managed: 'Managed service', appliance: 'Appliance', image: 'Container image', other: 'Other' },
   BaseImageRole: { final: 'Final stage', build: 'Build stage' },
+  VersionProvenance: { manual: 'Manual', 'chart-default': 'Chart default', 'helm-values': 'Imported values', 'helm-manifest': 'Imported manifest', 'image-tag': 'Image tag' },
   SupportEndRule: { vendor: 'Vendor date', 'n-minus-2': 'N−2 rule' },
   WorkFilter: {
     all: 'All work',

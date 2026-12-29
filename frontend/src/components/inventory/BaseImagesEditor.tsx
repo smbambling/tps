@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
+import { ImageTagSuggestions } from './ImageTagSuggestions'
 import { freeId, isDefaultId, newInstallation, splitImage } from './installation'
 import { InstallationsEditor } from './InstallationsEditor'
 
@@ -250,6 +251,13 @@ export function BaseImagesEditor({
                   -slim-bookworm, and add it here marked as the distro.
                 </p>
               )}
+              <ImageTagSuggestions
+                imageProductId={ref.product_id}
+                tag={b.tag}
+                inside={inside}
+                takenIds={ids.filter((i) => !inside.some((c) => c.installation_id === i))}
+                onChange={(rows) => setContents(ref.installation_id, rows)}
+              />
               <InstallationsEditor
                 value={inside}
                 onChange={(rows) => setContents(ref.installation_id, rows)}

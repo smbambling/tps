@@ -241,6 +241,12 @@ test('a container image may share its name with software: no duplicate note, an 
   expect(screen.queryByText(/Already in your catalog/)).not.toBeInTheDocument()
 })
 
+test('D-70: a suggestion\'s Add in the Catalog link opens the new product with its name', async () => {
+  mockApi({ 'GET /products': () => [PRODUCT], 'GET /ids/suggest': () => ({ id: 'go' }) })
+  renderApp('/catalog/new?name=Go&find=1')
+  expect(await screen.findByLabelText('Name')).toHaveValue('Go')
+})
+
 test('manual dates sit in the sources tab only when Manual is chosen; overrides open under Advanced', async () => {
   mockApi({ 'GET /products': () => [PRODUCT], 'GET /catalog/summary': () => [ENTRY] })
   renderApp('/catalog/rhel?tab=sources')

@@ -528,6 +528,14 @@ Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`pos
 - [x] Follow-up (user): image reference rows show the image name under Product and the tag under Version (record pages and expanded rows). Tests
 - [x] Review checklist (DESIGN.md §10), light-theme screenshots at 768, 1024 and 1440 (the list with a selection, the dialog). PASS: the dialog fits at each width; at 768 the list scrolls sideways as it did before (Type and Used hide to fit first, D-38), the checkbox column adds 40 px
 
+## M49: Base image contents from the tag (D-70)
+Requested 2026-12-29 (the optional "Base image contents from the tag", D-65 later). Example: `postgres:15.20-trixie` suggests PostgreSQL 15.20 and Debian 13 for the user to tick. No migration.
+- [x] Domain (pure): `domain/image_contents.py` proposes contents from a known repository's tag (python, postgres, golang, node, debian, ubuntu, alpine; Debian, Ubuntu codenames and `alpineX.Y`), matched to the catalog by endoflife.date source then name and to what is inside (new, inside, differs, not in the catalog), with a note when the tag names no version; unknown repositories propose nothing. A tag change leaving `image-tag` contents the new tag does not say warns (`image_tag_contents_changed`). Unit tests
+- [x] API: `POST /images/contents` (read-only); `VersionProvenance.IMAGE_TAG` through preview → save (409); endpoint tests
+- [x] Editor: "Suggested from the tag" under each base or container image's Inside (checkbox per suggestion, Image tag provenance badge, Add ticked, a link to add a missing product with `/catalog/new?name=…&find=1`); the badge beside Version on rows from the tag, reset to manual when typed over. Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY, help page (`#base-images`), terms, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md`; DECISIONS D-70
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 on IRRd's `postgres:15.20-trixie` (one inside, one new; Debian ticked and added, its badge beside Version, the pin hint gone; the tag changed to `16.4-slim`: a differing version, Add ticked disabled), the same dev data before and after. REVISE, fixed: the tag's no-distro note repeated the pin hint (dropped), and Add ticked looked enabled with nothing ticked (now disabled). PASS after: no page or box scrolls sideways at 768, 1024 or 1440. Still open: at 768 the contents table's Product select was already narrow ("Postgr…") and the badge narrows it a little more; the not-in-catalog line was checked by tests only (no golang product in dev data)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
@@ -542,11 +550,6 @@ Deferred after M29: start only after TPS has been used with real data and the M2
 - [ ] Tests: domain rules, endpoints (409), page states (DESIGN §7)
 - [ ] Docs: SPEC, DESIGN, GLOSSARY, `.claude/rules/ui-design-system.md`; DECISIONS built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440
-
-### Base image contents from the tag (D-65, later)
-Start only when the user asks, after M46 has been used with real images.
-- [ ] Domain (pure): propose contents from a known repository's tag (python, ubuntu, debian, alpine, golang, node; codenames bookworm, trixie, noble, jammy, `alpineX.Y`), each a suggestion the user ticks; unknown repositories propose nothing
-- [ ] Editor: the proposals under Add base image, with a provenance badge; tests; docs
 
 
 ### Dockerfile reading and registry tags (D-65, later)

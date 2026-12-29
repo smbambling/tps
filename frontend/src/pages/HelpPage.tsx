@@ -254,6 +254,13 @@ function BaseImages() {
         lists a base image with no content marked as its distro. Pin the codename, such as -slim-bookworm, and record the
         distro inside the base image.
       </p>
+      <p>
+        For Docker Hub's official python, postgres, golang, node, debian, ubuntu and alpine images, the editor reads
+        the tag and suggests what it names: postgres:15.20-trixie suggests PostgreSQL 15.20 and Debian 13 as the distro.
+        Nothing is added until you tick a suggestion and add it. Added rows show the provenance Image tag; typing over
+        the version makes it entered by hand. If the tag later changes, saving asks you to check the contents read from
+        the old tag. A suggestion whose product is not in the catalog links to adding it there.
+      </p>
     </Section>
   )
 }

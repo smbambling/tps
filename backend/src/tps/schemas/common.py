@@ -51,6 +51,7 @@ class VersionProvenance(StrEnum):
     CHART_DEFAULT = "chart-default"
     HELM_VALUES = "helm-values"
     HELM_MANIFEST = "helm-manifest"
+    IMAGE_TAG = "image-tag"  # D-70: read from a known base image's tag, ticked by the user
 
 
 class EvidenceValidity(StrEnum):
@@ -323,6 +324,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "chart-default": "Chart default",
         "helm-values": "Imported values",
         "helm-manifest": "Imported manifest",
+        "image-tag": "Image tag",
     },
     EvidenceValidity: {
         "valid": "Current chart context",

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 import { AssessmentFields } from './fields'
+import { ProvenanceBadge } from './HelmDiscoveryDialog'
 import { freeId, isDefaultId, newInstallation } from './installation'
 import { ProductOptions } from './ProductOptions'
 
@@ -118,11 +119,12 @@ export function InstallationsEditor({
                       onChange={(e) => {
                         const product_id = e.target.value
                         const others = [...takenIds, ...value.filter((_, i) => i !== idx).map((v) => v.installation_id)]
+                        const manual = inst.provenance === 'image-tag' ? { provenance: 'manual' } : {}
                         set(
                           idx,
                           isDefaultId(inst.installation_id, inst.product_id)
-                            ? { product_id, installation_id: freeId(product_id, others) }
-                            : { product_id },
+                            ? { product_id, installation_id: freeId(product_id, others), ...manual }
+                            : { product_id, ...manual },
                         )
                       }}
                     >
@@ -145,12 +147,21 @@ export function InstallationsEditor({
                     </td>
                   )}
                   <td className="py-1 pr-2">
-                    <Input
-                      aria-label="Version"
-                      className="h-7 font-mono text-xs tabular-nums"
-                      value={inst.recorded_version ?? ''}
-                      onChange={(e) => set(idx, { recorded_version: e.target.value || null })}
-                    />
+                    <span className="flex items-center gap-1">
+                      <Input
+                        aria-label="Version"
+                        className="h-7 min-w-0 font-mono text-xs tabular-nums"
+                        value={inst.recorded_version ?? ''}
+                        onChange={(e) =>
+                          // D-70: a version typed over one read from an image tag is entered by hand.
+                          set(idx, {
+                            recorded_version: e.target.value || null,
+                            ...(inst.provenance === 'image-tag' ? { provenance: 'manual' } : {}),
+                          })
+                        }
+                      />
+                      {inst.provenance === 'image-tag' && <ProvenanceBadge provenance="image-tag" />}
+                    </span>
                   </td>
                   <td className="py-1 pr-2">
                     <NativeSelect

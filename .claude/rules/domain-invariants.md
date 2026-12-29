@@ -47,6 +47,6 @@ paths:
   - Never run templates or hooks, and never contact clusters.
   - Discard uploaded documents after parsing.
 - Adding a chart installation creates no installations and never links existing ones automatically.
-- Track the provenance of each version: `manual`, `chart-default`, `helm-values`, or `helm-manifest`.
+- Track the provenance of each version: `manual`, `chart-default`, `helm-values`, or `helm-manifest` (and `image-tag` for base image contents read from a tag, D-70).
 - Changing a chart's version or repository marks the installations it owns as `stale-chart-context`.
 - Manual overrides persist.
