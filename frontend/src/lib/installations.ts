@@ -40,9 +40,9 @@ export type InstallationEntry =
   | { type: 'installation'; inst: EvaluatedInstallation; depth: number }
 
 /**
- * D-65: an image platform's rows: each base image reference row (the backend's order, final
- * stage first) followed by its contents one level under it, then the tools. Without base
- * images the installations are returned as they are. M56 (D-73): a build a chart deploys
+ * D-73: an instance's rows: the build's reference row (the backend's order) followed by its
+ * contents one level under it, then the other software. Without builds the installations
+ * are returned as they are. M56 (D-73): a build a chart deploys
  * sits in its chart, right after the chart's row and its plain components. Layout only.
  */
 export function withBaseImages(

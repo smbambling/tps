@@ -42,7 +42,7 @@ export function InstallationsEditor({
   emptyText?: ReactNode
   /** Installation and dependency IDs (Advanced, D-29). */
   showIds?: boolean
-  /** IDs used by the owner's other rows (D-65: an image platform's other stages and tools). */
+  /** IDs used by the owner's other rows (a set's chart rows). */
   takenIds?: string[]
   /** The `is_os_layer` column's name ("Distro" inside a base image, D-65). */
   osLayerLabel?: string
@@ -52,8 +52,8 @@ export function InstallationsEditor({
   const products = useProducts()
   const { options } = useLabels()
   // D-44: Helm charts are added under Helm charts, never as software or a runtime dependency;
-  // D-65: container images under Base images. A stored one still shows its product (the
-  // preview warns), so the row keeps its value.
+  // D-73: a container image is the build a set runs, picked in its own section. A stored one
+  // still shows its product (the preview blocks it), so the row keeps its value.
   const allOptions = (products.data ?? []).map((p) => ({
     value: p.product_id,
     label: p.display_name,

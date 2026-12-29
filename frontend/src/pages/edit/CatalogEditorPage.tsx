@@ -158,8 +158,8 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   const order = useCatalogOrder()
   const creating = product === null
   const [params] = useSearchParams()
-  // D-65: the platform editor's Add base image opens `/catalog/new?type=image`.
-  // D-70: a base image's "Add Go in the Catalog" opens `/catalog/new?name=Go&find=1`.
+  // `/catalog/new?type=image` starts a container image.
+  // D-70: a build's "Add Go in the Catalog" opens `/catalog/new?name=Go&find=1`.
   const [blank] = useState<SoftwareProductDraft>(() => ({
     ...BLANK,
     ...(params.get('type') === 'image' ? { package_type: 'image' as const } : {}),

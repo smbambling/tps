@@ -263,37 +263,15 @@ function BaseImages() {
         version changes, a build discovered from it goes stale and one entered by hand asks for a check.
       </p>
       <p>
-        Moving to builds: image platforms and the container images a software set records with copied contents are
-        being replaced by catalog builds. A one-off migration lists every change before anything is written: each image
-        platform becomes a custom image with one build, latest, run by a service on your team&apos;s Local host
-        platform, which takes over its team, criticality, assessments and Jira component; each copied container image
-        becomes an external build that the set runs; a chart&apos;s component that the chart&apos;s images name becomes
-        a build of that image. Copies of one tag whose contents differ, and a set with more than one container image,
-        are left as they are and listed to settle by hand.
+        Image platforms, images as their own kind in reports, and software sets that copied an image&apos;s contents
+        are gone: a platform never holds a container image, and a software set names the build it runs. Tool images
+        are custom images run by services on a Local host platform.
       </p>
       <p>
-        An image platform is a container image the team builds, such as a tool image with Ansible and Molecule. Its
-        Software tab lists its base images, one per stage of the build, then the tools in the image. A base image has
-        no support dates of its own: record the products inside it, such as Python and its distro, and the base image's
-        Support ends is the earliest of theirs. It never counts as a finding itself, so nothing counts twice.
-      </p>
-      <p>
-        Exactly one base image is the final stage, the one that ships. A build stage only builds what ships, but an
-        unsupported builder still compiles it, so its findings count like the final stage's and read "build stage". A
-        distro in both stages is one finding.
-      </p>
-      <p>
-        On Priorities, Summary and Completed work a container image is its own kind, beside platforms and services, so a
-        tool image never reads as a host; it still counts toward risk. Where to focus and Completed work offer Container
-        images in their Kind control, and images fold only with images. The Support roadmap groups them by base image:
-        each row holds the support ends of the products inside that base image in every stage, build stages included and
-        named in the hover, then Tools in images for the software outside the base images. Summary's counts name
-        container images apart in their hovers.
-      </p>
-      <p>
-        On the Software page each base image, such as python, is a row marked container image, listing the images built
-        on it. Its status comes from the products inside it, so it never counts in the EOL, Ends soon or Unknown cards:
-        those products count instead. Only a newer tag counts for it, in Updates available and Upgrades due.
+        On the Software page each image a service runs, such as postgres, is a row marked container image, listing
+        the instances that run its builds. Its status comes from the products inside it, so it never counts in the
+        EOL, Ends soon or Unknown cards: those products count instead. Only a newer tag counts for it, in Updates
+        available and Upgrades due.
       </p>
       <p>
         The image is what gets upgraded, so its tag is its version. On Refresh evidence TPS asks Docker Hub or Quay for
@@ -328,33 +306,21 @@ function BaseImages() {
         Refresh evidence results, and the last tags fetched are kept.
       </p>
       <p>
-        A service can record the container image its instances run, such as postgres:16.4-bookworm, under Container
-        images in its software set. It works the same way with one stage: the products inside it are the instance's
-        software and count once per software set, the image row never does, and its findings name the service, never
-        the host platform.
-      </p>
-      <p>
         Products the catalog marks Operating system, such as RHEL, Debian or Alpine, are offered first when you pick a
-        platform's operating system or a base image's distro. Picking another product there, or recording an operating
+        platform's operating system or a build's distro. Picking another product there, or recording an operating
         system as an ordinary layer, asks you to confirm before saving.
       </p>
       <p>
         A floating tag such as -slim or -alpine hides which distro it is; TPS never pulls an image to look. Missing data
-        lists a base image with no content marked as its distro. Pin the codename, such as -slim-bookworm, and record the
-        distro inside the base image.
+        lists a build a service runs with no content marked as its distro. Record the distro on the build in the
+        Catalog, or pin the codename, such as -slim-bookworm.
       </p>
       <p>
-        For Docker Hub's official python, postgres, golang, node, debian, ubuntu and alpine images, the editor reads
-        the tag and suggests what it names: postgres:15.20-trixie suggests PostgreSQL 15.20 and Debian 13 as the distro.
+        For Docker Hub's official python, postgres, golang, node, debian, ubuntu and alpine images, an external
+        build's Inside reads the tag and suggests what it names: postgres:15.20-trixie suggests PostgreSQL 15.20 and Debian 13 as the distro.
         Nothing is added until you tick a suggestion and add it. Added rows show the provenance Image tag; typing over
-        the version makes it entered by hand. If the tag later changes, saving asks you to check the contents read from
-        the old tag. A suggestion whose product is not in the catalog links to adding it there.
-      </p>
-      <p>
-        On an image platform, Read a Dockerfile takes a pasted or uploaded Dockerfile and lists each FROM line as a base
-        image to tick: its tag after the ARG defaults, its stage name, and its role. The image the last stage is built
-        on is the final stage; every other image is a build stage. FROM scratch and FROM an earlier stage add no image.
-        Nothing is built or pulled and the text is not kept. An image not in the catalog links to adding it there.
+        the version makes it entered by hand. Saving asks you to check a build whose contents differ from what its tag
+        names. A suggestion whose product is not in the catalog links to adding it there.
       </p>
     </Section>
   )
@@ -378,10 +344,10 @@ function WhereToFocus() {
         Jira section show them.
       </p>
       <p>
-        Kind, in the heading, narrows the table to platforms, container images or services (All by default). The order
-        stays the same; the record count, Show all and the pages describe the narrowed set. It does not change the data
-        gaps line or the Support roadmap. Under the table, Every record with upgrade work links to Platforms and
-        Services with their Upgrades due filter, and container images to Platforms filtered to Container image.
+        Kind, in the heading, narrows the table to platforms or services (All by default). The order stays the same;
+        the record count, Show all and the pages describe the narrowed set. It does not change the data gaps line or
+        the Support roadmap. Under the table, Every record with upgrade work links to Platforms and Services with their
+        Upgrades due filter.
       </p>
       <p>
         The search above Priorities finds a record by its name or by the software behind its row, such as "CentOS 7.9"

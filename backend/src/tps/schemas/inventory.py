@@ -4,7 +4,6 @@ from pydantic import Field
 
 from .common import (
     AuditMeta,
-    BaseImageRole,
     BusinessCriticality,
     CustomerFacing,
     DocumentationCoverage,
@@ -144,15 +143,13 @@ class RuntimeDependency(StrictModel):
 
 
 class BaseImageRef(StrictModel):
-    """D-65: a base image reference on an image platform (`python:3.12.16-slim`). The
-    installation's product is the image repository; the products inside it are installations
-    owned by it (`owner_image_installation_id`)."""
+    """D-73: the reference row of a build a service runs (`python:3.12.16-slim`), made only
+    by build expansion (`domain/service_builds.py`), never stored or sent by a client. The
+    installation's product is the image; its contents are installations owned by it
+    (`owner_image_installation_id`)."""
 
     tag: str = Field(min_length=1)
-    registry: str | None = None  # a mirror such as `harbor.example.com`; None: the repository's
     digest: str | None = None  # `sha256:…`
-    role: BaseImageRole = BaseImageRole.FINAL
-    stage_name: str | None = None  # the Dockerfile stage (`FROM … AS builder`)
 
 
 class SoftwareInstallation(StrictModel):
@@ -162,10 +159,10 @@ class SoftwareInstallation(StrictModel):
     provenance: VersionProvenance = VersionProvenance.MANUAL
     evidence_validity: EvidenceValidity = EvidenceValidity.UNVERIFIED
     owner_chart_installation_id: str | None = None
-    # D-65: set on a base image reference row (its product is a container image).
-    base_image: BaseImageRef | None = None
-    # D-65: a product inside a base image: the reference row's installation ID, same platform.
-    owner_image_installation_id: str | None = None
+    # D-73: set only by build expansion (a build's reference row and the contents it owns);
+    # never stored, never in API output. A draft carrying either is blocked.
+    base_image: BaseImageRef | None = Field(default=None, exclude=True)
+    owner_image_installation_id: str | None = Field(default=None, exclude=True)
     # Chart context (`repo|chart|version`) a derived version came from (domain/helm.py).
     chart_context: str | None = None
     is_os_layer: bool = False

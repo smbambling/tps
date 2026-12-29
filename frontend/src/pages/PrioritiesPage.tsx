@@ -196,7 +196,6 @@ export function PrioritiesPage() {
             onClear={clearFocus}
             upgrades={{
               platforms: data.upgrade_platform_count,
-              images: data.upgrade_image_count,
               services: data.upgrade_service_count,
             }}
             team_id={state.team_id}

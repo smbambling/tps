@@ -287,11 +287,7 @@ def refresh(session: Session, user: CurrentUser) -> RefreshRun:
     products = inventory.list_records(session, "software_product")
     jobs = plan(
         products,
-        image_tags.tags_in_use(
-            inventory.list_records(session, "platform"),
-            inventory.list_records(session, "service"),
-            products,
-        ),
+        image_tags.tags_in_use(products),
     )
     outcomes, names = asyncio.run(fetch_all(jobs, started))
     _store(session, outcomes, jobs)

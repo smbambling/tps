@@ -241,7 +241,7 @@ export function CompletedWorkPage() {
   )
 }
 
-const TYPE_TEXT = { service: 'Service', instance: 'Instance', platform: 'Platform', image: 'Container image' } as const
+const TYPE_TEXT = { service: 'Service', instance: 'Instance', platform: 'Platform' } as const
 
 function WorkRow({
   row,
@@ -257,7 +257,7 @@ function WorkRow({
   const href =
     row.record_type === 'service'
       ? serviceHref(row.record_id)
-      : row.record_type === 'platform' || row.record_type === 'image'
+      : row.record_type === 'platform'
         ? platformHref(row.record_id)
         : null
   return (

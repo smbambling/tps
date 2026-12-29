@@ -89,7 +89,7 @@ export interface PageParams {
   version?: string
   /** Upgrades due (D-53, D-54): Software per version; Platforms and Services per record. */
   upgrades?: 'true'
-  /** Platforms only (D-65): one category, such as images. */
+  /** Platforms only (D-65): one category, such as Local host. */
   category?: PlatformCategory
 }
 
@@ -175,7 +175,7 @@ export interface WorkParams {
   sort?: CompletedWorkSort
   work_type?: WorkFilter
   team_id?: string
-  /** D-66: Kind narrows the table only. */
+  /** Kind narrows the table only. */
   kind?: FocusKind
 }
 

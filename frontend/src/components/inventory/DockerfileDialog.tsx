@@ -23,7 +23,7 @@ const shown = (r: DockerfileReference) =>
   r.kind === 'image' ? `${r.pull_name ?? r.reference}${r.tag ? `:${r.tag}` : ''}${r.digest ? `@${r.digest.slice(0, 19)}…` : ''}` : (r.reference ?? '')
 
 /**
- * D-71: "Read a Dockerfile" on an image platform's Base images. The pasted or uploaded text
+ * D-71: "Read a Dockerfile" on a custom build (D-73: final FROM → base build, others → build stages). The pasted or uploaded text
  * goes to the backend, which reads the FROM lines, stage names and ARG defaults (nothing is
  * built or pulled, the text is not kept) and lists each reference; only ticked ones are added.
  */

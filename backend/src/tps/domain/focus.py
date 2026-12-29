@@ -7,10 +7,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-from tps.domain import images, policy
+from tps.domain import policy
 from tps.domain.currency import months_between
 from tps.schemas.common import (
-    BaseImageRole,
     BusinessCriticality,
     DocumentationCoverage,
     FindingCode,
@@ -273,8 +272,6 @@ def finding_sentence(f: Finding) -> str:
         text += f" on {', '.join(names)}"
     elif f.installation_count > 1:
         text += f" in {f.installation_count} installations"
-    if f.image_role == BaseImageRole.BUILD:
-        text += " (build stage)"  # D-65: a builder counts like the final stage, named
     return text
 
 
@@ -506,8 +503,7 @@ def _merged(members: Sequence[FocusRow], on: date) -> FocusRow:
 
 def rows(items: Iterable[FocusItem], on: date) -> list[FocusRow]:
     """Every record on view as a row, in order; platforms with the same fold key share one
-    row at the first one's place (D-57), and images with images only (D-66). Services never
-    fold."""
+    row at the first one's place (D-57). Services never fold."""
     folds: list[list[FocusRow]] = []
     at: dict[tuple[str, FoldKey], int] = {}
     for item in items:
@@ -545,7 +541,7 @@ def platform_inputs(
     findings = _findings(attention)
     return [
         FocusInput(
-            item_type=images.record_kind(p),
+            item_type="platform",
             item_id=p.platform_id,
             display_name=p.display_name,
             assessment=p.assessment,

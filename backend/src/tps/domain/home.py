@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Literal, NamedTuple
 
-from tps.domain import images, report, support_roadmap
+from tps.domain import report, support_roadmap
 from tps.domain.report import version_name
 from tps.domain.work_months import latest_groups, tickets_in_window
 from tps.schemas.common import (
@@ -44,7 +44,7 @@ from tps.schemas.snapshot import (
 )
 
 Kind = Literal["platform", "service"]  # where an installation runs (Missing data keeps it)
-RiskKind = Literal["platform", "image", "service"]  # D-66
+RiskKind = Literal["platform", "service"]
 
 
 class Placed(NamedTuple):
@@ -86,7 +86,7 @@ def summary(
     services: Sequence[EvaluatedService],
     where: Sequence[Placed],
 ) -> HomeSummary:
-    p_recs = [(images.record_kind(p), report.platform_record(p)) for p in platforms]
+    p_recs = [report.platform_record(p) for p in platforms]
     s_recs = [report.service_record(s) for s in services]
     statuses: list[HomeStatusCount] = []
     for status in (
@@ -95,23 +95,15 @@ def summary(
         SummaryStatus.UPDATE,
         SummaryStatus.GRAY,
     ):
-        kinds = [k for k, r in p_recs if report.has_status(r, status)]
+        pn = sum(1 for r in p_recs if report.has_status(r, status))
         sn = sum(1 for r in s_recs if report.has_status(r, status))
         statuses.append(
-            HomeStatusCount(
-                status=status,
-                count=len(kinds) + sn,
-                platform_count=kinds.count("platform"),
-                image_count=kinds.count("image"),
-                service_count=sn,
-            )
+            HomeStatusCount(status=status, count=pn + sn, platform_count=pn, service_count=sn)
         )
-    kinds = [k for k, _ in p_recs]
     return HomeSummary(
         statuses=statuses,
         record_count=len(platforms) + len(services),
-        platform_count=kinds.count("platform"),
-        image_count=kinds.count("image"),
+        platform_count=len(platforms),
         service_count=len(services),
         installation_count=len(where),
         dated_installation_count=sum(1 for w in where if w.installation.support_end_date),
@@ -138,13 +130,10 @@ BAND_ORDER = (
 def risk_by_criticality(
     platforms: Sequence[EvaluatedPlatform], services: Sequence[EvaluatedService]
 ) -> list[RiskRow]:
-    """Records (platforms, images and services, each once) by business criticality and their
+    """Records (platforms and services, each once) by business criticality and their
     own support-ends band, the band the list pages' status filter uses."""
     records: list[tuple[RiskKind, BusinessCriticality, SupportEndsBand]] = [
-        *(
-            (images.record_kind(p), p.assessment.business_criticality, p.support_ends_band)
-            for p in platforms
-        ),
+        *(("platform", p.assessment.business_criticality, p.support_ends_band) for p in platforms),
         *(("service", s.assessment.business_criticality, s.support_ends_band) for s in services),
     ]
     rows: list[RiskRow] = []
@@ -157,7 +146,6 @@ def risk_by_criticality(
                     band=band,
                     count=len(kinds),
                     platform_count=kinds.count("platform"),
-                    image_count=kinds.count("image"),
                     service_count=kinds.count("service"),
                 )
             )
@@ -191,9 +179,7 @@ def _refs(
 ) -> list[TeamRecordRef]:
     refs = [
         *(
-            TeamRecordRef(
-                kind=images.record_kind(p), record_id=p.platform_id, display_name=p.display_name
-            )
+            TeamRecordRef(kind="platform", record_id=p.platform_id, display_name=p.display_name)
             for p in platforms
         ),
         *(
@@ -234,8 +220,7 @@ def by_team(
                 team_id=team_id,
                 display_name=name,
                 record_count=len(bands),
-                platform_count=sum(1 for p in ps if not images.is_image(p)),
-                image_count=sum(1 for p in ps if images.is_image(p)),
+                platform_count=len(ps),
                 service_count=len(ss),
                 eol_count=bands.count(SupportEndsBand.RED),
                 ends_soon_count=bands.count(SupportEndsBand.AMBER),

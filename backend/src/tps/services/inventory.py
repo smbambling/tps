@@ -35,7 +35,6 @@ from tps.schemas.common import (
 )
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
-    BaseImageRef,
     BuildRef,
     BuildSoftware,
     BuildStage,
@@ -102,8 +101,6 @@ def _installation(row: SoftwareInstallationRow) -> SoftwareInstallation:
         provenance=VersionProvenance(row.provenance),
         evidence_validity=EvidenceValidity(row.evidence_validity),
         owner_chart_installation_id=row.owner_chart_installation_id,
-        base_image=BaseImageRef.model_validate(row.base_image) if row.base_image else None,
-        owner_image_installation_id=row.owner_image_installation_id,
         chart_context=row.chart_context,
         is_os_layer=row.is_os_layer,
         recorded_lifecycle_phase=(
@@ -512,8 +509,6 @@ def _fill_installation(row: SoftwareInstallationRow, item: SoftwareInstallation,
         "provenance",
         "evidence_validity",
         "owner_chart_installation_id",
-        "base_image",
-        "owner_image_installation_id",
         "chart_context",
         "is_os_layer",
         "recorded_lifecycle_phase",

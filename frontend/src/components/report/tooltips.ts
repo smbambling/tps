@@ -10,7 +10,7 @@ export const HELP_SECTIONS = {
   lifecycle: 'Lifecycle phases',
   'release-line': 'Likely unsupported and Quiet line',
   'software-sets': 'Software sets',
-  'base-images': 'Container images and base images',
+  'base-images': 'Container images and builds',
   'where-to-focus': 'Where to focus rules',
   'support-roadmap': 'Support roadmap',
   'upgrades-due': 'Upgrade work and the Upgrades due filter',
@@ -32,7 +32,7 @@ export type Tip = { text: string; help?: HelpSection }
 
 export const TOOLTIPS = {
   baseImage: {
-    text: 'A base or container image has no support dates of its own: its support end is the earliest of the products inside it, and it never counts as a finding. A build stage counts like the final stage.',
+    text: 'A container image has no support dates of its own: its support end is the earliest of the products inside the build, and it never counts as a finding.',
     help: 'base-images',
   },
   imageTag: {
@@ -152,12 +152,11 @@ export const TOOLTIPS = {
     help: 'support-roadmap',
   },
   focusKind: {
-    text: 'Narrows Where to focus to platforms, container images or services without changing the order; the counts and Show all follow it. Container images fold only with container images.',
+    text: 'Narrows Where to focus to platforms or services without changing the order; the counts and Show all follow it.',
     help: 'where-to-focus',
   },
   workKind: {
-    text: 'Narrows the table to platforms, container images or services; Completed work by month keeps every record of the team.',
-    help: 'base-images',
+    text: 'Narrows the table to platforms or services; Completed work by month keeps every record of the team.',
   },
   roadmapGlance: {
     text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; Past end opens Where to focus on Priorities, the others the Support roadmap at that quarter.',
@@ -205,7 +204,7 @@ export const TOOLTIPS = {
     help: 'customer-facing',
   },
   missingBaseImageDistro: {
-    text: 'Base images and service container images with no content marked as their distro, such as a floating -slim tag whose distro TPS cannot see without pulling the image. Pin the codename (-slim-bookworm) and record the distro inside the image.',
+    text: 'Builds services run with no content marked as the distro, such as a floating -slim tag whose distro TPS cannot see without pulling the image. Record the distro on the build in the Catalog, or pin the codename (-slim-bookworm).',
     help: 'base-images',
   },
   missingCustomerFacing: {

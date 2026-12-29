@@ -1,55 +1,56 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { ASSESSMENT, mockApi, renderApp } from "./helpers";
+import { mockApi, renderApp } from "./helpers";
 
-// D-70: base image contents suggested from the tag, each ticked by the user.
+// D-70 on a build (D-73): an external build's contents suggested from its tag, each ticked.
 
 beforeEach(() => sessionStorage.clear());
 
-const blank = {
-  provenance: "manual",
-  evidence_validity: "unverified",
-  owner_chart_installation_id: null,
-  owner_image_installation_id: null,
-  base_image: null,
-  is_os_layer: false,
-  recorded_lifecycle_phase: null,
-  runtime_dependencies: [],
-  assessment: ASSESSMENT,
-};
+const META = { revision: 2, created_by: "u", created_at: "", updated_by: "u", updated_at: "" };
+const product = (p: Record<string, unknown>) => ({
+  purpose: "x",
+  package_type: "software",
+  lifecycle_source: null,
+  release_source: null,
+  extended_support_purchased: false,
+  old_lines_maintained: false,
+  newest_line_only: false,
+  newest_line_policy_url: null,
+  orchestration: false,
+  operating_system: false,
+  manual_lifecycle: [],
+  chart_repo_url: null,
+  chart_name: null,
+  image_repository: null,
+  image_source: "external",
+  builds: [],
+  candidate_product_ids: [],
+  meta: META,
+  ...p,
+});
 
-const PLATFORM = {
-  platform_id: "db-image",
-  display_name: "db",
-  category: "image",
-  platform_model: "layered",
-  team_id: "unassigned",
-  jira_component: null,
-  purpose: "",
-  assessment: ASSESSMENT,
-  installations: [
+const POSTGRES = product({
+  product_id: "postgres-image",
+  display_name: "postgres",
+  package_type: "image",
+  image_repository: "docker.io/library/postgres",
+  builds: [
     {
-      ...blank,
-      installation_id: "pg-image",
-      product_id: "postgres-image",
-      base_image: { tag: "15.20-trixie", registry: null, digest: null, role: "final", stage_name: null },
-    },
-    {
-      ...blank,
-      installation_id: "postgresql",
-      product_id: "postgresql",
-      recorded_version: "15.4",
-      owner_image_installation_id: "pg-image",
+      tag: "15.20-trixie",
+      contents: [{ product_id: "postgresql", version: "15.4", distro: false, provenance: "manual" }],
+      base_build: null,
+      added_software: [],
+      build_stages: [],
+      build_date: null,
+      digest: null,
     },
   ],
-  meta: { revision: 2, created_by: "u", created_at: "", updated_by: "u", updated_at: "" },
-};
-
+});
 const PRODUCTS = [
-  { product_id: "postgresql", display_name: "PostgreSQL", package_type: "software", image_repository: null },
-  { product_id: "debian", display_name: "Debian", package_type: "software", image_repository: null, operating_system: true },
-  { product_id: "postgres-image", display_name: "postgres", package_type: "image", image_repository: "docker.io/library/postgres" },
+  product({ product_id: "postgresql", display_name: "PostgreSQL" }),
+  product({ product_id: "debian", display_name: "Debian", operating_system: true }),
+  POSTGRES,
 ];
 
 const proposal = (p: Record<string, unknown>) => ({
@@ -68,7 +69,7 @@ const CONTENTS = {
     proposal({
       name: "PostgreSQL", version: "15.20", distro: false, reason: "15.20 in the tag",
       product_id: "postgresql", product_name: "PostgreSQL", state: "differs",
-      existing_installation_id: "postgresql", existing_version: "15.4",
+      existing_installation_id: "c0", existing_version: "15.4",
     }),
     proposal({
       name: "Debian", version: "13", distro: true, reason: "trixie is Debian 13",
@@ -79,84 +80,37 @@ const CONTENTS = {
   notes: [],
 };
 
-test("ticked suggestions are added with the Image tag provenance and sent on save", async () => {
+const PREVIEW = {
+  target_type: "software_product", target_id: "postgres-image", operation: "upsert", base_revision: 2,
+  diffs: [{ path: "builds", change_type: "modified", old_value: [], new_value: [] }],
+  impacts: [{ code: "x", severity: "warning", message: "check", affected_ids: [] }],
+};
+
+test("ticked suggestions are added to the build with the Image tag provenance and sent on save", async () => {
   const api = mockApi({
-    "GET /platforms/db-image": () => PLATFORM,
     "GET /products": () => PRODUCTS,
+    "GET /images/builds": () => [],
     "POST /images/contents": () => CONTENTS,
-    "POST /changes/preview": () => ({
-      target_type: "platform", target_id: "db-image", operation: "upsert", base_revision: 2,
-      diffs: [{ path: "x", change_type: "added", old_value: null, new_value: 1 }],
-      impacts: [{ code: "x", severity: "warning", message: "check", affected_ids: [] }],
-    }),
+    "POST /changes/preview": () => PREVIEW,
   });
-  renderApp("/edit/platform/db-image?tab=software");
-  const box = await screen.findByRole("group", { name: "Suggested from the tag 15.20-trixie" });
-  expect(api.find("POST", "/images/contents")[0].body).toMatchObject({
-    product_id: "postgres-image",
-    tag: "15.20-trixie",
-    contents: [{ installation_id: "postgresql", recorded_version: "15.4" }],
-  });
+  renderApp("/catalog/postgres-image?tab=builds");
+  const box = await screen.findByRole("group", { name: "Suggested from the tag 15.20-trixie" }, { timeout: 2000 });
+  expect(api.find("POST", "/images/contents")[0].body).toMatchObject({ product_id: "postgres-image", tag: "15.20-trixie" });
   expect(within(box).getByLabelText("Provenance: Image tag")).toBeInTheDocument();
   expect(within(box).getByText("trixie is Debian 13")).toBeInTheDocument();
-  expect(within(box).getByRole("link", { name: "Add Go in the Catalog" })).toHaveAttribute(
-    "href", "/catalog/new?name=Go&find=1",
-  );
-  expect(within(box).queryByLabelText(/^Add Go/)).toBeNull();
+  expect(within(box).getByRole("link", { name: "Add Go in the Catalog" })).toHaveAttribute("href", "/catalog/new?name=Go&find=1");
 
   // Nothing is added until ticked.
   expect(within(box).getByRole("button", { name: "Add ticked" })).toBeDisabled();
-  expect(screen.getAllByLabelText("Version").map((v) => (v as HTMLInputElement).value)).toEqual(["15.4"]);
-
   await userEvent.click(within(box).getByLabelText("Add PostgreSQL 15.20"));
   await userEvent.click(within(box).getByLabelText("Add Debian 13 as the distro"));
   await userEvent.click(within(box).getByRole("button", { name: "Add 2 ticked" }));
-  expect(screen.getAllByLabelText("Version").map((v) => (v as HTMLInputElement).value)).toEqual(["15.20", "13"]);
 
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.find("POST", "/changes/preview")).toHaveLength(1));
-  const items = (api.find("POST", "/changes/preview")[0].body as { payload: { installations: Record<string, unknown>[] } })
-    .payload.installations;
-  expect(items.find((i) => i.installation_id === "postgresql")).toMatchObject({
-    recorded_version: "15.20", provenance: "image-tag", owner_image_installation_id: "pg-image",
-  });
-  expect(items.find((i) => i.product_id === "debian")).toMatchObject({
-    recorded_version: "13", provenance: "image-tag", is_os_layer: true, owner_image_installation_id: "pg-image",
-  });
-});
-
-test("a version typed over one read from the tag becomes entered by hand", async () => {
-  const fromTag = {
-    ...PLATFORM,
-    installations: [
-      PLATFORM.installations[0],
-      { ...PLATFORM.installations[1], recorded_version: "15.20", provenance: "image-tag" },
-    ],
-  };
-  const api = mockApi({
-    "GET /platforms/db-image": () => fromTag,
-    "GET /products": () => PRODUCTS,
-    "POST /images/contents": () => ({ ...CONTENTS, proposals: [], notes: ["The tag names no PostgreSQL version, such as 16.4."] }),
-    "POST /changes/preview": () => ({
-      target_type: "platform", target_id: "db-image", operation: "upsert", base_revision: 2,
-      diffs: [{ path: "x", change_type: "added", old_value: null, new_value: 1 }],
-      impacts: [{ code: "x", severity: "warning", message: "check", affected_ids: [] }],
-    }),
-  });
-  renderApp("/edit/platform/db-image?tab=software");
-  const box = await screen.findByRole("group", { name: "Suggested from the tag 15.20-trixie" });
-  expect(within(box).getByText(/names no PostgreSQL version/)).toBeInTheDocument();
-  expect(within(box).queryByRole("button", { name: "Add ticked" })).toBeNull();
-  const image = screen.getByRole("group", { name: "Base image postgres:15.20-trixie" });
-  const table = within(image).getByRole("table");
-  expect(within(table).getByLabelText("Provenance: Image tag")).toBeInTheDocument();
-  const version = within(table).getByLabelText("Version");
-  await userEvent.clear(version);
-  await userEvent.type(version, "15.21");
-  expect(within(table).queryByLabelText("Provenance: Image tag")).toBeNull();
-  await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(api.find("POST", "/changes/preview")).toHaveLength(1));
-  const items = (api.find("POST", "/changes/preview")[0].body as { payload: { installations: Record<string, unknown>[] } })
-    .payload.installations;
-  expect(items[1]).toMatchObject({ recorded_version: "15.21", provenance: "manual" });
+  const builds = (api.find("POST", "/changes/preview")[0].body as { payload: { builds: { contents: unknown[] }[] } }).payload.builds;
+  expect(builds[0].contents).toEqual([
+    { product_id: "postgresql", version: "15.20", distro: false, provenance: "image-tag" },
+    { product_id: "debian", version: "13", distro: true, provenance: "image-tag" },
+  ]);
 });

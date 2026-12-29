@@ -5,16 +5,14 @@ import { imageName } from '@/lib/installations'
 import { NoLongerRebuiltTag, RebuiltTag, VersionCell } from './badges'
 import { TOOLTIPS } from './tooltips'
 
-/** D-65: a base image reference row's name (`python`; its tag sits in the Version column), a
- * "build stage" tag on a build stage and its stage name; the hover gives the full reference. */
+/** D-73: a build's reference row name (`python`; its tag sits in the Version column); the hover
+ * gives the full reference. */
 export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
       <CellTip inline text={image.full_reference} help={TOOLTIPS.baseImage.help}>
         <span>{imageName(image)}</span>
       </CellTip>
-      {image.role === 'build' && <BuildStageTag />}
-      {image.stage_name && <span className="font-mono text-xs text-text-muted">{image.stage_name}</span>}
     </span>
   )
 }
@@ -108,11 +106,6 @@ export function BuildOriginTag({ inst }: { inst: Pick<EvaluatedInstallation, 'bu
       <span className="text-xs text-text-muted">{added ? 'added' : 'from the base'}</span>
     </CellTip>
   )
-}
-
-/** D-65: a build stage's tag (its findings count like the final stage's). */
-export function BuildStageTag() {
-  return <span className="shrink-0 rounded-md border px-1.5 text-xs text-text-muted">build stage</span>
 }
 
 /** The rollup's hover note on a reference row's Support ends. */

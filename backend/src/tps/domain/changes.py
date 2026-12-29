@@ -97,7 +97,7 @@ class ChangeContext:
     )
     # product_id -> display name (messages that name products)
     product_names: Mapping[str, str] = field(default_factory=dict[str, str])
-    # D-65: container image products (base images only)
+    # D-65: container image products
     image_products: frozenset[str] = frozenset()
     # D-65 note: container image product_id -> its catalog repository
     image_repositories: Mapping[str, str] = field(default_factory=dict[str, str])
@@ -693,114 +693,20 @@ def _manual_component_impacts(
     return out
 
 
-def _installation_lists(draft: Draft | None) -> dict[str, list[SoftwareInstallation]]:
-    """Each installation list of a platform or service, keyed by its owner."""
-    if isinstance(draft, PlatformDraft):
-        return {"": draft.installations}
-    if isinstance(draft, ServiceDraft):
-        return {p.profile_id: p.installations for p in draft.component_profiles}
-    return {}
-
-
-def _tag_change_impacts(
-    current: Draft | None, effective: Draft, ctx: ChangeContext
-) -> list[ImpactWarning]:
-    """D-70: a base image whose tag changed still holds contents read from the old tag
-    (provenance image-tag) that the new tag does not say: a warning to check them."""
-    old_lists = _installation_lists(current)
-    stale: list[str] = []
-    changed: list[str] = []
-    for owner, items in _installation_lists(effective).items():
-        old = {i.installation_id: i for i in old_lists.get(owner, [])}
-        for ref in images.references(items):
-            before = old.get(ref.installation_id)
-            if before is None or before.base_image is None or ref.base_image is None:
-                continue
-            inside = images.contents(items, ref.installation_id)
-            ids = image_contents.tag_changed_contents(
-                before.base_image.tag,
-                ref.base_image.tag,
-                ctx.image_repositories.get(ref.product_id),
-                [
-                    ContentInside(
-                        installation_id=c.installation_id,
-                        product_id=c.product_id,
-                        recorded_version=c.recorded_version,
-                        is_os_layer=c.is_os_layer,
-                    )
-                    for c in inside
-                ],
-                [c.installation_id for c in inside if c.provenance == VersionProvenance.IMAGE_TAG],
-                ctx.catalog_products,
-            )
-            if ids:
-                stale.extend(ids)
-                changed.append(f"{before.base_image.tag} → {ref.base_image.tag}")
-    if not stale:
-        return []
-    return [
-        ImpactWarning(
-            code="image_tag_contents_changed",
-            severity="warning",
-            message=f"A base image's tag changed ({', '.join(changed)}), but contents read "
-            "from the old tag stay as they were. Check their versions, or tick the new tag's "
-            "suggestions under Inside.",
-            affected_ids=stale,
-        )
-    ]
-
-
 def _image_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
-    """D-65: base images on image platforms; a container image is never software."""
+    """D-73: container images are catalog builds, run only by services. A platform never
+    holds an image; a software set names the build it runs, never a typed image row."""
     if isinstance(draft, PlatformDraft):
-        out = [_blocking(c, m, ids) for c, m, ids in images.problems(draft, ctx.image_products)]
-        unknown = images.distro_unknown(draft.installations)
-        if unknown:
-            out.append(
-                ImpactWarning(
-                    code="base_image_distro_unknown",
-                    severity="info",
-                    message="Missing data lists a base image with no content marked as its "
-                    f"distro. {images.PIN_HINT}",
-                    affected_ids=unknown,
-                )
-            )
-        return out
+        return [
+            _blocking(c, m, ids)
+            for c, m, ids in images.problems(draft.installations, ctx.image_products, "platform")
+        ]
     if isinstance(draft, ServiceDraft):
         out: list[ImpactWarning] = []
-        unknown: list[str] = []
-        beside: list[SoftwareInstallation] = []
         for profile in draft.component_profiles:
-            items = profile.installations
             out.extend(
-                _blocking(c, m, ids) for c, m, ids in images.set_problems(items, ctx.image_products)
-            )
-            unknown.extend(images.distro_unknown(items))
-            ids = set(images.listed_beside(items))
-            beside.extend(i for i in items if i.installation_id in ids)
-        if beside:
-            names = ", ".join(
-                dict.fromkeys(ctx.product_names.get(i.product_id, i.product_id) for i in beside)
-            )
-            out.append(
-                ImpactWarning(
-                    code="image_content_listed_beside",
-                    severity="warning",
-                    message=f"{names} is inside a container image and also listed beside it "
-                    "in the same software set, so it counts twice. Remove the plain row: the "
-                    "image replaces it.",
-                    affected_ids=[i.installation_id for i in beside],
-                )
-            )
-        if unknown:
-            out.append(
-                ImpactWarning(
-                    code="base_image_distro_unknown",
-                    severity="info",
-                    message="Missing data lists a container image with no content marked as "
-                    f"its distro. {images.PIN_HINT}",
-                    affected_ids=unknown,
-                )
+                _blocking(c, m, ids)
+                for c, m, ids in images.problems(profile.installations, ctx.image_products, "set")
             )
         out += [
             _problem(p, "blocking" if p.blocking else "warning")
@@ -840,9 +746,7 @@ def _os_impacts(draft: Draft, current: Draft | None, ctx: ChangeContext) -> list
     changed = [
         i
         for i in draft.installations
-        if i.base_image is None
-        and i.product_id
-        and (i.installation_id, i.product_id, i.is_os_layer) not in stored
+        if i.product_id and (i.installation_id, i.product_id, i.is_os_layer) not in stored
     ]
     not_os = [i for i in changed if i.is_os_layer and i.product_id not in ctx.os_products]
     os_as_layer = [i for i in changed if not i.is_os_layer and i.product_id in ctx.os_products]
@@ -869,7 +773,7 @@ def _os_impacts(draft: Draft, current: Draft | None, ctx: ChangeContext) -> list
                 code="os_as_layer",
                 severity="warning",
                 message=f"{names(os_as_layer)} is an operating system recorded as another layer; "
-                "set it as the Operating system or a base image's distro instead.",
+                "set it as the Operating system instead (or as a build's distro in the catalog).",
                 affected_ids=[i.installation_id for i in os_as_layer],
             )
         )
@@ -907,7 +811,7 @@ def _image_name(
 ) -> tuple[SoftwareProductDraft, list[ImpactWarning]]:
     """D-65 note: an image product's repository typed as pulled (`postgres:16.4-bookworm`)
     or as a Docker Hub link is stored in full (`docker.io/library/postgres`); a tag or
-    digest typed with it belongs on each platform or software set, so the preview says so."""
+    digest typed with it belongs on the image's builds, so the preview says so."""
     text = (product.image_repository or "").strip()
     if product.package_type != PackageType.IMAGE or not text:
         return product, []
@@ -924,68 +828,10 @@ def _image_name(
             code="image_tag_not_stored",
             severity="info",
             message=f"The catalog keeps the repository {name.repository}. Record the "
-            f"{' and '.join(dropped)} on each image platform or software set that uses it.",
+            f"{' and '.join(dropped)} on the image's builds.",
             affected_ids=[product.product_id],
         )
     ]
-
-
-def _split_tags(
-    items: list[SoftwareInstallation], ctx: ChangeContext
-) -> tuple[list[SoftwareInstallation], list[tuple[str, str]], list[tuple[str, str]]]:
-    """(rows, (ID, typed → tag), (ID, problem)) for one installation list's base image tags."""
-    rows: list[SoftwareInstallation] = []
-    split: list[tuple[str, str]] = []
-    bad: list[tuple[str, str]] = []
-    for inst in items:
-        ref = inst.base_image
-        if ref is None or not image_names.looks_like_name(ref.tag):
-            rows.append(inst)
-            continue
-        try:
-            name = image_names.split_tag(ref.tag, ctx.image_repositories.get(inst.product_id))
-        except image_names.InvalidImageName as exc:
-            bad.append((inst.installation_id, str(exc)))
-            rows.append(inst)
-            continue
-        update: dict[str, object] = {"tag": name.tag}
-        if name.digest:
-            update["digest"] = name.digest
-        rows.append(inst.model_copy(update={"base_image": ref.model_copy(update=update)}))
-        split.append((inst.installation_id, f"{ref.tag.strip()} → {name.tag}"))
-    return rows, split, bad
-
-
-def _image_tags[D: PlatformDraft | ServiceDraft](
-    draft: D, ctx: ChangeContext
-) -> tuple[D, list[ImpactWarning]]:
-    """D-65 note: a Tag field holding the whole name (`postgres:15.20-trixie`) keeps only
-    its tag (and digest), an info note; a name that is not the chosen image blocks."""
-    split: list[tuple[str, str]] = []
-    bad: list[tuple[str, str]] = []
-    if isinstance(draft, PlatformDraft):
-        rows, split, bad = _split_tags(draft.installations, ctx)
-        out = draft.model_copy(update={"installations": rows}) if split else draft
-    else:
-        profiles: list[ComponentProfile] = []
-        for profile in draft.component_profiles:
-            rows, s, b = _split_tags(profile.installations, ctx)
-            split += s
-            bad += b
-            profiles.append(profile.model_copy(update={"installations": rows}) if s else profile)
-        out = draft.model_copy(update={"component_profiles": profiles}) if split else draft
-    impacts = [_blocking("image_tag_other_image", m, [i]) for i, m in bad]
-    if split:
-        impacts.append(
-            ImpactWarning(
-                code="image_tag_split",
-                severity="info",
-                message="A Tag field held the whole image name, so only its tag is saved "
-                f"(the image is picked beside it): {', '.join(t for _, t in split)}.",
-                affected_ids=[i for i, _ in split],
-            )
-        )
-    return out, impacts
 
 
 def _source_impacts(product: SoftwareProductDraft) -> list[ImpactWarning]:
@@ -1311,9 +1157,6 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
                     affected_ids=[proposed.product_id],
                 )
             )
-    if isinstance(proposed, PlatformDraft | ServiceDraft):
-        proposed, tag_impacts = _image_tags(proposed, ctx)
-        impacts.extend(tag_impacts)
     if isinstance(proposed, ServiceDraft):
         proposed, newly_stale = helm.apply_staleness(proposed, ctx.chart_sources)
         impacts.extend(_stale_impacts(newly_stale, proposed))
@@ -1352,7 +1195,6 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
             # The proposal, not the effective draft: a fork renames its charts.
             impacts.extend(_manual_component_impacts(current, proposed, ctx))
     impacts.extend(_image_impacts(effective, ctx))
-    impacts.extend(_tag_change_impacts(current, effective, ctx))
     impacts.extend(_os_impacts(effective, current, ctx))
     impacts.extend(_advisory_impacts(effective))
     if isinstance(effective, SoftwareProductDraft):

@@ -812,27 +812,8 @@ def _team_name(team_id: str, teams: Mapping[str, str]) -> str:
 
 
 def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> EvaluatedPlatform:
-    """D-65: a base image's contents come first, under their reference (final stage first),
-    then the tools; the reference rows go to `base_images`, never into `installations`."""
-    refs = images.references(p.installations)
-    installations: list[EvaluatedInstallation] = []
-    for ref in refs:
-        role = ref.base_image.role if ref.base_image else None
-        installations.extend(
-            e.model_copy(update={"image_installation_id": ref.installation_id, "image_role": role})
-            for e in ctx.installations(images.contents(p.installations, ref.installation_id))
-        )
-    ref_ids = {r.installation_id for r in refs}
-    installations.extend(
-        ctx.installations(
-            i
-            for i in p.installations
-            if i.base_image is None and i.owner_image_installation_id not in ref_ids
-        )
-    )
-    base_images = ctx.base_images(refs, installations)
-    installations = images.mark_contents(installations, base_images)
-    installations = ctx.image_targets(installations, base_images, p.installations)
+    """A platform's own software (D-73: it never holds a container image)."""
+    installations = ctx.installations(p.installations)
     return EvaluatedPlatform(
         platform_id=p.platform_id,
         display_name=p.display_name,
@@ -843,9 +824,8 @@ def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> Evalu
         team_name=_team_name(p.team_id, teams),
         jira_component=p.jira_component,
         installations=installations,
-        base_images=base_images,
         assessment=p.assessment,
-        **summarize_risk(installations, name=p.display_name, base_images=base_images),
+        **summarize_risk(installations, name=p.display_name),
     )
 
 
@@ -872,8 +852,8 @@ def evaluate_service(
         chart_ids = {c.chart_installation_id for c in charts}
         chart_refs: list[SoftwareInstallation] = []
         origins: dict[str, tuple[builds.Origin, builds.Key]] = {}
-        # D-68: each container image's contents first, under its reference row (which goes
-        # to `base_images`, never into `installations`); then independent software (each
+        # D-73: the build's contents first, under its reference row (which goes to
+        # `base_images`, never into `installations`); then independent software (each
         # followed by its runtime dependencies), then each chart followed by the components
         # it owns (M23).
         refs = images.references(items)

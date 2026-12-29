@@ -6,7 +6,6 @@ import pytest
 from report_fixtures import (
     NOW,
     PRODUCTS,
-    inst,
     lifecycle,
     platform,
     product,
@@ -196,12 +195,6 @@ def test_image_currency_states():
 
 # --- Evaluation: a container counts once ---
 
-PG_PRODUCTS = [
-    *PRODUCTS,
-    product("postgres-image", "postgres", "image", image_repository="docker.io/library/postgres"),
-    product("app-image", "app", "image", image_repository="ghcr.io/owner/app"),
-    product("debian", "Debian"),
-]
 RELEASES = {
     "postgresql": [release("postgresql", "15.20"), release("postgresql", "15.21")],
     "debian": [release("debian", "13.0"), release("debian", "13.8")],
@@ -212,29 +205,59 @@ LIFECYCLE = {
 }
 
 
-def pg_image(ref_id="pg", product_id="postgres-image", tag="15.20-trixie", digest=None):
+def pg_image(product_id="postgres-image", tag="15.20-trixie", digest=None):
+    """D-73: the build a service runs, as (image product, tag, digest)."""
+    return (product_id, tag, digest)
+
+
+def _products(build):
+    pid, tag, digest = build
+    contents = [
+        {"product_id": "postgresql", "version": "15.20"},
+        {"product_id": "debian", "version": "13.0", "distro": True},
+    ]
+    b = [{"tag": tag, "digest": digest, "contents": contents}]
     return [
-        inst(ref_id, product_id, None, base_image={"tag": tag, "role": "final", "digest": digest}),
-        inst(f"{ref_id}-postgresql", "postgresql", "15.20", owner_image_installation_id=ref_id),
-        inst(
-            f"{ref_id}-debian",
-            "debian",
-            "13.0",
-            owner_image_installation_id=ref_id,
-            is_os_layer=True,
+        *PRODUCTS,
+        product("debian", "Debian"),
+        product(
+            "postgres-image",
+            "postgres",
+            "image",
+            image_repository="docker.io/library/postgres",
+            builds=b if pid == "postgres-image" else [],
+        ),
+        product(
+            "app-image",
+            "app",
+            "image",
+            image_repository="ghcr.io/owner/app",
+            builds=b if pid == "app-image" else [],
         ),
     ]
 
 
-def pg_snap(items, image_tags=None, services=()):
+def pg_service(build, instances=(("pg-a", "vm", "prof"),)):
+    pid, tag, _ = build
+    return service("pg", {"prof": []}, list(instances), images={"prof": (pid, tag)})
+
+
+def pg_snap(build, image_tags=None, instances=(("pg-a", "vm", "prof"),)):
     evidence = EvidenceIndex(lifecycle=LIFECYCLE, releases=RELEASES, image_tags=image_tags or {})
-    plats = [platform("pg-image", items, category="image")] if items else []
-    return snap(plats, services, evidence=evidence, products=PG_PRODUCTS)
+    return snap(
+        [platform("vm")],
+        [pg_service(build, instances)],
+        evidence=evidence,
+        products=_products(build),
+    )
+
+
+REF = "build:postgres-image:15.20-trixie"
 
 
 def test_a_newer_tag_is_the_images_update_and_contents_point_to_it():
     s = pg_snap(pg_image(), {"postgres-image": ev("postgres-image", *[t.name for t in POSTGRES])})
-    p = s.platforms[0]
+    p = s.services[0].instances[0]
     (b,) = p.base_images
     assert (b.currency_band, b.update_to, b.newer_line_tag) == (
         "amber",
@@ -244,25 +267,25 @@ def test_a_newer_tag_is_the_images_update_and_contents_point_to_it():
     assert b.update_to_pushed_on == date(2026, 5, 20)
     contents = {i.installation_id: i for i in p.installations}
     # The contents keep their newer versions, which come with the image.
-    assert contents["pg-postgresql"].update_to == "15.21"
+    assert contents[f"{REF}/postgresql"].update_to == "15.21"
     assert {i.image_update for i in contents.values()} == {"upgrade_image"}
     # One update: the image's, never its contents'.
     assert p.update_count == 1 and p.updates[0].update_to == "15.21-trixie"
     assert p.has_confirmed_update
     # Support still comes from the contents: Debian ends soon, never the tag.
     assert (b.support_ends_band, p.support_ends_band) == ("amber", "amber")
-    focus = report.platform_attention(s.platforms)
+    focus = report.service_attention(s.services)
     assert [f.code for item in focus for f in item.findings] == ["support_ends_soon"]
     # Upgrades due: the contents hold the finding; their updates never count on their own.
     assert {i.installation_id: upgrades.band(i) for i in p.installations} == {
-        "pg-debian": "ends_soon",
-        "pg-postgresql": None,
+        f"{REF}/debian": "ends_soon",
+        f"{REF}/postgresql": None,
     }
 
 
 def test_no_newer_tag_yet():
     s = pg_snap(pg_image(), {"postgres-image": ev("postgres-image", "15.20-trixie", "19.0-trixie")})
-    p = s.platforms[0]
+    p = s.services[0].instances[0]
     (b,) = p.base_images
     assert b.currency_band == "green" and b.newer_line_tag == "19.0-trixie"
     assert {i.image_update for i in p.installations} == {"no_newer_tag"}
@@ -270,7 +293,7 @@ def test_no_newer_tag_yet():
 
 
 def test_tags_not_checked_counts_the_image_once_unconfirmed():
-    p = pg_snap(pg_image(product_id="app-image", tag="1.4.2-trixie")).platforms[0]
+    p = pg_snap(pg_image(product_id="app-image", tag="1.4.2-trixie")).services[0].instances[0]
     (b,) = p.base_images
     assert b.currency_band == "gray" and b.update_unconfirmed
     assert b.tags_not_checked == "ghcr.io: no tags fetched yet; run Refresh evidence"
@@ -280,8 +303,11 @@ def test_tags_not_checked_counts_the_image_once_unconfirmed():
 
 def test_rebuilt_since_the_recorded_digest():
     evidence = {"postgres-image": ev("postgres-image", "15.20-trixie")}
-    rebuilt = pg_snap(pg_image(digest="sha256:old"), evidence).platforms[0].base_images[0]
-    same = pg_snap(pg_image(digest="sha256:15.20-trixie"), evidence).platforms[0].base_images[0]
+
+    def row(digest: str):
+        return pg_snap(pg_image(digest=digest), evidence).services[0].instances[0].base_images[0]
+
+    rebuilt, same = row("sha256:old"), row("sha256:15.20-trixie")
     assert rebuilt.rebuilt and not same.rebuilt
     assert rebuilt.currency_band == "green"  # a note, never an update
 
@@ -300,21 +326,17 @@ def test_software_page_counts_the_image_not_its_contents():
     by_product = {
         r.product_id: [u.installation.installation_id for u in r.installations] for r in due.rows
     }
-    assert by_product == {"postgres-image": ["pg"], "debian": ["pg-debian"]}
+    assert by_product == {"postgres-image": [REF], "debian": [f"{REF}/debian"]}
 
 
 def test_a_service_counts_a_shared_image_once():
-    items = pg_image(ref_id="c")
-    svc = service(
-        "api", {"prof": items}, [("api-a", "pg-image", "prof"), ("api-b", "pg-image", "prof")]
-    )
     s = pg_snap(
-        [],
+        pg_image(),
         {"postgres-image": ev("postgres-image", "15.20-trixie", "15.21-trixie")},
-        services=[svc],
+        instances=(("api-a", "vm", "prof"), ("api-b", "vm", "prof")),
     )
     (sv,) = s.services
-    assert sv.update_count == 1 and [u.installation_id for u in sv.updates] == ["c"]
+    assert sv.update_count == 1 and [u.installation_id for u in sv.updates] == [REF]
     for i in sv.instances:
         assert i.update_count == 1
 
@@ -353,11 +375,11 @@ def test_no_longer_rebuilt_is_a_note_only():
 
 def test_no_longer_rebuilt_reaches_the_reference_row_and_counts_nothing():
     e = ev("postgres-image", "15.20-trixie").model_copy(update={"official_tags": ["15.21-trixie"]})
-    p = pg_snap(pg_image(), {"postgres-image": e}).platforms[0]
+    p = pg_snap(pg_image(), {"postgres-image": e}).services[0].instances[0]
     (b,) = p.base_images
     assert b.no_longer_rebuilt and b.currency_band == "green"
     plain = pg_snap(pg_image(), {"postgres-image": ev("postgres-image", "15.20-trixie")})
-    q = plain.platforms[0]
+    q = plain.services[0].instances[0]
     assert not q.base_images[0].no_longer_rebuilt
     assert (p.update_count, p.lifecycle_status, p.support_ends_band) == (
         q.update_count,

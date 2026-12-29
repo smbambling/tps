@@ -380,10 +380,25 @@ _HUB_P1 = (
 
 
 @pytest.fixture
-def image_platform(catalog):
-    for pid, name, repo in (
-        ("postgres-image", "postgres", "docker.io/library/postgres"),
-        ("app-image", "app", "ghcr.io/owner/app"),
+def image_service(catalog):
+    """D-73: a service running two external builds, one set each."""
+    catalog(
+        "software_product",
+        "debian",
+        {"product_id": "debian", "display_name": "Debian", "purpose": "os"},
+    )
+    for pid, name, repo, build in (
+        (
+            "postgres-image",
+            "postgres",
+            "docker.io/library/postgres",
+            {
+                "tag": "15.20-trixie",
+                "digest": "sha256:old",
+                "contents": [{"product_id": "debian", "version": "13", "distro": True}],
+            },
+        ),
+        ("app-image", "app", "ghcr.io/owner/app", {"tag": "1.0-trixie"}),
     ):
         catalog(
             "software_product",
@@ -394,41 +409,40 @@ def image_platform(catalog):
                 "purpose": "image",
                 "package_type": "image",
                 "image_repository": repo,
+                "builds": [build],
             },
         )
     catalog(
-        "software_product",
-        "debian",
-        {"product_id": "debian", "display_name": "Debian", "purpose": "os"},
-    )
-    catalog(
-        "platform",
-        "pg-image",
+        "service",
+        "pg",
         {
-            "platform_id": "pg-image",
-            "display_name": "PG image",
-            "category": "image",
-            "platform_model": "layered",
+            "service_id": "pg",
+            "display_name": "PG",
             "team_id": "ops",
-            "installations": [
+            "component_profiles": [
                 {
-                    "installation_id": "pg",
-                    "product_id": "postgres-image",
-                    "recorded_version": None,
-                    "base_image": {"tag": "15.20-trixie", "role": "final", "digest": "sha256:old"},
+                    "profile_id": "db",
+                    "display_name": "db",
+                    "image": {"product_id": "postgres-image", "tag": "15.20-trixie"},
                 },
                 {
-                    "installation_id": "pg-debian",
-                    "product_id": "debian",
-                    "recorded_version": "13",
-                    "owner_image_installation_id": "pg",
-                    "is_os_layer": True,
+                    "profile_id": "app",
+                    "display_name": "app",
+                    "image": {"product_id": "app-image", "tag": "1.0-trixie"},
+                },
+            ],
+            "instances": [
+                {
+                    "instance_id": "pg-db",
+                    "display_name": "db",
+                    "hosting_platform_id": "edge-vm",
+                    "component_profile_id": "db",
                 },
                 {
-                    "installation_id": "app",
-                    "product_id": "app-image",
-                    "recorded_version": None,
-                    "base_image": {"tag": "1.0-trixie", "role": "build", "stage_name": "app"},
+                    "instance_id": "pg-app",
+                    "display_name": "app",
+                    "hosting_platform_id": "edge-vm",
+                    "component_profile_id": "app",
                 },
             ],
         },
@@ -436,7 +450,12 @@ def image_platform(catalog):
     return catalog
 
 
-def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_platform, upstream):
+def _rows(db):
+    (svc,) = [s for s in snapshot_builder.load(db).services if s.service_id == "pg"]
+    return {i.instance_id: i.base_images[0] for i in svc.instances}
+
+
+def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_service, upstream):
     run = evidence.refresh(db, get_current_user())
     tags = [r for r in run.results if r.kind == "tags"]
     # M51b: ghcr.io is asked through the registry API; it wants a login, which is stored
@@ -447,8 +466,8 @@ def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_pla
     ]
     assert tags[1].note and tags[1].note.startswith("ghcr.io needs a login")
     assert _count(db, kind="tags", product_id="postgres-image") == 1
-    plat = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
-    pg, app = sorted(plat.base_images, key=lambda b: b.installation_id != "pg")
+    rows = _rows(db)
+    pg, app = rows["pg-db"], rows["pg-app"]
     # 15.20 is the newest -trixie tag in the 15 line; 19.0-trixie is the newest line.
     assert (pg.currency_band, pg.update_to, pg.newer_line_tag) == ("green", None, "19.0-trixie")
     assert (
@@ -459,25 +478,27 @@ def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_pla
     assert app.tags_not_checked == "ghcr.io needs a login to list owner/app's tags"
 
 
-def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_platform, upstream):
+def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_service, upstream):
     evidence.refresh(db, get_current_user())
-    plat = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
-    assert plat.base_images[0].tags_not_checked is None
+    assert _rows(db)["pg-db"].tags_not_checked is None
     from tps.services import inventory
 
-    stored = inventory.get_record(db, "platform", "pg-image")
-    items = [i.model_dump(mode="json") for i in stored.installations]
-    items[0]["base_image"]["tag"] = "14.3-bullseye"
-    body = stored.model_dump(mode="json", exclude={"meta"}) | {"installations": items}
-    image_platform("platform", "pg-image", body, base=stored.meta.revision)
-    plat = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
-    pg = next(b for b in plat.base_images if b.installation_id == "pg")
-    assert pg.tags_not_checked == (
+    prod = inventory.get_record(db, "software_product", "postgres-image")
+    body = prod.model_dump(mode="json", exclude={"meta"})
+    body["builds"].append(
+        {"tag": "14.3-bullseye", "contents": [{"product_id": "debian", "version": "11"}]}
+    )
+    image_service("software_product", "postgres-image", body, base=prod.meta.revision)
+    svc = inventory.get_record(db, "service", "pg")
+    body = svc.model_dump(mode="json", exclude={"meta"})
+    body["component_profiles"][0]["image"]["tag"] = "14.3-bullseye"
+    image_service("service", "pg", body, base=svc.meta.revision)
+    assert _rows(db)["pg-db"].tags_not_checked == (
         "Docker Hub: the -bullseye tags weren't fetched yet; run Refresh evidence"
     )
 
 
-def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(db, image_platform, upstream):
+def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(db, image_service, upstream):
     evidence.refresh(db, get_current_user())
     before = _count(db, kind="tags")
     del upstream[_HUB_P1]  # unrecorded → 404; a 429 is checked below
@@ -485,11 +506,10 @@ def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(db, image_platform,
     (failed,) = [r for r in run.results if r.kind == "tags" and not r.ok]
     assert failed.message == "Docker Hub lists no repository library/postgres"
     assert _count(db, kind="tags") == before
-    pg = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
-    assert pg.base_images[0].newer_line_tag == "19.0-trixie"
+    assert _rows(db)["pg-db"].newer_line_tag == "19.0-trixie"
 
 
-def test_a_429_names_docker_hub(db, image_platform, monkeypatch):
+def test_a_429_names_docker_hub(db, image_service, monkeypatch):
     def limited(request: httpx.Request) -> httpx.Response:
         if request.url.host == "hub.docker.com":
             return httpx.Response(429, headers={"x-ratelimit-reset": "1798553353"})

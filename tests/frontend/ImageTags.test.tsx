@@ -27,10 +27,7 @@ const image = (over: Record<string, unknown> = {}) => ({
   product_display_name: 'postgres',
   repository: 'docker.io/library/postgres',
   tag: '15.20-trixie',
-  registry: null,
   digest: 'sha256:old',
-  role: 'final',
-  stage_name: null,
   reference: 'postgres:15.20-trixie',
   full_reference: 'docker.io/library/postgres:15.20-trixie@sha256:old',
   content_ids: ['pg-debian'],
@@ -53,20 +50,10 @@ const debian = (image_update: string) =>
     currency_band: 'amber',
     update_to: '13.8',
     image_installation_id: 'pg',
-    image_role: 'final',
     image_update,
   })
 
-const platform = (base: Record<string, unknown>, content: Record<string, unknown>, updates: unknown[]) => ({
-  platform_id: 'pg-image',
-  display_name: 'PG-IMAGE',
-  category: 'image',
-  platform_model: 'layered',
-  expandable: true,
-  team_id: 'ops',
-  team_name: 'Ops',
-  jira_component: null,
-  assessment: ASSESSMENT,
+const risk = (updates: unknown[]) => ({
   lifecycle_status: 'supported',
   support_ends_band: 'green',
   earliest_support_end_date: '2030-06-30',
@@ -75,33 +62,57 @@ const platform = (base: Record<string, unknown>, content: Record<string, unknown
   updates,
   unknown_evidence_count: 0,
   sort_key: [],
-  installations: [content],
-  base_images: [base],
+})
+
+// D-73: the image is the build a service instance runs.
+const service = (base: Record<string, unknown>, content: Record<string, unknown>, updates: unknown[]) => ({
+  ...risk(updates),
+  service_id: 'pg',
+  display_name: 'PG',
+  team_id: 'ops',
+  team_name: 'Ops',
+  jira_component: null,
+  assessment: ASSESSMENT,
+  instances: [
+    {
+      ...risk(updates),
+      instance_id: 'pg-i',
+      display_name: 'PG-I',
+      hosting_platform_id: 'vm',
+      hosting_platform_name: 'vm',
+      environment: null,
+      component_profile_id: 'p',
+      profile_shared_with: [],
+      installations: [content],
+      base_images: [base],
+    },
+  ],
 })
 
 async function expand(row: Record<string, unknown>) {
   mockApi({
-    'GET /report/overview/platforms': () => ({
+    'GET /report/overview/services': () => ({
       meta: META,
       summary: SUMMARY,
       status: null,
-      platform_rollup: ROLLUP,
+      service_rollup: ROLLUP,
       installation_rollup: ROLLUP,
       focus_count: 0,
       page: { page: 1, page_size: 50, total: 1 },
       rows: [row],
     }),
   })
-  renderApp('/platforms')
+  renderApp('/services')
   const table = await screen.findByRole('table')
-  await userEvent.click(within(table).getByRole('button', { name: /expand pg-image/i }))
-  const [ref, content] = within(table).getAllByRole('row').slice(2)
+  await userEvent.click(within(table).getByRole('button', { name: /expand PG$/i }))
+  await userEvent.click(within(table).getByRole('button', { name: /expand PG-I/i }))
+  const [ref, content] = within(table).getAllByRole('row').slice(3)
   return { table, ref, content }
 }
 
 test('a newer tag is the image row arrow, the newest line in parentheses, and contents point to it', async () => {
   const update = { installation_id: 'pg', product_display_name: 'postgres', recorded_version: '15.20-trixie', update_to: '15.21-trixie', update_basis: 'upstream', chart_version: null, newer_line_release: '19.0-trixie', unconfirmed: false }
-  const { table, ref, content } = await expand(platform(image(), debian('upgrade_image'), [update]))
+  const { table, ref, content } = await expand(service(image(), debian('upgrade_image'), [update]))
   expect(ref).toHaveTextContent(/15\.20-trixie.*→ 15\.21-trixie.*\(19\.0-trixie\).*Rebuilt/)
   const arrow = within(ref).getByRole('link', { name: /update available to 15\.21-trixie, tags page/ })
   expect(arrow).toHaveAttribute('href', 'https://hub.docker.com/_/postgres/tags')
@@ -114,12 +125,12 @@ test('a newer tag is the image row arrow, the newest line in parentheses, and co
   expect(within(content).queryByRole('button', { name: /^Copy/ })).toBeNull()
   expect(within(content).getByLabelText(/^13\. Newer upstream: 13\.8\..*Upgrade postgres to 15\.21-trixie\./)).toBeInTheDocument()
   // One update for the record: the image.
-  expect(within(table).getByRole('button', { name: /1 update for PG-IMAGE: postgres 15\.20-trixie → 15\.21-trixie \(19\.0-trixie\)/ })).toBeInTheDocument()
+  expect(within(table).getAllByRole('button', { name: /1 update for PG: postgres 15\.20-trixie → 15\.21-trixie \(19\.0-trixie\)/ })[0]).toBeInTheDocument()
 })
 
 test('no newer tag yet', async () => {
   const base = image({ currency_band: 'green', update_to: null, rebuilt: false, currency_note: 'No newer -trixie tag in the 15 line on Docker Hub' })
-  const { ref, content } = await expand(platform(base, debian('no_newer_tag'), []))
+  const { ref, content } = await expand(service(base, debian('no_newer_tag'), []))
   expect(ref).toHaveTextContent(/15\.20-trixie.*\(19\.0-trixie\)/)
   expect(ref).not.toHaveTextContent('→')
   expect(ref).not.toHaveTextContent('Rebuilt')
@@ -129,15 +140,15 @@ test('no newer tag yet', async () => {
 test('tags not checked names the registry, and the image counts once, unconfirmed', async () => {
   const base = image({ ...Object.fromEntries(Object.keys(TAGS).map((k) => [k, null])), currency_band: 'gray', rebuilt: false, update_unconfirmed: true, tags_not_checked: "ghcr.io needs a login to list owner/app's tags" })
   const update = { installation_id: 'pg', product_display_name: 'postgres', recorded_version: '15.20-trixie', update_to: null, update_basis: 'upstream', chart_version: null, newer_line_release: null, unconfirmed: true }
-  const { table, ref, content } = await expand(platform(base, debian('tags_not_checked'), [update]))
+  const { table, ref, content } = await expand(service(base, debian('tags_not_checked'), [update]))
   expect(within(ref).getByLabelText(/Tags not checked: ghcr\.io needs a login to list owner\/app's tags\./)).toHaveTextContent('Tags not checked')
   expect(within(content).getByLabelText(/check the image for a newer tag/)).toBeInTheDocument()
-  expect(within(table).getByRole('button', { name: /1 update for PG-IMAGE: postgres 15\.20-trixie: newer contents, tags not checked/ })).toBeInTheDocument()
+  expect(within(table).getAllByRole('button', { name: /1 update for PG: postgres 15\.20-trixie: newer contents, tags not checked/ })[0]).toBeInTheDocument()
 })
 
 test('no longer rebuilt is a note chip beside the tag', async () => {
   const base = image({ currency_band: 'green', update_to: null, rebuilt: false, no_longer_rebuilt: true, currency_note: 'No newer -trixie tag in the 15 line on Docker Hub' })
-  const { ref } = await expand(platform(base, debian('no_newer_tag'), []))
+  const { ref } = await expand(service(base, debian('no_newer_tag'), []))
   expect(within(ref).getByLabelText(/No longer rebuilt: the Docker official-images list no longer builds this tag/)).toHaveTextContent('No longer rebuilt')
   expect(ref).not.toHaveTextContent(/Rebuilt(?! )/)
 })

@@ -7,7 +7,6 @@ from typing import Any, Literal, NamedTuple
 
 from tps.domain import currency, focus, images, policy, work_months
 from tps.schemas.common import (
-    BaseImageRole,
     BusinessCriticality,
     CurrencyBand,
     FindingCode,
@@ -300,32 +299,11 @@ def _finding(inst: EvaluatedInstallation, code: FindingCode, **extra: Any) -> Fi
 
 
 def _platform_findings(p: EvaluatedPlatform) -> list[Finding]:
-    """D-65: the same product version in several stages of one image (a distro shared by the
-    build and final stages) is one finding, never counted twice; it carries the role "build"
-    only when every stage it is in is a build stage."""
     out: list[Finding] = []
-    seen: dict[tuple[str, str | None, FindingCode], int] = {}
     for i in sorted(p.installations, key=lambda i: i.sort_key):
         code = finding_code(i)
-        if code is None:
-            continue
-        if i.image_role is None:
+        if code is not None:
             out.append(_finding(i, code))
-            continue
-        key = (i.product_id, i.recorded_version, code)
-        if key in seen:
-            if i.image_role == BaseImageRole.FINAL:
-                n = seen[key]  # the final stage's image names it (M52)
-                out[n] = out[n].model_copy(
-                    update={
-                        "image_role": BaseImageRole.FINAL,
-                        "image_reference": i.image_reference,
-                        "image_target": i.image_target,
-                    }
-                )
-            continue
-        seen[key] = len(out)
-        out.append(_finding(i, code, image_role=i.image_role))
     return out
 
 
@@ -440,7 +418,7 @@ def platforms_view(
         for p in filter_status(platforms, records, status)
         if matches(q, *platform_texts(p))
         and _criticality_ok(p, criticality)
-        and _software_ok(_with_base_images(p), software)
+        and _software_ok(p.installations, software)
         and (due is None or due(p.installations))
     ]
     pg, rows = paginate(shown, page, page_size)
@@ -453,10 +431,7 @@ def platforms_view(
         upgrades=due is not None,
         category=category,
         platform_rollup=owner_rollup(platforms),
-        installation_rollup=installation_rollup(
-            (i for p in platforms for i in p.installations),
-            (x for p in platforms for b in p.base_images for x in images.as_installations(b)),
-        ),
+        installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
         focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,
         rows=rows,
@@ -528,9 +503,9 @@ def services_view(
     )
 
 
-def _with_base_images(p: EvaluatedPlatform | EvaluatedInstance) -> list[EvaluatedInstallation]:
-    """The platform's or (D-68) instance's installations and (D-66 note) its base image uses,
-    for the Software page and the Software filter only; base image uses never count."""
+def _with_base_images(p: EvaluatedInstance) -> list[EvaluatedInstallation]:
+    """The instance's installations and (D-66 note) its build uses, for the Software page
+    and the Software filter only; build uses never count."""
     return [*p.installations, *(x for b in p.base_images for x in images.as_installations(b))]
 
 
@@ -547,7 +522,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
     for p in snap.platforms:
         if not _team_ok(p.team_id, team_id):
             continue
-        for i in _with_base_images(p):
+        for i in p.installations:
             usages.setdefault(i.product_id, []).append(
                 SoftwareUsage(
                     owner_type="platform",
@@ -692,7 +667,7 @@ def work_mix(summary: JiraWorkSummary | None) -> list[WorkMixEntry]:
 
 
 def _work_row(
-    record_type: Literal["service", "instance", "platform", "image"],
+    record_type: Literal["service", "instance", "platform"],
     record_id: str,
     name: str,
     team_id: str,
@@ -740,7 +715,7 @@ def completed_work(
     team_id: str | None = None,
     kind: FocusKind = "all",
 ) -> CompletedWorkView:
-    """Every record's tickets for the team; `q` and `kind` (D-66) narrow the rows only, never
+    """Every record's tickets for the team; `q` and `kind` narrow the rows only, never
     Completed work by month."""
     summaries = {
         (s.boundary_type, s.boundary_id): s for s in snap.work_summaries.get(work_type, [])
@@ -773,7 +748,7 @@ def completed_work(
         if _team_ok(p.team_id, team_id):
             rows.append(
                 _work_row(
-                    images.record_kind(p),
+                    "platform",
                     p.platform_id,
                     p.display_name,
                     p.team_id,
@@ -853,7 +828,7 @@ def platform_detail(snap: ReportSnapshot, platform_id: str) -> PlatformDetail | 
         findings=attention[0].findings if attention else [],
         focus=focus_items[0].suggestions if focus_items else [],
         work=_work_row(
-            images.record_kind(p),
+            "platform",
             p.platform_id,
             p.display_name,
             p.team_id,

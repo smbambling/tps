@@ -277,12 +277,10 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
                       </span>
                     ) : (
                       <Link
-                        to={listHref(c.platform_count + c.image_count > 0 ? 'platforms' : 'services', {
+                        to={listHref(c.platform_count > 0 ? 'platforms' : 'services', {
                           status: c.band,
                           criticality: r.business_criticality,
                           team_id,
-                          // D-66: a count of container images only opens Platforms filtered to Container image.
-                          category: c.platform_count === 0 && c.image_count > 0 ? 'image' : '',
                         })}
                         className={cn('hover:underline', RISK_TEXT[c.band])}
                         aria-label={`${c.count} ${crit} ${label('SupportEndsBand', c.band)}: ${kindSplit(c)}`}

@@ -42,9 +42,19 @@ def inst(iid: str, pid: str, version: str | None, **kw) -> dict:
     return {"installation_id": iid, "product_id": pid, "recorded_version": version, **kw}
 
 
-def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", jira=None, **kw):
+def service(
+    sid: str,
+    profiles: dict,
+    instances: list[tuple],
+    *,
+    team_id="ops",
+    jira=None,
+    images: dict | None = None,
+    **kw,
+):
     """profiles: {profile_id: [installations]}; instances: (id, platform, profile[, charts]).
-    An instance's charts are recorded on its profile (D-42)."""
+    An instance's charts are recorded on its profile (D-42). images: {profile_id: (image
+    product, tag)}, the build each set runs (D-73)."""
     charts: dict[str, list] = {}
     for i in instances:
         charts.setdefault(i[2], []).extend(i[3] if len(i) > 3 else [])
@@ -59,6 +69,11 @@ def service(sid: str, profiles: dict, instances: list[tuple], *, team_id="ops", 
                 "display_name": p,
                 "installations": i,
                 "chart_installations": charts.get(p, []),
+                **(
+                    {"image": {"product_id": images[p][0], "tag": images[p][1]}}
+                    if images and p in images
+                    else {}
+                ),
             }
             for p, i in profiles.items()
         ],

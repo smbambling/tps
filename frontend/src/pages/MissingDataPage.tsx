@@ -177,18 +177,17 @@ function JiraTable({ rows, fix }: { rows: MissingJira[]; fix: 'jira' | 'customer
   )
 }
 
-/** D-65: base images with no content marked as their distro; the fix opens the record's Software
- * tab. D-68: a service's container image names its record and the instances that run it. */
+/** D-73: builds services run with no content marked as the distro, once per software set; the fix
+ * opens the image's Builds in the Catalog. */
 function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
-  const { label } = useLabels()
   return (
     <div className="@container">
       <Table className="table-fixed">
         <TableHeader>
           <TableRow>
-            <TableHead>Record</TableHead>
-            <TableHead>Image</TableHead>
-            <TableHead className="w-36">Stage or instances</TableHead>
+            <TableHead>Service</TableHead>
+            <TableHead>Build</TableHead>
+            <TableHead className="w-36">Instances</TableHead>
             <TableHead className="w-32 @max-xl:hidden">Team</TableHead>
             <TableHead className="w-12">
               <span className="sr-only">Fix</span>
@@ -197,12 +196,11 @@ function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
         </TableHeader>
         <TableBody>
           {rows.map((r) => {
-            const where =
-              r.kind === 'service' ? r.instance_names.join(', ') : (r.stage_name ?? label('BaseImageRole', r.role))
+            const where = r.instance_names.join(', ')
             return (
-              <TableRow key={`${r.kind}:${r.record_id}:${r.installation_id}:${r.instance_names[0] ?? ''}`}>
+              <TableRow key={`${r.record_id}:${r.product_id}:${r.tag}:${r.instance_names[0] ?? ''}`}>
                 <TableCell>
-                  <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
+                  <NameLink to={itemHref('service', r.record_id)}>{r.display_name}</NameLink>
                 </TableCell>
                 <TableCell className="truncate font-mono text-xs">{r.reference}</TableCell>
                 <TableCell className="text-text-muted">
@@ -211,8 +209,8 @@ function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
                 <TableCell className="text-text-muted @max-xl:hidden">{r.team_name}</TableCell>
                 <TableCell className="text-right">
                   <IconAction
-                    label={`Record the distro of ${r.reference} on ${r.display_name}`}
-                    to={recordEditHref(r.kind, r.record_id, 'software')}
+                    label={`Record the distro of ${r.reference} in the Catalog`}
+                    to={catalogEditHref(r.product_id, 'builds')}
                   >
                     <LayersIcon />
                   </IconAction>

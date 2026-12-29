@@ -2,9 +2,8 @@
 export const platformHref = (id: string) => `/platforms/${encodeURIComponent(id)}`
 export const serviceHref = (id: string) => `/services/${encodeURIComponent(id)}`
 export const productHref = (id: string) => `/products/${encodeURIComponent(id)}`
-/** An image (D-66) is a platform record: its page is the platform page. */
-export const itemHref = (type: 'platform' | 'image' | 'service' | 'software', id: string) =>
-  type === 'platform' || type === 'image' ? platformHref(id) : type === 'service' ? serviceHref(id) : productHref(id)
+export const itemHref = (type: 'platform' | 'service' | 'software', id: string) =>
+  type === 'platform' ? platformHref(id) : type === 'service' ? serviceHref(id) : productHref(id)
 
 // Manage-area editors (D-30: everything opens in the main section).
 export const catalogEditHref = (id: string, tab?: 'details' | 'sources' | 'builds' | 'advanced') =>
@@ -15,7 +14,7 @@ export const platformEditHref = (id: string) => `/edit/platform/${encodeURICompo
 export const serviceEditHref = (id: string) => `/edit/service/${encodeURIComponent(id)}`
 
 /** A record's editor at one tab (D-48: Missing data's fixes). */
-export const recordEditHref = (kind: 'platform' | 'image' | 'service', id: string, tab?: 'assessment' | 'software') =>
+export const recordEditHref = (kind: 'platform' | 'service', id: string, tab?: 'assessment' | 'software') =>
   `${kind === 'service' ? serviceEditHref(id) : platformEditHref(id)}${tab ? `?tab=${tab}` : ''}`
 export const MISSING_DATA = '/missing-data'
 
@@ -48,7 +47,7 @@ export function listHref(
     version?: string
     /** Upgrades due (D-53, D-54), from Priorities. */
     upgrades?: boolean
-    /** Platforms only: a category (D-65), `image` for container images (D-66). */
+    /** Platforms only: a category (D-65); links clear it when not given. */
     category?: string
   } = {},
 ): string {

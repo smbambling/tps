@@ -163,26 +163,12 @@ def customer_facing_missing(services: Sequence[EvaluatedService]) -> list[Missin
     ]
 
 
-def base_image_distro_missing(
-    platforms: Sequence[EvaluatedPlatform], services: Sequence[EvaluatedService] = ()
-) -> list[MissingBaseImage]:
-    """D-65: base images with no content marked as their distro, in report order: image
-    platforms, then (D-68) services' container images, once per software set with the
-    instances that run it. Saving is never blocked; the editor suggests pinning the codename."""
-    out = [
-        MissingBaseImage(
-            record_id=p.platform_id,
-            display_name=p.display_name,
-            team_name=p.team_name,
-            installation_id=b.installation_id,
-            reference=b.reference,
-            role=b.role,
-            stage_name=b.stage_name,
-        )
-        for p in platforms
-        for b in p.base_images
-        if not b.distro_known
-    ]
+def base_image_distro_missing(services: Sequence[EvaluatedService]) -> list[MissingBaseImage]:
+    """D-73: the builds services run (their own or a chart's) whose contents, through the
+    base chain, have none marked as the distro; once per software set with the instances
+    that run it, in report order. Fixed on the image's Builds in the Catalog; saving is never
+    blocked."""
+    out: list[MissingBaseImage] = []
     for s in services:
         seen: dict[tuple[str, str], MissingBaseImage] = {}
         for inst in s.instances:
@@ -194,15 +180,13 @@ def base_image_distro_missing(
                     seen[key].instance_names.append(inst.display_name)
                     continue
                 seen[key] = MissingBaseImage(
-                    kind="service",
                     record_id=s.service_id,
                     display_name=s.display_name,
                     team_name=s.team_name,
                     instance_names=[inst.display_name],
-                    installation_id=b.installation_id,
+                    product_id=b.product_id,
+                    tag=b.tag,
                     reference=b.reference,
-                    role=b.role,
-                    stage_name=b.stage_name,
                 )
         out.extend(seen.values())
     return out
@@ -219,7 +203,7 @@ def gap_counts(snap: ReportSnapshot, *, team_id: str | None) -> DataGaps:
         len(criticality_missing(records)),
         len(other_dimensions_missing(records)),
         len(jira_missing(records)),
-        len(base_image_distro_missing(_platforms(snap, team_id), _services(snap, team_id))),
+        len(base_image_distro_missing(_services(snap, team_id))),
     )
     return DataGaps(
         support_dates=counts[0],
@@ -250,7 +234,7 @@ def missing_data_view(snap: ReportSnapshot, *, q: str | None = None) -> MissingD
     shown_crit = [a for a in crit if report.matches(q, *_texts(a))]
     shown_other = [a for a in other if report.matches(q, *_texts(a))]
     shown_jira = [a for a in jira if report.matches(q, *_texts(a))]
-    distro = base_image_distro_missing(_platforms(snap, None), _services(snap, None))
+    distro = base_image_distro_missing(_services(snap, None))
     shown_distro = [
         b
         for b in distro

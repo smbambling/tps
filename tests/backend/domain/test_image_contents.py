@@ -2,7 +2,7 @@
 
 import pytest
 
-from tps.domain.image_contents import CatalogProduct, propose, tag_changed_contents
+from tps.domain.image_contents import CatalogProduct, propose
 from tps.schemas.images import ContentInside
 
 CATALOG = [
@@ -102,19 +102,3 @@ def test_distro_prefers_an_operating_system():
         CatalogProduct("z-debian", "Debian", (), operating_system=True),
     ]
     assert propose(f"{HUB}/debian", "12", catalog).proposals[0].product_id == "z-debian"
-
-
-def test_tag_change_flags_contents_read_from_the_old_tag():
-    inside = [
-        ContentInside(installation_id="pg", product_id="postgresql", recorded_version="15.20"),
-        ContentInside(installation_id="deb", product_id="debian", recorded_version="13"),
-        ContentInside(installation_id="extra", product_id="python", recorded_version="3.12"),
-    ]
-    repo = f"{HUB}/postgres"
-    marked = ["pg", "deb"]
-    assert tag_changed_contents("15.20-trixie", "16.4-trixie", repo, inside, marked, CATALOG) == [
-        "pg"
-    ]
-    assert tag_changed_contents("15.20-trixie", "15.20-trixie", repo, inside, marked, CATALOG) == []
-    assert tag_changed_contents(None, "16.4", repo, inside, marked, CATALOG) == []
-    assert tag_changed_contents("15.20-trixie", "16.4", repo, inside, [], CATALOG) == []

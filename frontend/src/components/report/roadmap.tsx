@@ -29,18 +29,17 @@ function when(v: RoadmapVersion, later = false): string {
 
 const versionName = (v: RoadmapVersion) => (v.version ? `${v.product_display_name} ${v.version}` : v.product_display_name)
 
-/** What a row's counts count: platforms in a platform row, images in an image row, instances in a service row. */
-const unit = (row: RoadmapRow) => (row.kind === 'service' ? 'instance' : row.kind === 'image' ? 'container image' : 'platform')
+/** What a row's counts count: platforms in a platform row, instances in a service row. */
+const unit = (row: RoadmapRow) => (row.kind === 'service' ? 'instance' : 'platform')
 
-/** "OpenShift 4.20: support ends 2027-04-21 on 1 platform"; "…, in a build stage" (D-66). */
+/** "OpenShift 4.20: support ends 2027-04-21 on 1 platform". */
 function sentence(v: RoadmapVersion, what: string): string {
   const end = v.support_end_date
     ? v.months_past_end !== null
       ? `support ended ${formatDate(v.support_end_date)}, ${v.months_past_end} months ago`
       : `support ends ${formatDate(v.support_end_date)}`
     : 'no support date'
-  const stage = v.image_role === 'build' ? ', in a build stage' : ''
-  return `${versionName(v)}: ${end} on ${plural(v.record_count, what)}${stage}`
+  return `${versionName(v)}: ${end} on ${plural(v.record_count, what)}`
 }
 
 // --- Support roadmap (Priorities) ---
@@ -57,8 +56,6 @@ const NARROW = '@2xl:border-0 @2xl:p-0! @2xl:*:hidden'
 const WIDE_COL = '@max-2xl:w-0'
 const NARROW_COL = 'w-0 @max-2xl:w-auto'
 const SHOWN = 2 // versions a quarter cell names before "+N"
-/** The image row for software outside the base images (domain/support_roadmap.py TOOLS_KEY). */
-const TOOLS_KEY = 'tools'
 
 const SORTS: { value: RoadmapSort; label: string }[] = [
   { value: 'default', label: 'Default order' },
@@ -108,7 +105,7 @@ export function SupportRoadmapPanel({
           </NativeSelect>
         )}
       </div>
-      {data.services.length === 0 && data.platforms.length === 0 && data.images.length === 0 ? (
+      {data.services.length === 0 && data.platforms.length === 0 ? (
         <p className="text-sm text-text-muted">
           {picked.length > 0
             ? `No support ends in ${either(picked.map((c) => c.label))}.`
@@ -159,20 +156,13 @@ export function SupportRoadmapPanel({
               ))}
             </Group>
           )}
-          {data.images.length > 0 && (
-            <Group title="Container images by base image" count={plural(data.image_count, 'container image')} cols={cols}>
-              {data.images.map((r) => (
-                <Row key={`${r.kind}:${r.key}`} row={r} data={data} team_id={team_id} />
-              ))}
-            </Group>
-          )}
         </table>
       </div>
       )}
       <p className="text-xs text-text-muted">
         Support ends ahead only; software past its end is in Where to focus. Each row opens the record, or Platforms
         filtered to its software. A platform can sit in several rows. A service counts only its own software, never its
-        hosts'. A container image counts the contents of every stage of its base images, build stages included.
+        hosts', and the contents of the builds it runs.
       </p>
     </section>
   )
@@ -240,25 +230,17 @@ function Row({ row: r, data, team_id }: { row: RoadmapRow; data: SupportRoadmap;
   const kind =
     (r.kind === 'service'
       ? label('BusinessCriticality', r.business_criticality ?? 'not_assessed')
-      : r.kind === 'image'
-        ? plural(r.records.length, 'container image')
-        : `${r.kind === 'os' ? 'OS' : r.kind === 'orchestration' ? 'Orchestration' : 'No OS or orchestration'}, ${plural(r.records.length, 'platform')}`) + noDate
+      : `${r.kind === 'os' ? 'OS' : r.kind === 'orchestration' ? 'Orchestration' : 'No OS or orchestration'}, ${plural(r.records.length, 'platform')}`) + noDate
   const to =
     r.kind === 'service'
       ? serviceHref(r.key)
       : r.kind === 'other'
         ? null
-        : r.kind === 'image'
-          ? listHref('platforms', { category: 'image', software: r.key === TOOLS_KEY ? '' : r.key, team_id })
-          : listHref('platforms', { software: r.key, team_id })
+        : listHref('platforms', { software: r.key, team_id })
   const opens =
     r.kind === 'service'
       ? `${r.label}: open the service`
-      : r.kind === 'image'
-        ? r.key === TOOLS_KEY
-          ? `${r.label}: open Platforms filtered to Container image`
-          : `${r.label}: open Platforms filtered to Container image and ${r.label}`
-        : `${r.label}: open Platforms filtered to ${r.label}`
+      : `${r.label}: open Platforms filtered to ${r.label}`
   const names = r.records.map((x) => x.display_name).join(', ')
   return (
     <tr className="hover:bg-surface-muted">

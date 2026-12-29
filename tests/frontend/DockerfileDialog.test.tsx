@@ -1,49 +1,60 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { ASSESSMENT, mockApi, renderApp } from "./helpers";
+import { mockApi, renderApp } from "./helpers";
 
-// D-71: base images read from a Dockerfile's FROM lines, each ticked by the user.
+// D-71: a Dockerfile's FROM lines, each ticked by the user, on a custom build (D-73).
 
 beforeEach(() => sessionStorage.clear());
 
-const blank = {
-  provenance: "manual",
-  evidence_validity: "unverified",
-  owner_chart_installation_id: null,
-  owner_image_installation_id: null,
-  base_image: null,
-  is_os_layer: false,
-  recorded_lifecycle_phase: null,
-  runtime_dependencies: [],
-  assessment: ASSESSMENT,
-};
+const META = { revision: 2, created_by: "u", created_at: "", updated_by: "u", updated_at: "" };
+const product = (p: Record<string, unknown>) => ({
+  purpose: "x",
+  package_type: "software",
+  lifecycle_source: null,
+  release_source: null,
+  extended_support_purchased: false,
+  old_lines_maintained: false,
+  newest_line_only: false,
+  newest_line_policy_url: null,
+  orchestration: false,
+  operating_system: false,
+  manual_lifecycle: [],
+  chart_repo_url: null,
+  chart_name: null,
+  image_repository: null,
+  image_source: "external",
+  builds: [],
+  candidate_product_ids: [],
+  meta: META,
+  ...p,
+});
 
-const PLATFORM = {
-  platform_id: "ops-age-image",
-  display_name: "age",
-  category: "image",
-  platform_model: "layered",
-  team_id: "unassigned",
-  jira_component: null,
-  purpose: "",
-  assessment: ASSESSMENT,
-  installations: [
+// D-73: a custom image's build reads its base build and build stages from the Dockerfile.
+const AGE = product({
+  product_id: "ops-age",
+  display_name: "ops-age",
+  package_type: "image",
+  image_repository: "harbor.example.com/ops/age",
+  image_source: "custom",
+  builds: [
     {
-      ...blank,
-      installation_id: "alpine-image",
-      product_id: "alpine-image",
-      base_image: { tag: "3.19", registry: null, digest: null, role: "final", stage_name: null },
+      tag: "1.0",
+      contents: [],
+      base_build: { product_id: "alpine-image", tag: "3.19" },
+      added_software: [],
+      build_stages: [],
+      build_date: null,
+      digest: null,
     },
-    { ...blank, installation_id: "alpine", product_id: "alpine", recorded_version: "3.19", owner_image_installation_id: "alpine-image", is_os_layer: true },
   ],
-  meta: { revision: 2, created_by: "u", created_at: "", updated_by: "u", updated_at: "" },
-};
+});
 
 const PRODUCTS = [
-  { product_id: "alpine", display_name: "Alpine Linux", package_type: "software", image_repository: null },
-  { product_id: "alpine-image", display_name: "alpine", package_type: "image", image_repository: "docker.io/library/alpine" },
-  { product_id: "golang-image", display_name: "golang", package_type: "image", image_repository: "docker.io/library/golang" },
+  product({ product_id: "alpine", display_name: "Alpine Linux" }),
+  product({ product_id: "alpine-image", display_name: "alpine", package_type: "image", image_repository: "docker.io/library/alpine" }),
+  product({ product_id: "golang-image", display_name: "golang", package_type: "image", image_repository: "docker.io/library/golang" }),
+  AGE,
 ];
 
 const ref = (r: Record<string, unknown>) => ({
@@ -63,7 +74,7 @@ const READ = {
       line: 6, written: "FROM alpine:3.20", stage_index: 1, kind: "image", reference: "alpine:3.20",
       repository: "docker.io/library/alpine", pull_name: "alpine", tag: "3.20", role: "final",
       product_id: "alpine-image", product_name: "alpine", state: "differs",
-      existing_installation_id: "alpine-image", existing_tag: "3.19",
+      existing_installation_id: "base", existing_tag: "3.19",
     }),
     ref({
       line: 8, written: "FROM bitnami/kubectl:1.31", stage_index: 2, kind: "image", reference: "bitnami/kubectl:1.31",
@@ -75,19 +86,18 @@ const READ = {
   notes: [],
 };
 
-test("ticked FROM lines become base images: a new build stage and the final's tag updated", async () => {
+test("ticked FROM lines set the custom build's base build and build stages", async () => {
   const api = mockApi({
-    "GET /platforms/ops-age-image": () => PLATFORM,
     "GET /products": () => PRODUCTS,
-    "POST /images/contents": () => ({ repository: null, tag: "", known: false, proposals: [], notes: [] }),
+    "GET /images/builds": () => [],
     "POST /images/dockerfile": () => READ,
     "POST /changes/preview": () => ({
-      target_type: "platform", target_id: "ops-age-image", operation: "upsert", base_revision: 2,
-      diffs: [{ path: "x", change_type: "added", old_value: null, new_value: 1 }],
+      target_type: "software_product", target_id: "ops-age", operation: "upsert", base_revision: 2,
+      diffs: [{ path: "builds", change_type: "modified", old_value: [], new_value: [] }],
       impacts: [{ code: "x", severity: "warning", message: "check", affected_ids: [] }],
     }),
   });
-  renderApp("/edit/platform/ops-age-image?tab=software");
+  renderApp("/catalog/ops-age?tab=builds");
   await userEvent.click(await screen.findByRole("button", { name: /Read a Dockerfile/ }));
   const dialog = await screen.findByRole("dialog", { name: "Read a Dockerfile" });
   expect(within(dialog).getByRole("button", { name: "Read" })).toBeDisabled();
@@ -96,7 +106,7 @@ test("ticked FROM lines become base images: a new build stage and the final's ta
   await within(dialog).findByRole("region", { name: "Base images in the Dockerfile" });
   expect(api.find("POST", "/images/dockerfile")[0].body).toMatchObject({
     text: "FROM alpine:3.20",
-    base_images: [{ installation_id: "alpine-image", product_id: "alpine-image", tag: "3.19", role: "final" }],
+    base_images: [{ installation_id: "base", product_id: "alpine-image", tag: "3.19", role: "final" }],
   });
 
   // Nothing is added until ticked; scratch and images not in the catalog have no checkbox.
@@ -112,19 +122,11 @@ test("ticked FROM lines become base images: a new build stage and the final's ta
   await userEvent.click(within(dialog).getByRole("button", { name: "Add 2 ticked" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  expect(screen.getByRole("group", { name: "Base image golang:1.23-alpine3.20" })).toBeInTheDocument();
-  expect(screen.getByRole("group", { name: "Base image alpine:3.20" })).toBeInTheDocument();
-
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(api.find("POST", "/changes/preview")).toHaveLength(1));
-  const items = (api.find("POST", "/changes/preview")[0].body as { payload: { installations: Record<string, unknown>[] } })
-    .payload.installations;
-  expect(items.find((i) => i.installation_id === "alpine-image")).toMatchObject({
-    base_image: { tag: "3.20", role: "final" },
-  });
-  expect(items.find((i) => i.installation_id === "alpine")).toMatchObject({ owner_image_installation_id: "alpine-image" });
-  expect(items.find((i) => i.product_id === "golang-image")).toMatchObject({
-    installation_id: "golang-image",
-    base_image: { tag: "1.23-alpine3.20", role: "build", stage_name: "builder" },
+  const builds = (api.find("POST", "/changes/preview")[0].body as { payload: { builds: Record<string, unknown>[] } }).payload.builds;
+  expect(builds[0]).toMatchObject({
+    base_build: { product_id: "alpine-image", tag: "3.20" },
+    build_stages: [{ build: { product_id: "golang-image", tag: "1.23-alpine3.20" }, stage_name: "builder" }],
   });
 });

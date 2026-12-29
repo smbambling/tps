@@ -4,7 +4,7 @@ A software set names the image it runs and a default build (`ComponentProfile.im
 instance may record its own build of that image (`ServiceInstance.build_tag`), which wins.
 An instance's software is its build's contents, through the base chain: each an ordinary
 installation with its own evidence, under one reference row naming the build, so the
-service page, findings and counts read it as they read a container image (D-68).
+service page, findings and counts read it as one reference row over its contents.
 
 Installation IDs come from the build (`build:arin-irrd4-image:2026.12.1/irrd`), so instances
 on one build share them and count once per software set, while instances on different
@@ -135,8 +135,7 @@ def problems(
     product_names: Mapping[str, str],
 ) -> list[Problem]:
     """A set's image must be a catalog build (blocking); an instance's own build needs the
-    set to name an image and must be one of its builds (blocking); a set runs one image, so
-    it can't also hold a typed container image row (blocking); an instance on an older build
+    set to name an image and must be one of its builds (blocking); an instance on an older build
     than its set's default, and a product both inside the build and listed beside it
     (warnings)."""
     out: list[Problem] = []
@@ -164,23 +163,11 @@ def problems(
                     (p.profile_id,),
                 )
             )
-        if any(i.base_image is not None for i in p.installations):
-            out.append(
-                Problem(
-                    "set_two_images",
-                    f'Software set "{p.display_name}" runs {builds.shown(k, names)}; a running '
-                    "container has one image, so remove its typed container image.",
-                    (p.profile_id,),
-                )
-            )
         inside = {x.product_id for x in builds.contents(k, cat)}
         beside = [
             i
             for i in p.installations
-            if i.base_image is None
-            and i.owner_image_installation_id is None
-            and i.owner_chart_installation_id is None
-            and i.product_id in inside
+            if i.owner_chart_installation_id is None and i.product_id in inside
         ]
         if beside:
             which = ", ".join(

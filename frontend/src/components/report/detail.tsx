@@ -129,7 +129,7 @@ export function InstallationTable({
   caption,
 }: {
   installations: EvaluatedInstallation[]
-  /** D-65: an image platform's base images; their contents nest under them. */
+  /** D-73: the builds an instance runs; their contents nest under them. */
   baseImages?: EvaluatedBaseImage[]
   caption: string
 }) {

@@ -214,7 +214,7 @@ def completed_work(
     team_id: TeamQ = None,
     kind: FocusKind = "all",
 ) -> CompletedWorkView:
-    """`kind` (D-66) narrows the table only, as the search does."""
+    """`kind` narrows the table only, as the search does."""
     return report.completed_work(
         snap, q=q, sort=sort, work_type=work_type, team_id=team_id, kind=kind
     )

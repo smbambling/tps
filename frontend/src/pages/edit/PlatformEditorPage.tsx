@@ -5,14 +5,13 @@ import { useLabels, usePlatform, usePlatforms, useProducts, useTeams } from '@/a
 import type { PlatformCategory, PlatformDraft, PlatformModel, SoftwareInstallation } from '@/api/types'
 import { findDuplicates, REVIEW_STEP, useSessionDraft } from '@/components/create/stepState'
 import { DuplicateNote, ReviewStep, StepBar, StepFooter } from '@/components/create/steps'
-import { BaseImagesEditor } from '@/components/inventory/BaseImagesEditor'
 import { useReviewMarks, useSuggestedId } from '@/components/inventory/draft'
 import { DuplicateDialog } from '@/components/inventory/DuplicateDialog'
 import { EditorShell } from '@/components/inventory/EditorShell'
 import { RemoveDialog, SaveBar } from '@/components/inventory/editFlow'
 import { stripMeta, useEditorNav } from '@/components/inventory/editorState'
 import { AssessmentFields, SelectField, TextField } from '@/components/inventory/fields'
-import { freeId, isDefaultId, newInstallation, splitImage } from '@/components/inventory/installation'
+import { freeId, isDefaultId, newInstallation } from '@/components/inventory/installation'
 import { InstallationsEditor } from '@/components/inventory/InstallationsEditor'
 import { ProductOptions } from '@/components/inventory/ProductOptions'
 import { useInventoryRows } from '@/components/inventory/inventoryRows'
@@ -166,7 +165,6 @@ function PlatformForm({
     ...(teams.data ?? []).map((t) => ({ value: t.team_id, label: t.display_name })),
   ]
   const layered = draft.platform_model === 'layered'
-  const isImage = draft.category === 'image'
   const DETAIL_KEYS = [
     'display_name',
     'platform_id',
@@ -267,17 +265,9 @@ function PlatformForm({
               label="Category"
               value={draft.category}
               options={PLATFORM_CATEGORIES.map((c) => ({ value: c, label: label('PlatformCategory', c) }))}
-              hint={
-                isImage
-                  ? 'A container image the team builds, such as a tool image run on laptops and in pipelines.'
-                  : draft.category === 'local_host'
-                    ? TOOLTIPS.localHost.text
-                    : undefined
-              }
-              // D-65: an image is layered (base images, then its tools).
-              onChange={(v) => set(v === 'image' ? { category: v, platform_model: 'layered' } : { category: v as PlatformCategory })}
+              hint={draft.category === 'local_host' ? TOOLTIPS.localHost.text : undefined}
+              onChange={(v) => set({ category: v as PlatformCategory })}
             />
-            {!isImage && (
             <SelectField
               label="Model"
               value={draft.platform_model}
@@ -289,7 +279,6 @@ function PlatformForm({
               }
               onChange={(v) => set({ platform_model: v as PlatformModel })}
             />
-            )}
             <TextField
               label="Jira component"
               path="jira_component"
@@ -332,13 +321,7 @@ function PlatformForm({
 
       {tab === 'software' && (
         <div className="space-y-5">
-          {isImage ? (
-            <ImageSoftware
-              installations={draft.installations}
-              onChange={(installations) => set({ installations })}
-              showIds={showIds}
-            />
-          ) : layered ? (
+          {layered ? (
             <>
               <OsLayerField
                 installations={draft.installations}
@@ -428,41 +411,6 @@ function PlatformForm({
         </>
       )}
     </EditorShell>
-  )
-}
-
-/** D-65: an image platform's Software: Base images (stages and their contents), then its tools. */
-function ImageSoftware({
-  installations,
-  onChange,
-  showIds,
-}: {
-  installations: SoftwareInstallation[]
-  onChange: (v: SoftwareInstallation[]) => void
-  showIds: boolean
-}) {
-  const { tools } = splitImage(installations)
-  const rest = installations.filter((i) => !tools.includes(i))
-  return (
-    <>
-      <BaseImagesEditor installations={installations} onChange={onChange} pathPrefix="installations" showIds={showIds} />
-      <section aria-label="Tools in this image" className="space-y-2">
-        <h3 className="text-sm font-semibold">Tools in this image</h3>
-        <p className="text-xs text-text-muted">
-          What the image is for, installed on top of its base image, such as ansible-core, Molecule or age. Each keeps its
-          own support dates.
-        </p>
-        <InstallationsEditor
-          value={tools}
-          onChange={(next) => onChange([...rest, ...next])}
-          pathPrefix="installations"
-          addLabel="Add tool"
-          emptyText="No tools yet."
-          showIds={showIds}
-          takenIds={rest.map((i) => i.installation_id)}
-        />
-      </section>
-    </>
   )
 }
 

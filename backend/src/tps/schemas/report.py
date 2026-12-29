@@ -6,7 +6,6 @@ from typing import Literal
 from pydantic import Field
 
 from .common import (
-    BaseImageRole,
     BusinessCriticality,
     DocumentationCoverage,
     FindingCode,
@@ -56,8 +55,6 @@ class Finding(StrictModel):
     instance_ids: list[str] = Field(default_factory=list)  # Services tab
     instance_names: list[str] = Field(default_factory=list)  # display names, same order
     installation_count: int = 1  # Software tab
-    # D-65: a finding inside a base image; "build" only when every stage it is in builds.
-    image_role: BaseImageRole | None = None
     # M52 (D-72): the image it is inside (`postgres:14.3-bullseye`) and the upgrade target
     # through that image; never the product on its own.
     image_reference: str | None = None
@@ -67,8 +64,8 @@ class Finding(StrictModel):
     )
 
 
-# D-66: image platforms are their own kind in reports; "platform" excludes them.
-RecordKind = Literal["platform", "image", "service"]
+# D-73 (replacing D-66): platforms and services; a container image is never a record.
+RecordKind = Literal["platform", "service"]
 
 
 class AttentionItem(StrictModel):
@@ -150,8 +147,7 @@ class FocusMember(StrictModel):
 
 class FocusRow(StrictModel):
     """One record in Where to focus (D-51), under its first rule; or several platforms with
-    the same rule, criticality and column values folded into one row (D-57); images fold
-    only with images (D-66)."""
+    the same rule, criticality and column values folded into one row (D-57)."""
 
     item_type: RecordKind
     item_id: str
@@ -337,7 +333,7 @@ class WorkMixEntry(StrictModel):
 class CompletedWorkRow(StrictModel):
     """Facts only (D-14): never staffing, capacity or effort."""
 
-    record_type: Literal["service", "instance", "platform", "image"]
+    record_type: Literal["service", "instance", "platform"]
     record_id: str
     display_name: str
     team_id: str
@@ -362,16 +358,14 @@ class HomeStatusCount(StrictModel):
 
     status: SummaryStatus
     count: int
-    platform_count: int  # platforms that are not images (D-66)
-    image_count: int = 0
+    platform_count: int
     service_count: int
 
 
 class HomeSummary(StrictModel):
     statuses: list[HomeStatusCount]  # EOL, Ends soon, Updates, Unknown
     record_count: int
-    platform_count: int  # platforms that are not images (D-66)
-    image_count: int = 0
+    platform_count: int
     service_count: int
     installation_count: int  # each installation once (a shared software set once)
     dated_installation_count: int  # of those, with a support end date
@@ -422,12 +416,8 @@ class RoadmapVersion(StrictModel):
         default=None, description="Full calendar months from the end date to the assessment."
     )
     record_count: int = Field(
-        description="Platforms of the row running it (platform rows), images (image rows), or "
-        "the service's instances (service rows)."
-    )
-    image_role: BaseImageRole | None = Field(
-        default=None,
-        description='Image rows (D-66): "build" when every image stage holding it builds.',
+        description="Platforms of the row running it (platform rows), or the service's "
+        "instances (service rows)."
     )
 
 
@@ -443,11 +433,8 @@ class RoadmapRow(StrictModel):
     grouped by their OS layer or orchestration product (their own software only). Support
     ends ahead only; past-end software is in Upgrades due."""
 
-    kind: Literal["service", "os", "orchestration", "other", "image"]
-    key: str = Field(
-        description="Service ID, product ID (a base image product on image rows), or `other` "
-        "(Other platforms; on image rows, tools outside the base images)."
-    )
+    kind: Literal["service", "os", "orchestration", "other"]
+    key: str = Field(description="Service ID, product ID, or `other` (Other platforms).")
     label: str
     business_criticality: BusinessCriticality | None = Field(
         default=None, description="Service rows only."
@@ -493,15 +480,9 @@ class SupportRoadmap(StrictModel):
     later_label: str = Field(description='"2028+".')
     services: list[RoadmapRow] = Field(description="Each service, in the report's risk order.")
     platforms: list[RoadmapRow] = Field(
-        description="OS layer groups, orchestration groups, then Other platforms; never images."
+        description="OS layer groups, orchestration groups, then Other platforms."
     )
-    images: list[RoadmapRow] = Field(
-        default_factory=list[RoadmapRow],
-        description="Container images by base image (D-66): one row per base image product, "
-        "ends from its contents in every stage; then Tools in images.",
-    )
-    platform_count: int = Field(description="Platforms (not images) in any row.")
-    image_count: int = Field(default=0, description="Container images in any image row.")
+    platform_count: int = Field(description="Platforms in any row.")
     service_count: int = Field(description="Services with a row.")
 
 
@@ -516,7 +497,6 @@ class GlanceTile(StrictModel):
     label: str = Field(description='"Past end", "Q1", "2028+".')
     record_count: int
     platform_count: int
-    image_count: int = 0
     service_count: int
     versions: list[RoadmapVersion] = Field(
         description="The versions behind it (record_count: records running each), by date."
@@ -579,7 +559,6 @@ class RiskCell(StrictModel):
     band: SupportEndsBand
     count: int
     platform_count: int
-    image_count: int = 0
     service_count: int
 
 
@@ -605,7 +584,6 @@ class TeamRow(StrictModel):
     display_name: str
     record_count: int
     platform_count: int
-    image_count: int = 0
     service_count: int
     eol_count: int = Field(description="Records whose own support-ends band is EOL.")
     ends_soon_count: int = Field(description="Records whose own support-ends band is Ends soon.")
@@ -649,11 +627,11 @@ class DataGaps(StrictModel):
     criticality: int = Field(description="Records with business criticality Not assessed.")
     other_dimensions: int = Field(description="High/Critical records with other gaps.")
     jira_component: int = Field(description="Records with no Jira component.")
-    base_image_distro: int = Field(default=0, description="Base images with no known distro.")
+    base_image_distro: int = Field(default=0, description="Builds run with no known distro.")
     total: int
 
 
-FocusKind = Literal["all", "platform", "image", "service"]  # D-54, D-66
+FocusKind = Literal["all", "platform", "service"]  # D-54, D-73
 
 
 class PrioritiesView(StrictModel):
@@ -662,12 +640,10 @@ class PrioritiesView(StrictModel):
     `focus_kind`; upgrade work below High is its last group)."""
 
     meta: SnapshotMeta
-    record_count: int = Field(description="The team's platforms, images and services.")
+    record_count: int = Field(description="The team's platforms and services.")
     gaps: DataGaps
     focus_expanded: bool = Field(description='"Show all N": every record, paged at 10.')
-    focus_kind: FocusKind = Field(
-        description="Kind (D-54, D-66): platforms, container images or services only."
-    )
+    focus_kind: FocusKind = Field(description="Kind (D-54): platforms or services only.")
     focus_q: str = Field(description="Search (D-61): name or software, before folding.")
     focus_rule: FocusRule | None = Field(description="Rule chip (D-61): one first rule's group.")
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")
@@ -678,11 +654,7 @@ class PrioritiesView(StrictModel):
     focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
     roadmap: SupportRoadmap
     upgrade_platform_count: int = Field(
-        description="Platforms (not images) with upgrade work (the list's Upgrades due "
-        "filter), any rule."
-    )
-    upgrade_image_count: int = Field(
-        default=0, description="Container images with upgrade work (D-66), any rule."
+        description="Platforms with upgrade work (the list's Upgrades due filter), any rule."
     )
     upgrade_service_count: int = Field(
         description="Services with upgrade work (the list's Upgrades due filter), any rule."
@@ -757,7 +729,7 @@ class RecordStatuses(StrictModel):
 class CompletedWorkView(StrictModel):
     meta: SnapshotMeta
     work_type: WorkFilter
-    kind: FocusKind = Field(default="all", description="Kind (D-66): narrows the table only.")
+    kind: FocusKind = Field(default="all", description="Kind: narrows the table only.")
     sort: CompletedWorkSort
     by_month: WorkByMonth = Field(
         description="Completed work by month for the team (D-53); search and work type aside."
@@ -822,19 +794,16 @@ class MissingCustomerFacing(MissingGroupCount):
 
 
 class MissingBaseImage(StrictModel):
-    """D-65: a base image with no content marked as its distro (a floating `-slim` tag); on
-    an image platform, or (D-68) a container image in a service's software set."""
+    """D-73: a build a service runs whose contents have none marked as the distro (a
+    floating `-slim` tag), once per software set; fixed on the image's Builds in the Catalog."""
 
-    kind: Literal["platform", "service"] = "platform"
-    record_id: str  # the image platform, or the service
-    display_name: str  # the record's name
+    record_id: str  # the service
+    display_name: str  # the service's name
     team_name: str
-    # D-68: the service instances running the image (one software set), in page order.
-    instance_names: list[str] = Field(default_factory=list[str])
-    installation_id: str  # the reference row, for the editor link
+    instance_names: list[str] = Field(default_factory=list[str])  # in page order
+    product_id: str  # the image, for the Catalog link
+    tag: str  # the build's tag
     reference: str  # `python:3.12-slim`
-    role: BaseImageRole
-    stage_name: str | None = None
 
 
 class MissingBaseImages(MissingGroupCount):
@@ -854,5 +823,5 @@ class MissingDataView(StrictModel):
         description="Services with Customer-facing Not assessed."
     )
     base_image_distro: MissingBaseImages = Field(
-        description="Base images with no content marked as their distro (D-65)."
+        description="Builds services run with no content marked as the distro (D-73)."
     )

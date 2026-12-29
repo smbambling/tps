@@ -6,7 +6,6 @@ from typing import Literal
 from pydantic import Field
 
 from .common import (
-    BaseImageRole,
     CurrencyBand,
     CustomerFacing,
     ImageSource,
@@ -26,7 +25,7 @@ from .inventory import OperationalAssessment
 # (lifecycle urgency, OS layer first, earliest support end, has update first, name)
 SortKey = tuple[int, int, date, int, str]
 
-# "base_image": a base image use on the Software page and product page only (D-66 note),
+# "base_image": a build use on the Software page and product page only (D-66 note),
 # built from `EvaluatedBaseImage`; never stored in `installations`, never counted.
 InstallationKind = Literal["software", "runtime_dependency", "chart", "base_image"]
 
@@ -77,9 +76,8 @@ class EvaluatedInstallation(StrictModel):
     evidence_validity: str
     owner_chart_installation_id: str | None
     is_os_layer: bool
-    # D-65: a product inside a base image: the reference row and its stage's role.
+    # D-73: a product inside a build a service runs: the build's reference row.
     image_installation_id: str | None = None
-    image_role: BaseImageRole | None = None
     lifecycle_status: LifecycleStatus
     lifecycle_provider: str | None = None
     # Derived lifecycle provenance for the hover (D-44 newest-line policy).
@@ -162,8 +160,8 @@ class BuildBase(StrictModel):
 
 
 class EvaluatedBaseImage(StrictModel):
-    """D-65: a base image reference row on an image platform, or (D-68) the container image
-    a service instance runs (final role, no stage). Not an installation: its
+    """D-73: the build a service instance runs, or a build its chart deploys, as a reference
+    row over its contents. Not an installation: its
     support end is the earliest of its contents' (`domain/images.py`) and it never counts as
     a finding, so nothing counts twice."""
 
@@ -172,10 +170,7 @@ class EvaluatedBaseImage(StrictModel):
     product_display_name: str
     repository: str | None
     tag: str
-    registry: str | None = None
     digest: str | None = None
-    role: BaseImageRole
-    stage_name: str | None = None
     reference: str  # `python:3.12.16-slim`
     full_reference: str  # `docker.io/library/python:3.12.16-slim@sha256:…`
     content_ids: list[str]  # the installations inside it, in `installations`
@@ -239,8 +234,6 @@ class EvaluatedPlatform(RiskSummary):
     team_name: str
     jira_component: str | None
     installations: list[EvaluatedInstallation]
-    # D-65: an image platform's base images (stages); their contents are in `installations`.
-    base_images: list[EvaluatedBaseImage] = Field(default_factory=list[EvaluatedBaseImage])
     assessment: OperationalAssessment
 
 
@@ -253,7 +246,7 @@ class EvaluatedInstance(RiskSummary):
     component_profile_id: str
     profile_shared_with: list[str]  # other instances using the same profile
     installations: list[EvaluatedInstallation]
-    # D-68: the container images it runs; their contents are in `installations`.
+    # D-73: the build it runs and its chart's builds; their contents are in `installations`.
     base_images: list[EvaluatedBaseImage] = Field(default_factory=list[EvaluatedBaseImage])
     # D-73: the catalog build it runs (`arin-irrd4:2026.11.3`), its own or its set's default,
     # and why its contents could not all be read (a build or base missing from the catalog).

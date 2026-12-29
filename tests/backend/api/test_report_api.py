@@ -182,7 +182,6 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "focus_groups",
         "roadmap",
         "upgrade_platform_count",
-        "upgrade_image_count",
         "upgrade_service_count",
     }
     assert len(p["roadmap"]["quarters"]) == 4

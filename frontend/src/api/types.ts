@@ -23,7 +23,7 @@ export type UpgradeBand = 'past_end' | 'ends_soon' | 'likely_unsupported' | 'upd
 export type LineDecisionStep = 'lifecycle' | 'line_history' | 'product_pattern' | 'thin_history' | 'newest_line'
 export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
-export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'image' | 'local_host' | 'other'
+export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'local_host' | 'other'
 export type PackageType = 'software' | 'helm-chart' | 'image'
 /** D-65: a base image's stage in a multi-stage build. */
 export type BaseImageRole = 'final' | 'build'
@@ -115,24 +115,11 @@ export interface SoftwareInstallation {
   provenance: string
   evidence_validity: string
   owner_chart_installation_id: string | null
-  /** D-65: set on a base image reference row (its product is a container image). */
-  base_image?: BaseImageRef | null
-  /** D-65: a product inside a base image: the reference row's installation ID. */
-  owner_image_installation_id?: string | null
   chart_context?: string | null
   is_os_layer: boolean
   recorded_lifecycle_phase: LifecycleStatus | null
   runtime_dependencies: RuntimeDependency[]
   assessment: OperationalAssessment
-}
-
-/** D-65: a base image reference (`python:3.12.16-slim`) on an image platform. */
-export interface BaseImageRef {
-  tag: string
-  registry: string | null
-  digest: string | null
-  role: BaseImageRole
-  stage_name: string | null
 }
 
 export interface ChartInstallation {
@@ -343,9 +330,8 @@ export interface EvaluatedInstallation {
   evidence_validity: string
   owner_chart_installation_id: string | null
   is_os_layer: boolean
-  /** D-65: inside a base image: the reference row and its stage's role. */
+  /** D-73: inside a build a service runs: the build's reference row. */
   image_installation_id?: string | null
-  image_role?: BaseImageRole | null
   lifecycle_status: LifecycleStatus
   lifecycle_provider: string | null
   /** Derived lifecycle provenance for the hover (D-44 newest-line policy). */
@@ -445,23 +431,18 @@ export interface EvaluatedPlatform extends RiskSummary {
   team_name: string
   jira_component: string | null
   installations: EvaluatedInstallation[]
-  /** D-65: an image platform's base images; their contents are in `installations`. */
-  base_images?: EvaluatedBaseImage[]
   assessment: OperationalAssessment
 }
 
-/** D-65: a base image reference row. Its support end is the earliest of its contents'
- * (backend); it is never a finding itself. */
+/** D-73: the build an instance runs (or its chart deploys) as a reference row. Its support
+ * end is the earliest of its contents' (backend); it is never a finding itself. */
 export interface EvaluatedBaseImage {
   installation_id: string
   product_id: string
   product_display_name: string
   repository: string | null
   tag: string
-  registry: string | null
   digest: string | null
-  role: BaseImageRole
-  stage_name: string | null
   reference: string
   full_reference: string
   content_ids: string[]
@@ -538,7 +519,7 @@ export interface EvaluatedInstance extends RiskSummary {
   component_profile_id: string
   profile_shared_with: string[]
   installations: EvaluatedInstallation[]
-  /** D-68: the container images it runs; their contents are in `installations`. */
+  /** D-73: the build it runs and its chart's builds; their contents are in `installations`. */
   base_images?: EvaluatedBaseImage[]
   /** D-73: the catalog build it runs, whether it is the instance's own, and why its
    * contents could not all be read. */
@@ -599,8 +580,6 @@ export interface Finding {
   /** Display names of `instance_ids`, same order. */
   instance_names: string[]
   installation_count: number
-  /** D-65: inside a base image; `build` only when every stage it is in builds. */
-  image_role?: BaseImageRole | null
   /** M52 (D-72): the image it is inside, `postgres:14.3-bullseye`. */
   image_reference?: string | null
   /** M52: the upgrade target through the image, worded by the backend. */
@@ -826,7 +805,7 @@ export interface WorkMixEntry {
 }
 
 export interface CompletedWorkRow {
-  record_type: 'service' | 'instance' | 'platform' | 'image'
+  record_type: 'service' | 'instance' | 'platform'
   record_id: string
   display_name: string
   team_id: string
@@ -842,7 +821,7 @@ export interface CompletedWorkRow {
 export interface CompletedWorkView {
   meta: SnapshotMeta
   work_type: WorkFilter
-  /** D-66: Kind narrows the table only. */
+  /** Kind narrows the table only. */
   kind: FocusKind
   sort: CompletedWorkSort
   /** D-53: Completed work by month for the team; search and work type aside. */
@@ -1208,8 +1187,8 @@ export interface HelmAdoptResult {
   skipped: string[]
 }
 
-/** D-66: image platforms are their own kind in reports; `platform` excludes them. */
-export type RecordKind = 'platform' | 'image' | 'service'
+/** D-73: platforms and services; a container image is never a record. */
+export type RecordKind = 'platform' | 'service'
 
 // --- Home, the leadership view (D-46): every number from domain/home.py ---
 
@@ -1217,7 +1196,6 @@ export interface HomeStatusCount {
   status: SummaryStatus
   count: number
   platform_count: number
-  image_count: number
   service_count: number
 }
 
@@ -1225,7 +1203,6 @@ export interface HomeSummary {
   statuses: HomeStatusCount[]
   record_count: number
   platform_count: number
-  image_count: number
   service_count: number
   installation_count: number
   dated_installation_count: number
@@ -1245,10 +1222,8 @@ export interface RoadmapVersion {
   support_ends_band: SupportEndsBand
   support_end_date: string | null
   months_past_end: number | null
-  /** Platforms of the row (platform rows), images (image rows), instances (service rows), records (tiles). */
+  /** Platforms of the row (platform rows), instances (service rows), records (tiles). */
   record_count: number
-  /** Image rows (D-66): "build" when every stage holding it builds. */
-  image_role?: BaseImageRole | null
 }
 
 export interface RoadmapQuarter {
@@ -1259,11 +1234,11 @@ export interface RoadmapQuarter {
   last_day: string
 }
 
-export type RoadmapRowKind = 'service' | 'os' | 'orchestration' | 'other' | 'image'
+export type RoadmapRowKind = 'service' | 'os' | 'orchestration' | 'other'
 
 export interface RoadmapRow {
   kind: RoadmapRowKind
-  /** Service ID, product ID (a base image product on image rows), `other`, or `tools` (Tools in images). */
+  /** Service ID, product ID, or `other` (Other platforms). */
   key: string
   label: string
   business_criticality: string | null
@@ -1298,12 +1273,8 @@ export interface SupportRoadmap {
   later_label: string
   services: RoadmapRow[]
   platforms: RoadmapRow[]
-  /** D-66: Container images by base image, then Tools in images. */
-  images: RoadmapRow[]
-  /** Platforms (not images) in any row. */
+  /** Platforms in any row. */
   platform_count: number
-  /** Container images in any image row. */
-  image_count: number
   /** Services with a row. */
   service_count: number
 }
@@ -1316,7 +1287,6 @@ export interface GlanceTile {
   label: string
   record_count: number
   platform_count: number
-  image_count: number
   service_count: number
   versions: RoadmapVersion[]
 }
@@ -1386,7 +1356,6 @@ export interface RiskCell {
   band: SupportEndsBand
   count: number
   platform_count: number
-  image_count: number
   service_count: number
 }
 
@@ -1430,7 +1399,6 @@ export interface TeamRow {
   display_name: string
   record_count: number
   platform_count: number
-  image_count: number
   service_count: number
   eol_count: number
   ends_soon_count: number
@@ -1446,7 +1414,7 @@ export interface DataGaps {
   criticality: number
   other_dimensions: number
   jira_component: number
-  /** D-65: base images with no content marked as their distro. */
+  /** D-73: builds services run with no content marked as the distro. */
   base_image_distro?: number
   total: number
 }
@@ -1474,11 +1442,10 @@ export interface PrioritiesView {
   roadmap: SupportRoadmap
   /** Records with upgrade work (the list pages' Upgrades due filter), whatever their rule. */
   upgrade_platform_count: number
-  upgrade_image_count: number
   upgrade_service_count: number
 }
 
-export type FocusKind = 'all' | 'platform' | 'image' | 'service'
+export type FocusKind = 'all' | 'platform' | 'service'
 
 export interface PrioritiesParams {
   team_id?: string
@@ -1616,17 +1583,16 @@ export interface MissingDataView {
 }
 
 export interface MissingBaseImage {
-  /** D-68: an image platform's base image, or a container image on a service. */
-  kind: 'platform' | 'service'
+  /** The service running the build (once per software set). */
   record_id: string
   display_name: string
   team_name: string
-  /** D-68: the service instances running it (one software set). */
+  /** The service instances running it (one software set). */
   instance_names: string[]
-  installation_id: string
+  /** The image, for the Catalog link to its Builds. */
+  product_id: string
+  tag: string
   reference: string
-  role: BaseImageRole
-  stage_name: string | null
 }
 
 /** D-70: one content a known base image's tag suggests (backend `domain/image_contents.py`). */

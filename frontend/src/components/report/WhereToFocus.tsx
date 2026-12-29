@@ -195,25 +195,24 @@ export function WhereToFocus({
 }
 
 /**
- * "Every record with upgrade work: 9 platforms, 2 container images, 2 services", each a link to its
- * list filtered to Upgrades due (D-56); container images open Platforms filtered to Container image (D-66).
+ * "Every record with upgrade work: 9 platforms, 2 services", each a link to its list filtered to
+ * Upgrades due (D-56).
  */
 function UpgradeLinks({ upgrades, team_id }: { upgrades: Upgrades; team_id: string }) {
   const parts = (
     [
-      ['platforms', upgrades.platforms, 'platform', ''],
-      ['platforms', upgrades.images, 'container image', 'image'],
-      ['services', upgrades.services, 'service', ''],
+      ['platforms', upgrades.platforms, 'platform'],
+      ['services', upgrades.services, 'service'],
     ] as const
   ).filter(([, n]) => n > 0)
   if (parts.length === 0) return null
   return (
     <p className="text-xs text-text-muted">
       Every record with upgrade work:{' '}
-      {parts.map(([page, n, noun, category], i) => (
+      {parts.map(([page, n, noun], i) => (
         <span key={noun}>
           {i > 0 && ', '}
-          <Link to={listHref(page, { team_id, upgrades: true, category })} className="text-primary hover:underline">
+          <Link to={listHref(page, { team_id, upgrades: true })} className="text-primary hover:underline">
             <span className="font-mono tabular-nums">{n}</span> {n === 1 ? noun : `${noun}s`}
           </Link>
         </span>
@@ -222,9 +221,9 @@ function UpgradeLinks({ upgrades, team_id }: { upgrades: Upgrades; team_id: stri
   )
 }
 
-type Upgrades = { platforms: number; images: number; services: number }
+type Upgrades = { platforms: number; services: number }
 
-const NOUN: Record<FocusKind, string> = { all: 'record', platform: 'platform', image: 'container image', service: 'service' }
+const NOUN: Record<FocusKind, string> = { all: 'record', platform: 'platform', service: 'service' }
 
 /** Every cell of a row, the narrow Assessment one included (only Documentation and Observability or it shows). */
 const COLUMNS = 7
@@ -246,7 +245,7 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
   const criticality = label('BusinessCriticality', r.business_criticality)
   const folded = r.members.length > 0
   const title = r.fold_label ?? r.display_name
-  const members = plural(r.members.length, r.item_type === 'image' ? 'container image' : 'platform')
+  const members = plural(r.members.length, 'platform')
   return (
     <tr className="hover:bg-surface-muted">
       <th scope="row" className={cn(TD, 'text-left font-normal')}>
@@ -260,7 +259,7 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
             </span>
             <span className="block text-xs text-text-muted">
               <CellTip inline text={r.members.map((m) => m.display_name).join(', ')}>
-                <span className="font-mono tabular-nums">{r.members.length}</span> {r.item_type === 'image' ? 'container images' : 'platforms'}
+                <span className="font-mono tabular-nums">{r.members.length}</span> platforms
               </CellTip>
               <span className="@3xl:hidden">, {criticality}</span>
             </span>

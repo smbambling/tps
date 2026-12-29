@@ -165,7 +165,7 @@ test('Kind narrows Where to focus in the backend, keeps the order, and is kept i
   renderApp('/priorities')
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
   const kind = within(section).getByRole('group', { name: 'Kind' })
-  expect(within(kind).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Platforms', 'Container images', 'Services'])
+  expect(within(kind).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Platforms', 'Services'])
   expect(within(kind).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
   expect(api.find('GET', '/report/priorities').at(-1)!.params.get('focus_kind')).toBeNull()
   await userEvent.click(within(section).getByRole('button', { name: 'Show all 13' }))

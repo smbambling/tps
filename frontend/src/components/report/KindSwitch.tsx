@@ -6,7 +6,7 @@ import { ColumnHeader } from './badges'
 import type { Tip } from './tooltips'
 
 /**
- * Kind (D-54, D-66): All / Platforms / Container images / Services as a small segmented control,
+ * Kind (D-54): All / Platforms / Services as a small segmented control,
  * never a tab bar (D-47). On Where to focus and Completed work; the backend narrows the records.
  */
 export function KindSwitch({ kind, onKind, tip }: { kind: FocusKind; onKind: (k: FocusKind) => void; tip: Tip }) {

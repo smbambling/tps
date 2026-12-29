@@ -213,31 +213,3 @@ def propose(
     return ImageContentsProposal(
         repository=repository, tag=text, known=True, proposals=proposals, notes=notes
     )
-
-
-def tag_changed_contents(
-    old_tag: str | None,
-    new_tag: str,
-    repository: str | None,
-    contents: Sequence[ContentInside],
-    from_tag: Iterable[str],
-    catalog: Sequence[CatalogProduct],
-) -> list[str]:
-    """D-70: the contents read from a tag (provenance `image-tag`) the new tag no longer
-    says, when the tag changed. Their installation IDs; empty when nothing needs a check."""
-    if old_tag is None or old_tag.strip() == new_tag.strip():
-        return []
-    marked = set(from_tag)
-    rows = [c for c in contents if c.installation_id in marked]
-    if not rows:
-        return []
-    said = {
-        (p.product_id, p.version)
-        for p in propose(repository, new_tag, catalog).proposals
-        if p.product_id is not None
-    }
-    return [
-        c.installation_id
-        for c in rows
-        if not any(pid == c.product_id and _covers(c.recorded_version, v) for pid, v in said)
-    ]

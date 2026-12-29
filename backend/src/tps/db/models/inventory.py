@@ -241,10 +241,6 @@ class SoftwareInstallationRow(Base):
     provenance: Mapped[str] = mapped_column(String(40))
     evidence_validity: Mapped[str] = mapped_column(String(40))
     owner_chart_installation_id: Mapped[str | None] = mapped_column(ID)
-    # D-65: a base image reference row (tag, registry, digest, role, stage name) …
-    base_image: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    # … and the products inside it (the reference row's installation ID, same platform).
-    owner_image_installation_id: Mapped[str | None] = mapped_column(ID)
     chart_context: Mapped[str | None] = mapped_column(Text)
     is_os_layer: Mapped[bool] = mapped_column(default=False)
     recorded_lifecycle_phase: Mapped[str | None] = mapped_column(String(40))

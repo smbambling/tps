@@ -113,7 +113,7 @@ export function PlatformsPage() {
                         </TableCell>
                       </TableRow>
                       {isOpen && (
-                        <InstallationRows installations={p.installations} baseImages={p.base_images} columns={childColumns(show)} />
+                        <InstallationRows installations={p.installations} columns={childColumns(show)} />
                       )}
                     </Fragment>
                   )

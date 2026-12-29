@@ -6,7 +6,6 @@ import { MetaLine, PageHeader, Section } from '@/components/page/Page'
 import { LIST_TEAM } from '@/components/report/listState'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
 import { DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
-import { BuildStageTag } from '@/components/report/BaseImageName'
 import { FindingList } from '@/components/report/detail'
 import { LinkButton } from '@/components/page/LinkButton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -82,11 +81,6 @@ export function ProductDetailPage() {
                       <Link className="hover:underline" to={platformHref(u.owner_id)}>
                         {u.owner_display_name}
                       </Link>
-                      {u.installation.image_role === 'build' && (
-                        <span className="ml-2">
-                          <BuildStageTag />
-                        </span>
-                      )}
                     </>
                   ) : (
                     <>

@@ -290,13 +290,9 @@ def test_preview_blocks_a_build_not_in_the_catalog():
     assert ("build_not_image", "blocking") in _codes(s)
 
 
-def test_preview_blocks_two_images_and_warns_on_content_beside():
+def test_preview_warns_on_content_beside():
     codes = _codes(irrd_service(items=[inst("irrd", "irrd", "4.2.9")]))
     assert ("build_content_listed_beside", "warning") in codes
-    codes = _codes(
-        irrd_service(items=[inst("pg", "postgres-image", None, base_image={"tag": "1"})])
-    )
-    assert ("set_two_images", "blocking") in codes
 
 
 def test_preview_blocks_an_instance_build_without_a_set_image():
@@ -342,7 +338,7 @@ def test_removing_a_build_a_service_runs_blocks():
 def test_refresh_fetches_tags_for_external_builds_only():
     from tps.domain import image_tags
 
-    got = image_tags.tags_in_use([], [], PRODUCTS_D73)
+    got = image_tags.tags_in_use(PRODUCTS_D73)
     assert got == {
         "python-image": {"3.12.16-slim", "3.12.15-slim"},
         "postgres-image": {"14.3-bullseye"},

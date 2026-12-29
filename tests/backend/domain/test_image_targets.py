@@ -1,5 +1,6 @@
 """M52 (D-72, amends D-54): a finding inside an image names the image, and its upgrade
-target is the image's tag, never the product on its own."""
+target is the image's tag, never the product on its own. The image is the build a service
+runs (D-73)."""
 
 from datetime import date
 
@@ -18,13 +19,6 @@ from tps.domain import focus, home, image_tags, report
 from tps.domain.evaluate import EvidenceIndex
 from tps.schemas.evidence import ImageTag, ImageTagsEvidence
 
-TARGET_PRODUCTS = [
-    *PRODUCTS,
-    product("postgres-image", "postgres", "image", image_repository="docker.io/library/postgres"),
-    product("app-image", "app", "image", image_repository="ghcr.io/owner/app"),
-    product("debian", "Debian", operating_system=True),
-    product("openssl", "OpenSSL"),
-]
 # On TODAY (2026-06-01): Debian 11 ended, PostgreSQL 14 ends within 6 months, 17 is fine.
 LIFECYCLE = {
     "debian": [lifecycle("debian", "11", date(2024, 8, 14))],
@@ -50,20 +44,56 @@ def tags_ev(*names: str, product_id: str = "postgres-image") -> ImageTagsEvidenc
 BULLSEYE = tags_ev("14.3-bullseye", "14.18-bullseye", "17.6-bullseye")
 
 
-def irrd_image(ref_id="pg", product_id="postgres-image", tag="14.3-bullseye", role="final"):
+def irrd_image(product_id="postgres-image", tag="14.3-bullseye", extra=()):
+    """D-73: the build the set runs (image, tag, contents)."""
+    return (
+        product_id,
+        tag,
+        [
+            {"product_id": "postgresql", "version": "14.3"},
+            {"product_id": "debian", "version": "11", "distro": True},
+            *extra,
+        ],
+    )
+
+
+def products(build):
+    pid, tag, contents = build
+    b = [{"tag": tag, "contents": contents}]
     return [
-        inst(ref_id, product_id, None, base_image={"tag": tag, "role": role}),
-        inst(f"{ref_id}-postgresql", "postgresql", "14.3", owner_image_installation_id=ref_id),
-        inst(
-            f"{ref_id}-debian", "debian", "11", owner_image_installation_id=ref_id, is_os_layer=True
+        *PRODUCTS,
+        product(
+            "postgres-image",
+            "postgres",
+            "image",
+            image_repository="docker.io/library/postgres",
+            builds=b if pid == "postgres-image" else [],
         ),
+        product(
+            "app-image",
+            "app",
+            "image",
+            image_repository="ghcr.io/owner/app",
+            builds=b if pid == "app-image" else [],
+        ),
+        product("debian", "Debian", operating_system=True),
+        product("openssl", "OpenSSL"),
     ]
 
 
-def irrd_snap(items, evidence=None, lc=None):
+def irrd_service(build, items=(), **kw):
+    return service(
+        "irrd",
+        {"prof": list(items)},
+        [("irrd-a", "host", "prof")],
+        images={"prof": (build[0], build[1])},
+        **kw,
+    )
+
+
+def irrd_snap(build, evidence=None, lc=None, items=()):
     ev = EvidenceIndex(lifecycle=lc or LIFECYCLE, image_tags=evidence or {})
-    svc = service("irrd", {"prof": items}, [("irrd-a", "host", "prof")])
-    return snap([], [svc], evidence=ev, products=TARGET_PRODUCTS)
+    return snap([], [irrd_service(build, items)], evidence=ev, products=products(build))
 
 
 def findings(s):
@@ -110,14 +140,11 @@ def test_a_fixing_tag_in_the_line():
 
 
 def test_a_tag_that_says_nothing_of_the_product_claims_no_fix():
-    items = [
-        *irrd_image(),
-        inst("pg-openssl", "openssl", "1.1.1w", owner_image_installation_id="pg"),
-    ]
-    ssl = findings(irrd_snap(items, {"postgres-image": BULLSEYE}))["openssl"]
+    build = irrd_image(extra=[{"product_id": "openssl", "version": "1.1.1w"}])
+    ssl = findings(irrd_snap(build, {"postgres-image": BULLSEYE}))["openssl"]
     assert ssl.image_target == "upgrade the image (newest in its line: 14.18-bullseye)"
     none_newer = tags_ev("14.3-bullseye")
-    ssl = findings(irrd_snap(items, {"postgres-image": none_newer}))["openssl"]
+    ssl = findings(irrd_snap(build, {"postgres-image": none_newer}))["openssl"]
     assert ssl.image_target == "no newer tag in the image's line"
 
 
@@ -130,40 +157,10 @@ def test_tags_not_checked():
     assert {focus.upgrade_target(f) for f in fs.values()} == {"tags not checked"}
 
 
-def test_a_build_stage_names_its_image_beside_build_stage():
-    items = [
-        *irrd_image("build", tag="14.3-bullseye", role="build"),
-        inst("final", "app-image", None, base_image={"tag": "1.0", "role": "final"}),
-    ]
-    ev = EvidenceIndex(lifecycle=LIFECYCLE, image_tags={"postgres-image": BULLSEYE})
-    s = snap(
-        [platform("irrd-image", items, category="image")], evidence=ev, products=TARGET_PRODUCTS
-    )
-    (item,) = report.platform_attention(s.platforms)
-    debian = next(f for f in item.findings if f.product_id == "debian")
-    assert focus.finding_sentence(debian) == (
-        "Debian 11 in postgres:14.3-bullseye: Support ended (2024-08-14) (build stage)"
-    )
-
-
-def test_a_finding_shared_by_two_stages_counts_once_with_the_final_stages_image():
-    items = [
-        *irrd_image("build", tag="14.3-bullseye", role="build"),
-        *irrd_image("final", tag="14.3-bullseye"),
-    ]
-    ev = EvidenceIndex(lifecycle=LIFECYCLE, image_tags={"postgres-image": BULLSEYE})
-    s = snap(
-        [platform("irrd-image", items, category="image")], evidence=ev, products=TARGET_PRODUCTS
-    )
-    (item,) = report.platform_attention(s.platforms)
-    assert sorted(f.product_id for f in item.findings) == ["debian", "postgresql"]
-    assert {f.image_role for f in item.findings} == {"final"}
-    assert {f.image_reference for f in item.findings} == {"postgres:14.3-bullseye"}
-
-
 def test_plain_software_is_unchanged_and_the_software_page_names_no_image():
-    items = [*irrd_image(), inst("own-pg", "postgresql", "14.3")]
-    s = irrd_snap(items, {"postgres-image": BULLSEYE})
+    s = irrd_snap(
+        irrd_image(), {"postgres-image": BULLSEYE}, items=[inst("own-pg", "postgresql", "14.3")]
+    )
     plain = next(
         f for f in report.service_attention(s.services)[0].findings if f.installation_id == "own-pg"
     )
@@ -176,10 +173,10 @@ def test_plain_software_is_unchanged_and_the_software_page_names_no_image():
 
 
 def test_customer_facing_hover_names_the_image():
-    items = irrd_image()
+    build = irrd_image()
     ev = EvidenceIndex(lifecycle=LIFECYCLE, image_tags={"postgres-image": BULLSEYE})
-    svc = service("irrd", {"prof": items}, [("irrd-a", "host", "prof")], customer_facing="yes")
-    s = snap([platform("host")], [svc], evidence=ev, products=TARGET_PRODUCTS)
+    svc = irrd_service(build, customer_facing="yes")
+    s = snap([platform("host")], [svc], evidence=ev, products=products(build))
     row = home.exposure_row(s.services[0], {p.platform_id: p for p in s.platforms})
     assert {v.text for v in row.versions} == {
         "Debian 11 in postgres:14.3-bullseye ended 2024-08-14",

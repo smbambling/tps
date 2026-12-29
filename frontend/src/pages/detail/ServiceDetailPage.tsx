@@ -148,8 +148,7 @@ function HostSoftware({ group, hosts }: { group: Instance[]; hosts: ObomHost[] }
   )
 }
 
-/** D-68: a container image's reference row sits over its contents. D-73: the build it runs
- * heads them, its contents from the base or added. */
+/** D-73: the build an instance runs heads its contents, each from the base or added. */
 function InstanceSoftware({ inst, caption }: { inst: Instance; caption: string }) {
   return (
     <div className="space-y-1.5">

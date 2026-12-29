@@ -53,13 +53,9 @@ export function PlatformDetailPage() {
       </DetailGrid>
       <Section
         title="Software"
-        description={
-          p.category === 'image'
-            ? 'Its base images, one per stage, with the products inside each, then the tools in the image.'
-            : 'What runs on this platform itself. Services hosted here keep their own software.'
-        }
+        description="What runs on this platform itself. Services hosted here keep their own software."
       >
-        <InstallationTable installations={p.installations} baseImages={p.base_images} caption="Platform software" />
+        <InstallationTable installations={p.installations} caption="Platform software" />
       </Section>
       <DetailGrid>
         <Section title="Assessment">

@@ -3,9 +3,8 @@
 The data gaps line (Missing data's counts for the team), the Support roadmap
 (`domain/support_roadmap.py`) and Where to focus (records grouped by first rule, D-51: the
 first 5, or every record paged at 10 once "Show all" is on; every rule always on view,
-D-58; its Kind narrows the records before the counts and paging, D-54, images a kind of their
-own, D-66; upgrade work
-below High is the "Other upgrade work" rule, D-56; identical platforms fold into one row
+D-58; its Kind narrows the records before the counts and paging, D-54; upgrade work below
+High is the "Other upgrade work" rule, D-56; identical platforms fold into one row
 and the cut and paging count rows, the headings records, D-57; the search and a rule chip
 narrow the records before folding, D-61), with the counts of records the list pages'
 Upgrades due filter holds. The Support roadmap takes its own quarters and sort (D-62).
@@ -15,7 +14,7 @@ Counts and dates only (CLAUDE.md).
 from collections import Counter
 from collections.abc import Sequence
 
-from tps.domain import focus, gaps, images, report, support_roadmap, upgrades
+from tps.domain import focus, gaps, report, support_roadmap, upgrades
 from tps.schemas.common import FocusRule
 from tps.schemas.report import FocusKind, PrioritiesView, RoadmapSort
 from tps.schemas.snapshot import ReportSnapshot
@@ -49,8 +48,8 @@ def priorities_view(
     last = max(1, -(-len(rows) // size))
     pg, page_rows = report.paginate(rows, min(page, last), size)
     totals = Counter(i.suggestions[0].rule for i in items)
-    due_kinds = Counter(
-        images.record_kind(p)
+    due_platforms = sum(
+        1
         for p in snap.platforms
         if (team_id is None or p.team_id == team_id) and upgrades.is_record_due(p.installations)
     )
@@ -71,8 +70,7 @@ def priorities_view(
         roadmap=support_roadmap.support_roadmap(
             snap, team_id=team_id, picked=roadmap_quarters, sort=roadmap_sort
         ),
-        upgrade_platform_count=due_kinds["platform"],
-        upgrade_image_count=due_kinds["image"],
+        upgrade_platform_count=due_platforms,
         upgrade_service_count=sum(
             1
             for x in snap.services
