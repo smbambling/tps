@@ -607,11 +607,11 @@ Planned 2026-12-29. Depends on M55.
 
 ## M57: Migrate image platforms and copied contents (D-73)
 Planned 2026-12-29. Depends on M56. The user runs the dry run, reads it, and confirms before anything is written.
-- [ ] Domain (pure): the migration plan: each image platform → a custom image product with one build (base images as base build and build stages, tools as added software) and a service on a Local host platform running it (team, criticality, assessments and Jira component moved); each service container image's copied contents → an external build (identical tags merged; differing contents listed for the user); chart-owned software rows → builds where the chart's images name them. Unit tests (the ops-age tool image; IRRd's `postgres:14.3-bullseye`; two services with differing contents for one tag)
-- [ ] Maintenance command: dry run listing every change, then apply in one transaction with `created_by` / `updated_by`, rebuilding the report snapshot; nothing removed until confirmed. Tests
+- [x] Domain (pure): the migration plan: each image platform → a custom image product with one build (base images as base build and build stages, tools as added software) and a service on a Local host platform running it (team, criticality, assessments and Jira component moved); each service container image's copied contents → an external build (identical tags merged; differing contents listed for the user); chart-owned software rows → builds where the chart's images name them. Unit tests (the ops-age tool image; IRRd's `postgres:14.3-bullseye`; two services with differing contents for one tag) (built: `domain/image_migration.py`; also a chart component, a two-image set, a base differing from the catalog)
+- [x] Maintenance command: dry run listing every change, then apply in one transaction with `created_by` / `updated_by`, rebuilding the report snapshot; nothing removed until confirmed. Tests (built: `python -m tps.maintenance.images_to_builds [--apply]`; a blocking issue rolls the run back; tried on a throwaway copy of the dev data, not on `tps`)
 - [ ] Data: IRRd moved inside `arin-irrd4` (added software IRRd under the custom builds) by the user after the migration; the user regenerates `data/dev_seed.sql` with `scripts/db_dump.sh`
-- [ ] Docs: SPEC, a migration note on the help page; DECISIONS D-73 built note
-- [ ] Review checklist (DESIGN.md §10): the dry run's output and the migrated records
+- [x] Docs: SPEC, a migration note on the help page; DECISIONS D-73 built note
+- [ ] Review checklist (DESIGN.md §10): the dry run's output and the migrated records (dry run read on the dev data in the build session; the migrated records after the user applies it)
 
 ## M58: Remove image platforms and the image kind (D-73)
 Planned 2026-12-29. Depends on M57 (run on the user's data first).

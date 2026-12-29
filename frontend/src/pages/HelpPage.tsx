@@ -263,6 +263,15 @@ function BaseImages() {
         version changes, a build discovered from it goes stale and one entered by hand asks for a check.
       </p>
       <p>
+        Moving to builds: image platforms and the container images a software set records with copied contents are
+        being replaced by catalog builds. A one-off migration lists every change before anything is written: each image
+        platform becomes a custom image with one build, latest, run by a service on your team&apos;s Local host
+        platform, which takes over its team, criticality, assessments and Jira component; each copied container image
+        becomes an external build that the set runs; a chart&apos;s component that the chart&apos;s images name becomes
+        a build of that image. Copies of one tag whose contents differ, and a set with more than one container image,
+        are left as they are and listed to settle by hand.
+      </p>
+      <p>
         An image platform is a container image the team builds, such as a tool image with Ansible and Molecule. Its
         Software tab lists its base images, one per stage of the build, then the tools in the image. A base image has
         no support dates of its own: record the products inside it, such as Python and its distro, and the base image's
