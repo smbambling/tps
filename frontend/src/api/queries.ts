@@ -54,6 +54,7 @@ import type {
   SnapshotMeta,
   SoftwareProduct,
   SoftwareView,
+  PlatformCategory,
   SummaryStatus,
   Team,
   WorkFilter,
@@ -79,6 +80,8 @@ export interface PageParams {
   version?: string
   /** Upgrades due (D-53, D-54): Software per version; Platforms and Services per record. */
   upgrades?: 'true'
+  /** Platforms only (D-65): one category, such as images. */
+  category?: PlatformCategory
 }
 
 const keep = { placeholderData: keepPreviousData }

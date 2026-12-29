@@ -413,7 +413,7 @@ function AddComponent({
   const [version, setVersion] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const options = (products.data ?? []).filter((p) => p.package_type !== 'helm-chart' && !owned.includes(p.product_id))
+  const options = (products.data ?? []).filter((p) => p.package_type === 'software' && !owned.includes(p.product_id))
   const add = async () => {
     setBusy(true)
     setError(null)

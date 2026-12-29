@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { useLabels } from '@/api/queries'
 import type {
   CompletedWorkRow,
+  EvaluatedBaseImage,
   EvaluatedInstallation,
   Finding,
   FocusSuggestion,
@@ -12,10 +13,11 @@ import type {
 } from '@/api/types'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { displayVersion, findingWhere } from '@/lib/format'
-import { installationDepths } from '@/lib/installations'
+import { withBaseImages } from '@/lib/installations'
 import { productHref } from '@/lib/routes'
 
 import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, UpdatesCount, VersionCell } from './badges'
+import { BASE_IMAGE_NOTE, BaseImageName } from './BaseImageName'
 import { TOOLTIPS } from './tooltips'
 
 // Shared blocks for the record detail pages (D-29). Everything shown is computed by
@@ -114,13 +116,17 @@ export function FocusList({ suggestions }: { suggestions: FocusSuggestion[] }) {
 
 export function InstallationTable({
   installations,
+  baseImages = [],
   caption,
 }: {
   installations: EvaluatedInstallation[]
+  /** D-65: an image platform's base images; their contents nest under them. */
+  baseImages?: EvaluatedBaseImage[]
   caption: string
 }) {
-  if (installations.length === 0) return <p className="text-sm text-text-muted">No software recorded.</p>
-  const depths = installationDepths(installations)
+  if (installations.length === 0 && baseImages.length === 0)
+    return <p className="text-sm text-text-muted">No software recorded.</p>
+  const entries = withBaseImages(installations, baseImages)
   return (
     <Table aria-label={caption}>
       <TableHeader>
@@ -138,13 +144,32 @@ export function InstallationTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {installations.map((i, n) => (
+        {entries.map((e) => {
+          if (e.type === 'base_image')
+            return (
+              <TableRow key={`image/${e.ref.installation_id}`}>
+                <TableCell>
+                  <BaseImageName image={e.ref} />
+                </TableCell>
+                <TableCell />
+                <TableCell>
+                  <LifecycleBadge status={e.ref.lifecycle_status} />
+                </TableCell>
+                <TableCell>
+                  <RunwayCell band={e.ref.support_ends_band} date={e.ref.support_end_date} note={BASE_IMAGE_NOTE} />
+                </TableCell>
+              </TableRow>
+            )
+          const i = e.inst
+          return (
           <TableRow key={`${i.parent_installation_id ?? ''}/${i.installation_id}`}>
-            <TableCell style={depths[n] ? { paddingLeft: `${0.75 + depths[n] * 1.25}rem` } : undefined}>
+            <TableCell style={e.depth ? { paddingLeft: `${0.75 + e.depth * 1.25}rem` } : undefined}>
               <Link className="hover:underline" to={productHref(i.product_id)}>
                 {i.product_display_name}
               </Link>
-              {i.is_os_layer && <span className="ml-1 text-xs text-text-muted">OS</span>}
+              {i.is_os_layer && (
+                <span className="ml-1 text-xs text-text-muted">{i.image_installation_id ? 'distro' : 'OS'}</span>
+              )}
               {i.kind === 'runtime_dependency' && <span className="ml-1 text-xs text-text-muted">runtime</span>}
               {i.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
             </TableCell>
@@ -164,7 +189,8 @@ export function InstallationTable({
               />
             </TableCell>
           </TableRow>
-        ))}
+          )
+        })}
       </TableBody>
     </Table>
   )

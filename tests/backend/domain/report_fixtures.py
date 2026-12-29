@@ -23,12 +23,12 @@ def product(pid: str, name: str, package_type: str = "software", **kw) -> Softwa
 
 
 def platform(
-    pid: str, installations=(), *, model="layered", team_id="ops", jira=None, **kw
+    pid: str, installations=(), *, model="layered", team_id="ops", jira=None, category="vm", **kw
 ) -> Platform:
     return Platform(
         platform_id=pid,
         display_name=pid.upper(),
-        category="vm",
+        category=category,
         platform_model=model,
         team_id=team_id,
         jira_component=jira,

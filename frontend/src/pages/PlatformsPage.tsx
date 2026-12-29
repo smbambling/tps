@@ -112,7 +112,9 @@ export function PlatformsPage() {
                           </IconAction>
                         </TableCell>
                       </TableRow>
-                      {isOpen && <InstallationRows installations={p.installations} columns={childColumns(show)} />}
+                      {isOpen && (
+                        <InstallationRows installations={p.installations} baseImages={p.base_images} columns={childColumns(show)} />
+                      )}
                     </Fragment>
                   )
                 })}

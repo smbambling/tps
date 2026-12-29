@@ -19,7 +19,7 @@ import {
 import type { useTableSettings } from '@/components/table/tableState'
 import { Button } from '@/components/ui/button'
 import { TableHead } from '@/components/ui/table'
-import { CRITICALITIES, LIST_CLEARED, STATUSES, type ListSort, type ListState } from '@/components/report/listState'
+import { CATEGORIES, CRITICALITIES, LIST_CLEARED, STATUSES, type ListSort, type ListState } from '@/components/report/listState'
 
 // The Platforms, Services and Software pages (D-47): the pieces their tables share.
 
@@ -143,6 +143,12 @@ export function ListToolbar({
       onRemove: () => t.update({ software: '', version: '', page: '1' }),
     })
   }
+  if (t.category)
+    filters.push({
+      key: 'category',
+      label: `Category: ${label('PlatformCategory', t.category)}`,
+      onRemove: () => t.update({ category: '', page: '1' }),
+    })
   if (t.upgrades)
     filters.push({ key: 'upgrades', label: 'Upgrades due', onRemove: () => t.update({ upgrades: '', page: '1' }) })
   return (
@@ -189,6 +195,20 @@ export function ListToolbar({
                     ],
                   },
                 ]),
+            ...(t.page === 'platforms'
+              ? [
+                  {
+                    key: 'category',
+                    label: 'Category',
+                    value: t.state.category,
+                    onChange: (v: string) => t.update({ category: v, page: '1' }),
+                    options: [
+                      { value: '', label: 'Any category' },
+                      ...CATEGORIES.map((c) => ({ value: c, label: label('PlatformCategory', c) })),
+                    ],
+                  },
+                ]
+              : []),
             {
               key: 'upgrades',
               label: 'Upgrades due',

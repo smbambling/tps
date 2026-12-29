@@ -18,7 +18,7 @@ export function filterCatalog(rows: CatalogEntry[], view: CatalogView, except?: 
   const refresh = REFRESH_FILTERS.find((f) => f.value === view.refresh)
   return rows.filter(
     (e) =>
-      (except === 'type' || !view.type || e.package_type === view.type) &&
+      (except === 'type' || !view.type || (view.type === 'os' ? !!e.operating_system : e.package_type === view.type)) &&
       (except === 'refresh' || !refresh || refresh.match.includes(e.refresh)) &&
       (!q ||
         [e.display_name, e.product_id, e.lifecycle_source ?? '', e.release_source ?? ''].some((v) =>

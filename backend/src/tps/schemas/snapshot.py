@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from .common import (
+    BaseImageRole,
     CurrencyBand,
     CustomerFacing,
     JiraWorkType,
@@ -23,7 +24,9 @@ from .inventory import OperationalAssessment
 # (lifecycle urgency, OS layer first, earliest support end, has update first, name)
 SortKey = tuple[int, int, date, int, str]
 
-InstallationKind = Literal["software", "runtime_dependency", "chart"]
+# "base_image": a base image use on the Software page and product page only (D-66 note),
+# built from `EvaluatedBaseImage`; never stored in `installations`, never counted.
+InstallationKind = Literal["software", "runtime_dependency", "chart", "base_image"]
 
 
 class ReleaseLineActivity(StrictModel):
@@ -66,6 +69,9 @@ class EvaluatedInstallation(StrictModel):
     evidence_validity: str
     owner_chart_installation_id: str | None
     is_os_layer: bool
+    # D-65: a product inside a base image: the reference row and its stage's role.
+    image_installation_id: str | None = None
+    image_role: BaseImageRole | None = None
     lifecycle_status: LifecycleStatus
     lifecycle_provider: str | None = None
     # Derived lifecycle provenance for the hover (D-44 newest-line policy).
@@ -98,6 +104,30 @@ class EvaluatedInstallation(StrictModel):
     sort_key: SortKey
 
 
+class EvaluatedBaseImage(StrictModel):
+    """D-65: a base image reference row on an image platform. Not an installation: its
+    support end is the earliest of its contents' (`domain/images.py`) and it never counts as
+    a finding, so nothing counts twice."""
+
+    installation_id: str
+    product_id: str
+    product_display_name: str
+    repository: str | None
+    tag: str
+    registry: str | None = None
+    digest: str | None = None
+    role: BaseImageRole
+    stage_name: str | None = None
+    reference: str  # `python:3.12.16-slim`
+    full_reference: str  # `docker.io/library/python:3.12.16-slim@sha256:…`
+    content_ids: list[str]  # the installations inside it, in `installations`
+    distro_installation_id: str | None = None
+    distro_known: bool  # False: Missing data's "Base image distro unknown"
+    lifecycle_status: LifecycleStatus  # the contents' most urgent
+    support_ends_band: SupportEndsBand  # the contents' worst
+    support_end_date: date | None  # the date of the content that sets the band
+
+
 class RiskSummary(StrictModel):
     """Rollup of an owner's own installations (domain/evaluate.summarize_risk)."""
 
@@ -123,6 +153,8 @@ class EvaluatedPlatform(RiskSummary):
     team_name: str
     jira_component: str | None
     installations: list[EvaluatedInstallation]
+    # D-65: an image platform's base images (stages); their contents are in `installations`.
+    base_images: list[EvaluatedBaseImage] = Field(default_factory=list[EvaluatedBaseImage])
     assessment: OperationalAssessment
 
 
@@ -164,6 +196,7 @@ class SnapshotProduct(StrictModel):
     # D-44 point 8: "Supported: newest release line only", with the project's policy link.
     newest_line_policy_url: str | None = None
     orchestration: bool = False  # D-53: the Support roadmap groups platforms by it
+    operating_system: bool = False  # D-67: the Software page marks it
 
 
 class ReportRollup(StrictModel):

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { useEndoflifeSearch, useEvidenceProviders, useProducts } from '@/api/queries'
-import type { ProviderOption, SoftwareProduct, SoftwareProductDraft, SourceCandidate } from '@/api/types'
+import type { PackageType, ProviderOption, SoftwareProduct, SoftwareProductDraft, SourceCandidate } from '@/api/types'
 import { useCatalogOrder } from '@/components/catalog/catalogRows'
 import { findDuplicates, REVIEW_STEP, useSessionDraft } from '@/components/create/stepState'
 import { DuplicateNote, ReviewStep, StepBar, StepFooter } from '@/components/create/steps'
@@ -27,6 +27,7 @@ import { catalogEditHref, productHref } from '@/lib/routes'
 import { applyCandidate, splitSource } from '@/lib/sources'
 import { cn } from '@/lib/utils'
 import { NotFoundPage } from '@/pages/ResultPage'
+import { PACKAGE_TYPES } from '@/lib/kinds'
 
 const BLANK: SoftwareProductDraft = {
   product_id: '',
@@ -40,10 +41,18 @@ const BLANK: SoftwareProductDraft = {
   newest_line_only: false,
   newest_line_policy_url: null,
   orchestration: false,
+  operating_system: false,
   manual_lifecycle: [],
   chart_repo_url: null,
   chart_name: null,
+  image_repository: null,
   candidate_product_ids: [],
+}
+
+const TYPE_LABELS: Record<PackageType, string> = {
+  software: 'Software',
+  'helm-chart': 'Helm chart',
+  image: 'Container image',
 }
 
 const TABS = [
@@ -131,7 +140,10 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   const products = useProducts()
   const order = useCatalogOrder()
   const creating = product === null
-  const initial = product ? (stripMeta(product) as SoftwareProductDraft) : BLANK
+  const [params] = useSearchParams()
+  // D-65: the platform editor's Add base image opens `/catalog/new?type=image`.
+  const blank = params.get('type') === 'image' ? { ...BLANK, package_type: 'image' as const } : BLANK
+  const initial = product ? (stripMeta(product) as SoftwareProductDraft) : blank
   const base = product?.meta.revision ?? 0
   const [tab, setTab] = useEditorTab(creating ? STEPS : TABS)
   const [draft, setDraft, clearDraft] = useSessionDraft(creating ? 'product' : null, initial)
@@ -164,6 +176,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   })
 
   const isChart = draft.package_type === 'helm-chart'
+  const isImage = draft.package_type === 'image'
   const providers = useEvidenceProviders().data ?? []
   const spec = (ref: string | null) => providers.find((p) => p.provider === splitSource(ref)[0])
   const lcProvider = splitSource(draft.lifecycle_source)[0]
@@ -175,7 +188,6 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     !isChart && !!draft.lifecycle_source && !!spec(draft.lifecycle_source)?.also_release &&
     draft.release_source === draft.lifecycle_source
   const [changingRelease, setChangingRelease] = useState(false)
-  const [params] = useSearchParams()
   const autoFind = params.get('find') === '1'
   const useCandidate = (c: SourceCandidate) => {
     setChangingRelease(false)
@@ -206,8 +218,8 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     {
       ...TABS[0],
       changed: !same(
-        [draft.package_type, draft.display_name, draft.purpose, draft.product_id, draft.chart_repo_url, draft.chart_name, draft.orchestration],
-        [initial.package_type, initial.display_name, initial.purpose, initial.product_id, initial.chart_repo_url, initial.chart_name, initial.orchestration],
+        [draft.package_type, draft.display_name, draft.purpose, draft.product_id, draft.chart_repo_url, draft.chart_name, draft.orchestration, draft.image_repository, draft.operating_system],
+        [initial.package_type, initial.display_name, initial.purpose, initial.product_id, initial.chart_repo_url, initial.chart_name, initial.orchestration, initial.image_repository, initial.operating_system],
       ),
     },
     { ...TABS[1], changed: dirty },
@@ -280,7 +292,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
           <fieldset className="space-y-1" aria-label="Type">
             <legend className="text-sm font-medium">What is it?</legend>
             <div className="inline-flex gap-0.5 rounded-lg bg-border p-0.5" role="radiogroup">
-              {(['software', 'helm-chart'] as const).map((t) => (
+              {PACKAGE_TYPES.map((t) => (
                 <label
                   key={t}
                   className={cn(
@@ -298,10 +310,14 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
                         package_type: t,
                         // A source the new type can't use is dropped (D-35); saving lists it.
                         release_source: serves(spec(draft.release_source), t) ? draft.release_source : null,
+                        // D-65: a container image has no sources of its own.
+                        ...(t === 'image' ? { lifecycle_source: null, release_source: null } : {}),
+                        // D-53, D-67: both flags describe software only.
+                        ...(t !== 'software' ? { orchestration: false, operating_system: false } : {}),
                       })
                     }
                   />
-                  {t === 'software' ? 'Software' : 'Helm chart'}
+                  {TYPE_LABELS[t]}
                 </label>
               ))}
             </div>
@@ -316,8 +332,23 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
               onChange={(v) => set({ purpose: v })}
             />
             {isChart && !fromArtifactHub && <ChartRepoFields draft={draft} set={set} />}
+            {isImage && (
+              <TextField
+                label="Repository"
+                value={draft.image_repository ?? null}
+                placeholder="docker.io/library/python"
+                hint="Where the image is pulled from, without a tag. Tags are recorded on each image platform."
+                onChange={(v) => set({ image_repository: v.trim() ? v : null })}
+              />
+            )}
           </div>
-          {!isChart && (
+          {isImage && (
+            <p className="text-sm text-text-muted">
+              A base image has no support dates of its own. On an image platform, record the products inside it (the
+              distro and the runtime); each keeps its own sources.
+            </p>
+          )}
+          {!isChart && !isImage && (
             <label className="flex items-start gap-2 text-sm">
               <Checkbox
                 className="mt-0.5"
@@ -333,8 +364,24 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
               </span>
             </label>
           )}
+          {!isChart && !isImage && (
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox
+                className="mt-0.5"
+                checked={draft.operating_system ?? false}
+                onCheckedChange={(c) => set({ operating_system: c === true })}
+              />
+              <span>
+                <span className="font-medium">Operating system</span>
+                <span className="block text-xs text-text-muted">
+                  An OS or distro, such as RHEL, Debian or Alpine. Offered first for a platform's Operating system and a
+                  base image's distro.
+                </span>
+              </span>
+            </label>
+          )}
           {isChart && fromArtifactHub && <FromArtifactHub draft={draft} />}
-          {creating && !isChart && <EndoflifeMatch draft={draft} set={set} />}
+          {creating && !isChart && !isImage && <EndoflifeMatch draft={draft} set={set} />}
           {creating && isChart && !fromArtifactHub && (
             <FindSources title="Find it on Artifact Hub" draft={draft} auto onUse={useCandidate} />
           )}
@@ -355,7 +402,13 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
         </div>
       )}
 
-      {tab === 'sources' && (
+      {tab === 'sources' && isImage && (
+        <p className="max-w-3xl text-sm text-text-muted">
+          No sources for a container image. Its contents carry the support dates: add them under the base image on the
+          image platform.
+        </p>
+      )}
+      {tab === 'sources' && !isImage && (
         <div className="max-w-3xl space-y-5">
           <p className="text-sm text-text-muted">
             {isChart

@@ -5,6 +5,7 @@ import { useSoftwareView } from '@/api/queries'
 import type { SoftwareUsage } from '@/api/types'
 import { NameLink } from '@/components/page/CellTip'
 import { EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
+import { BuildStageTag } from '@/components/report/BaseImageName'
 import { ColumnHeader, DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
 import { ExpandButton, FocusCounts, Pager, SharedSetTag } from '@/components/report/controls'
 import { ListEmpty, ListPageFrame, ListToolbar, NameHead } from '@/components/report/listPage'
@@ -130,6 +131,12 @@ export function SoftwarePage() {
                           <span className="flex min-w-0 items-center">
                             <NameLink to={productHref(r.product_id)}>{r.display_name}</NameLink>
                             {r.chart_deprecated && <DeprecatedChartTag pageUrl={r.chart_page_url} />}
+                            {r.operating_system && (
+                              <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">operating system</span>
+                            )}
+                            {r.package_type === 'image' && (
+                              <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">container image</span>
+                            )}
                           </span>
                         </TableCell>
                         {show('installs') && <TableCell className="font-mono text-xs">{r.installation_count}</TableCell>}
@@ -153,7 +160,7 @@ export function SoftwarePage() {
                           />
                         </TableCell>
                         <TableCell className="text-right">
-                          {r.has_source ? (
+                          {r.has_source || r.package_type === 'image' ? (
                             <IconAction label={`Edit ${r.display_name}`} to={catalogEditHref(r.product_id)}>
                               <PencilIcon />
                             </IconAction>
@@ -187,7 +194,10 @@ export function SoftwarePage() {
                                     )}
                                   </span>
                                 ) : (
-                                  u.owner_display_name
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <span className="min-w-0 truncate">{u.owner_display_name}</span>
+                                    {u.installation.image_role === 'build' && <BuildStageTag />}
+                                  </span>
                                 )}
                               </TableCell>
                               {show('installs') && <TableCell />}

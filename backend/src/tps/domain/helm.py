@@ -145,7 +145,7 @@ def match_products(
     key = _norm(name)
     if not key:
         return []
-    software = [p for p in products if p.package_type != PackageType.HELM_CHART]
+    software = [p for p in products if p.package_type == PackageType.SOFTWARE]
     hits = [p for p in software if key in {_norm(p.product_id), _norm(p.display_name)}]
     if preferred:
         first = [p.product_id for p in hits if p.product_id in preferred]
@@ -424,7 +424,7 @@ def component_options(
     return [
         p.product_id
         for p in products
-        if p.package_type != PackageType.HELM_CHART and p.product_id not in owned
+        if p.package_type == PackageType.SOFTWARE and p.product_id not in owned
     ]
 
 

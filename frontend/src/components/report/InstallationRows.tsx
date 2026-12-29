@@ -1,32 +1,67 @@
-import type { EvaluatedInstallation } from '@/api/types'
+import type { EvaluatedBaseImage, EvaluatedInstallation } from '@/api/types'
 import { TableCell, TableRow } from '@/components/ui/table'
-import { installationDepths } from '@/lib/installations'
+import { withBaseImages } from '@/lib/installations'
 
 import { LifecycleBadge, RunwayCell, VersionCell } from './badges'
+import { BASE_IMAGE_NOTE, BaseImageName } from './BaseImageName'
 
 /** Cells after the name, in table order; any other key renders an empty cell. */
 export type InstallationColumn = 'version' | 'lifecycle' | 'support' | (string & {})
 
 /** Child rows for an owner's installations, in the backend's order; a chart's components and a
- * runtime dependency nest one level under the row they belong to. */
+ * runtime dependency nest one level under the row they belong to, and (D-65) a base image's
+ * contents under its reference row. */
 export function InstallationRows({
   installations,
+  baseImages,
   indent = 1,
   columns,
 }: {
   installations: EvaluatedInstallation[]
+  baseImages?: EvaluatedBaseImage[]
   indent?: number
   columns: InstallationColumn[]
 }) {
-  const depths = installationDepths(installations)
   return (
     <>
-      {installations.map((inst, n) => (
-        <TableRow key={`${inst.parent_installation_id ?? ''}/${inst.installation_id}`} className="bg-surface-muted">
+      {withBaseImages(installations, baseImages).map((e) =>
+        e.type === 'base_image' ? (
+          <TableRow key={`image/${e.ref.installation_id}`} className="bg-surface-muted">
+            <TableCell />
+            <TableCell style={{ paddingLeft: `${indent * 1.25}rem` }}>
+              <BaseImageName image={e.ref} />
+            </TableCell>
+            {columns.map((c) =>
+              c === 'lifecycle' ? (
+                <TableCell key={c}>
+                  <LifecycleBadge status={e.ref.lifecycle_status} />
+                </TableCell>
+              ) : c === 'support' ? (
+                <TableCell key={c}>
+                  <RunwayCell band={e.ref.support_ends_band} date={e.ref.support_end_date} note={BASE_IMAGE_NOTE} />
+                </TableCell>
+              ) : (
+                <TableCell key={c} />
+              ),
+            )}
+          </TableRow>
+        ) : (
+          <Row key={`${e.inst.parent_installation_id ?? ''}/${e.inst.installation_id}`} inst={e.inst} pad={indent + e.depth} columns={columns} />
+        ),
+      )}
+    </>
+  )
+}
+
+function Row({ inst, pad, columns }: { inst: EvaluatedInstallation; pad: number; columns: InstallationColumn[] }) {
+  return (
+        <TableRow className="bg-surface-muted">
           <TableCell />
-          <TableCell style={{ paddingLeft: `${(indent + depths[n]) * 1.25}rem` }}>
+          <TableCell style={{ paddingLeft: `${pad * 1.25}rem` }}>
             <span>{inst.product_display_name}</span>
-            {inst.is_os_layer && <span className="ml-1 text-xs text-text-muted">OS</span>}
+            {inst.is_os_layer && (
+              <span className="ml-1 text-xs text-text-muted">{inst.image_installation_id ? 'distro' : 'OS'}</span>
+            )}
             {inst.kind === 'runtime_dependency' && <span className="ml-1 text-xs text-text-muted">runtime</span>}
             {inst.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
           </TableCell>
@@ -54,7 +89,5 @@ export function InstallationRows({
             ),
           )}
         </TableRow>
-      ))}
-    </>
   )
 }

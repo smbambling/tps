@@ -3,12 +3,15 @@
 from collections.abc import Sequence
 
 from tps.domain import report, sources
+from tps.schemas.common import PackageType
 from tps.schemas.evidence import CatalogEntry, RefreshRun
 from tps.schemas.inventory import SoftwareProduct
 from tps.schemas.snapshot import ReportSnapshot
 
 
 def _refresh(product: SoftwareProduct, run: RefreshRun | None) -> tuple[str, str | None]:
+    if product.package_type == PackageType.IMAGE:
+        return "from_contents", None  # D-65: its contents carry the evidence, never a gap
     if not (sources.configured(product, "lifecycle") or sources.configured(product, "release")):
         return "no_sources", None
     if run is None:
@@ -46,6 +49,7 @@ def summary(
                 refresh_message=message,
                 chart_deprecated=bool(fact and fact.chart_deprecated),
                 chart_page_url=fact.chart_page_url if fact else None,
+                operating_system=p.operating_system,
             )
         )
     return out

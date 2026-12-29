@@ -195,7 +195,8 @@ class CatalogEntry(StrictModel):
     lifecycle_source: str | None  # display text
     release_source: str | None
     usage_count: int
-    refresh: Literal["ok", "failed", "advisory", "not_refreshed", "no_sources"]
+    refresh: Literal["ok", "failed", "advisory", "not_refreshed", "no_sources", "from_contents"]
+    operating_system: bool = False  # D-67: the catalog's Operating system chip
     refresh_message: str | None = None
     chart_deprecated: bool = False  # Artifact Hub marks the chart deprecated (D-33)
     chart_page_url: str | None = None

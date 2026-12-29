@@ -11,6 +11,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 import { AssessmentFields } from './fields'
 import { freeId, isDefaultId, newInstallation } from './installation'
+import { ProductOptions } from './ProductOptions'
 
 /**
  * Installations of one owner (platform or component profile). Installation IDs default
@@ -26,6 +27,8 @@ export function InstallationsEditor({
   addLabel = 'Add software',
   emptyText = 'No software recorded yet.',
   showIds = false,
+  takenIds = [],
+  osLayerLabel = 'OS layer',
 }: {
   value: SoftwareInstallation[]
   onChange: (v: SoftwareInstallation[]) => void
@@ -35,15 +38,21 @@ export function InstallationsEditor({
   emptyText?: ReactNode
   /** Installation and dependency IDs (Advanced, D-29). */
   showIds?: boolean
+  /** IDs used by the owner's other rows (D-65: an image platform's other stages and tools). */
+  takenIds?: string[]
+  /** The `is_os_layer` column's name ("Distro" inside a base image, D-65). */
+  osLayerLabel?: string
 }) {
   const products = useProducts()
   const { options } = useLabels()
-  // D-44: Helm charts are added under Helm charts, never as software or a runtime dependency.
-  // A stored one still shows its product (the preview warns), so the row keeps its value.
+  // D-44: Helm charts are added under Helm charts, never as software or a runtime dependency;
+  // D-65: container images under Base images. A stored one still shows its product (the
+  // preview warns), so the row keeps its value.
   const allOptions = (products.data ?? []).map((p) => ({
     value: p.product_id,
     label: p.display_name,
-    chart: p.package_type === 'helm-chart',
+    chart: p.package_type === 'helm-chart' || p.package_type === 'image',
+    os: p.operating_system,
   }))
   const productOptions = allOptions.filter((o) => !o.chart)
   const optionsFor = (current: string) => {
@@ -84,7 +93,7 @@ export function InstallationsEditor({
                   Support status if not tracked
                 </CellTip>
               </th>
-              {showOsLayer && <th className="py-1 font-medium">OS layer</th>}
+              {showOsLayer && <th className="py-1 font-medium">{osLayerLabel}</th>}
               <th />
             </tr>
           </thead>
@@ -99,7 +108,7 @@ export function InstallationsEditor({
                       value={inst.product_id}
                       onChange={(e) => {
                         const product_id = e.target.value
-                        const others = value.filter((_, i) => i !== idx).map((v) => v.installation_id)
+                        const others = [...takenIds, ...value.filter((_, i) => i !== idx).map((v) => v.installation_id)]
                         set(
                           idx,
                           isDefaultId(inst.installation_id, inst.product_id)
@@ -113,11 +122,7 @@ export function InstallationsEditor({
                           Choose a product
                         </NativeSelectOption>
                       )}
-                      {optionsFor(inst.product_id).map((o) => (
-                        <NativeSelectOption key={o.value} value={o.value}>
-                          {o.label}
-                        </NativeSelectOption>
-                      ))}
+                      <ProductOptions options={optionsFor(inst.product_id)} osFirst={showOsLayer} />
                     </NativeSelect>
                   </td>
                   {showIds && (
@@ -160,7 +165,7 @@ export function InstallationsEditor({
                   {showOsLayer && (
                     <td className="py-1 pr-2">
                       <Checkbox
-                        aria-label="OS layer"
+                        aria-label={osLayerLabel}
                         checked={inst.is_os_layer}
                         onCheckedChange={(c) => set(idx, { is_os_layer: c === true })}
                       />
@@ -282,7 +287,7 @@ export function InstallationsEditor({
         variant="outline"
         disabled={productOptions.length === 0}
         onClick={() =>
-          onChange([...value, newInstallation('', value.map((v) => v.installation_id))])
+          onChange([...value, newInstallation('', [...takenIds, ...value.map((v) => v.installation_id)])])
         }
       >
         <PlusIcon /> {addLabel}

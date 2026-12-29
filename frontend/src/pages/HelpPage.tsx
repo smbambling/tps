@@ -41,6 +41,7 @@ export function HelpPage() {
       <Lifecycle />
       <ReleaseLine />
       <SoftwareSets />
+      <BaseImages />
       <WhereToFocus />
       <SupportRoadmapSection />
       <UpgradesDueSection />
@@ -205,6 +206,39 @@ function SoftwareSets() {
       <p>
         Lists mark a shared set with a layers tag and the number of instances; hover it for their names. Tickets shared
         across instances are counted once and never multiplied.
+      </p>
+    </Section>
+  )
+}
+
+function BaseImages() {
+  return (
+    <Section id="base-images">
+      <p>
+        An image platform is a container image the team builds, such as a tool image with Ansible and Molecule. Its
+        Software tab lists its base images, one per stage of the build, then the tools in the image. A base image has
+        no support dates of its own: record the products inside it, such as Python and its distro, and the base image's
+        Support ends is the earliest of theirs. It never counts as a finding itself, so nothing counts twice.
+      </p>
+      <p>
+        Exactly one base image is the final stage, the one that ships. A build stage only builds what ships, but an
+        unsupported builder still compiles it, so its findings count like the final stage's and read "build stage". A
+        distro in both stages is one finding.
+      </p>
+      <p>
+        On the Software page each base image, such as python, is a row marked container image, listing the images built
+        on it. Its status comes from the products inside it, so it never counts in the cards or in Upgrades due: those
+        products count instead.
+      </p>
+      <p>
+        Products the catalog marks Operating system, such as RHEL, Debian or Alpine, are offered first when you pick a
+        platform's operating system or a base image's distro. Picking another product there, or recording an operating
+        system as an ordinary layer, asks you to confirm before saving.
+      </p>
+      <p>
+        A floating tag such as -slim or -alpine hides which distro it is; TPS never pulls an image to look. Missing data
+        lists a base image with no content marked as its distro. Pin the codename, such as -slim-bookworm, and record the
+        distro inside the base image.
       </p>
     </Section>
   )

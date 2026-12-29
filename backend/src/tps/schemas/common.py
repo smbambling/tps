@@ -19,12 +19,21 @@ class PlatformCategory(StrEnum):
     CLUSTER = "cluster"
     MANAGED = "managed"
     APPLIANCE = "appliance"
+    IMAGE = "image"  # D-65: a container image the team builds (tools, not a host)
     OTHER = "other"
 
 
 class PackageType(StrEnum):
     SOFTWARE = "software"
     HELM_CHART = "helm-chart"
+    IMAGE = "image"  # D-65: a base image repository; its contents carry the evidence
+
+
+class BaseImageRole(StrEnum):
+    """D-65: a base image reference's stage in a multi-stage build."""
+
+    FINAL = "final"
+    BUILD = "build"
 
 
 class LineDecisionStep(StrEnum):
@@ -326,10 +335,12 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "cluster": "Cluster",
         "managed": "Managed service",
         "appliance": "Appliance",
+        "image": "Container image",
         "other": "Other",
     },
     PlatformModel: {"layered": "Layered (OS + software)", "integrated": "Integrated suite"},
-    PackageType: {"software": "Software", "helm-chart": "Helm chart"},
+    PackageType: {"software": "Software", "helm-chart": "Helm chart", "image": "Container image"},
+    BaseImageRole: {"final": "Final stage", "build": "Build stage"},
     LineDecisionStep: {
         "lifecycle": "Lifecycle evidence",
         "line_history": "The line's own history",

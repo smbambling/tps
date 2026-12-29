@@ -1,7 +1,8 @@
-import type { SummaryStatus } from '@/api/types'
+import type { PlatformCategory, SummaryStatus } from '@/api/types'
 import type { ColumnDef } from '@/components/table/toolkit'
 import { useExpandedRows, usePreservedViewState, type SharedViewState } from '@/hooks/usePreservedViewState'
 import type { ListPage } from '@/lib/routes'
+import { PLATFORM_CATEGORIES } from '@/lib/kinds'
 
 // The Platforms, Services and Software pages (D-47): their view state and columns.
 
@@ -18,6 +19,7 @@ export const LIST_DEFAULTS = {
   software: '',
   version: '',
   upgrades: '',
+  category: '',
   page: '1',
   open: '',
   sort: '',
@@ -30,12 +32,15 @@ export const LIST_CLEARED = {
   software: '',
   version: '',
   upgrades: '',
+  category: '',
   page: '1',
 }
 /** The status filter's values: the cards' four, then Supported (no card; D-53). */
 export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray', 'green']
 /** Business criticality, for the Platforms and Services filter (D-53). */
 export const CRITICALITIES = ['critical', 'high', 'moderate', 'low', 'not_assessed']
+/** Platform categories, for the Platforms filter (D-65: hosts and images read apart). */
+export const CATEGORIES = PLATFORM_CATEGORIES
 
 /** A list page's view state: its own status, search, page, sort and open rows, and the shared team. */
 export function useListState(page: ListPage) {
@@ -48,6 +53,11 @@ export function useListState(page: ListPage) {
   const software = page !== 'software' && state.software ? state.software : undefined
   // Upgrades due (D-53, D-54): per version on Software, per record on Platforms and Services.
   const upgrades = state.upgrades === '1'
+  // D-65: Platforms only.
+  const category =
+    page === 'platforms' && CATEGORIES.includes(state.category as PlatformCategory)
+      ? (state.category as PlatformCategory)
+      : undefined
   const params = {
     team_id: state.team_id || undefined,
     page: Number(state.page) || 1,
@@ -57,8 +67,9 @@ export function useListState(page: ListPage) {
     software,
     version: software && state.version ? state.version : undefined,
     upgrades: upgrades ? ('true' as const) : undefined,
+    category,
   }
-  return { state, update, open, toggle, params, status, criticality, software, upgrades, page }
+  return { state, update, open, toggle, params, status, criticality, software, upgrades, category, page }
 }
 
 export type ListState = ReturnType<typeof useListState>

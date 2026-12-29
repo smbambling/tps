@@ -1,9 +1,16 @@
-import { ClipboardCheckIcon, LinkIcon, SearchIcon, TagIcon, UsersIcon } from 'lucide-react'
+import { ClipboardCheckIcon, LayersIcon, LinkIcon, SearchIcon, TagIcon, UsersIcon } from 'lucide-react'
 import { Fragment, useCallback, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { useLabels, useMissingData } from '@/api/queries'
-import type { MissingAssessment, MissingDatesVersion, MissingGroupCount, MissingJira, RecordRef } from '@/api/types'
+import type {
+  MissingAssessment,
+  MissingBaseImage,
+  MissingDatesVersion,
+  MissingGroupCount,
+  MissingJira,
+  RecordRef,
+} from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, LoadFailed, SkeletonBlock } from '@/components/page/States'
@@ -170,6 +177,46 @@ function JiraTable({ rows, fix }: { rows: MissingJira[]; fix: 'jira' | 'customer
   )
 }
 
+/** D-65: base images with no content marked as their distro; the fix opens the image's Software tab. */
+function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
+  const { label } = useLabels()
+  return (
+    <Table className="table-fixed">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Image</TableHead>
+          <TableHead>Base image</TableHead>
+          <TableHead className="w-28">Stage</TableHead>
+          <TableHead className="w-32">Team</TableHead>
+          <TableHead className="w-12">
+            <span className="sr-only">Fix</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((r) => (
+          <TableRow key={`${r.platform_id}:${r.installation_id}`}>
+            <TableCell>
+              <NameLink to={itemHref('platform', r.platform_id)}>{r.display_name}</NameLink>
+            </TableCell>
+            <TableCell className="truncate font-mono text-xs">{r.reference}</TableCell>
+            <TableCell className="text-text-muted">{r.stage_name ?? label('BaseImageRole', r.role)}</TableCell>
+            <TableCell className="text-text-muted">{r.team_name}</TableCell>
+            <TableCell className="text-right">
+              <IconAction
+                label={`Record the distro of ${r.reference} on ${r.display_name}`}
+                to={recordEditHref('platform', r.platform_id, 'software')}
+              >
+                <LayersIcon />
+              </IconAction>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
 /**
  * Missing data (D-48, Manage): what the report lacks, each item linking to where it is fixed.
  * Every group and count comes from `GET /report/missing-data` (domain/gaps.py), built from
@@ -188,7 +235,8 @@ export function MissingDataPage() {
       data.criticality.count +
       data.other_dimensions.count +
       data.jira_component.count +
-      data.customer_facing.count ===
+      data.customer_facing.count +
+      data.base_image_distro.count ===
       0
   return (
     <div className="max-w-6xl space-y-4">
@@ -259,6 +307,16 @@ export function MissingDataPage() {
           >
             <Rows group={data.customer_facing} searching={searching}>
               <JiraTable rows={data.customer_facing.records} fix="customer_facing" />
+            </Rows>
+          </Panel>
+          <Panel
+            id="missing-base-image-distro"
+            title="Base image distro unknown"
+            count={data.base_image_distro.count}
+            tip={TOOLTIPS.missingBaseImageDistro}
+          >
+            <Rows group={data.base_image_distro} searching={searching}>
+              <BaseImageTable rows={data.base_image_distro.records} />
             </Rows>
           </Panel>
         </>

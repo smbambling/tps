@@ -12,6 +12,7 @@ from tps.schemas.common import (
     LABELS,
     BusinessCriticality,
     FocusRule,
+    PlatformCategory,
     SummaryStatus,
     WorkFilter,
 )
@@ -77,8 +78,10 @@ def overview_platforms(
     software: SoftwareQ = None,
     version: SoftwareQ = None,
     upgrades: bool = False,
+    category: Annotated[PlatformCategory | None, Query()] = None,
 ) -> PlatformsView:
-    """`upgrades`: Upgrades due only (D-54), the records Priorities lists."""
+    """`upgrades`: Upgrades due only (D-54), the records Priorities lists. `category`:
+    platforms of one category only (D-65), such as images."""
     return report.platforms_view(
         snap,
         team_id=team_id,
@@ -89,6 +92,7 @@ def overview_platforms(
         criticality=criticality,
         software=report.software_filter(snap, software, version),
         due=upgrades_domain.is_record_due if upgrades else None,
+        category=category,
     )
 
 

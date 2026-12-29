@@ -25,9 +25,9 @@ import {
 } from '@/components/table/toolkit'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
+import { PLATFORM_CATEGORIES } from '@/lib/kinds'
 import { platformEditHref, platformHref, serviceEditHref, serviceHref } from '@/lib/routes'
 
-const CATEGORIES = ['physical', 'vm', 'cluster', 'managed', 'appliance', 'other'] as const
 
 // Name and the status columns never hide; the others hide to fit (DESIGN §4 step 4).
 const PLATFORM_COLUMNS: ColumnDef[] = [
@@ -59,7 +59,7 @@ export function InventoryPage() {
       label: `Category: ${label('PlatformCategory', view.category)}`,
       onRemove: () => setView({ category: '' }),
     })
-  const categories = CATEGORIES.filter((c) => searchedPlatforms.some((p) => p.category === c) || view.category === c)
+  const categories = PLATFORM_CATEGORIES.filter((c) => searchedPlatforms.some((p) => p.category === c) || view.category === c)
 
   const menu = (kind: DuplicateKind, id: string, name: string) => (
     <RowMenu

@@ -10,8 +10,9 @@ export const LABELS = {
   LifecycleStatus: { supported: 'Supported', maintenance: 'Maintenance', extended: 'Extended', eol: 'EOL', unknown: 'Unknown' },
   SupportEndsBand: { red: 'EOL', amber: 'Ends soon', green: 'Supported', gray: 'Unknown' },
   SummaryStatus: { red: 'EOL', amber: 'Ends soon', update: 'Updates available', gray: 'Unknown', green: 'Supported' },
-  PackageType: { software: 'Software', 'helm-chart': 'Helm chart' },
-  PlatformCategory: { physical: 'Physical', vm: 'VM', cluster: 'Cluster', managed: 'Managed service', appliance: 'Appliance', other: 'Other' },
+  PackageType: { software: 'Software', 'helm-chart': 'Helm chart', image: 'Container image' },
+  PlatformCategory: { physical: 'Physical', vm: 'VM', cluster: 'Cluster', managed: 'Managed service', appliance: 'Appliance', image: 'Container image', other: 'Other' },
+  BaseImageRole: { final: 'Final stage', build: 'Build stage' },
   SupportEndRule: { vendor: 'Vendor date', 'n-minus-2': 'N−2 rule' },
   WorkFilter: {
     all: 'All work',

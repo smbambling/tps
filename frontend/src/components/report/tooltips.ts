@@ -10,6 +10,7 @@ export const HELP_SECTIONS = {
   lifecycle: 'Lifecycle phases',
   'release-line': 'Likely unsupported and Quiet line',
   'software-sets': 'Software sets',
+  'base-images': 'Container images and base images',
   'where-to-focus': 'Where to focus rules',
   'support-roadmap': 'Support roadmap',
   'upgrades-due': 'Upgrade work and the Upgrades due filter',
@@ -30,6 +31,10 @@ export function helpHref(section: HelpSection): string {
 export type Tip = { text: string; help?: HelpSection }
 
 export const TOOLTIPS = {
+  baseImage: {
+    text: 'A base image has no support dates of its own: its support end is the earliest of the products inside it, and it never counts as a finding. A build stage counts like the final stage.',
+    help: 'base-images',
+  },
   lifecycle: {
     text: 'Upstream support phase: Supported, Maintenance, Extended, EOL, or Unknown when no lifecycle evidence exists. Beside Unknown, Likely unsupported (and on a record page Quiet line) is inferred from the release history, never a vendor date.',
     help: 'lifecycle',
@@ -134,6 +139,10 @@ export const TOOLTIPS = {
   customerFacingHosts: {
     text: "The platforms this service's instances run on that have software past its support end, of all its hosts. Shown beside the service's own status, never added to it.",
     help: 'customer-facing',
+  },
+  missingBaseImageDistro: {
+    text: 'Base images with no content marked as their distro, such as a floating -slim tag whose distro TPS cannot see without pulling the image. Pin the codename (-slim-bookworm) and record the distro inside the base image.',
+    help: 'base-images',
   },
   missingCustomerFacing: {
     text: "Customer-facing is Not assessed, so Summary's Customer-facing exposure cannot list the service. Set it on the service's Details tab.",

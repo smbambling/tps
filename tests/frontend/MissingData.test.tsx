@@ -51,6 +51,7 @@ function view(over: Record<string, unknown> = {}) {
       total: 1,
       records: [{ kind: 'service', record_id: 'rrdp', display_name: 'RRDP', team_name: 'Operations' }],
     },
+    base_image_distro: { count: 0, total: 0, records: [] },
     ...over,
   }
 }

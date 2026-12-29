@@ -1,0 +1,245 @@
+"""Container images and their base images (D-65), pure.
+
+An image platform (category `image`) records each stage of its build as a base image
+reference row: an installation whose product is a container image repository, with a tag,
+role (final or build) and optional stage name. The products inside a base image are
+ordinary installations owned by that row (`owner_image_installation_id`), one of them
+optionally marked as its distro (`is_os_layer`). The reference row has no lifecycle of its
+own: its support end is the earliest of its contents' and it is never a finding itself.
+"""
+
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+
+from tps.domain import policy
+from tps.schemas.common import (
+    BaseImageRole,
+    CurrencyBand,
+    EvidenceValidity,
+    PlatformCategory,
+    SupportEndsBand,
+)
+from tps.schemas.inventory import PlatformDraft, SoftwareInstallation
+from tps.schemas.snapshot import EvaluatedBaseImage, EvaluatedInstallation
+
+ROLLUP_NOTE = "From the products inside it: the earliest support end among them"
+TAG_NOTE = "A base image's tag; the products inside it are compared with their releases"
+PIN_HINT = "Pin the distro, such as -slim-bookworm, and add it as content marked as the distro."
+
+
+def is_image(p: PlatformDraft) -> bool:
+    return p.category == PlatformCategory.IMAGE
+
+
+def references(items: Iterable[SoftwareInstallation]) -> list[SoftwareInstallation]:
+    """The base image reference rows, final stage first, then in recorded order."""
+    refs = [i for i in items if i.base_image is not None]
+    return sorted(refs, key=lambda i: 0 if _role(i) == BaseImageRole.FINAL else 1)
+
+
+def _role(i: SoftwareInstallation) -> BaseImageRole | None:
+    return i.base_image.role if i.base_image else None
+
+
+def contents(items: Iterable[SoftwareInstallation], ref_id: str) -> list[SoftwareInstallation]:
+    return [i for i in items if i.owner_image_installation_id == ref_id]
+
+
+def tools(items: Iterable[SoftwareInstallation]) -> list[SoftwareInstallation]:
+    """Installations that are neither a reference row nor inside a base image."""
+    return [i for i in items if i.base_image is None and i.owner_image_installation_id is None]
+
+
+def distro_unknown(items: Sequence[SoftwareInstallation]) -> list[str]:
+    """Reference rows with no content marked as their distro (Missing data, D-65)."""
+    return [
+        r.installation_id
+        for r in references(items)
+        if not any(i.is_os_layer for i in contents(items, r.installation_id))
+    ]
+
+
+def reference_label(repository: str | None, product_id: str, tag: str) -> str:
+    """`python:3.12.16-slim`: the repository's last path segment and the tag."""
+    name = (repository or product_id).rstrip("/").rsplit("/", 1)[-1]
+    return f"{name}:{tag}"
+
+
+def full_reference(
+    repository: str | None, product_id: str, tag: str, registry: str | None, digest: str | None
+) -> str:
+    """`docker.io/library/python:3.12.16-slim@sha256:…`; a registry mirror replaces the
+    repository's host part."""
+    repo = (repository or product_id).rstrip("/")
+    if registry:
+        repo = f"{registry.rstrip('/')}/{repo.rsplit('/', 1)[-1]}"
+    return f"{repo}:{tag}" + (f"@{digest}" if digest else "")
+
+
+# --- Preview rules (blocking issues, D-65) ---
+
+
+def problems(
+    draft: PlatformDraft, image_products: frozenset[str]
+) -> list[tuple[str, str, list[str]]]:
+    """(code, message, affected IDs) blocking issues for a platform draft's base images."""
+    out: list[tuple[str, str, list[str]]] = []
+    items = draft.installations
+    refs = [i for i in items if i.base_image is not None]
+    ref_ids = {i.installation_id for i in refs}
+    if refs and not is_image(draft):
+        out.append(
+            (
+                "base_image_not_image",
+                "Base images belong to image platforms; set the category to Container image.",
+                [i.installation_id for i in refs],
+            )
+        )
+    if is_image(draft):
+        finals = [i.installation_id for i in refs if _role(i) == BaseImageRole.FINAL]
+        if len(finals) != 1:
+            out.append(
+                (
+                    "image_final_stage",
+                    "An image has exactly one final stage: add its base image."
+                    if not finals
+                    else "An image has exactly one final stage; mark the others as build stages.",
+                    finals,
+                )
+            )
+    wrong_product = [i.installation_id for i in refs if i.product_id not in image_products]
+    if wrong_product:
+        out.append(
+            (
+                "base_image_product",
+                "A base image's product must be a container image from the catalog.",
+                wrong_product,
+            )
+        )
+    as_software = [
+        i.installation_id for i in items if i.base_image is None and i.product_id in image_products
+    ]
+    if as_software:
+        out.append(
+            (
+                "image_as_software",
+                "A container image is added under Base images, never as software or content.",
+                as_software,
+            )
+        )
+    orphans = [
+        i.installation_id
+        for i in items
+        if i.owner_image_installation_id is not None
+        and (i.owner_image_installation_id not in ref_ids or i.base_image is not None)
+    ]
+    if orphans:
+        out.append(
+            (
+                "unknown_base_image",
+                "The owning base image is not on this platform.",
+                orphans,
+            )
+        )
+    for ref in refs:
+        distros = [i.installation_id for i in contents(items, ref.installation_id) if i.is_os_layer]
+        if len(distros) > 1:
+            out.append(
+                (
+                    "base_image_two_distros",
+                    f"Base image {ref.installation_id} has more than one content marked as "
+                    "its distro.",
+                    distros,
+                )
+            )
+    stages = Counter(
+        (i.base_image.stage_name or "").strip().casefold()
+        for i in refs
+        if i.base_image and (i.base_image.stage_name or "").strip()
+    )
+    repeated = sorted(k for k, n in stages.items() if n > 1)
+    if repeated:
+        out.append(("duplicate_stage_name", "Two base images have the same stage name.", repeated))
+    return out
+
+
+# --- Evaluation (the reference rows' rollups) ---
+
+
+def evaluated_base_images(
+    refs: Sequence[SoftwareInstallation],
+    evaluated: Sequence[EvaluatedInstallation],
+    *,
+    names: Mapping[str, str],
+    repositories: Mapping[str, str | None],
+) -> list[EvaluatedBaseImage]:
+    """One row per reference: its support end is the earliest of its contents' (the
+    contents' worst band and that band's date, as a platform rollup), never a finding."""
+    out: list[EvaluatedBaseImage] = []
+    for ref in refs:
+        assert ref.base_image is not None
+        inside = [e for e in evaluated if e.image_installation_id == ref.installation_id]
+        band = policy.worst_support_ends_band(e.support_ends_band for e in inside)
+        # The earliest dated end among the contents with the worst band (D-65), so the date
+        # never sits beside a band it didn't produce (D-37).
+        dates = [e.support_end_date for e in inside if e.support_ends_band == band]
+        end = min((d for d in dates if d), default=None) if band != SupportEndsBand.GRAY else None
+        distro = next((e for e in inside if e.is_os_layer), None)
+        repo = repositories.get(ref.product_id)
+        b = ref.base_image
+        out.append(
+            EvaluatedBaseImage(
+                installation_id=ref.installation_id,
+                product_id=ref.product_id,
+                product_display_name=names.get(ref.product_id, ref.product_id),
+                repository=repo,
+                tag=b.tag,
+                registry=b.registry,
+                digest=b.digest,
+                role=b.role,
+                stage_name=b.stage_name,
+                reference=reference_label(repo, ref.product_id, b.tag),
+                full_reference=full_reference(repo, ref.product_id, b.tag, b.registry, b.digest),
+                content_ids=[e.installation_id for e in inside if e.kind != "runtime_dependency"],
+                distro_installation_id=distro.installation_id if distro else None,
+                distro_known=distro is not None,
+                lifecycle_status=policy.most_urgent_lifecycle(e.lifecycle_status for e in inside),
+                support_ends_band=band,
+                support_end_date=end,
+            )
+        )
+    return out
+
+
+def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
+    """A base image use as a Software page row (D-66 note): the tag as its version, its
+    contents' rollup as its status, no currency of its own. Only `report.software_rows` and
+    the Platforms Software filter use it; it is never a finding and never in a count."""
+    return EvaluatedInstallation(
+        installation_id=b.installation_id,
+        kind="base_image",
+        product_id=b.product_id,
+        product_display_name=b.product_display_name,
+        recorded_version=b.tag,
+        provenance="manual",
+        evidence_validity=EvidenceValidity.VALID,
+        owner_chart_installation_id=None,
+        is_os_layer=False,
+        image_installation_id=b.installation_id,
+        image_role=b.role,
+        lifecycle_status=b.lifecycle_status,
+        lifecycle_note=ROLLUP_NOTE,
+        support_ends_band=b.support_ends_band,
+        support_end_date=b.support_end_date,
+        support_end_rule=None,
+        currency_band=CurrencyBand.GRAY,
+        update_to_url=None,
+        currency_note=TAG_NOTE,
+        sort_key=policy.installation_sort_key(
+            lifecycle_status=b.lifecycle_status,
+            is_os_layer=False,
+            support_end_date=b.support_end_date,
+            currency_band=CurrencyBand.GRAY,
+            name=b.reference,
+        ),
+    )

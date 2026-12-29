@@ -33,6 +33,7 @@ from tps.schemas.common import (
 )
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
+    BaseImageRef,
     ChartInstallation,
     ComponentProfile,
     ManualLifecycleEntry,
@@ -94,6 +95,8 @@ def _installation(row: SoftwareInstallationRow) -> SoftwareInstallation:
         provenance=VersionProvenance(row.provenance),
         evidence_validity=EvidenceValidity(row.evidence_validity),
         owner_chart_installation_id=row.owner_chart_installation_id,
+        base_image=BaseImageRef.model_validate(row.base_image) if row.base_image else None,
+        owner_image_installation_id=row.owner_image_installation_id,
         chart_context=row.chart_context,
         is_os_layer=row.is_os_layer,
         recorded_lifecycle_phase=(
@@ -123,9 +126,11 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         newest_line_only=row.newest_line_only,
         newest_line_policy_url=row.newest_line_policy_url,
         orchestration=row.orchestration,
+        operating_system=row.operating_system,
         manual_lifecycle=[ManualLifecycleEntry.model_validate(e) for e in row.manual_lifecycle],
         chart_repo_url=row.chart_repo_url,
         chart_name=row.chart_name,
+        image_repository=row.image_repository,
         candidate_product_ids=row.candidate_product_ids,
         meta=_meta(row),
     )
@@ -308,6 +313,20 @@ def build_context(
                 select(SoftwareProductRow.product_id, SoftwareProductRow.display_name)
             )
         },
+        os_products=frozenset(
+            session.scalars(
+                select(SoftwareProductRow.product_id).where(
+                    SoftwareProductRow.operating_system.is_(True)
+                )
+            )
+        ),
+        image_products=frozenset(
+            session.scalars(
+                select(SoftwareProductRow.product_id).where(
+                    SoftwareProductRow.package_type == PackageType.IMAGE
+                )
+            )
+        ),
     )
 
 
@@ -365,6 +384,8 @@ def _fill_installation(row: SoftwareInstallationRow, item: SoftwareInstallation,
         "provenance",
         "evidence_validity",
         "owner_chart_installation_id",
+        "base_image",
+        "owner_image_installation_id",
         "chart_context",
         "is_os_layer",
         "recorded_lifecycle_phase",

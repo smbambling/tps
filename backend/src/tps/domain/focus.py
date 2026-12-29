@@ -11,6 +11,7 @@ from typing import Literal
 from tps.domain import policy
 from tps.domain.currency import months_between
 from tps.schemas.common import (
+    BaseImageRole,
     BusinessCriticality,
     DocumentationCoverage,
     FindingCode,
@@ -117,13 +118,19 @@ def chart_names(installations: Iterable[EvaluatedInstallation]) -> dict[str, str
 def likely_unsupported(
     installations: Iterable[EvaluatedInstallation],
 ) -> list[EvaluatedInstallation]:
-    """Installations on a Likely unsupported release line (D-36), once per ID."""
-    seen: set[str] = set()
+    """Installations on a Likely unsupported release line (D-36), once per ID; inside an
+    image's base images once per product version, so stages sharing one count once (D-65)."""
+    seen: set[tuple[str, ...]] = set()
     out: list[EvaluatedInstallation] = []
     for i in sorted(installations, key=lambda i: i.sort_key):
         a = i.release_line_activity
-        if a and a.tier == ReleaseLineTier.LIKELY_UNSUPPORTED and i.installation_id not in seen:
-            seen.add(i.installation_id)
+        key = (
+            ("image", i.product_id, i.recorded_version or "")
+            if i.image_installation_id
+            else ("id", i.installation_id)
+        )
+        if a and a.tier == ReleaseLineTier.LIKELY_UNSUPPORTED and key not in seen:
+            seen.add(key)
             out.append(i)
     return out
 
@@ -264,6 +271,8 @@ def finding_sentence(f: Finding) -> str:
         text += f" on {', '.join(names)}"
     elif f.installation_count > 1:
         text += f" in {f.installation_count} installations"
+    if f.image_role == BaseImageRole.BUILD:
+        text += " (build stage)"  # D-65: a builder counts like the final stage, named
     return text
 
 

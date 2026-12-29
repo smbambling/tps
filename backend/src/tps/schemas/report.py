@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from .common import (
+    BaseImageRole,
     BusinessCriticality,
     DocumentationCoverage,
     FindingCode,
@@ -13,6 +14,7 @@ from .common import (
     FocusRule,
     JiraWorkType,
     LifecycleStatus,
+    PlatformCategory,
     StrictModel,
     SummaryStatus,
     SupportEndRule,
@@ -54,6 +56,8 @@ class Finding(StrictModel):
     instance_ids: list[str] = Field(default_factory=list)  # Services tab
     instance_names: list[str] = Field(default_factory=list)  # display names, same order
     installation_count: int = 1  # Software tab
+    # D-65: a finding inside a base image; "build" only when every stage it is in builds.
+    image_role: BaseImageRole | None = None
 
 
 class AttentionItem(StrictModel):
@@ -232,6 +236,9 @@ class PlatformsView(StrictModel):
     upgrades: bool = Field(
         default=False, description="Upgrades due only (D-54): records with upgrade work."
     )
+    category: PlatformCategory | None = Field(
+        default=None, description="Platforms of this category only (D-65)."
+    )
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -289,6 +296,7 @@ class SoftwareRow(StrictModel):
     newest_line_policy_url: str | None = Field(
         default=None, description="Supported: newest release line only (D-44), its policy."
     )
+    operating_system: bool = Field(default=False, description="An operating system (D-67).")
     installation_count: int
     most_at_risk: EvaluatedInstallation
     installations: list[SoftwareUsage]
@@ -607,6 +615,7 @@ class DataGaps(StrictModel):
     criticality: int = Field(description="Records with business criticality Not assessed.")
     other_dimensions: int = Field(description="High/Critical records with other gaps.")
     jira_component: int = Field(description="Records with no Jira component.")
+    base_image_distro: int = Field(default=0, description="Base images with no known distro.")
     total: int
 
 
@@ -771,6 +780,22 @@ class MissingCustomerFacing(MissingGroupCount):
     records: list[MissingJira]
 
 
+class MissingBaseImage(StrictModel):
+    """D-65: a base image with no content marked as its distro (a floating `-slim` tag)."""
+
+    platform_id: str
+    display_name: str  # the image platform
+    team_name: str
+    installation_id: str  # the reference row, for the editor link
+    reference: str  # `python:3.12-slim`
+    role: BaseImageRole
+    stage_name: str | None = None
+
+
+class MissingBaseImages(MissingGroupCount):
+    records: list[MissingBaseImage]
+
+
 class MissingDataView(StrictModel):
     meta: SnapshotMeta
     q: str | None = None
@@ -782,4 +807,7 @@ class MissingDataView(StrictModel):
     jira_component: MissingJiraComponents
     customer_facing: MissingCustomerFacing = Field(
         description="Services with Customer-facing Not assessed."
+    )
+    base_image_distro: MissingBaseImages = Field(
+        description="Base images with no content marked as their distro (D-65)."
     )

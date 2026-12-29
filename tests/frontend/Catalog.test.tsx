@@ -66,6 +66,24 @@ const ENTRY = {
   chart_page_url: null,
 }
 
+test('a container image reads from its contents, has a Type chip and never offers Find sources (D-65)', async () => {
+  mockApi({
+    'GET /catalog/summary': () => [
+      ENTRY,
+      { ...ENTRY, product_id: 'python-image', display_name: 'python', package_type: 'image', lifecycle_source: null, usage_count: 1, refresh: 'from_contents', refresh_message: null },
+    ],
+  })
+  renderApp('/catalog')
+  const table = await screen.findByRole('table', { name: 'Products' })
+  const row = (await within(table).findByRole('link', { name: 'python' })).closest('tr')!
+  expect(row).toHaveTextContent('Container image')
+  expect(within(row).getAllByText('Its contents')).toHaveLength(2)
+  expect(within(row).queryByRole('link', { name: 'Find sources' })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: /^Container image/ }))
+  expect(within(table).queryByRole('link', { name: 'RHEL' })).toBeNull()
+  expect(screen.getByLabelText('Active filters')).toHaveTextContent('Type: Container image')
+})
+
 test('list shows sources, usage and refresh status; chips and search filter; Clear all resets', async () => {
   mockApi({
     'GET /catalog/summary': () => [

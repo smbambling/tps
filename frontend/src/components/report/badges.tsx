@@ -55,6 +55,7 @@ export function FindingText({ finding: f }: { finding: Finding }) {
       {f.recorded_version && ` ${displayVersion(f.recorded_version)}`}: {label('FindingCode', f.code)}
       {f.support_end_date && <span className="tabular-nums text-text-muted"> ({f.support_end_date})</span>}
       {where && <span className="text-text-muted"> {where}</span>}
+      {f.image_role === 'build' && <span className="text-text-muted"> (build stage)</span>}
     </span>
   )
 }

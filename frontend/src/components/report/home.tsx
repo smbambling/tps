@@ -325,6 +325,7 @@ export function DataGapsLine({ gaps }: { gaps: DataGaps }) {
     gaps.criticality > 0 && `${plural(gaps.criticality, 'record')} with criticality Not assessed`,
     gaps.other_dimensions > 0 && `${plural(gaps.other_dimensions, 'critical record')} with other assessment gaps`,
     gaps.jira_component > 0 && `${plural(gaps.jira_component, 'record')} with no Jira component`,
+    (gaps.base_image_distro ?? 0) > 0 && `${plural(gaps.base_image_distro ?? 0, 'base image')} with no known distro`,
   ].filter((p): p is string => !!p)
   return (
     <Link

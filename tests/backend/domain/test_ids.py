@@ -12,6 +12,7 @@ from tps.schemas.common import PlatformCategory as PC
         ("Edge Router 1", PC.PHYSICAL, "edge-router-1-physical"),
         ("Cloud SQL", PC.MANAGED, "cloud-sql-managed"),
         ("F5 Pair", PC.APPLIANCE, "f5-pair-appliance"),
+        ("ops age", PC.IMAGE, "ops-age-image"),
         ("External DNS", PC.OTHER, "external-dns"),
         ("routing-sea-vm", PC.VM, "routing-sea-vm"),  # suffix not doubled
         ("  Café  Ünïcode!! ", PC.VM, "cafe-unicode-vm"),

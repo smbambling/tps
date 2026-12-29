@@ -57,3 +57,9 @@ def test_advisory_and_never_refreshed():
         "not_refreshed",
         "no_sources",
     }
+
+
+def test_a_container_image_reads_from_its_contents_never_no_sources():
+    image = product("python-image", "python", "image", image_repository="docker.io/library/python")
+    (row,) = catalog.summary([image], snap(), None)
+    assert (row.refresh, row.package_type) == ("from_contents", "image")

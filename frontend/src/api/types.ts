@@ -23,7 +23,10 @@ export type UpgradeBand = 'past_end' | 'ends_soon' | 'likely_unsupported' | 'upd
 export type LineDecisionStep = 'lifecycle' | 'line_history' | 'product_pattern' | 'thin_history' | 'newest_line'
 export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
-export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'other'
+export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'image' | 'other'
+export type PackageType = 'software' | 'helm-chart' | 'image'
+/** D-65: a base image's stage in a multi-stage build. */
+export type BaseImageRole = 'final' | 'build'
 export type PlatformModel = 'layered' | 'integrated'
 
 /** `/labels`: enum class name → value → display label. */
@@ -64,11 +67,24 @@ export interface SoftwareInstallation {
   provenance: string
   evidence_validity: string
   owner_chart_installation_id: string | null
+  /** D-65: set on a base image reference row (its product is a container image). */
+  base_image?: BaseImageRef | null
+  /** D-65: a product inside a base image: the reference row's installation ID. */
+  owner_image_installation_id?: string | null
   chart_context?: string | null
   is_os_layer: boolean
   recorded_lifecycle_phase: LifecycleStatus | null
   runtime_dependencies: RuntimeDependency[]
   assessment: OperationalAssessment
+}
+
+/** D-65: a base image reference (`python:3.12.16-slim`) on an image platform. */
+export interface BaseImageRef {
+  tag: string
+  registry: string | null
+  digest: string | null
+  role: BaseImageRole
+  stage_name: string | null
 }
 
 export interface ChartInstallation {
@@ -101,7 +117,7 @@ export interface SoftwareProductDraft {
   product_id: string
   display_name: string
   purpose: string
-  package_type: 'software' | 'helm-chart'
+  package_type: PackageType
   lifecycle_source: string | null
   release_source: string | null
   extended_support_purchased: boolean
@@ -113,9 +129,13 @@ export interface SoftwareProductDraft {
   newest_line_policy_url: string | null
   /** D-53: a container orchestration product; the Support roadmap groups platforms by it. */
   orchestration: boolean
+  /** D-67: an operating system; pickers offer it first for the OS and a base image's distro. */
+  operating_system?: boolean
   manual_lifecycle: ManualLifecycleEntry[]
   chart_repo_url: string | null
   chart_name: string | null
+  /** D-65: a container image's repository, such as `docker.io/library/python`. */
+  image_repository?: string | null
   candidate_product_ids: string[]
 }
 export interface SoftwareProduct extends SoftwareProductDraft {
@@ -246,7 +266,8 @@ export interface DuplicateDraft {
 
 export interface EvaluatedInstallation {
   installation_id: string
-  kind: 'software' | 'runtime_dependency' | 'chart'
+  /** `base_image`: a base image use on the Software and product pages only (never counted). */
+  kind: 'software' | 'runtime_dependency' | 'chart' | 'base_image'
   parent_installation_id: string | null
   product_id: string
   product_display_name: string
@@ -256,6 +277,9 @@ export interface EvaluatedInstallation {
   evidence_validity: string
   owner_chart_installation_id: string | null
   is_os_layer: boolean
+  /** D-65: inside a base image: the reference row and its stage's role. */
+  image_installation_id?: string | null
+  image_role?: BaseImageRole | null
   lifecycle_status: LifecycleStatus
   lifecycle_provider: string | null
   /** Derived lifecycle provenance for the hover (D-44 newest-line policy). */
@@ -336,7 +360,31 @@ export interface EvaluatedPlatform extends RiskSummary {
   team_name: string
   jira_component: string | null
   installations: EvaluatedInstallation[]
+  /** D-65: an image platform's base images; their contents are in `installations`. */
+  base_images?: EvaluatedBaseImage[]
   assessment: OperationalAssessment
+}
+
+/** D-65: a base image reference row. Its support end is the earliest of its contents'
+ * (backend); it is never a finding itself. */
+export interface EvaluatedBaseImage {
+  installation_id: string
+  product_id: string
+  product_display_name: string
+  repository: string | null
+  tag: string
+  registry: string | null
+  digest: string | null
+  role: BaseImageRole
+  stage_name: string | null
+  reference: string
+  full_reference: string
+  content_ids: string[]
+  distro_installation_id: string | null
+  distro_known: boolean
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  support_end_date: string | null
 }
 
 export interface EvaluatedInstance extends RiskSummary {
@@ -402,6 +450,8 @@ export interface Finding {
   /** Display names of `instance_ids`, same order. */
   instance_names: string[]
   installation_count: number
+  /** D-65: inside a base image; `build` only when every stage it is in builds. */
+  image_role?: BaseImageRole | null
 }
 
 export interface AttentionItem {
@@ -533,6 +583,8 @@ export interface PlatformsView {
   software: SoftwareFilter | null
   /** Upgrades due only (D-54): records with upgrade work. */
   upgrades: boolean
+  /** D-65: platforms of one category only. */
+  category?: PlatformCategory | null
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -582,6 +634,8 @@ export interface SoftwareRow {
   chart_page_url: string | null
   /** D-44: "Supported: newest release line only", the project's policy link. */
   newest_line_policy_url?: string | null
+  /** D-67: the catalog marks it Operating system. */
+  operating_system?: boolean
   installation_count: number
   most_at_risk: EvaluatedInstallation
   installations: SoftwareUsage[]
@@ -677,7 +731,7 @@ export interface ProviderOption {
   description: string
   key_label: string
   /** D-35: package types it serves, and product fields it fills itself. */
-  package_types: Array<'software' | 'helm-chart'>
+  package_types: PackageType[]
   fills: string[]
   /** Its releases come with its support dates ("Same as support dates"). */
   also_release: boolean
@@ -730,7 +784,8 @@ export interface FindSourcesResult {
   unavailable: string[]
 }
 
-export type CatalogRefresh = 'ok' | 'failed' | 'advisory' | 'not_refreshed' | 'no_sources'
+/** `from_contents` (D-65): a container image, whose contents carry the evidence. */
+export type CatalogRefresh = 'ok' | 'failed' | 'advisory' | 'not_refreshed' | 'no_sources' | 'from_contents'
 
 export interface CatalogEntry {
   product_id: string
@@ -743,6 +798,8 @@ export interface CatalogEntry {
   refresh_message: string | null
   chart_deprecated: boolean
   chart_page_url: string | null
+  /** D-67: the catalog marks it Operating system. */
+  operating_system?: boolean
 }
 
 // --- Jira (schemas/jira.py) ---
@@ -1216,6 +1273,8 @@ export interface DataGaps {
   criticality: number
   other_dimensions: number
   jira_component: number
+  /** D-65: base images with no content marked as their distro. */
+  base_image_distro?: number
   total: number
 }
 
@@ -1378,4 +1437,16 @@ export interface MissingDataView {
   jira_component: MissingGroupCount & { records: MissingJira[] }
   /** D-53: services with Customer-facing Not assessed. */
   customer_facing: MissingGroupCount & { records: MissingJira[] }
+  /** D-65: base images with no content marked as their distro. */
+  base_image_distro: MissingGroupCount & { records: MissingBaseImage[] }
+}
+
+export interface MissingBaseImage {
+  platform_id: string
+  display_name: string
+  team_name: string
+  installation_id: string
+  reference: string
+  role: BaseImageRole
+  stage_name: string | null
 }

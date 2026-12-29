@@ -36,3 +36,12 @@ export function newInstallation(productId: string, taken: Iterable<string> = [])
     assessment: { ...EMPTY_ASSESSMENT },
   }
 }
+
+/** D-65: an image platform's rows split into reference rows, their contents and tools. */
+export function splitImage(items: SoftwareInstallation[]) {
+  const refs = items.filter((i) => i.base_image)
+  const refIds = new Set(refs.map((r) => r.installation_id))
+  const contents = (id: string) => items.filter((i) => !i.base_image && i.owner_image_installation_id === id)
+  const tools = items.filter((i) => !i.base_image && !refIds.has(i.owner_image_installation_id ?? ''))
+  return { refs, contents, tools }
+}

@@ -5,13 +5,16 @@ Completed work, Where to focus, pagination. Summary is `domain/home.py`, Priorit
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
-from tps.domain import focus, policy, work_months
+from tps.domain import focus, images, policy, work_months
 from tps.schemas.common import (
+    BaseImageRole,
     BusinessCriticality,
     CurrencyBand,
     FindingCode,
     JiraWorkType,
     LifecycleStatus,
+    PackageType,
+    PlatformCategory,
     SummaryStatus,
     SupportEndsBand,
     WorkFilter,
@@ -288,14 +291,34 @@ def _finding(inst: EvaluatedInstallation, code: FindingCode, **extra: Any) -> Fi
     )
 
 
+def _platform_findings(p: EvaluatedPlatform) -> list[Finding]:
+    """D-65: the same product version in several stages of one image (a distro shared by the
+    build and final stages) is one finding, never counted twice; it carries the role "build"
+    only when every stage it is in is a build stage."""
+    out: list[Finding] = []
+    seen: dict[tuple[str, str | None, FindingCode], int] = {}
+    for i in sorted(p.installations, key=lambda i: i.sort_key):
+        code = finding_code(i)
+        if code is None:
+            continue
+        if i.image_role is None:
+            out.append(_finding(i, code))
+            continue
+        key = (i.product_id, i.recorded_version, code)
+        if key in seen:
+            if i.image_role == BaseImageRole.FINAL:
+                n = seen[key]
+                out[n] = out[n].model_copy(update={"image_role": BaseImageRole.FINAL})
+            continue
+        seen[key] = len(out)
+        out.append(_finding(i, code, image_role=i.image_role))
+    return out
+
+
 def platform_attention(platforms: Iterable[EvaluatedPlatform]) -> list[AttentionItem]:
     out: list[AttentionItem] = []
     for p in sorted(platforms, key=lambda p: p.sort_key):
-        findings = [
-            _finding(i, code)
-            for i in sorted(p.installations, key=lambda i: i.sort_key)
-            if (code := finding_code(i)) is not None
-        ]
+        findings = _platform_findings(p)
         if findings:
             out.append(
                 AttentionItem(
@@ -352,7 +375,7 @@ def software_attention(rows: Iterable[SoftwareRow]) -> list[AttentionItem]:
         by_version: dict[str | None, tuple[EvaluatedInstallation, FindingCode, int]] = {}
         for usage in row.installations:  # already most-at-risk first
             i = usage.installation
-            code = finding_code(i)
+            code = None if i.kind == "base_image" else finding_code(i)  # never a finding
             if code is None:
                 continue
             first, first_code, n = by_version.get(i.recorded_version, (i, code, 0))
@@ -387,16 +410,22 @@ def platforms_view(
     criticality: BusinessCriticality | None = None,
     software: SoftwareFilter | None = None,
     due: Callable[[Iterable[EvaluatedInstallation]], bool] | None = None,
+    category: PlatformCategory | None = None,
 ) -> PlatformsView:
-    """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only."""
-    platforms = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
+    """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only.
+    `category` (D-65) narrows the whole page, like the team."""
+    platforms = [
+        p
+        for p in snap.platforms
+        if _team_ok(p.team_id, team_id) and (category is None or p.category == category)
+    ]
     records = [platform_record(p) for p in platforms]
     shown = [
         p
         for p in filter_status(platforms, records, status)
         if matches(q, *platform_texts(p))
         and _criticality_ok(p, criticality)
-        and _software_ok(p.installations, software)
+        and _software_ok(_with_base_images(p), software)
         and (due is None or due(p.installations))
     ]
     pg, rows = paginate(shown, page, page_size)
@@ -407,6 +436,7 @@ def platforms_view(
         criticality=criticality,
         software=software,
         upgrades=due is not None,
+        category=category,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
         focus_count=home_focus_count(snap, team_id=team_id),
@@ -473,13 +503,25 @@ def services_view(
     )
 
 
+def _with_base_images(p: EvaluatedPlatform) -> list[EvaluatedInstallation]:
+    """The platform's installations and (D-66 note) its base image uses, for the Software
+    page and the Software filter only; base image uses never count."""
+    return [*p.installations, *(images.as_installation(b) for b in p.base_images)]
+
+
+def is_base_image_row(r: SoftwareRow) -> bool:
+    """A container image product's row: shown, never counted (its contents count)."""
+    return r.package_type == PackageType.IMAGE
+
+
 def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[SoftwareRow]:
-    """Every installation of each product; the row shows only the most-at-risk one."""
+    """Every installation of each product; the row shows only the most-at-risk one. A base
+    image product's row lists each image that uses it (D-66 note)."""
     usages: dict[str, list[SoftwareUsage]] = {}
     for p in snap.platforms:
         if not _team_ok(p.team_id, team_id):
             continue
-        for i in p.installations:
+        for i in _with_base_images(p):
             usages.setdefault(i.product_id, []).append(
                 SoftwareUsage(
                     owner_type="platform",
@@ -521,6 +563,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                 chart_deprecated=bool(product and product.chart_deprecated),
                 chart_page_url=product.chart_page_url if product else None,
                 newest_line_policy_url=product.newest_line_policy_url if product else None,
+                operating_system=bool(product and product.operating_system),
                 installation_count=len(items),
                 most_at_risk=items[0].installation,
                 installations=items,
@@ -557,8 +600,16 @@ def software_view(
     """`due`: the Upgrades due filter (D-53, `upgrades.is_due`): each product keeps only
     its installations that need upgrade work, and a product with none leaves the list."""
     rows = software_rows(snap, team_id=team_id)
-    records = [software_record(r) for r in rows]
-    shown = [r for r in filter_status(rows, records, status) if matches(q, *software_texts(r))]
+    # D-66 note: base image rows are listed but never counted, so cards, the status filter
+    # and Upgrades due hold software only; the products inside the images count instead.
+    counted = [r for r in rows if not is_base_image_row(r)]
+    records = [software_record(r) for r in counted]
+    listed = rows if status is None and due is None else counted
+    shown = [
+        r
+        for r in (listed if status is None else filter_status(counted, records, status))
+        if matches(q, *software_texts(r))
+    ]
     if due is not None:
         shown = [n for r in shown if (n := _only(r, due)) is not None]
     pg, page_rows = paginate(shown, page, page_size)
@@ -568,7 +619,7 @@ def software_view(
         status=status,
         upgrades=due is not None,
         installation_rollup=installation_rollup(
-            u.installation for r in rows for u in r.installations
+            u.installation for r in counted for u in r.installations
         ),
         focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,

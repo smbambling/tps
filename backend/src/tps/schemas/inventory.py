@@ -4,6 +4,7 @@ from pydantic import Field
 
 from .common import (
     AuditMeta,
+    BaseImageRole,
     BusinessCriticality,
     CustomerFacing,
     DocumentationCoverage,
@@ -64,9 +65,14 @@ class SoftwareProductDraft(StrictModel):
     # D-53: a container orchestration product (OpenShift, Docker, K3s); the Support
     # roadmap groups platforms by it, as by their OS layer product.
     orchestration: bool = False
+    # D-67: an operating system (RHEL, CentOS, Alpine, Debian): pickers offer it first for a
+    # platform's Operating system and a base image's distro; the preview warns on a mismatch.
+    operating_system: bool = False
     manual_lifecycle: list[ManualLifecycleEntry] = Field(default_factory=list)
     chart_repo_url: str | None = None
     chart_name: str | None = None
+    # D-65: a container image product's repository, such as `docker.io/library/python`.
+    image_repository: str | None = None
     candidate_product_ids: list[str] = Field(default_factory=list)
 
 
@@ -94,6 +100,18 @@ class RuntimeDependency(StrictModel):
     recorded_lifecycle_phase: LifecycleStatus | None = None
 
 
+class BaseImageRef(StrictModel):
+    """D-65: a base image reference on an image platform (`python:3.12.16-slim`). The
+    installation's product is the image repository; the products inside it are installations
+    owned by it (`owner_image_installation_id`)."""
+
+    tag: str = Field(min_length=1)
+    registry: str | None = None  # a mirror such as `harbor.example.com`; None: the repository's
+    digest: str | None = None  # `sha256:…`
+    role: BaseImageRole = BaseImageRole.FINAL
+    stage_name: str | None = None  # the Dockerfile stage (`FROM … AS builder`)
+
+
 class SoftwareInstallation(StrictModel):
     installation_id: str
     product_id: str
@@ -101,6 +119,10 @@ class SoftwareInstallation(StrictModel):
     provenance: VersionProvenance = VersionProvenance.MANUAL
     evidence_validity: EvidenceValidity = EvidenceValidity.UNVERIFIED
     owner_chart_installation_id: str | None = None
+    # D-65: set on a base image reference row (its product is a container image).
+    base_image: BaseImageRef | None = None
+    # D-65: a product inside a base image: the reference row's installation ID, same platform.
+    owner_image_installation_id: str | None = None
     # Chart context (`repo|chart|version`) a derived version came from (domain/helm.py).
     chart_context: str | None = None
     is_os_layer: bool = False

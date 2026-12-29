@@ -44,6 +44,20 @@ test('status column, category chips, labelled row actions', async () => {
   expect(api.find('GET', '/report/inventory-status')).toHaveLength(1)
 })
 
+test('Inventory offers Container image as a category chip (D-65)', async () => {
+  mockApi({
+    'GET /platforms': () => [platform('sea-vm', 'SEA VM', 'vm'), platform('ops-age-image', 'ops-age', 'image')],
+    'GET /report/inventory-status': () => STATUSES,
+  })
+  renderApp('/inventory')
+  const platforms = await screen.findByRole('table', { name: 'Platforms' })
+  await within(platforms).findByRole('row', { name: /ops-age/ })
+  await userEvent.click(screen.getByRole('button', { name: /Container image/ }))
+  expect(within(platforms).queryByRole('row', { name: /SEA VM/ })).not.toBeInTheDocument()
+  expect(within(platforms).getByRole('row', { name: /ops-age/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remove filter Category: Container image' })).toBeInTheDocument()
+})
+
 test('each inventory table has settings to hide its optional columns, and instances truncate behind a tooltip (M22)', async () => {
   mockApi({
     'GET /teams': () => [{ team_id: 'ops', display_name: 'Ops' }],

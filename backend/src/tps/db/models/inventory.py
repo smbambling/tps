@@ -50,11 +50,13 @@ class SoftwareProductRow(AuditMixin, Base):
     newest_line_only: Mapped[bool] = mapped_column(default=False, server_default="false")
     newest_line_policy_url: Mapped[str | None] = mapped_column(Text)
     orchestration: Mapped[bool] = mapped_column(default=False, server_default="false")
+    operating_system: Mapped[bool] = mapped_column(default=False, server_default="false")  # D-67
     manual_lifecycle: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
     chart_repo_url: Mapped[str | None] = mapped_column(Text)
     chart_name: Mapped[str | None] = mapped_column(String(200))
+    image_repository: Mapped[str | None] = mapped_column(Text)  # D-65
     candidate_product_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
 
 
@@ -197,6 +199,10 @@ class SoftwareInstallationRow(Base):
     provenance: Mapped[str] = mapped_column(String(40))
     evidence_validity: Mapped[str] = mapped_column(String(40))
     owner_chart_installation_id: Mapped[str | None] = mapped_column(ID)
+    # D-65: a base image reference row (tag, registry, digest, role, stage name) …
+    base_image: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # … and the products inside it (the reference row's installation ID, same platform).
+    owner_image_installation_id: Mapped[str | None] = mapped_column(ID)
     chart_context: Mapped[str | None] = mapped_column(Text)
     is_os_layer: Mapped[bool] = mapped_column(default=False)
     recorded_lifecycle_phase: Mapped[str | None] = mapped_column(String(40))

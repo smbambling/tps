@@ -481,6 +481,42 @@ Carries the unchecked browser items from M24 and M27–M44; no new features. M30
 - [x] Check off the M24 and M27–M44 review items
 - [ ] Still open: headless Chromium hides scrollbars, so the visible scrollbar at fit step 5 was checked by its class, not by eye; "0 records, most critical first" reads oddly when filters match nothing (copy, not layout); keyboard and focus paths were not re-run (unchanged since M22)
 
+## M46: Container images and base images (D-65)
+Requested after M45: the team's tool images (Ansible + Molecule; age) as image platforms, their base images as references that own their contents, multi-stage builds, unknown distros in Missing data. Reports treat images as platforms until M47 (D-66).
+- [x] Domain: `PlatformCategory.IMAGE` (suffix `-image`), `PackageType.IMAGE`; a base image installation with a role (final | build) and an optional stage name, owning its contents as nested installations (as a chart owns its components); exactly one final stage per image platform (a blocking issue in the preview); the reference row's support end is the earliest of its contents', never a finding of its own; build-stage findings count like the final stage's and carry the role; Missing data's new group, base images with no content marked as their distro (`domain/gaps.py`). Unit tests, including no double count across stages that share a distro
+- [x] Data: the new enum values, base image fields (tag, optional registry and digest, role, stage name) on installations (models, Alembic autogenerate migration), `created_by` / `updated_by` on every write
+- [x] API: platform create and edit carry base images and their contents through preview → save with a revision check (409); Platforms list `category` filter; report snapshot rows for references and contents; Missing data group; endpoint tests
+- [x] Catalog: image products (repository such as `docker.io/library/python`, no lifecycle source of their own); create from the platform editor's Add base image
+- [x] Frontend: Image in the category choices; on image platforms the Software step and tab show Base images (reference rows: reference, role, stage; Add base image; Add content under each, one marked as the distro) and Tools in this image; a hint on a floating variant with no distro ("Pin the distro, such as -slim-bookworm"); reference rows with nested contents and a "build stage" tag on the platform page and expanded rows; Category filter on Platforms; Missing data panel. Tests (editor, 409, rows, filter, panel states)
+- [x] Docs: SPEC, DESIGN, GLOSSARY (Image platform, Base image, Build stage, Final stage), help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-65 built note
+- [x] Dev data: one image platform with two stages (for example `ops-age-image`: `golang:1.23-alpine3.20` build, `alpine:3.20` final, age 1.2.1) and one with a floating `-slim` base, then `scripts/db_dump.sh`. Done: `ops-age-image` and `ops-ansible-image` (`python:3.12.16-slim`, no distro); evidence refreshed
+- [x] Follow-up (D-66 note, user): base images on the Software page (listed, never counted), their product page, catalog Used counts, the Platforms Software filter; Container image labels and filters (Inventory chips, catalog Type, `lib/kinds.ts`, catalog `from_contents`). Tests
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the image editor's Base images section, a multi-stage platform page, the Missing data group), the same dev data before and after
+
+## M46b: Operating system flag (D-67)
+Requested after M46, before M47.
+- [x] Domain and data: `operating_system` on software products (Alembic autogenerate migration), dropped for non-software; `ChangeContext.os_products`; preview warnings `os_layer_not_os`, `os_as_layer` (warn, never block; added or changed entries only); `SoftwareRow.operating_system`, `CatalogEntry.operating_system`. Unit tests
+- [x] Frontend: catalog editor checkbox; OS-first pickers for a platform's Operating system and the Distro column (`ProductOptions`); "operating system" on Software rows; catalog Operating system chip. Tests
+- [x] Docs and dev data: SPEC, DESIGN, GLOSSARY, help and terms; RHEL, CentOS, Alpine and Debian marked, `scripts/db_dump.sh`
+- [ ] Review checklist (DESIGN.md §10) with screenshots of the catalog editor, the platform editor's OS picker and the Software page
+
+## M47: Images as their own kind in reports (D-66)
+Requested after M46. Depends on M46's image platforms.
+- [ ] Domain: a record kind for image platforms (`platform` excludes images); Where to focus `focus_kind` `image`, folding only within a kind; the Support roadmap's "Container images by base image" group (rows per base image product, ends from contents, build stages included); Summary splits (By team, Risk by criticality, Roadmap at a glance) and "Every record with upgrade work" by kind; Completed work kind filter. Unit tests (no image in a Platforms count, folds never mix kinds, a build-stage end on the roadmap)
+- [ ] API: `focus_kind=image`, the roadmap group, kind splits in the Summary and Priorities views, Completed work `kind`; endpoint tests
+- [ ] Frontend: Kind control All / Platforms / Container images / Services on Where to focus and Completed work; "Container image" kind lines; the roadmap group and its links (Platforms filtered to Container image and the base image); Summary accessible names and hovers with the split; links to Platforms filtered to Container image. Tests
+- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-66 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Where to focus with Container images picked, the roadmap group, Summary with images, Completed work with the Kind filter), the same dev data before and after
+
+## M48: Container images on service software (D-68)
+Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`postgres:16.4-bookworm`: PostgreSQL 16.4, Debian 12) on `irrd-iad-instance` and `irrd-sea-instance`.
+- [ ] Domain: base image references and contents on instance software and shared software sets (one role, no stages); D-65's rules per instance or set; a preview warning when a product is inside an image and also listed beside it; reference rows display only (never a finding or count); `base_image_distro_missing` covers services; the Software page's base image rows list instances. Unit tests (no double count across instances sharing a set, findings on the service only, never on the host platform)
+- [ ] Data and API: instance installations carry `base_image` and `owner_image_installation_id` (Alembic autogenerate migration if the columns need it), service preview → save with a revision check (409), snapshot rows for references and contents, `created_by` / `updated_by`; endpoint tests
+- [ ] Frontend: the service editor's instance software and software sets offer Add container image (the Base images editor without Role or Stage name); the service page OBOM and expanded rows show the reference over its contents; Missing data rows for services. Tests (editor, 409, rows, panel)
+- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-68 built note
+- [ ] Dev data: IRRd's PostgreSQL as `postgres` image with PostgreSQL and Debian inside, on both instances, then `scripts/db_dump.sh`
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the service editor's container image group, the service page OBOM, the Missing data panel)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
@@ -495,3 +531,13 @@ Deferred after M29: start only after TPS has been used with real data and the M2
 - [ ] Tests: domain rules, endpoints (409), page states (DESIGN §7)
 - [ ] Docs: SPEC, DESIGN, GLOSSARY, `.claude/rules/ui-design-system.md`; DECISIONS built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440
+
+### Base image contents from the tag (D-65, later)
+Start only when the user asks, after M46 has been used with real images.
+- [ ] Domain (pure): propose contents from a known repository's tag (python, ubuntu, debian, alpine, golang, node; codenames bookworm, trixie, noble, jammy, `alpineX.Y`), each a suggestion the user ticks; unknown repositories propose nothing
+- [ ] Editor: the proposals under Add base image, with a provenance badge; tests; docs
+
+
+### Dockerfile reading and registry tags (D-65, later)
+- [ ] Read a pasted or uploaded Dockerfile's `FROM` lines, stage names and `ARG` defaults (no build, no pull), listing each reference to tick
+- [ ] A Docker Hub / Quay release source: newer tags in the same line and variant (check their APIs and rate limits first)

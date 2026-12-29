@@ -214,6 +214,8 @@ def candidates(
 ) -> list[SourceCandidate]:
     if product.package_type == PackageType.HELM_CHART:
         return _charts(product, artifacthub)
+    if product.package_type == PackageType.IMAGE:
+        return []  # D-65: an image's contents carry the evidence, never the image itself
     return [
         *_endoflife(product, endoflife),
         *_anitya(product, anitya),

@@ -24,6 +24,7 @@ export const REFRESH_TONE: Record<CatalogRefresh, StatusTone> = {
   ok: 'success',
   not_refreshed: 'neutral',
   no_sources: 'neutral',
+  from_contents: 'neutral',
 }
 
 

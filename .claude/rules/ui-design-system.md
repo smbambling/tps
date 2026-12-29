@@ -42,7 +42,7 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
 - **Jira import (D-50, Manage):** four panels in task order (Jira setup, Before you export, Export, Upload); every query comes from the backend with a Copy query button; several CSV files, one combined preview. The frontend never builds JQL or dates.
 - **Service page OBOM (D-50):** per instance, the host platform's software then the instance software; host rows never count.
 - **Abbreviations:** a label or header that is one uses `<Abbr>` (full name); each term has a help anchor `/help#term-<id>` (`terms.ts`, every term in GLOSSARY).
-- **Missing data (D-48, Manage):** search, then one panel per gap (Customer-facing Not assessed for services since M35) with its count in the heading, a name link and the fix as an icon action per row; "Nothing missing" when a panel is empty.
+- **Missing data (D-48, Manage):** search, then one panel per gap (Customer-facing Not assessed for services since M35; Base image distro unknown since M46) with its count in the heading, a name link and the fix as an icon action per row; "Nothing missing" when a panel is empty.
 - **States:**
   - Skeleton loading that keeps dimensions.
   - Three distinct empty states: nothing yet + next step; no matches + Clear filters; failed + Retry.
@@ -57,6 +57,8 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
   - Create is short steps: a step bar plus Back / Create now / Next. The last step is the D-4 preview. After saving, the steps become the editor's tabs or sections.
   - Edit is tabs or sections in `?tab=`, with a sticky `SaveBar` (unsaved flag, Discard, Save, More actions), `useUnsavedGuard`, Previous/Next record, and a back link that keeps the list's view state.
   - IDs, overrides and other rarely used fields go under `Advanced`.
+- **Container images (D-65):** an image platform's editor shows Base images (one bordered group per stage: Image, Tag, Role, Stage name, Registry and digest under Advanced, contents with a Distro column and Add content, a warning-tone pin hint when no distro is marked) and Tools in this image; reference rows sit above their nested contents on the platform page and in expanded rows, with a "build stage" tag; Platforms has a Category filter; Missing data has a "Base image distro unknown" panel. Rollups and findings come from the backend.
+- **Operating system flag (D-67):** a catalog checkbox (software only); the Operating system field and Distro column list marked products first in an "Operating systems" group; a mismatch warns in the preview, never blocks.
 - **Helm:**
   - Configure components inside the chart installation.
   - Show discovered candidates apart from existing independent installations.

@@ -25,6 +25,7 @@ import { useTableSettings } from '@/components/table/tableState'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { catalogEditHref, findSourcesHref, productHref } from '@/lib/routes'
+import { PACKAGE_TYPES } from '@/lib/kinds'
 
 // Presentation only: the backend decides the outcome (domain/catalog.py).
 const REFRESH_TEXT = {
@@ -33,6 +34,7 @@ const REFRESH_TEXT = {
   advisory: 'Suggestion',
   not_refreshed: 'Not refreshed yet',
   no_sources: 'No sources',
+  from_contents: 'From its contents',
 } as const
 
 const COLUMNS: ColumnDef[] = [
@@ -66,7 +68,7 @@ function CatalogList() {
   const filters: ActiveFilter[] = []
   if (view.q) filters.push({ key: 'q', label: `Search: ${view.q}`, onRemove: () => setView({ q: '' }) })
   if (view.type)
-    filters.push({ key: 'type', label: `Type: ${label('PackageType', view.type)}`, onRemove: () => setView({ type: '' }) })
+    filters.push({ key: 'type', label: view.type === 'os' ? 'Operating system' : `Type: ${label('PackageType', view.type)}`, onRemove: () => setView({ type: '' }) })
   if (view.refresh)
     filters.push({
       key: 'refresh',
@@ -92,7 +94,7 @@ function CatalogList() {
           onChange={(v) => setView({ q: v })}
           className="w-72"
         />
-        {(['software', 'helm-chart'] as const).map((t) => (
+        {PACKAGE_TYPES.map((t) => (
           <FilterChip
             key={t}
             active={view.type === t}
@@ -102,6 +104,14 @@ function CatalogList() {
             {label('PackageType', t)}
           </FilterChip>
         ))}
+        {/* D-67: a software flag, filtered with the types (one at a time). */}
+        <FilterChip
+          active={view.type === 'os'}
+          count={summary.data ? typeCounts.filter((e) => e.operating_system).length : undefined}
+          onClick={() => setView({ type: view.type === 'os' ? '' : 'os' })}
+        >
+          Operating system
+        </FilterChip>
         <span aria-hidden className="h-5 w-px bg-border-strong" />
         {REFRESH_FILTERS.map((f) => (
           <FilterChip
@@ -214,7 +224,13 @@ function CatalogTable({
             </TableCell>
             {show('type') && <TableCell className="text-text-muted">{label('PackageType', e.package_type)}</TableCell>}
             {show('lifecycle') && (
-              <TableCell>{e.lifecycle_source ? <Truncate className="max-w-full">{e.lifecycle_source}</Truncate> : <Muted>Not tracked</Muted>}</TableCell>
+              <TableCell>
+                {e.lifecycle_source ? (
+                  <Truncate className="max-w-full">{e.lifecycle_source}</Truncate>
+                ) : (
+                  <Muted>{e.refresh === 'from_contents' ? 'Its contents' : 'Not tracked'}</Muted>
+                )}
+              </TableCell>
             )}
             {show('release') && (
               <TableCell>
@@ -225,7 +241,7 @@ function CatalogTable({
                     Find sources
                   </Link>
                 ) : (
-                  <Muted>Not tracked</Muted>
+                  <Muted>{e.refresh === 'from_contents' ? 'Its contents' : 'Not tracked'}</Muted>
                 )}
               </TableCell>
             )}

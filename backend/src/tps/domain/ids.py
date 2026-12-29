@@ -14,6 +14,7 @@ CATEGORY_SUFFIX: dict[PlatformCategory, str | None] = {
     PlatformCategory.CLUSTER: "cluster",
     PlatformCategory.MANAGED: "managed",
     PlatformCategory.APPLIANCE: "appliance",
+    PlatformCategory.IMAGE: "image",
     PlatformCategory.OTHER: None,
 }
 

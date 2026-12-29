@@ -183,6 +183,8 @@ def problems(product: SoftwareProductDraft) -> tuple[list[str], list[str]]:
             refs[kind] = parse(text, kind)
         except InvalidSource as exc:
             blocking.append(f"{kind.capitalize()} source: {exc}")
+    if product.package_type == PackageType.IMAGE and not (product.image_repository or "").strip():
+        blocking.append("A container image needs its repository, such as docker.io/library/python.")
     lines = [e.version_line.strip() for e in product.manual_lifecycle]
     if len(set(lines)) != len(lines):
         blocking.append("Manual lifecycle entries repeat a version line.")
@@ -224,6 +226,10 @@ FIELD_LABELS = {
     "chart_repo_url": "Chart repository URL",
     "chart_name": "Chart name",
     "candidate_product_ids": "Products this chart usually installs",
+    "release_source": "Releases source",
+    "image_repository": "Image repository",
+    "orchestration": "Orchestration",
+    "operating_system": "Operating system",
 }
 
 
@@ -233,12 +239,28 @@ def normalize(product: SoftwareProductDraft) -> tuple[SoftwareProductDraft, list
     lc = configured(product, "lifecycle")
     rel = configured(product, "release")
     chart = product.package_type == PackageType.HELM_CHART
+    image = product.package_type == PackageType.IMAGE
     drop: dict[str, object] = {}
+    if image:
+        # D-65: a base image has no lifecycle of its own; its contents carry the evidence.
+        for name in ("lifecycle_source", "release_source"):
+            if getattr(product, name):
+                drop[name] = None
+        lc = rel = None
+    elif product.image_repository:
+        drop["image_repository"] = None
     if chart:
         if product.lifecycle_source:
             drop["lifecycle_source"] = None
             lc = None
-    elif product.chart_repo_url or product.chart_name or product.candidate_product_ids:
+    if product.package_type != PackageType.SOFTWARE:
+        # D-53, D-67: Orchestration and Operating system describe software only.
+        for name in ("orchestration", "operating_system"):
+            if getattr(product, name):
+                drop[name] = False
+    if not chart and (
+        product.chart_repo_url or product.chart_name or product.candidate_product_ids
+    ):
         drop |= {"chart_repo_url": None, "chart_name": None, "candidate_product_ids": []}
     if product.extended_support_purchased and not (lc and lc.provider == P.ENDOFLIFE):
         drop["extended_support_purchased"] = False

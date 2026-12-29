@@ -116,7 +116,7 @@ export function HelmDiscoveryDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const software = (products.data ?? []).filter((p) => p.package_type !== 'helm-chart')
+  const software = (products.data ?? []).filter((p) => p.package_type === 'software')
   const name = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
   // Where Discover downloads the chart: the installation's override, else the catalog's repository.
   const repo =

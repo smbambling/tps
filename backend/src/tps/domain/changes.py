@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, assert_never, cast
 
-from tps.domain import environments, helm, policy, sources
+from tps.domain import environments, helm, images, policy, sources
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
     ChangePreview,
@@ -84,6 +84,10 @@ class ChangeContext:
     )
     # product_id -> display name (messages that name products)
     product_names: Mapping[str, str] = field(default_factory=dict[str, str])
+    # D-65: container image products (base images only)
+    image_products: frozenset[str] = frozenset()
+    # D-67: products marked Operating system in the catalog
+    os_products: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -657,6 +661,92 @@ def _manual_component_impacts(
     return out
 
 
+def _image_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
+    """D-65: base images on image platforms; a container image is never software."""
+    if isinstance(draft, PlatformDraft):
+        out = [_blocking(c, m, ids) for c, m, ids in images.problems(draft, ctx.image_products)]
+        unknown = images.distro_unknown(draft.installations)
+        if unknown:
+            out.append(
+                ImpactWarning(
+                    code="base_image_distro_unknown",
+                    severity="info",
+                    message="Missing data lists a base image with no content marked as its "
+                    f"distro. {images.PIN_HINT}",
+                    affected_ids=unknown,
+                )
+            )
+        return out
+    if isinstance(draft, ServiceDraft):
+        bad = [
+            i.installation_id
+            for i in _all_installations(draft)
+            if i.product_id in ctx.image_products
+            or any(d.product_id in ctx.image_products for d in i.runtime_dependencies)
+            or i.base_image is not None
+            or i.owner_image_installation_id is not None
+        ]
+        if bad:
+            return [
+                _blocking(
+                    "image_as_software",
+                    "Container images belong to image platforms, never to a service.",
+                    bad,
+                )
+            ]
+    return []
+
+
+def _os_impacts(draft: Draft, current: Draft | None, ctx: ChangeContext) -> list[ImpactWarning]:
+    """D-67: on a platform, an OS layer or distro whose product is not marked Operating
+    system, or an Operating system product recorded as another layer. A warning to confirm,
+    never a block, and only for entries the edit adds or changes."""
+    if not isinstance(draft, PlatformDraft):
+        return []
+    stored = (
+        {(i.installation_id, i.product_id, i.is_os_layer) for i in current.installations}
+        if isinstance(current, PlatformDraft)
+        else set[tuple[str, str, bool]]()
+    )
+    changed = [
+        i
+        for i in draft.installations
+        if i.base_image is None
+        and i.product_id
+        and (i.installation_id, i.product_id, i.is_os_layer) not in stored
+    ]
+    not_os = [i for i in changed if i.is_os_layer and i.product_id not in ctx.os_products]
+    os_as_layer = [i for i in changed if not i.is_os_layer and i.product_id in ctx.os_products]
+
+    def names(items: list[SoftwareInstallation]) -> str:
+        return ", ".join(
+            dict.fromkeys(ctx.product_names.get(i.product_id, i.product_id) for i in items)
+        )
+
+    out: list[ImpactWarning] = []
+    if not_os:
+        out.append(
+            ImpactWarning(
+                code="os_layer_not_os",
+                severity="warning",
+                message=f"{names(not_os)} is recorded as the operating system or distro but is "
+                "not marked Operating system in the catalog.",
+                affected_ids=[i.installation_id for i in not_os],
+            )
+        )
+    if os_as_layer:
+        out.append(
+            ImpactWarning(
+                code="os_as_layer",
+                severity="warning",
+                message=f"{names(os_as_layer)} is an operating system recorded as another layer; "
+                "set it as the Operating system or a base image's distro instead.",
+                affected_ids=[i.installation_id for i in os_as_layer],
+            )
+        )
+    return out
+
+
 def _advisory_impacts(draft: Draft) -> list[ImpactWarning]:
     incomplete: list[str] = []
     for inst in _all_installations(draft):
@@ -852,6 +942,8 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         if isinstance(current, ServiceDraft) and isinstance(proposed, ServiceDraft):
             # The proposal, not the effective draft: a fork renames its charts.
             impacts.extend(_manual_component_impacts(current, proposed, ctx))
+    impacts.extend(_image_impacts(effective, ctx))
+    impacts.extend(_os_impacts(effective, current, ctx))
     impacts.extend(_advisory_impacts(effective))
     if isinstance(effective, SoftwareProductDraft):
         impacts.extend(_source_impacts(effective))

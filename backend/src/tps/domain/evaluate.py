@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from tps.domain import chart_upgrade, currency, helm, jira, lifecycle, policy
+from tps.domain import chart_upgrade, currency, helm, images, jira, lifecycle, policy
 from tps.schemas.common import (
     CurrencyBand,
     EvidenceValidity,
@@ -495,7 +495,30 @@ def _team_name(team_id: str, teams: Mapping[str, str]) -> str:
 
 
 def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> EvaluatedPlatform:
-    installations = ctx.installations(p.installations)
+    """D-65: a base image's contents come first, under their reference (final stage first),
+    then the tools; the reference rows go to `base_images`, never into `installations`."""
+    refs = images.references(p.installations)
+    installations: list[EvaluatedInstallation] = []
+    for ref in refs:
+        role = ref.base_image.role if ref.base_image else None
+        installations.extend(
+            e.model_copy(update={"image_installation_id": ref.installation_id, "image_role": role})
+            for e in ctx.installations(images.contents(p.installations, ref.installation_id))
+        )
+    ref_ids = {r.installation_id for r in refs}
+    installations.extend(
+        ctx.installations(
+            i
+            for i in p.installations
+            if i.base_image is None and i.owner_image_installation_id not in ref_ids
+        )
+    )
+    base_images = images.evaluated_base_images(
+        refs,
+        installations,
+        names=ctx.names,
+        repositories={pid: prod.image_repository for pid, prod in ctx.by_id.items()},
+    )
     return EvaluatedPlatform(
         platform_id=p.platform_id,
         display_name=p.display_name,
@@ -506,6 +529,7 @@ def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> Evalu
         team_name=_team_name(p.team_id, teams),
         jira_component=p.jira_component,
         installations=installations,
+        base_images=base_images,
         assessment=p.assessment,
         **summarize_risk(installations, name=p.display_name),
     )
@@ -699,6 +723,7 @@ def build_snapshot(
                 has_source=bool(p.lifecycle_source or p.release_source),
                 newest_line_policy_url=p.newest_line_policy_url if p.newest_line_only else None,
                 orchestration=p.orchestration,
+                operating_system=p.operating_system,
                 **_chart_facts(ctx.evidence.releases.get(p.product_id, ())),
             )
             for p in products
