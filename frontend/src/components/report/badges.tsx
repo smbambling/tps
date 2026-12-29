@@ -5,8 +5,10 @@ import { toast } from 'sonner'
 
 import { useLabels } from '@/api/queries'
 import type {
+  EvaluatedBaseImage,
   EvaluatedInstallation,
   Finding,
+  ImageUpdate,
   LifecycleStatus,
   ReleaseLineActivity,
   ReportRollup,
@@ -16,6 +18,7 @@ import type {
 } from '@/api/types'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { displayVersion, findingWhere, shortVersion } from '@/lib/format'
+import { imageName } from '@/lib/installations'
 import { findSourcesHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -151,9 +154,14 @@ export function ReleaseLineMark({ activity }: { activity: ReleaseLineActivity })
 
 /** One update as a line, worded as the Version column (D-39): "IRRd 4.2.7 → 4.2.9 (4.5.6)",
  * with the chart for chart-owned software (D-34): "Prometheus 3.17.0 → 3.18.0 (3.19.0) with chart 96.10.0". */
-function updateLine(x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release'>): string {
+function updateLine(
+  x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release' | 'unconfirmed'>,
+): string {
   const chart = x.update_basis === 'chart'
-  return `${x.product_display_name} ${x.recorded_version ? displayVersion(x.recorded_version) : ''} → ${shortVersion(x.update_to)}${
+  const from = `${x.product_display_name} ${x.recorded_version ? displayVersion(x.recorded_version) : ''}`
+  // D-72: an image whose tags weren't checked while its contents have newer versions.
+  if (x.unconfirmed || !x.update_to) return `${from}: newer contents, tags not checked`
+  return `${from} → ${shortVersion(x.update_to)}${
     x.newer_line_release ? ` (${shortVersion(x.newer_line_release)})` : ''
   }${chart ? ` with chart ${x.chart_version}` : ''}`
 }
@@ -166,7 +174,10 @@ export function UpdatesCount({
   compact = false,
 }: {
   count: number
-  items: Pick<UpdateItem, 'installation_id' | 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release'>[]
+  items: Pick<
+    UpdateItem,
+    'installation_id' | 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release' | 'unconfirmed'
+  >[]
   name: string
   /** Just the number (compact cells). */
   compact?: boolean
@@ -261,9 +272,12 @@ export function RunwayCell({
 export function VersionCell({
   inst,
   copy = false,
+  image,
 }: {
   /** D-49: a copy button for the target version (record pages and expanded rows only). */
   copy?: boolean
+  /** D-72: a content's image, for "Upgrade the image" (its newer tag and tags page). */
+  image?: Pick<EvaluatedBaseImage, 'update_to' | 'tags_url' | 'reference' | 'tag'>
   inst: Pick<EvaluatedInstallation, 'recorded_version' | 'update_to' | 'version_complete'> &
     Partial<
       Pick<
@@ -283,13 +297,19 @@ export function VersionCell({
         | 'releases_url'
         | 'update_to_url'
         | 'product_id'
+        | 'kind'
+        | 'image_update'
+        | 'tags_not_checked'
       >
     >
 }) {
   const { label } = useLabels()
+  if (inst.image_update) return <ImageUpdateCell inst={inst} update={inst.image_update} image={image} />
   const stale = inst.evidence_validity === 'stale-chart-context'
   const { update_to, latest_in_line, newest_stable, release_line, newer_line_release } = inst
   const chart = inst.update_basis === 'chart'
+  // D-72: a base image's tag compares with its registry's tags, not with releases.
+  const tags = inst.kind === 'base_image'
   const noChart = chart && inst.currency_band === 'gray' && !stale
   const extraLabel = newer_line_release
     ? `${chart ? 'Newest upstream release' : 'Newer line'}: ${shortVersion(newer_line_release)}, information only`
@@ -311,7 +331,9 @@ export function VersionCell({
       : null,
     noChart && inst.releases_url ? `Check releases by hand: ${inst.releases_url}` : null,
     noChart && !inst.releases_url ? 'No releases page known: Find sources in the catalog.' : null,
-    inst.release_provider ? `${chart ? 'Compared with' : 'Releases'}: ${inst.release_provider}` : null,
+    inst.release_provider && !tags
+      ? `${chart ? 'Compared with' : 'Releases'}: ${inst.release_provider}`
+      : null,
   ]
     .filter(Boolean)
     .join('\n')
@@ -328,11 +350,23 @@ export function VersionCell({
       <VersionHover
         title={title}
         label={`${inst.recorded_version ? displayVersion(inst.recorded_version) : 'Not recorded'}${update_to ? `, ${arrowLabel}` : ''}`}
-        link={url ? { href: url, text: `Open the ${arrowTo} release page` } : null}
+        link={
+          url
+            ? { href: url, text: tags ? `Open the ${inst.release_provider ?? 'registry'} tags page` : `Open the ${arrowTo} release page` }
+            : null
+        }
       >
         <span className="min-w-[8ch] group-data-[fit-tight]/table:min-w-0">
           {inst.recorded_version ? (
-            displayVersion(inst.recorded_version)
+            tags && update_to ? (
+              <Target
+                text={displayVersion(inst.recorded_version)}
+                shared={sharedSuffix(arrowTo, displayVersion(inst.recorded_version))}
+                step="icons"
+              />
+            ) : (
+              displayVersion(inst.recorded_version)
+            )
           ) : (
             <span className="font-sans text-text-muted">Not recorded</span>
           )}
@@ -345,13 +379,13 @@ export function VersionCell({
                 target="_blank"
                 rel="noreferrer"
                 className="text-primary hover:underline"
-                aria-label={`${arrowLabel}, release page (opens in a new tab)`}
+                aria-label={`${arrowLabel}, ${tags ? 'tags page' : 'release page'} (opens in a new tab)`}
               >
-                → {arrowTo}
+                → <Target text={arrowTo} shared={tags ? sharedSuffix(inst.recorded_version, arrowTo) : ''} />
               </a>
             ) : (
               <span className="text-primary" aria-label={arrowLabel}>
-                → {arrowTo}
+                → <Target text={arrowTo} shared={tags ? sharedSuffix(inst.recorded_version, arrowTo) : ''} />
               </span>
             ))}
         </span>
@@ -384,6 +418,7 @@ export function VersionCell({
         ) : (
           <span className={noChartChip}>No chart comparison</span>
         ))}
+      {inst.tags_not_checked && <TagsNotChecked reason={inst.tags_not_checked} />}
       {stale && (
         <StatusBadge
           tone="neutral"
@@ -398,6 +433,106 @@ export function VersionCell({
         </span>
       )}
     </span>
+  )
+}
+
+/** An image tag's suffix that the newer tag shares (`-bullseye` in 14.3-bullseye → 14.18-bullseye). */
+function sharedSuffix(from: string | null | undefined, to: string): string {
+  const i = to.indexOf('-')
+  if (i < 0 || !from) return ''
+  const suffix = to.slice(i)
+  return from.endsWith(suffix) ? suffix : ''
+}
+
+/** An image tag with its shared suffix (`-bullseye`), which hides as the table shrinks to fit
+ * (DESIGN §4): the newer tag's at step 2, the installed tag's at step 3. The full tags stay in
+ * the hover, the accessible name and Copy. */
+function Target({ text, shared, step = 'tight' }: { text: string; shared: string; step?: 'tight' | 'icons' }) {
+  if (!shared) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, text.length - shared.length)}
+      <span className={step === 'tight' ? 'group-data-[fit-tight]/table:hidden' : 'group-data-[fit-icons]/table:hidden'}>
+        {shared}
+      </span>
+    </>
+  )
+}
+
+const IMAGE_UPDATE: Record<ImageUpdate, Tip> = {
+  upgrade_image: TOOLTIPS.upgradeImage,
+  no_newer_tag: TOOLTIPS.noNewerTag,
+  tags_not_checked: TOOLTIPS.checkTheImage,
+}
+
+/** D-72: a content's newer version comes with its image, so its cell shows the version alone
+ * (user, 2026-12-29: no indicator beside it; the image row carries the upgrade). The hover
+ * keeps the newer upstream version and what the image's tags show; no arrow or copy button. */
+function ImageUpdateCell({
+  inst,
+  update,
+  image,
+}: {
+  inst: Pick<EvaluatedInstallation, 'recorded_version' | 'update_to'>
+  update: ImageUpdate
+  image?: Pick<EvaluatedBaseImage, 'update_to' | 'tags_url' | 'reference' | 'tag'>
+}) {
+  const tip = IMAGE_UPDATE[update]
+  const newer = inst.update_to ? shortVersion(inst.update_to) : null
+  const target = update === 'upgrade_image' && image?.update_to ? shortVersion(image.update_to) : null
+  const title = [
+    newer ? `Newer upstream: ${newer}` : null,
+    tip.text,
+    target && image ? `Upgrade ${imageName(image)} to ${target}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const version = inst.recorded_version ? displayVersion(inst.recorded_version) : 'Not recorded'
+  const url = target ? (image?.tags_url ?? null) : null
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs">
+      <VersionHover title={title} label={version} link={url ? { href: url, text: `Open the ${target} tag` } : null}>
+        <span className="min-w-[8ch] group-data-[fit-tight]/table:min-w-0">{version}</span>
+      </VersionHover>
+    </span>
+  )
+}
+
+/** D-72: the registry's tags couldn't be compared; the hover names the registry and why. */
+function TagsNotChecked({ reason }: { reason: string }) {
+  const text = `Tags not checked: ${reason}. ${TOOLTIPS.tagsNotChecked.text}`
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span tabIndex={0} />}
+        className="inline-flex h-5 cursor-help items-center rounded-sm border px-1.5 font-sans text-text-muted"
+        aria-label={text}
+      >
+        Tags not checked
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm">
+        <TipBody text={text} help={TOOLTIPS.tagsNotChecked.help} />
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** D-72: the tag was republished since its digest was recorded (a note, never an update). */
+export function RebuiltTag() {
+  const tip = TOOLTIPS.rebuiltTag
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span tabIndex={0} />}
+        className="inline-flex h-5 cursor-help items-center rounded-sm border px-1.5 font-sans text-xs text-text-muted"
+        aria-label={tip.text}
+      >
+        Rebuilt
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm">
+        <TipBody text={tip.text} help={tip.help} />
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

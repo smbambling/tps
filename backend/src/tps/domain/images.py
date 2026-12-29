@@ -12,19 +12,25 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Literal
 
-from tps.domain import policy
+from tps.domain import currency, policy
 from tps.schemas.common import (
     BaseImageRole,
     CurrencyBand,
     EvidenceValidity,
+    ImageUpdate,
     PlatformCategory,
     SupportEndsBand,
 )
+from tps.schemas.evidence import ImageTagsEvidence
 from tps.schemas.inventory import PlatformDraft, SoftwareInstallation
-from tps.schemas.snapshot import EvaluatedBaseImage, EvaluatedInstallation, EvaluatedPlatform
+from tps.schemas.snapshot import (
+    EvaluatedBaseImage,
+    EvaluatedInstallation,
+    EvaluatedPlatform,
+    UpdateItem,
+)
 
 ROLLUP_NOTE = "From the products inside it: the earliest support end among them"
-TAG_NOTE = "A base image's tag; the products inside it are compared with their releases"
 PIN_HINT = "Pin the distro, such as -slim-bookworm, and add it as content marked as the distro."
 
 
@@ -249,9 +255,11 @@ def evaluated_base_images(
     *,
     names: Mapping[str, str],
     repositories: Mapping[str, str | None],
+    image_tags: Mapping[str, ImageTagsEvidence] | None = None,
 ) -> list[EvaluatedBaseImage]:
     """One row per reference: its support end is the earliest of its contents' (the
-    contents' worst band and that band's date, as a platform rollup), never a finding."""
+    contents' worst band and that band's date, as a platform rollup), never a finding. Its
+    version currency is its tag's, from the registry's tags (D-72)."""
     out: list[EvaluatedBaseImage] = []
     for ref in refs:
         assert ref.base_image is not None
@@ -264,6 +272,13 @@ def evaluated_base_images(
         distro = next((e for e in inside if e.is_os_layer), None)
         repo = repositories.get(ref.product_id)
         b = ref.base_image
+        cur = currency.image_currency(
+            tag=b.tag,
+            recorded_digest=b.digest,
+            repository=repo,
+            evidence=(image_tags or {}).get(ref.product_id),
+            contents_have_update=any(e.currency_band == CurrencyBand.AMBER for e in inside),
+        )
         out.append(
             EvaluatedBaseImage(
                 installation_id=ref.installation_id,
@@ -283,15 +298,66 @@ def evaluated_base_images(
                 lifecycle_status=policy.most_urgent_lifecycle(e.lifecycle_status for e in inside),
                 support_ends_band=band,
                 support_end_date=end,
+                currency_band=cur.band,
+                tag_provider=cur.provider,
+                tags_url=cur.tags_url,
+                update_to=cur.update_to.name if cur.update_to else None,
+                update_to_pushed_on=cur.update_to.pushed_on if cur.update_to else None,
+                newer_line_tag=cur.newer_line.name if cur.newer_line else None,
+                newer_line_pushed_on=cur.newer_line.pushed_on if cur.newer_line else None,
+                tags_not_checked=cur.tags_not_checked,
+                update_unconfirmed=cur.update_unconfirmed,
+                rebuilt=cur.rebuilt,
+                currency_note=cur.note,
             )
         )
     return out
 
 
+def mark_contents(
+    installations: Sequence[EvaluatedInstallation], base_images: Sequence[EvaluatedBaseImage]
+) -> list[EvaluatedInstallation]:
+    """D-72: a content's newer version comes with its image: it keeps the fact and says
+    what the image's tags show, and it counts through the image, never on its own."""
+    by_ref = {b.installation_id: b for b in base_images}
+    out: list[EvaluatedInstallation] = []
+    for e in installations:
+        b = by_ref.get(e.image_installation_id or "")
+        if b is not None and e.currency_band == CurrencyBand.AMBER:
+            e = e.model_copy(update={"image_update": content_update(b)})
+        out.append(e)
+    return out
+
+
+def content_update(b: EvaluatedBaseImage) -> ImageUpdate:
+    if b.tags_not_checked is not None:
+        return ImageUpdate.TAGS_NOT_CHECKED
+    if b.currency_band == CurrencyBand.AMBER:
+        return ImageUpdate.UPGRADE_IMAGE
+    return ImageUpdate.NO_NEWER_TAG
+
+
+def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
+    """The image's entry in a rollup's updates list: its newer tag, or (tags not checked
+    while a content has a newer version) one unconfirmed entry."""
+    if b.currency_band != CurrencyBand.AMBER and not b.update_unconfirmed:
+        return None
+    return UpdateItem(
+        installation_id=b.installation_id,
+        # The image as its row names it (`postgres`), not the catalog product's name.
+        product_display_name=b.reference.rsplit(":", 1)[0],
+        recorded_version=b.tag,
+        update_to=b.update_to if b.currency_band == CurrencyBand.AMBER else None,
+        newer_line_release=b.newer_line_tag,
+        unconfirmed=b.currency_band != CurrencyBand.AMBER,
+    )
+
+
 def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
     """A base image use as a Software page row (D-66 note): the tag as its version, its
-    contents' rollup as its status, no currency of its own. Only `report.software_rows` and
-    the Platforms Software filter use it; it is never a finding and never in a count."""
+    contents' rollup as its status, and (D-72) its tag's currency. Only `report.software_rows`
+    and the Platforms Software filter use it; it is never a finding, and only its update
+    counts (its contents' support bands count instead of its own)."""
     return EvaluatedInstallation(
         installation_id=b.installation_id,
         kind="base_image",
@@ -309,14 +375,19 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
         support_ends_band=b.support_ends_band,
         support_end_date=b.support_end_date,
         support_end_rule=None,
-        currency_band=CurrencyBand.GRAY,
-        update_to_url=None,
-        currency_note=TAG_NOTE,
+        currency_band=b.currency_band,
+        release_provider=b.tag_provider,
+        update_to=b.update_to,
+        update_to_url=b.tags_url if b.update_to else None,
+        newer_line_release=b.newer_line_tag,
+        currency_note=b.currency_note,
+        update_unconfirmed=b.update_unconfirmed,
+        tags_not_checked=b.tags_not_checked,
         sort_key=policy.installation_sort_key(
             lifecycle_status=b.lifecycle_status,
             is_os_layer=False,
             support_end_date=b.support_end_date,
-            currency_band=CurrencyBand.GRAY,
+            currency_band=b.currency_band,
             name=b.reference,
         ),
     )

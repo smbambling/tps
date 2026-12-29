@@ -34,7 +34,7 @@ export function InstallationRows({
             {columns.map((c) =>
               c === 'version' ? (
                 <TableCell key={c}>
-                  <ImageTagCell image={e.ref} />
+                  <ImageTagCell image={e.ref} copy />
                 </TableCell>
               ) : c === 'lifecycle' ? (
                 <TableCell key={c}>
@@ -50,14 +50,30 @@ export function InstallationRows({
             )}
           </TableRow>
         ) : (
-          <Row key={`${e.inst.parent_installation_id ?? ''}/${e.inst.installation_id}`} inst={e.inst} pad={indent + e.depth} columns={columns} />
+          <Row
+            key={`${e.inst.parent_installation_id ?? ''}/${e.inst.installation_id}`}
+            inst={e.inst}
+            image={baseImages?.find((b) => b.installation_id === e.inst.image_installation_id)}
+            pad={indent + e.depth}
+            columns={columns}
+          />
         ),
       )}
     </>
   )
 }
 
-function Row({ inst, pad, columns }: { inst: EvaluatedInstallation; pad: number; columns: InstallationColumn[] }) {
+function Row({
+  inst,
+  image,
+  pad,
+  columns,
+}: {
+  inst: EvaluatedInstallation
+  image?: EvaluatedBaseImage
+  pad: number
+  columns: InstallationColumn[]
+}) {
   return (
         <TableRow className="bg-surface-muted">
           <TableCell />
@@ -72,7 +88,7 @@ function Row({ inst, pad, columns }: { inst: EvaluatedInstallation; pad: number;
           {columns.map((c) =>
             c === 'version' ? (
               <TableCell key={c}>
-                <VersionCell inst={inst} copy />
+                <VersionCell inst={inst} image={image} copy />
               </TableCell>
             ) : c === 'lifecycle' ? (
               <TableCell key={c}>

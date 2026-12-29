@@ -1,0 +1,78 @@
+{
+  "page": 1,
+  "has_additional": false,
+  "tags": [
+    {
+      "name": "main-distroless",
+      "reversion": false,
+      "start_ts": 1798550840,
+      "manifest_digest": "sha256:bf94c16fabada562bcdf8158e3bd629c3363c3cffbbbf7b43c7b29b09fec6172",
+      "is_manifest_list": true,
+      "size": null,
+      "last_modified": "Tue, 29 Dec 2026 13:27:20 -0000",
+      "is_sparse": false,
+      "child_manifest_count": 12,
+      "present_child_count": 12
+    },
+    {
+      "name": "v3-distroless",
+      "reversion": false,
+      "start_ts": 1796980228,
+      "manifest_digest": "sha256:733d21052814f68f8d65a336342f7f6e946a9c0575cf5a61da8a5f81dec9dba7",
+      "is_manifest_list": true,
+      "size": null,
+      "last_modified": "Fri, 11 Dec 2026 09:10:28 -0000",
+      "is_sparse": false,
+      "child_manifest_count": 12,
+      "present_child_count": 12
+    },
+    {
+      "name": "latest-distroless",
+      "reversion": false,
+      "start_ts": 1796980224,
+      "manifest_digest": "sha256:733d21052814f68f8d65a336342f7f6e946a9c0575cf5a61da8a5f81dec9dba7",
+      "is_manifest_list": true,
+      "size": null,
+      "last_modified": "Fri, 11 Dec 2026 09:10:24 -0000",
+      "is_sparse": false,
+      "child_manifest_count": 12,
+      "present_child_count": 12
+    },
+    {
+      "name": "v3.17.0-distroless",
+      "reversion": false,
+      "start_ts": 1796980153,
+      "manifest_digest": "sha256:733d21052814f68f8d65a336342f7f6e946a9c0575cf5a61da8a5f81dec9dba7",
+      "is_manifest_list": true,
+      "size": null,
+      "last_modified": "Fri, 11 Dec 2026 09:09:13 -0000",
+      "is_sparse": false,
+      "child_manifest_count": 12,
+      "present_child_count": 12
+    },
+    {
+      "name": "v3.13.7-distroless",
+      "reversion": false,
+      "start_ts": 1796837315,
+      "manifest_digest": "sha256:d95d00462a1a1d1a0784801d2062b1a71e1f77101396f8490e70ff954904a738",
+      "is_manifest_list": true,
+      "size": null,
+      "last_modified": "Wed, 09 Dec 2026 17:28:35 -0000",
+      "is_sparse": false,
+      "child_manifest_count": 12,
+      "present_child_count": 12
+    },
+    {
+      "name": "v3.17.0-rc.1-distroless",
+      "reversion": false,
+      "start_ts": 1796743085,
+      "manifest_digest": "sha256:0a297eb7e571d5f580bc08729a068ba57c8e36870da578461b74f1950d488a15",
+      "is_manifest_list": true,
+      "size": null,
+      "last_modified": "Tue, 08 Dec 2026 15:18:05 -0000",
+      "is_sparse": false,
+      "child_manifest_count": 12,
+      "present_child_count": 12
+    }
+  ]
+}

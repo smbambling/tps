@@ -17,6 +17,8 @@ NOW = datetime(2026, 6, 1, 12, tzinfo=UTC)
 
 _AH = "https://artifacthub.io/api/v1/packages"
 _ANITYA = "https://release-monitoring.org/api/v2"
+_HUB = "https://hub.docker.com/v2/namespaces/library/repositories/postgres/tags"
+_QUAY = "https://quay.io/api/v1/repository/prometheus/prometheus/tag/?onlyActiveTags=true&limit=100"
 ROUTES: dict[str, str] = {
     "https://endoflife.date/api/v1/products": "endoflife_products.json",
     "https://endoflife.date/api/v1/products/rhel": "endoflife_rhel.json",
@@ -45,6 +47,11 @@ ROUTES: dict[str, str] = {
     ),
     f"{_ANITYA}/versions/?project_id=22896": "anitya_versions_22896.json",
     f"{_ANITYA}/projects/?name=prometheus&items_per_page=20": "anitya_projects_prometheus.json",
+    f"{_HUB}?name=trixie&page_size=100&page=1": "dockerhub_postgres_trixie_p1.json",
+    f"{_HUB}?name=trixie&page_size=100&page=2": "dockerhub_postgres_trixie_p2.json",
+    f"{_HUB}/15.20-trixie": "dockerhub_postgres_15.20-trixie.json",
+    f"{_QUAY}&page=1&filter_tag_name=like%3A-distroless": "quay_prometheus_distroless.json",
+    f"{_QUAY}&specificTag=v3.0.0": "quay_prometheus_v3.0.0.json",
 }
 
 

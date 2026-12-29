@@ -369,3 +369,147 @@ def test_find_sources_ranks_and_names_unreachable_providers(monkeypatch):
     got = evidence.find_source_candidates(chart)
     assert got.candidates[0].release_source == f"artifacthub:{KPS_KEY}"
     evidence.clear_product_list_cache()
+
+
+# --- D-72: registry tags for image products ---
+
+_HUB_P1 = (
+    "https://hub.docker.com/v2/namespaces/library/repositories/postgres/tags"
+    "?name=trixie&page_size=100&page=1"
+)
+
+
+@pytest.fixture
+def image_platform(catalog):
+    for pid, name, repo in (
+        ("postgres-image", "postgres", "docker.io/library/postgres"),
+        ("app-image", "app", "ghcr.io/owner/app"),
+    ):
+        catalog(
+            "software_product",
+            pid,
+            {
+                "product_id": pid,
+                "display_name": name,
+                "purpose": "image",
+                "package_type": "image",
+                "image_repository": repo,
+            },
+        )
+    catalog(
+        "software_product",
+        "debian",
+        {"product_id": "debian", "display_name": "Debian", "purpose": "os"},
+    )
+    catalog(
+        "platform",
+        "pg-image",
+        {
+            "platform_id": "pg-image",
+            "display_name": "PG image",
+            "category": "image",
+            "platform_model": "layered",
+            "team_id": "ops",
+            "installations": [
+                {
+                    "installation_id": "pg",
+                    "product_id": "postgres-image",
+                    "recorded_version": None,
+                    "base_image": {"tag": "15.20-trixie", "role": "final", "digest": "sha256:old"},
+                },
+                {
+                    "installation_id": "pg-debian",
+                    "product_id": "debian",
+                    "recorded_version": "13",
+                    "owner_image_installation_id": "pg",
+                    "is_os_layer": True,
+                },
+                {
+                    "installation_id": "app",
+                    "product_id": "app-image",
+                    "recorded_version": None,
+                    "base_image": {"tag": "1.0-trixie", "role": "build", "stage_name": "app"},
+                },
+            ],
+        },
+    )
+    return catalog
+
+
+def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_platform, upstream):
+    run = evidence.refresh(db, get_current_user())
+    tags = [r for r in run.results if r.kind == "tags"]
+    # Docker Hub only: ghcr.io is not queried (Tags not checked).
+    assert [(r.source, r.product_ids, r.ok) for r in tags] == [
+        ("dockerhub:library/postgres", ["postgres-image"], True)
+    ]
+    assert _count(db, kind="tags", product_id="postgres-image") == 1
+    plat = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
+    pg, app = sorted(plat.base_images, key=lambda b: b.installation_id != "pg")
+    # 15.20 is the newest -trixie tag in the 15 line; 19.0-trixie is the newest line.
+    assert (pg.currency_band, pg.update_to, pg.newer_line_tag) == ("green", None, "19.0-trixie")
+    assert (
+        pg.tag_provider == "Docker Hub" and pg.tags_url == "https://hub.docker.com/_/postgres/tags"
+    )
+    assert pg.rebuilt  # the recorded digest is not the tag's current one
+    assert app.tags_not_checked == "ghcr.io: TPS can't check its tags yet"
+
+
+def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_platform, upstream):
+    evidence.refresh(db, get_current_user())
+    plat = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
+    assert plat.base_images[0].tags_not_checked is None
+    from tps.services import inventory
+
+    stored = inventory.get_record(db, "platform", "pg-image")
+    items = [i.model_dump(mode="json") for i in stored.installations]
+    items[0]["base_image"]["tag"] = "14.3-bullseye"
+    body = stored.model_dump(mode="json", exclude={"meta"}) | {"installations": items}
+    image_platform("platform", "pg-image", body, base=stored.meta.revision)
+    plat = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
+    pg = next(b for b in plat.base_images if b.installation_id == "pg")
+    assert pg.tags_not_checked == (
+        "Docker Hub: the -bullseye tags weren't fetched yet; run Refresh evidence"
+    )
+
+
+def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(db, image_platform, upstream):
+    evidence.refresh(db, get_current_user())
+    before = _count(db, kind="tags")
+    del upstream[_HUB_P1]  # unrecorded → 404; a 429 is checked below
+    run = evidence.refresh(db, get_current_user())
+    (failed,) = [r for r in run.results if r.kind == "tags"]
+    assert not failed.ok and failed.message == "Docker Hub lists no repository library/postgres"
+    assert _count(db, kind="tags") == before
+    pg = next(p for p in snapshot_builder.load(db).platforms if p.platform_id == "pg-image")
+    assert pg.base_images[0].newer_line_tag == "19.0-trixie"
+
+
+def test_a_429_names_docker_hub(db, image_platform, monkeypatch):
+    def limited(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "hub.docker.com":
+            return httpx.Response(429, headers={"x-ratelimit-reset": "1798553353"})
+        return httpx.Response(404)
+
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(limited))
+    )
+    run = evidence.refresh(db, get_current_user())
+    (failed,) = [r for r in run.results if r.kind == "tags"]
+    assert failed.message.startswith("Docker Hub library/postgres: rate limit reached")
+
+
+def test_image_products_without_tags_in_use_are_not_fetched(db, catalog, upstream):
+    catalog(
+        "software_product",
+        "postgres-image",
+        {
+            "product_id": "postgres-image",
+            "display_name": "postgres",
+            "purpose": "image",
+            "package_type": "image",
+            "image_repository": "docker.io/library/postgres",
+        },
+    )
+    run = evidence.refresh(db, get_current_user())
+    assert not [r for r in run.results if r.kind == "tags"]

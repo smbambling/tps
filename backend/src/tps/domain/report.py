@@ -5,7 +5,7 @@ Completed work, Where to focus, pagination. Summary is `domain/home.py`, Priorit
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
-from tps.domain import focus, images, policy, work_months
+from tps.domain import currency, focus, images, policy, work_months
 from tps.schemas.common import (
     BaseImageRole,
     BusinessCriticality,
@@ -155,11 +155,19 @@ def paginate[T](rows: Sequence[T], page: int, page_size: int) -> tuple[Page, lis
     )
 
 
-def installation_rollup(installations: Iterable[EvaluatedInstallation]) -> ReportRollup:
+def installation_rollup(
+    installations: Iterable[EvaluatedInstallation],
+    base_images: Iterable[EvaluatedInstallation] = (),
+) -> ReportRollup:
+    """`base_images` (as Software rows) add only their updates: their support comes from
+    their contents, and a content's newer version counts through its image (D-72)."""
     items = list(installations)
     return policy.rollup(
         support_bands=(i.support_ends_band for i in items),
-        currency_bands=(i.currency_band for i in items),
+        currency_bands=(
+            CurrencyBand.AMBER if currency.has_update(i) else CurrencyBand.GREEN
+            for i in (*items, *base_images)
+        ),
     )
 
 
@@ -191,12 +199,15 @@ class StatusRecord(NamedTuple):
     name: str
     band: SupportEndsBand
     has_update: bool
+    # D-72: a base image product's row counts only in Updates available (its contents'
+    # support bands count instead of its own).
+    counts_band: bool = True
 
 
 def has_status(rec: StatusRecord, status: SummaryStatus) -> bool:
     if status is SummaryStatus.UPDATE:
         return rec.has_update
-    return rec.band == _BAND_STATUS[status]
+    return rec.counts_band and rec.band == _BAND_STATUS[status]
 
 
 def platform_record(p: EvaluatedPlatform) -> StatusRecord:
@@ -208,12 +219,14 @@ def service_record(s: EvaluatedService) -> StatusRecord:
 
 
 def software_record(r: SoftwareRow) -> StatusRecord:
-    """A product counts by its most-at-risk installation; an update by any installation."""
+    """A product counts by its most-at-risk installation; an update by any installation. A
+    base image product's row counts only its updates (D-72)."""
     return StatusRecord(
         "software",
         r.display_name,
         r.most_at_risk.support_ends_band,
-        any(u.installation.currency_band == CurrencyBand.AMBER for u in r.installations),
+        any(currency.has_update(u.installation) for u in r.installations),
+        counts_band=not is_base_image_row(r),
     )
 
 
@@ -221,8 +234,9 @@ def summary_cards(records: Sequence[StatusRecord]) -> list[SummaryCard]:
     """One card per status (EOL, Ends soon, Updates available, Unknown), in report order.
 
     A record with an update also counts under its band, so cards can overlap; each
-    card's share is of all records.
+    card's share is of all records that count a band (D-72: not base image rows).
     """
+    total = sum(1 for r in records if r.counts_band)
     cards: list[SummaryCard] = []
     for status in (
         SummaryStatus.RED,
@@ -238,7 +252,7 @@ def summary_cards(records: Sequence[StatusRecord]) -> list[SummaryCard]:
             SummaryCard(
                 status=status,
                 count=len(hits),
-                total=len(records),
+                total=total,
                 names=[r.name for r in hits[:SUMMARY_NAMES]],
                 more=max(0, len(hits) - SUMMARY_NAMES),
                 parts=[SummaryPart(kind=k, count=n) for k, n in kinds.items()],
@@ -440,7 +454,10 @@ def platforms_view(
         upgrades=due is not None,
         category=category,
         platform_rollup=owner_rollup(platforms),
-        installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
+        installation_rollup=installation_rollup(
+            (i for p in platforms for i in p.installations),
+            (images.as_installation(b) for p in platforms for b in p.base_images),
+        ),
         focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,
         rows=rows,
@@ -496,7 +513,13 @@ def services_view(
         upgrades=due is not None,
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
-            i for s in services for inst in s.instances for i in inst.installations
+            (i for s in services for inst in s.instances for i in inst.installations),
+            (
+                images.as_installation(b)
+                for s in services
+                for inst in s.instances
+                for b in inst.base_images
+            ),
         ),
         focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,
@@ -512,7 +535,8 @@ def _with_base_images(p: EvaluatedPlatform | EvaluatedInstance) -> list[Evaluate
 
 
 def is_base_image_row(r: SoftwareRow) -> bool:
-    """A container image product's row: shown, never counted (its contents count)."""
+    """A container image product's row: its support never counts (its contents' does);
+    only its newer tag does (D-72)."""
     return r.package_type == PackageType.IMAGE
 
 
@@ -602,14 +626,12 @@ def software_view(
     """`due`: the Upgrades due filter (D-53, `upgrades.is_due`): each product keeps only
     its installations that need upgrade work, and a product with none leaves the list."""
     rows = software_rows(snap, team_id=team_id)
-    # D-66 note: base image rows are listed but never counted, so cards, the status filter
-    # and Upgrades due hold software only; the products inside the images count instead.
-    counted = [r for r in rows if not is_base_image_row(r)]
-    records = [software_record(r) for r in counted]
-    listed = rows if status is None and due is None else counted
+    # D-66 note, amended by D-72: base image rows count only their newer tags (Updates
+    # available, Upgrades due); their contents' support bands count instead of their own.
+    records = [software_record(r) for r in rows]
     shown = [
         r
-        for r in (listed if status is None else filter_status(counted, records, status))
+        for r in (rows if status is None else filter_status(rows, records, status))
         if matches(q, *software_texts(r))
     ]
     if due is not None:
@@ -621,7 +643,8 @@ def software_view(
         status=status,
         upgrades=due is not None,
         installation_rollup=installation_rollup(
-            u.installation for r in counted for u in r.installations
+            (u.installation for r in rows if not is_base_image_row(r) for u in r.installations),
+            (u.installation for r in rows if is_base_image_row(r) for u in r.installations),
         ),
         focus_count=home_focus_count(snap, team_id=team_id),
         page=pg,

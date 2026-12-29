@@ -235,8 +235,28 @@ function BaseImages() {
       </p>
       <p>
         On the Software page each base image, such as python, is a row marked container image, listing the images built
-        on it. Its status comes from the products inside it, so it never counts in the cards or in Upgrades due: those
-        products count instead.
+        on it. Its status comes from the products inside it, so it never counts in the EOL, Ends soon or Unknown cards:
+        those products count instead. Only a newer tag counts for it, in Updates available and Upgrades due.
+      </p>
+      <p>
+        The image is what gets upgraded, so its tag is its version. On Refresh evidence TPS asks Docker Hub or Quay for
+        the tags in each tag line in use; nothing is pulled and no login is used. postgres 15.20-trixie → 15.21-trixie
+        (19.0-trixie) means 15.21-trixie is the newest tag in the 15 line and 19.0-trixie the newest line, information
+        only. The distro never changes: a -trixie tag compares only with -trixie tags. A suffix the tag names, such as
+        -slim, must match; one it doesn't name is ignored, and the plain form is suggested when it exists. A floating
+        tag such as latest or 15 names no version to compare. A newer tag is never a finding: support still comes from
+        the products inside the image.
+      </p>
+      <p>
+        A product inside an image with a newer version, such as Debian 13 with 13.8 out, can't be upgraded apart from
+        the image, so its row shows only its version, with no arrow: the image row carries the upgrade. Its hover gives
+        the newer version and the image's newer tag, if any. It is not counted as an update of its own, so a container
+        counts once. Tags not checked means TPS couldn't compare the tag: a registry it can't query yet, such as
+        ghcr.io, no tags fetched for its line yet, or a floating tag; the hover says which. The image then counts once
+        in Updates available, unconfirmed, when a product inside it has a newer version.
+        Rebuilt means the registry republished the tag since its digest was recorded, usually with distro fixes; it is
+        a note only. A registry that refuses (for example Docker Hub's limit of 180 requests a minute) is listed in the
+        Refresh evidence results, and the last tags fetched are kept.
       </p>
       <p>
         A service can record the container image its instances run, such as postgres:16.4-bookworm, under Container

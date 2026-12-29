@@ -41,6 +41,29 @@ class ReleaseEvidence(StrictModel):
     chart_deprecated: bool = False
 
 
+class ImageTag(StrictModel):
+    """One tag a registry lists for an image repository (D-72): its push date and the
+    digest it points to now. Which tag is newer is decided in `domain/`."""
+
+    name: str
+    pushed_on: date | None = None
+    digest: str | None = None
+
+
+class ImageTagsEvidence(StrictModel):
+    """D-72: the tags last fetched for an image product, for each tag line in use (kept when
+    a later refresh fails). The installed tags are among them, with their current digests."""
+
+    product_id: str
+    provider_name: str  # "Docker Hub", "Quay"
+    tags: list[ImageTag] = Field(default_factory=list[ImageTag])
+    # The name filters queried (`domain/image_tags.query_filter`): a tag line not among
+    # them was not fetched, so its tags are not checked rather than "no newer tag".
+    filters: list[str] = Field(default_factory=list[str])
+    source_url: str | None = None
+    retrieved_at: datetime
+
+
 class ChartImagesEvidence(StrictModel):
     """Images Artifact Hub declares for a chart product's newest stable chart version (D-34).
     Chart-owned components compare with these, not with their upstream releases."""
@@ -55,10 +78,11 @@ class ChartImagesEvidence(StrictModel):
 
 class SourceResult(StrictModel):
     """Outcome of one catalog source during a refresh. A failure keeps prior evidence.
-    Kind `chart` is the newest chart version's declared images (D-34)."""
+    Kind `chart` is the newest chart version's declared images (D-34); `tags` an image
+    product's registry tags (D-72)."""
 
     source: str  # the source reference, e.g. "endoflife:rhel"
-    kind: Literal["lifecycle", "release", "chart"]
+    kind: Literal["lifecycle", "release", "chart", "tags"]
     product_ids: list[str]
     ok: bool
     item_count: int = Field(ge=0, default=0)

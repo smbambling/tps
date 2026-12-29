@@ -10,10 +10,16 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
-from tps.domain import policy, versions
-from tps.schemas.common import EvidenceProvider, LineDecisionStep, ReleaseLineTier, label
-from tps.schemas.evidence import ReleaseEvidence
-from tps.schemas.snapshot import ReleaseLineActivity
+from tps.domain import image_tags, policy, versions
+from tps.schemas.common import (
+    CurrencyBand,
+    EvidenceProvider,
+    LineDecisionStep,
+    ReleaseLineTier,
+    label,
+)
+from tps.schemas.evidence import ImageTag, ImageTagsEvidence, ReleaseEvidence
+from tps.schemas.snapshot import EvaluatedInstallation, ReleaseLineActivity
 
 # D-33: a GitHub source read from its releases feed lists only recent releases.
 FEED_PROVIDER_NAME = "GitHub releases feed"
@@ -413,3 +419,109 @@ def release_line_activity(
         chip=chip,
         note=note,
     )
+
+
+# --- D-72: an image's tag is its version ---
+
+
+@dataclass(frozen=True)
+class ImageCurrency:
+    """A base image row's version currency from its registry's tags. Never a finding,
+    band or lifecycle rule; support still comes from the contents (D-65)."""
+
+    band: CurrencyBand = CurrencyBand.GRAY
+    provider: str | None = None
+    tags_url: str | None = None
+    update_to: ImageTag | None = None
+    newer_line: ImageTag | None = None
+    tags_not_checked: str | None = None  # why, when the tags could not be compared
+    update_unconfirmed: bool = False
+    rebuilt: bool = False
+    note: str | None = None
+
+
+def image_currency(
+    *,
+    tag: str,
+    recorded_digest: str | None,
+    repository: str | None,
+    evidence: ImageTagsEvidence | None,
+    contents_have_update: bool,
+) -> ImageCurrency:
+    """`contents_have_update`: a content of this image has a confirmed newer version. When
+    the tags can't be compared the image then counts once, unconfirmed, so no update is lost
+    and a container still counts once."""
+
+    def unchecked(
+        reason: str, provider: str | None = None, tags_url: str | None = None
+    ) -> ImageCurrency:
+        return ImageCurrency(
+            provider=provider,
+            tags_url=tags_url,
+            tags_not_checked=reason,
+            update_unconfirmed=contents_have_update,
+        )
+
+    up = image_tags.upstream(repository)
+    if up is None:
+        return unchecked("The catalog product names no image repository")
+    if up.registry is None:
+        return unchecked(image_tags.not_supported(up), provider=up.name)
+    if evidence is None:
+        return unchecked(f"{up.name}: no tags fetched yet; run Refresh evidence", provider=up.name)
+    line_filter = image_tags.query_filter(tag)
+    if line_filter not in evidence.filters:
+        what = f"-{line_filter} tags" if line_filter else "tags for this line"
+        return unchecked(
+            f"{up.name}: the {what} weren't fetched yet; run Refresh evidence",
+            evidence.provider_name,
+            evidence.source_url,
+        )
+    cmp = image_tags.compare(tag, evidence.tags)
+    if not cmp.comparable:
+        return unchecked(
+            f"{tag} is a floating tag: it names no version to compare",
+            evidence.provider_name,
+            evidence.source_url,
+        )
+    parsed = image_tags.parse(tag)
+    line = ".".join(str(n) for n in parsed.line)
+    kind = f"-{parsed.distro} tag" if parsed.distro else "tag"
+    where = evidence.provider_name
+
+    def pushed(t: ImageTag | None) -> str | None:
+        if t is None:
+            return None
+        return (
+            f"{t.name} was pushed to {where} on {t.pushed_on.isoformat()}"
+            if t.pushed_on
+            else (f"{t.name} is on {where} (no push date)")
+        )
+
+    lines = [
+        pushed(cmp.update_to)
+        if cmp.update_to
+        else f"No newer {kind} in the {line} line on {where}",
+        pushed(cmp.newer_line),
+    ]
+    return ImageCurrency(
+        band=CurrencyBand.AMBER if cmp.update_to else CurrencyBand.GREEN,
+        provider=evidence.provider_name,
+        tags_url=evidence.source_url,
+        update_to=cmp.update_to,
+        newer_line=cmp.newer_line,
+        rebuilt=image_tags.rebuilt(recorded_digest, cmp.installed),
+        note="\n".join(x for x in lines if x),
+    )
+
+
+def counts_as_update(i: EvaluatedInstallation) -> bool:
+    """A confirmed update that counts on its own: a content's newer version comes with its
+    image and counts through the image instead (D-72)."""
+    return i.currency_band == CurrencyBand.AMBER and i.image_update is None
+
+
+def has_update(i: EvaluatedInstallation) -> bool:
+    """Updates available: a counted update, or (D-72) a base image row whose tags were not
+    checked while a content has a newer version."""
+    return counts_as_update(i) or i.update_unconfirmed

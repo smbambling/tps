@@ -1,15 +1,33 @@
 """Dispatch a catalog source reference to its provider (D-25)."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 
-from tps.domain import currency
+from tps.domain import currency, image_tags
 from tps.domain.sources import KUBERNETES_FALLBACK_KEY, SourceRef
-from tps.providers import anitya, artifacthub, endoflife, github, gitlab, helm, k3s_rke2, rgs
+from tps.providers import (
+    anitya,
+    artifacthub,
+    dockerhub,
+    endoflife,
+    github,
+    gitlab,
+    helm,
+    k3s_rke2,
+    quay,
+    rgs,
+)
 from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.common import label
-from tps.schemas.evidence import ChartImagesEvidence, LifecycleEvidence, ReleaseEvidence
+from tps.schemas.evidence import (
+    ChartImagesEvidence,
+    ImageTag,
+    ImageTagsEvidence,
+    LifecycleEvidence,
+    ReleaseEvidence,
+)
 from tps.schemas.inventory import SoftwareProductDraft
 
 
@@ -89,4 +107,41 @@ async def fetch_chart_images(
                 retrieved_at=now,
             )
         ],
+    )
+
+
+def image_tags_ref(product: SoftwareProductDraft) -> SourceRef | None:
+    """D-72: the registry an image product's tags are fetched from (None: one TPS can't
+    query yet, or no repository). A mirror is never asked: the upstream repository is."""
+    up = image_tags.upstream(product.image_repository)
+    if up is None or up.registry is None:
+        return None
+    return SourceRef(P.DOCKERHUB if up.registry == "dockerhub" else P.QUAY, up.path)
+
+
+async def fetch_image_tags(
+    http: Http, product: SoftwareProductDraft, ref: SourceRef, in_use: Iterable[str], now: datetime
+) -> ImageTagsEvidence:
+    """One name-filtered query per tag line in use, then each installed tag on its own when
+    a line's query didn't list it (its current digest)."""
+    if ref.provider not in (P.DOCKERHUB, P.QUAY) or not ref.key:
+        raise ProviderError(f"{ref} is not an image tag source")
+    mod = dockerhub if ref.provider == P.DOCKERHUB else quay
+    path = ref.key
+    installed = sorted(set(in_use))
+    found: dict[str, ImageTag] = {}
+    filters = sorted({image_tags.query_filter(t) for t in installed})
+    for name_filter in filters:
+        for t in await mod.tags(http, path, name_filter):
+            found.setdefault(t.name, t)
+    for name in installed:
+        if name not in found and (t := await mod.tag(http, path, name)) is not None:
+            found[name] = t
+    return ImageTagsEvidence(
+        product_id=product.product_id,
+        provider_name=label(ref.provider),
+        tags=list(found.values()),
+        filters=filters,
+        source_url=mod.page_url(path),
+        retrieved_at=now,
     )

@@ -8,11 +8,14 @@ release (version currency Amber, D-39). The Software page's filter lists all fou
 per version (`is_due`); the Platforms and Services filter uses the first three per record
 (`is_record_due`, a record's own software only): a newer release alone is not upgrade
 work there. Priorities lists those records in Where to focus (D-56).
+
+D-72: a base image row's newer tag is its update (its contents hold its findings); a
+content's newer version comes with its image and is never an update of its own.
 """
 
 from collections.abc import Iterable
 
-from tps.domain import report
+from tps.domain import currency, report
 from tps.schemas.common import CurrencyBand, FindingCode, ReleaseLineTier, UpgradeBand
 from tps.schemas.snapshot import EvaluatedInstallation
 
@@ -23,6 +26,10 @@ def band(i: EvaluatedInstallation) -> UpgradeBand | None:
     """The installation's Upgrades due band, or None when it needs no upgrade work. Past
     end holds Where to focus's "support ended" and "EOL" findings (an EOL phase with no
     date too), Ends soon its "ends within 6 months"."""
+    if i.kind == "base_image":
+        # D-72: an image's support comes from its contents (they hold the finding); only
+        # its newer tag is its own upgrade work.
+        return UpgradeBand.UPDATE if i.currency_band == CurrencyBand.AMBER and i.update_to else None
     code = report.finding_code(i)
     if code in (FindingCode.SUPPORT_ENDED, FindingCode.EOL):
         return UpgradeBand.PAST_END
@@ -31,7 +38,7 @@ def band(i: EvaluatedInstallation) -> UpgradeBand | None:
     a = i.release_line_activity
     if a is not None and a.tier == ReleaseLineTier.LIKELY_UNSUPPORTED:
         return UpgradeBand.LIKELY_UNSUPPORTED
-    if i.currency_band == CurrencyBand.AMBER and i.update_to:
+    if currency.counts_as_update(i) and i.update_to:  # a content's comes with its image
         return UpgradeBand.UPDATE
     return None
 

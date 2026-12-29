@@ -152,7 +152,7 @@ export function InstallationTable({
                   <BaseImageName image={e.ref} />
                 </TableCell>
                 <TableCell>
-                  <ImageTagCell image={e.ref} />
+                  <ImageTagCell image={e.ref} copy />
                 </TableCell>
                 <TableCell>
                   <LifecycleBadge status={e.ref.lifecycle_status} />
@@ -176,7 +176,11 @@ export function InstallationTable({
               {i.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
             </TableCell>
             <TableCell>
-              <VersionCell inst={i} copy />
+              <VersionCell
+                inst={i}
+                image={baseImages?.find((b) => b.installation_id === i.image_installation_id)}
+                copy
+              />
             </TableCell>
             <TableCell>
               <LifecycleBadge status={i.lifecycle_status} activity={i.release_line_activity} showQuiet />

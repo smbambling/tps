@@ -87,6 +87,15 @@ class CurrencyBand(StrEnum):
     GRAY = "gray"
 
 
+class ImageUpdate(StrEnum):
+    """D-72: a newer version of a product inside an image comes with the image. Set only on
+    a content with a confirmed newer version; it then counts through the image, never itself."""
+
+    UPGRADE_IMAGE = "upgrade_image"  # the image has a newer tag
+    NO_NEWER_TAG = "no_newer_tag"  # tags were checked; none is newer
+    TAGS_NOT_CHECKED = "tags_not_checked"  # the image counts once, unconfirmed
+
+
 class ReleaseLineTier(StrEnum):
     """Release line activity without lifecycle evidence (D-36). A fact, never a band."""
 
@@ -194,6 +203,9 @@ class EvidenceProvider(StrEnum):
     ARTIFACTHUB = "artifacthub"
     ANITYA = "anitya"
     KUBERNETES_FALLBACK = "kubernetes-fallback"
+    # D-72: image tags, fetched for image products (never a catalog source).
+    DOCKERHUB = "dockerhub"
+    QUAY = "quay"
 
 
 class FindingCode(StrEnum):
@@ -318,6 +330,8 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "artifacthub": "Artifact Hub",
         "anitya": "release-monitoring.org",
         "kubernetes-fallback": "Kubernetes upstream (fallback)",
+        "dockerhub": "Docker Hub",
+        "quay": "Quay",
     },
     VersionProvenance: {
         "manual": "Manual",

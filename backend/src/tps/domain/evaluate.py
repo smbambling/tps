@@ -21,6 +21,7 @@ from tps.schemas.common import (
 )
 from tps.schemas.evidence import (
     ChartImagesEvidence,
+    ImageTagsEvidence,
     JiraTicket,
     JiraWorkSummary,
     LifecycleEvidence,
@@ -36,6 +37,7 @@ from tps.schemas.inventory import (
     Team,
 )
 from tps.schemas.snapshot import (
+    EvaluatedBaseImage,
     EvaluatedInstallation,
     EvaluatedInstance,
     EvaluatedPlatform,
@@ -70,6 +72,10 @@ class EvidenceIndex:
     # D-34: per chart product, the newest stable chart version's declared images.
     charts: Mapping[str, ChartImagesEvidence] = field(
         default_factory=dict[str, ChartImagesEvidence]
+    )
+    # D-72: per image product, the tags last fetched from its registry.
+    image_tags: Mapping[str, ImageTagsEvidence] = field(
+        default_factory=dict[str, ImageTagsEvidence]
     )
 
     def minor_dates(self, product_id: str) -> Mapping[tuple[int, int], date]:
@@ -337,13 +343,17 @@ def evaluate_installation(
     )
 
 
-def update_items(installations: Iterable[EvaluatedInstallation]) -> list[UpdateItem]:
+def update_items(
+    installations: Iterable[EvaluatedInstallation],
+    base_images: Iterable[EvaluatedBaseImage] = (),
+) -> list[UpdateItem]:
     """Each installation with a confirmed update (Amber), once per installation ID, in
-    sort-key order (D-37)."""
+    sort-key order (D-37); then (D-72) each image with a newer tag, or unconfirmed. A
+    content's newer version counts through its image, never on its own."""
     seen: set[str] = set()
     out: list[UpdateItem] = []
     for i in sorted(installations, key=lambda i: i.sort_key):
-        if i.currency_band != CurrencyBand.AMBER or not i.update_to or i.installation_id in seen:
+        if not currency.counts_as_update(i) or not i.update_to or i.installation_id in seen:
             continue
         seen.add(i.installation_id)
         out.append(
@@ -357,6 +367,11 @@ def update_items(installations: Iterable[EvaluatedInstallation]) -> list[UpdateI
                 newer_line_release=i.newer_line_release,
             )
         )
+    for b in base_images:
+        item = images.update_item(b)
+        if item is not None and b.installation_id not in seen:
+            seen.add(b.installation_id)
+            out.append(item)
     return out
 
 
@@ -369,15 +384,21 @@ def band_date(installations: Sequence[EvaluatedInstallation], band: SupportEndsB
     return min(setters, key=lambda i: i.sort_key).support_end_date if setters else None
 
 
-def summarize_risk(installations: Sequence[EvaluatedInstallation], *, name: str) -> dict[str, Any]:
-    """RiskSummary fields for an owner from its own installations only."""
+def summarize_risk(
+    installations: Sequence[EvaluatedInstallation],
+    *,
+    name: str,
+    base_images: Sequence[EvaluatedBaseImage] = (),
+) -> dict[str, Any]:
+    """RiskSummary fields for an owner from its own installations only; its base images
+    add only their updates (D-72), as their support comes from their contents."""
     band = policy.worst_support_ends_band(i.support_ends_band for i in installations)
-    updates = update_items(installations)
+    updates = update_items(installations, base_images)
     return {
         "lifecycle_status": policy.most_urgent_lifecycle(i.lifecycle_status for i in installations),
         "support_ends_band": band,
         "earliest_support_end_date": band_date(installations, band),
-        "has_confirmed_update": any(i.currency_band == CurrencyBand.AMBER for i in installations),
+        "has_confirmed_update": bool(updates),
         "update_count": len(updates),
         "updates": updates,
         "unknown_evidence_count": sum(
@@ -404,6 +425,17 @@ class _Ctx:
 
     def name(self, product_id: str) -> str:
         return self.names.get(product_id, product_id)
+
+    def base_images(
+        self, refs: Sequence[SoftwareInstallation], evaluated: Sequence[EvaluatedInstallation]
+    ) -> list[EvaluatedBaseImage]:
+        return images.evaluated_base_images(
+            refs,
+            evaluated,
+            names=self.names,
+            repositories={pid: prod.image_repository for pid, prod in self.by_id.items()},
+            image_tags=self.evidence.image_tags,
+        )
 
     def config(self, product_id: str) -> ProductConfig | None:
         return self.configs.get(product_id)
@@ -513,12 +545,8 @@ def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> Evalu
             if i.base_image is None and i.owner_image_installation_id not in ref_ids
         )
     )
-    base_images = images.evaluated_base_images(
-        refs,
-        installations,
-        names=ctx.names,
-        repositories={pid: prod.image_repository for pid, prod in ctx.by_id.items()},
-    )
+    base_images = ctx.base_images(refs, installations)
+    installations = images.mark_contents(installations, base_images)
     return EvaluatedPlatform(
         platform_id=p.platform_id,
         display_name=p.display_name,
@@ -531,7 +559,7 @@ def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> Evalu
         installations=installations,
         base_images=base_images,
         assessment=p.assessment,
-        **summarize_risk(installations, name=p.display_name),
+        **summarize_risk(installations, name=p.display_name, base_images=base_images),
     )
 
 
@@ -601,6 +629,8 @@ def evaluate_service(
                     helm.service_charts(s),
                 )
             )
+        base_images = ctx.base_images(refs, installations)
+        installations = images.mark_contents(installations, base_images)
         instances.append(
             EvaluatedInstance(
                 instance_id=i.instance_id,
@@ -615,13 +645,8 @@ def evaluate_service(
                     x for x in users[i.component_profile_id] if x != i.instance_id
                 ],
                 installations=installations,
-                base_images=images.evaluated_base_images(
-                    refs,
-                    installations,
-                    names=ctx.names,
-                    repositories={pid: prod.image_repository for pid, prod in ctx.by_id.items()},
-                ),
-                **summarize_risk(installations, name=i.display_name),
+                base_images=base_images,
+                **summarize_risk(installations, name=i.display_name, base_images=base_images),
             )
         )
     every = [inst for i in instances for inst in i.installations]
@@ -634,7 +659,9 @@ def evaluate_service(
         customer_facing=s.customer_facing,
         instances=instances,
         assessment=s.assessment,
-        **summarize_risk(every, name=s.display_name),
+        **summarize_risk(
+            every, name=s.display_name, base_images=[b for i in instances for b in i.base_images]
+        ),
     )
 
 

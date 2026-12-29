@@ -9,6 +9,7 @@ from .common import (
     BaseImageRole,
     CurrencyBand,
     CustomerFacing,
+    ImageUpdate,
     JiraWorkType,
     LifecycleStatus,
     LineDecisionStep,
@@ -51,10 +52,13 @@ class UpdateItem(StrictModel):
     installation_id: str
     product_display_name: str
     recorded_version: str | None
-    update_to: str
+    update_to: str | None
     update_basis: Literal["upstream", "chart"] = "upstream"
     chart_version: str | None = None
     newer_line_release: str | None = None  # the parentheses (D-39)
+    # D-72: an image's contents have newer versions but its tags were not checked: the
+    # image counts once, with no tag to name (`update_to` None).
+    unconfirmed: bool = False
 
 
 class EvaluatedInstallation(StrictModel):
@@ -101,6 +105,12 @@ class EvaluatedInstallation(StrictModel):
     currency_note: str | None = None  # plain sentence for the hover
     releases_url: str | None = None  # no chart comparison: where releases are published
     release_line_activity: ReleaseLineActivity | None = None  # D-36, display only
+    # D-72: a content's newer version comes with its image (never counted on its own).
+    image_update: ImageUpdate | None = None
+    # D-72: a base image row (Software page) whose tags were not checked while a content
+    # has a newer version: counted once in Updates available, unconfirmed.
+    update_unconfirmed: bool = False
+    tags_not_checked: str | None = None  # D-72: a base image row's reason, for its hover
     sort_key: SortKey
 
 
@@ -127,6 +137,18 @@ class EvaluatedBaseImage(StrictModel):
     lifecycle_status: LifecycleStatus  # the contents' most urgent
     support_ends_band: SupportEndsBand  # the contents' worst
     support_end_date: date | None  # the date of the content that sets the band
+    # D-72: the tag's version currency (`domain/currency.image_currency`). Never a finding.
+    currency_band: CurrencyBand = CurrencyBand.GRAY
+    tag_provider: str | None = None  # "Docker Hub", "Quay"
+    tags_url: str | None = None  # the registry's tags page
+    update_to: str | None = None  # the newest tag in the same line (`15.21-trixie`)
+    update_to_pushed_on: date | None = None
+    newer_line_tag: str | None = None  # the parentheses: the newest line's newest tag
+    newer_line_pushed_on: date | None = None
+    tags_not_checked: str | None = None  # why, for the hover ("ghcr.io: not supported yet")
+    update_unconfirmed: bool = False  # tags not checked and a content has a newer version
+    rebuilt: bool = False  # the tag's current digest differs from the recorded one
+    currency_note: str | None = None  # plain sentence for the hover
 
 
 class RiskSummary(StrictModel):

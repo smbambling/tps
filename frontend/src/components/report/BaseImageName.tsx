@@ -2,7 +2,7 @@ import type { EvaluatedBaseImage } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { imageName } from '@/lib/installations'
 
-import { VersionCell } from './badges'
+import { RebuiltTag, VersionCell } from './badges'
 import { TOOLTIPS } from './tooltips'
 
 /** D-65: a base image reference row's name (`python`; its tag sits in the Version column), a
@@ -19,12 +19,29 @@ export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
   )
 }
 
-/** A reference row's Version cell: the tag, with no update of its own (its contents have them). */
-export function ImageTagCell({ image }: { image: EvaluatedBaseImage }) {
+/** A reference row's Version cell (D-72): the tag with the newest tag in its line as the
+ * arrow (to the registry's tags page), the newest line in grey parentheses, "Tags not checked"
+ * when the registry wasn't compared, and "Rebuilt" when the recorded digest is out of date. */
+export function ImageTagCell({ image, copy = false }: { image: EvaluatedBaseImage; copy?: boolean }) {
   return (
-    <VersionCell
-      inst={{ recorded_version: image.tag, update_to: null, version_complete: true, currency_note: TOOLTIPS.imageTag.text }}
-    />
+    <span className="inline-flex items-center gap-1.5">
+      <VersionCell
+        copy={copy}
+        inst={{
+          kind: 'base_image',
+          recorded_version: image.tag,
+          update_to: image.update_to,
+          update_to_url: image.update_to ? image.tags_url : null,
+          newer_line_release: image.newer_line_tag,
+          release_provider: image.tag_provider,
+          version_complete: true,
+          currency_band: image.currency_band,
+          currency_note: [image.currency_note, TOOLTIPS.imageTag.text].filter(Boolean).join('\n'),
+          tags_not_checked: image.tags_not_checked,
+        }}
+      />
+      {image.rebuilt && <RebuiltTag />}
+    </span>
   )
 }
 

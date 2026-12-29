@@ -4,7 +4,7 @@ from datetime import date
 
 from report_fixtures import PRODUCTS, TODAY, inst, lifecycle, platform, product, snap
 
-from tps.domain import changes, focus, gaps, images, report
+from tps.domain import changes, focus, gaps, images, report, upgrades
 from tps.domain.evaluate import EvidenceIndex
 from tps.schemas.changesets import ChangeRequest
 from tps.schemas.inventory import PlatformDraft
@@ -200,7 +200,8 @@ def test_software_lists_base_images_without_counting_them():
     # The status filter and Upgrades due list what the cards count, never a base image.
     red = report.software_view(s, team_id=None, page=1, page_size=50, status="red")
     assert "golang-image" not in {r.product_id for r in red.rows}
-    due = report.software_view(s, team_id=None, page=1, page_size=50, due=lambda i: True)
+    # D-72: a base image row is due only for a newer tag (none here: no tags fetched).
+    due = report.software_view(s, team_id=None, page=1, page_size=50, due=upgrades.is_due)
     assert not any(report.is_base_image_row(r) for r in due.rows)
 
 

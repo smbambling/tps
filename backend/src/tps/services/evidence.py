@@ -8,7 +8,7 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from tps.auth import CurrentUser
 from tps.config import get_settings
 from tps.db.models import EvidenceRecordRow, EvidenceRefreshRunRow
-from tps.domain import find_sources, lifecycle, policy, sources
+from tps.domain import find_sources, image_tags, lifecycle, policy, sources
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
 from tps.providers import anitya, artifacthub, endoflife, github, registry
@@ -30,6 +30,7 @@ from tps.schemas.evidence import (
     ChartImagesEvidence,
     EndoflifeMatch,
     FindSourcesResult,
+    ImageTagsEvidence,
     LifecycleEvidence,
     RefreshRun,
     ReleaseEvidence,
@@ -45,8 +46,8 @@ log = logging.getLogger(__name__)
 _LOCK_KEY = 0x7495_0002  # one refresh at a time
 FALLBACK = SourceRef(EvidenceProvider.KUBERNETES_FALLBACK, None)
 
-Evidence = LifecycleEvidence | ReleaseEvidence | ChartImagesEvidence
-JobKind = Literal["lifecycle", "release", "chart"]
+Evidence = LifecycleEvidence | ReleaseEvidence | ChartImagesEvidence | ImageTagsEvidence
+JobKind = Literal["lifecycle", "release", "chart", "tags"]
 CHART_SOURCES = frozenset({EvidenceProvider.ARTIFACTHUB, EvidenceProvider.HELM})
 
 
@@ -62,6 +63,7 @@ class Job:
     kind: JobKind
     ref: SourceRef
     product: SoftwareProduct
+    tags: tuple[str, ...] = ()  # kind `tags`: the image product's tags in use (D-72)
 
 
 @dataclass
@@ -73,12 +75,19 @@ class Outcome:
     note: str | None = None
 
 
-def plan(products: Sequence[SoftwareProduct]) -> list[Job]:
+def plan(
+    products: Sequence[SoftwareProduct], tags_in_use: Mapping[str, set[str]] | None = None
+) -> list[Job]:
     """What to fetch: each product's lifecycle and release source, plus the
     Kubernetes-upstream fallback for K3s/RKE2, plus the newest chart version's declared
-    images for each Helm chart (D-34). Manual lifecycle needs no fetch."""
+    images for each Helm chart (D-34), plus (D-72) the registry tags of each image product
+    with tags in use on a registry TPS can query. Manual lifecycle needs no fetch."""
     jobs: list[Job] = []
     for p in products:
+        in_use = (tags_in_use or {}).get(p.product_id)
+        tags_ref = registry.image_tags_ref(p) if p.package_type == PackageType.IMAGE else None
+        if in_use and tags_ref is not None:
+            jobs.append(Job("tags", tags_ref, p, tuple(sorted(in_use))))
         lc = sources.configured(p, "lifecycle")
         if lc is not None and lc.provider != EvidenceProvider.MANUAL:
             jobs.append(Job("lifecycle", lc, p))
@@ -151,6 +160,10 @@ async def _fetch_job(http: Http, job: Job, now: datetime) -> Outcome:
         items: list[Evidence]
         if job.kind == "chart":
             return await _chart_job(http, job, now)
+        if job.kind == "tags":
+            return Outcome(
+                job, [await registry.fetch_image_tags(http, job.product, job.ref, job.tags, now)]
+            )
         if job.kind == "lifecycle":
             items = list(await registry.fetch_lifecycle(http, job.product.product_id, job.ref, now))
         else:
@@ -272,7 +285,12 @@ def refresh(session: Session, user: CurrentUser) -> RefreshRun:
         session.rollback()
         raise RefreshInProgress()
     started = datetime.now(UTC)
-    jobs = plan(inventory.list_records(session, "software_product"))
+    jobs = plan(
+        inventory.list_records(session, "software_product"),
+        image_tags.tags_in_use(
+            inventory.list_records(session, "platform"), inventory.list_records(session, "service")
+        ),
+    )
     outcomes, names = asyncio.run(fetch_all(jobs, started))
     _store(session, outcomes, jobs)
     results = _results(outcomes, names)
@@ -325,6 +343,7 @@ def load_index(session: Session) -> EvidenceIndex:
     lifecycle: dict[str, list[LifecycleEvidence]] = defaultdict(list)
     releases: dict[str, list[ReleaseEvidence]] = defaultdict(list)
     charts: dict[str, ChartImagesEvidence] = {}
+    tags: dict[str, ImageTagsEvidence] = {}
     for row in session.scalars(select(EvidenceRecordRow).order_by(EvidenceRecordRow.pk)):
         if row.kind == "lifecycle":
             lifecycle[row.product_id].append(LifecycleEvidence.model_validate(row.payload))
@@ -332,7 +351,11 @@ def load_index(session: Session) -> EvidenceIndex:
             releases[row.product_id].append(ReleaseEvidence.model_validate(row.payload))
         elif row.kind == "chart":
             charts[row.product_id] = ChartImagesEvidence.model_validate(row.payload)
-    return EvidenceIndex(lifecycle=dict(lifecycle), releases=dict(releases), charts=charts)
+        elif row.kind == "tags":
+            tags[row.product_id] = ImageTagsEvidence.model_validate(row.payload)
+    return EvidenceIndex(
+        lifecycle=dict(lifecycle), releases=dict(releases), charts=charts, image_tags=tags
+    )
 
 
 # --- Catalog editor helpers: endoflife.date search and "Check source" (nothing stored) ---

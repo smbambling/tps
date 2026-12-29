@@ -1,0 +1,18 @@
+{
+  "page": 1,
+  "has_additional": false,
+  "tags": [
+    {
+      "name": "v3.0.0",
+      "reversion": false,
+      "start_ts": 1731603980,
+      "manifest_digest": "sha256:3b9b2a15d376334da8c286d995777d3b9315aa666d2311170ada6059a517b74f",
+      "is_manifest_list": true,
+      "size": null,
+      "last_modified": "Thu, 14 Nov 2024 17:06:20 -0000",
+      "is_sparse": false,
+      "child_manifest_count": 5,
+      "present_child_count": 5
+    }
+  ]
+}

@@ -322,6 +322,12 @@ export interface EvaluatedInstallation {
   update_to_url?: string | null
   /** D-36: release line activity without lifecycle evidence; a fact, never a band. */
   release_line_activity?: ReleaseLineActivity | null
+  /** D-72: a content's newer version comes with its image (never counted on its own). */
+  image_update?: ImageUpdate | null
+  /** D-72: a base image row (Software page) counted once, unconfirmed. */
+  update_unconfirmed?: boolean
+  /** D-72: a base image row whose tags were not checked, and why. */
+  tags_not_checked?: string | null
   sort_key: unknown[]
 }
 
@@ -343,10 +349,13 @@ export interface UpdateItem {
   installation_id: string
   product_display_name: string
   recorded_version: string | null
-  update_to: string
+  /** Null only on an unconfirmed image entry (D-72). */
+  update_to: string | null
   update_basis: 'upstream' | 'chart'
   chart_version: string | null
   newer_line_release: string | null
+  /** D-72: an image whose tags were not checked while a content has a newer version. */
+  unconfirmed?: boolean
 }
 
 export interface RiskSummary {
@@ -396,7 +405,22 @@ export interface EvaluatedBaseImage {
   lifecycle_status: LifecycleStatus
   support_ends_band: SupportEndsBand
   support_end_date: string | null
+  /** D-72: the tag's version currency from its registry's tags; never a finding. */
+  currency_band: CurrencyBand
+  tag_provider: string | null
+  tags_url: string | null
+  update_to: string | null
+  update_to_pushed_on: string | null
+  newer_line_tag: string | null
+  newer_line_pushed_on: string | null
+  tags_not_checked: string | null
+  update_unconfirmed: boolean
+  rebuilt: boolean
+  currency_note: string | null
 }
+
+/** D-72: what a content's newer version says about its image. */
+export type ImageUpdate = 'upgrade_image' | 'no_newer_tag' | 'tags_not_checked'
 
 export interface EvaluatedInstance extends RiskSummary {
   instance_id: string
@@ -717,7 +741,7 @@ export type SourceKind = 'lifecycle' | 'release'
 export interface SourceResult {
   source: string
   /** `chart`: the newest chart version's declared images (D-34). */
-  kind: SourceKind | 'chart'
+  kind: SourceKind | 'chart' | 'tags'
   product_ids: string[]
   ok: boolean
   item_count: number

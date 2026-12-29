@@ -36,7 +36,28 @@ export const TOOLTIPS = {
     help: 'base-images',
   },
   imageTag: {
-    text: "The image's tag. It has no update check of its own: the products inside it are each compared with their releases.",
+    text: "The image's tag, compared with the registry's tags in the same line and distro (\"15.20-trixie → 15.21-trixie\"). The grey parentheses are the newest line, information only.",
+    help: 'base-images',
+  },
+  tagsNotChecked: {
+    text: "TPS couldn't compare this image's tag with its registry's tags. Its contents' newer versions still count, once, for the image.",
+    help: 'base-images',
+  },
+  rebuiltTag: {
+    text: 'Rebuilt since your digest was recorded: the registry republished this tag, usually with distro fixes. A note only, never an update.',
+    help: 'base-images',
+  },
+  upgradeImage: {
+    text: 'A newer version comes with the image: upgrade the image to its newer tag to get it. It counts once, as the image\'s update.',
+    help: 'base-images',
+  },
+  noNewerTag: {
+    text: 'A newer version comes with the image, which has no newer tag yet. It is not counted as an update of its own.',
+    help: 'base-images',
+  },
+  checkTheImage: {
+    text: "A newer version comes with the image; check the image for a newer tag. Its tags weren't checked, so the image counts once, unconfirmed.",
+    help: 'base-images',
   },
   distro: {
     text: "Tick the product that is the image's operating system, such as Debian 12 inside postgres:16.4-bookworm: it is shown as the image's distro. An image with no distro ticked is listed in Missing data, because its OS support date is unknown.",
