@@ -562,6 +562,14 @@ Planned 2026-12-29 (split from M51 by the user). Depends on M51.
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (not run: no browser tools in the build session; local data after Refresh evidence has IRRd's `postgres:14.3-bullseye` → `14.18-bullseye (17.5-bullseye)` with No longer rebuilt, checked through the API)
 
+## M52: Upgrade targets for products inside an image (D-72 amendment)
+Planned 2026-12-29 (user, after M51b). Depends on M51b. Where to focus's Support hover and record pages' findings (D-54) still say "upgrade to 12.15" for Debian 11 inside `postgres:14.3-bullseye`, though a product inside an image can only change with the image (D-72). No new stored data, no migration; no change to counts, bands, rules or the Support roadmap.
+- [ ] Domain (pure): a finding inside an image (image platform stage or a service's container image) carries its image reference (`postgres:14.3-bullseye`) and an image-based target from the image's tag evidence: "postgres 14.18-bullseye brings 14.18" when the newer tag in the line has a newer version of the product that clears the finding (known only where the tag names the product's version or distro, D-70: `14.18` is PostgreSQL 14.18, `bullseye` is Debian 11); when the tag says nothing about that product, "upgrade the image (newest in its line: 14.18-bullseye)" without claiming a fix, "no -bullseye tag fixes it; the image needs a newer line or distro" when the line's tags can't clear it, "tags not checked" when the image's tags weren't compared; the finding sentence names the image ("Debian 11 in postgres:14.3-bullseye: Support ended …"), beside "(build stage)". Unit tests (IRRd's Debian 11 and PostgreSQL 14.3; a fixing tag; tags not checked; a build stage; a finding shared by two stages counted once as before; plain software unchanged)
+- [ ] API and snapshot: `Finding` gains the image reference and target fields; Where to focus's `FocusChip` / Support hover sentences, record pages' findings and Customer-facing exposure's hovers use them. Endpoint tests
+- [ ] Frontend: renders the backend's sentences only (no wording built in TypeScript); types updated. Tests (the hover's accessible name)
+- [ ] Docs: SPEC (Where to focus Support hover, findings), GLOSSARY if a term changes, help page `#base-images` and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with IRRd's hover; the IRRd service page findings)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
