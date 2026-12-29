@@ -10,6 +10,9 @@ from tps.schemas.changesets import (
     ChangeRequest,
     DuplicateDraft,
     DuplicateRequest,
+    RemoveBatchPreview,
+    RemoveBatchRequest,
+    RemoveBatchResult,
     SaveResult,
 )
 from tps.services import changes, duplicate
@@ -30,6 +33,21 @@ def save_change(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
 ) -> SaveResult:
     return changes.save(session, req, current_user)
+
+
+@router.post("/remove-batch/preview", response_model=RemoveBatchPreview)
+def preview_remove_batch(req: RemoveBatchRequest, session: SessionDep) -> RemoveBatchPreview:
+    return changes.preview_batch(session, req)
+
+
+@router.post("/remove-batch/save", response_model=RemoveBatchResult)
+def save_remove_batch(
+    req: RemoveBatchRequest,
+    session: SessionDep,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> RemoveBatchResult:
+    """Catalog bulk removal: one transaction, a revision check per record (D-4)."""
+    return changes.save_batch(session, req, current_user)
 
 
 @router.post("/duplicate", response_model=DuplicateDraft)

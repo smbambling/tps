@@ -195,6 +195,7 @@ class CatalogEntry(StrictModel):
     lifecycle_source: str | None  # display text
     release_source: str | None
     usage_count: int
+    revision: int = 0  # the product's revision, for removal from the list (409 when stale)
     refresh: Literal["ok", "failed", "advisory", "not_refreshed", "no_sources", "from_contents"]
     operating_system: bool = False  # D-67: the catalog's Operating system chip
     refresh_message: str | None = None

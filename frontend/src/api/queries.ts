@@ -41,6 +41,9 @@ import type {
   PlatformsView,
   ProviderOption,
   RefreshRun,
+  RemoveBatchPreview,
+  RemoveBatchRequest,
+  RemoveBatchResult,
   SaveResult,
   Service,
   HomeView,
@@ -291,6 +294,10 @@ export const previewChange = (req: ChangeRequest) =>
   api<ChangePreview>('/changes/preview', { method: 'POST', body: req })
 export const saveChange = (req: ChangeRequest) =>
   api<SaveResult>('/changes/save', { method: 'POST', body: req })
+export const previewRemoveBatch = (req: RemoveBatchRequest) =>
+  api<RemoveBatchPreview>('/changes/remove-batch/preview', { method: 'POST', body: req })
+export const saveRemoveBatch = (req: RemoveBatchRequest) =>
+  api<RemoveBatchResult>('/changes/remove-batch/save', { method: 'POST', body: req })
 export const duplicateDraft = (req: DuplicateRequest) =>
   api<DuplicateDraft>('/changes/duplicate', { method: 'POST', body: req })
 export const suggestId = (kind: string, name: string, category?: string, packageType?: string) =>

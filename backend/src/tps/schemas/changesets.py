@@ -65,6 +65,21 @@ class SaveResult(StrictModel):
     preview: ChangePreview
 
 
+class RemoveBatchRequest(StrictModel):
+    """Catalog bulk removal: several removals previewed together and saved in one
+    transaction, each with its own revision check (D-4). Removals only."""
+
+    changes: list[ChangeRequest] = Field(min_length=1, max_length=500)
+
+
+class RemoveBatchPreview(StrictModel):
+    previews: list[ChangePreview]
+
+
+class RemoveBatchResult(StrictModel):
+    results: list[SaveResult]
+
+
 # --- Duplicate (SPEC §2.4, D-24): the backend builds an unsaved draft for the editor. ---
 
 DuplicateKind = Literal["platform", "service", "instance"]

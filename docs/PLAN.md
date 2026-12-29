@@ -521,6 +521,12 @@ Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`pos
 - [x] Added in the build: `container_image_chart` (an image or its content under a chart) and `image_as_software` for a container image as a runtime dependency; no migration was needed
 - [x] Follow-up (D-68 image-name note, user, 2026-12-29): the catalog's Image field takes the `docker pull` name or a Docker Hub link and stores the full repository (`domain/image_names.py`); a typed tag or digest gets an info note (`image_tag_not_stored`), an unreadable name blocks; a base image Tag field holding the whole name keeps only the tag (`image_tag_split`) or blocks when it names another image (`image_tag_other_image`); a Distro column tooltip; an image may share a software product's name (ID suffix `-image`, the duplicate note by type). Tests
 
+## Follow-up: Catalog bulk removal (D-69, 2026-12-29, user)
+- [x] API: `/changes/remove-batch/preview` and `/save` (catalog product removals only, one transaction, a revision check each: 409 stale, 422 blocked); `CatalogEntry.revision`. Endpoint tests
+- [x] Catalog page: checkbox column, bulk bar with Remove…, a dialog listing To remove and Kept, still installed; the shared Checkbox's mixed state shows a dash. Tests (selection, preview, partial removal, 409)
+- [x] Docs: SPEC, DESIGN, `.claude/rules/ui-design-system.md`, DECISIONS D-69
+- [x] Review checklist (DESIGN.md §10), light-theme screenshots at 768, 1024 and 1440 (the list with a selection, the dialog). PASS: the dialog fits at each width; at 768 the list scrolls sideways as it did before (Type and Used hide to fit first, D-38), the checkbox column adds 40 px
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

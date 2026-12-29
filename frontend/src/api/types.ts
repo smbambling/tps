@@ -235,6 +235,17 @@ export interface ChangePreview {
   impacts: ImpactWarning[]
 }
 
+/** Catalog bulk removal: previewed together, saved in one transaction. */
+export interface RemoveBatchRequest {
+  changes: ChangeRequest[]
+}
+export interface RemoveBatchPreview {
+  previews: ChangePreview[]
+}
+export interface RemoveBatchResult {
+  results: SaveResult[]
+}
+
 export interface SaveResult {
   target_type: PreviewTarget
   target_id: string
@@ -798,6 +809,8 @@ export interface CatalogEntry {
   lifecycle_source: string | null
   release_source: string | null
   usage_count: number
+  /** The product's revision: bulk removal sends it (409 when stale). */
+  revision: number
   refresh: CatalogRefresh
   refresh_message: string | null
   chart_deprecated: boolean

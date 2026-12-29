@@ -1,9 +1,11 @@
-import { PlusIcon } from 'lucide-react'
+import { PlusIcon, Trash2Icon } from 'lucide-react'
+import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 
 import { useCatalogSummary, useLabels } from '@/api/queries'
 import type { CatalogEntry } from '@/api/types'
 import { CATALOG_VIEW, filterCatalog, REFRESH_FILTERS, sortCatalog } from '@/components/catalog/catalogRows'
+import { RemoveProductsDialog } from '@/components/catalog/RemoveProductsDialog'
 import { CellTip } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
@@ -13,6 +15,7 @@ import { StatusBadge } from '@/components/report/Status'
 import { REFRESH_TONE } from '@/components/report/statusTone'
 import {
   ActiveFilters,
+  BulkBar,
   FilterChip,
   RowMenu,
   SortableHead,
@@ -22,6 +25,8 @@ import {
   type ColumnDef,
 } from '@/components/table/toolkit'
 import { useTableSettings } from '@/components/table/tableState'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { catalogEditHref, findSourcesHref, productHref } from '@/lib/routes'
@@ -62,6 +67,11 @@ function CatalogList() {
   const all = summary.data ?? []
   const rows = sortCatalog(filterCatalog(all, view), view.sort)
   const clear = () => setView({ q: '', type: '', refresh: '' })
+  // Bulk removal: the selection keeps only products still listed, and the bar counts the
+  // ones the filters show (DESIGN §4 bulk selection).
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [removing, setRemoving] = useState(false)
+  const selected = rows.filter((e) => picked.has(e.product_id))
 
   const typeCounts = filterCatalog(all, view, 'type')
   const refreshCounts = filterCatalog(all, view, 'refresh')
@@ -134,12 +144,28 @@ function CatalogList() {
         </span>
       </Toolbar>
       <ActiveFilters filters={filters} onClearAll={clear} />
+      <BulkBar
+        selected={selected.length}
+        matching={rows.length}
+        onSelectAll={() => setPicked(new Set(rows.map((e) => e.product_id)))}
+        onClear={() => setPicked(new Set())}
+      >
+        <Button size="sm" variant="outline" className="text-error" onClick={() => setRemoving(true)}>
+          <Trash2Icon /> Remove…
+        </Button>
+      </BulkBar>
+      <RemoveProductsDialog
+        open={removing}
+        onOpenChange={setRemoving}
+        entries={selected}
+        onRemoved={(ids) => setPicked((p) => new Set([...p].filter((id) => !ids.includes(id))))}
+      />
 
       {!summary.data ? (
         summary.error ? (
           <LoadFailed what="the catalog" error={summary.error} onRetry={() => void summary.refetch()} />
         ) : (
-          <SkeletonTable columns={6} />
+          <SkeletonTable columns={7} />
         )
       ) : all.length === 0 ? (
         <EmptyNothing
@@ -155,7 +181,14 @@ function CatalogList() {
       ) : rows.length === 0 ? (
         <EmptyNoMatches onClear={clear} />
       ) : (
-        <CatalogTable rows={rows} sort={view.sort} onSort={(sort) => setView({ sort })} settings={settings} />
+        <CatalogTable
+          rows={rows}
+          sort={view.sort}
+          onSort={(sort) => setView({ sort })}
+          settings={settings}
+          picked={picked}
+          onPick={setPicked}
+        />
       )}
     </div>
   )
@@ -166,18 +199,30 @@ function CatalogTable({
   sort,
   onSort,
   settings,
+  picked,
+  onPick,
 }: {
   rows: CatalogEntry[]
   sort: string
   onSort: (s: string) => void
   settings: ReturnType<typeof useTableSettings>
+  picked: Set<string>
+  onPick: (s: Set<string>) => void
 }) {
   const { label } = useLabels()
   const navigate = useNavigate()
   const { show } = settings
   // Fixed columns; the two source columns share the rest and truncate, down to a minimum
   // that lets the table hide Type, then Used, before it scrolls (DESIGN §4 fit to width).
+  const shown = rows.filter((e) => picked.has(e.product_id)).length
+  const toggle = (id: string, on: boolean) => {
+    const next = new Set(picked)
+    if (on) next.add(id)
+    else next.delete(id)
+    onPick(next)
+  }
   const minWidth =
+    FIXED.select +
     FIXED.name +
     FIXED.actions +
     (show('type') ? FIXED.type : 0) +
@@ -194,6 +239,14 @@ function CatalogTable({
     >
       <TableHeader>
         <TableRow>
+          <TableHead style={{ width: FIXED.select }}>
+            <Checkbox
+              aria-label="Select all shown products"
+              checked={shown > 0 && shown === rows.length}
+              indeterminate={shown > 0 && shown < rows.length}
+              onCheckedChange={(c) => onPick(c === true ? new Set(rows.map((e) => e.product_id)) : new Set())}
+            />
+          </TableHead>
           <SortableHead column="name" sort={sort} onSort={onSort} style={{ width: FIXED.name }}>
             Name
           </SortableHead>
@@ -213,7 +266,14 @@ function CatalogTable({
       </TableHeader>
       <TableBody>
         {rows.map((e) => (
-          <TableRow key={e.product_id}>
+          <TableRow key={e.product_id} data-state={picked.has(e.product_id) ? 'selected' : undefined}>
+            <TableCell>
+              <Checkbox
+                aria-label={`Select ${e.display_name}`}
+                checked={picked.has(e.product_id)}
+                onCheckedChange={(c) => toggle(e.product_id, c === true)}
+              />
+            </TableCell>
             <TableCell className="font-medium">
               <span className="flex min-w-0 items-center">
                 <Link to={catalogEditHref(e.product_id)} className="truncate hover:underline">
@@ -289,7 +349,7 @@ function RefreshBadge({ entry: e }: { entry: CatalogEntry }) {
   )
 }
 
-const FIXED = { name: 184, type: 104, used: 64, refresh: 120, actions: 48 }
+const FIXED = { select: 40, name: 184, type: 104, used: 64, refresh: 120, actions: 48 }
 const SOURCE_MIN = 136
 
 const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-text-muted">{children}</span>

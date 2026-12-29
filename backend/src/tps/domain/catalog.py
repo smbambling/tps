@@ -45,6 +45,7 @@ def summary(
                 lifecycle_source=sources.describe(p.lifecycle_source, "lifecycle"),
                 release_source=sources.describe(p.release_source, "release"),
                 usage_count=usage.get(p.product_id, 0),
+                revision=p.meta.revision,
                 refresh=refresh,  # type: ignore[arg-type]
                 refresh_message=message,
                 chart_deprecated=bool(fact and fact.chart_deprecated),

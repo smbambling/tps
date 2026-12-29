@@ -27,6 +27,7 @@ TPS replaces the legacy Operations Portfolio app. This spec is built from the us
    - On success: clear the preview, return to the inventory, and remove the record from the report.
    - *(legacy)* A platform still referenced by a service cannot be removed.
    - *(legacy)* Removal keeps historical Jira metrics and catalog products.
+   - **Catalog bulk removal (D-69):** the Catalog list selects products with checkboxes; Remove… previews them together, removes the ones nothing uses in one save (a revision check each, 409 when stale) and keeps the ones still installed, naming the records that use them.
 7. **Environments (D-43):**
    - Each instance has one environment (or none), picked from a list managed in Settings; free text is not accepted.
    - Removing a list value that instances use is blocked. Replace with… moves every instance using a value (including values not on the list) to a list value in one preview → save.
