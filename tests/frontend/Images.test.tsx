@@ -142,10 +142,13 @@ test('Platforms: a Category filter, and an image row expands into its base image
 
   await userEvent.click(within(table).getByRole('button', { name: /expand ops-age/i }))
   const rows = within(table).getAllByRole('row').slice(2).map((r) => r.textContent)
-  expect(rows[0]).toContain('alpine:3.20')
+  // The image's name in the name column, its tag in Version.
+  const ref = within(within(table).getAllByRole('row').slice(2)[0]).getAllByRole('cell').map((c) => c.textContent)
+  expect(ref[1]).toBe('alpine')
+  expect(ref.slice(2)).toContain('3.20')
   expect(rows[1]).toContain('Alpine Linux')
   expect(rows[1]).toContain('distro')
-  expect(rows[2]).toMatch(/golang:1\.23-alpine3\.20.*build stage.*builder/)
+  expect(rows[2]).toMatch(/golang.*build stage.*builder.*1\.23-alpine3\.20/)
   expect(rows[3]).toContain('Go')
   expect(rows[4]).toContain('age')
 })

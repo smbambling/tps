@@ -1,19 +1,30 @@
 import type { EvaluatedBaseImage } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
+import { imageName } from '@/lib/installations'
 
+import { VersionCell } from './badges'
 import { TOOLTIPS } from './tooltips'
 
-/** D-65: a base image reference row's name: `python:3.12.16-slim`, a "build stage" tag on a
- * build stage and its stage name; the hover gives the full reference and the rollup rule. */
+/** D-65: a base image reference row's name (`python`; its tag sits in the Version column), a
+ * "build stage" tag on a build stage and its stage name; the hover gives the full reference. */
 export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
       <CellTip inline text={image.full_reference} help={TOOLTIPS.baseImage.help}>
-        <span className="font-mono text-xs">{image.reference}</span>
+        <span>{imageName(image)}</span>
       </CellTip>
       {image.role === 'build' && <BuildStageTag />}
       {image.stage_name && <span className="font-mono text-xs text-text-muted">{image.stage_name}</span>}
     </span>
+  )
+}
+
+/** A reference row's Version cell: the tag, with no update of its own (its contents have them). */
+export function ImageTagCell({ image }: { image: EvaluatedBaseImage }) {
+  return (
+    <VersionCell
+      inst={{ recorded_version: image.tag, update_to: null, version_complete: true, currency_note: TOOLTIPS.imageTag.text }}
+    />
   )
 }
 

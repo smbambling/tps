@@ -17,7 +17,7 @@ import { withBaseImages } from '@/lib/installations'
 import { productHref } from '@/lib/routes'
 
 import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, UpdatesCount, VersionCell } from './badges'
-import { BASE_IMAGE_NOTE, BaseImageName } from './BaseImageName'
+import { BASE_IMAGE_NOTE, BaseImageName, ImageTagCell } from './BaseImageName'
 import { TOOLTIPS } from './tooltips'
 
 // Shared blocks for the record detail pages (D-29). Everything shown is computed by
@@ -151,7 +151,9 @@ export function InstallationTable({
                 <TableCell>
                   <BaseImageName image={e.ref} />
                 </TableCell>
-                <TableCell />
+                <TableCell>
+                  <ImageTagCell image={e.ref} />
+                </TableCell>
                 <TableCell>
                   <LifecycleBadge status={e.ref.lifecycle_status} />
                 </TableCell>

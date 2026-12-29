@@ -332,7 +332,10 @@ test("the service page OBOM shows the container image over its contents", async 
     .getAllByRole("row")
     .slice(1)
     .map((r) => r.textContent);
-  expect(rows[0]).toContain("postgres:16.4-bookworm");
+  const ref = within(within(table).getAllByRole("row")[1])
+    .getAllByRole("cell")
+    .map((c) => c.textContent);
+  expect(ref.slice(0, 2)).toEqual(["postgres", "16.4-bookworm"]);
   expect(rows[1]).toContain("PostgreSQL");
   expect(rows[2]).toMatch(/Debian.*distro/);
   expect(rows[3]).toContain("IRRd");

@@ -60,3 +60,9 @@ export function withBaseImages(
     if (!refs.has(r.inst.image_installation_id ?? '')) out.push({ type: 'installation', ...r })
   return out
 }
+
+/** A base image's name without its tag (`python`), from the backend's `reference`. */
+export function imageName(image: Pick<EvaluatedBaseImage, 'reference' | 'tag'>): string {
+  const suffix = `:${image.tag}`
+  return image.reference.endsWith(suffix) ? image.reference.slice(0, -suffix.length) : image.reference
+}

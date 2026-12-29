@@ -3,7 +3,7 @@ import { TableCell, TableRow } from '@/components/ui/table'
 import { withBaseImages } from '@/lib/installations'
 
 import { LifecycleBadge, RunwayCell, VersionCell } from './badges'
-import { BASE_IMAGE_NOTE, BaseImageName } from './BaseImageName'
+import { BASE_IMAGE_NOTE, BaseImageName, ImageTagCell } from './BaseImageName'
 
 /** Cells after the name, in table order; any other key renders an empty cell. */
 export type InstallationColumn = 'version' | 'lifecycle' | 'support' | (string & {})
@@ -32,7 +32,11 @@ export function InstallationRows({
               <BaseImageName image={e.ref} />
             </TableCell>
             {columns.map((c) =>
-              c === 'lifecycle' ? (
+              c === 'version' ? (
+                <TableCell key={c}>
+                  <ImageTagCell image={e.ref} />
+                </TableCell>
+              ) : c === 'lifecycle' ? (
                 <TableCell key={c}>
                   <LifecycleBadge status={e.ref.lifecycle_status} />
                 </TableCell>

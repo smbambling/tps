@@ -35,6 +35,9 @@ export const TOOLTIPS = {
     text: 'A base or container image has no support dates of its own: its support end is the earliest of the products inside it, and it never counts as a finding. A build stage counts like the final stage.',
     help: 'base-images',
   },
+  imageTag: {
+    text: "The image's tag. It has no update check of its own: the products inside it are each compared with their releases.",
+  },
   distro: {
     text: "Tick the product that is the image's operating system, such as Debian 12 inside postgres:16.4-bookworm: it is shown as the image's distro. An image with no distro ticked is listed in Missing data, because its OS support date is unknown.",
     help: 'base-images',

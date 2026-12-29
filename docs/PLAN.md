@@ -525,6 +525,7 @@ Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`pos
 - [x] API: `/changes/remove-batch/preview` and `/save` (catalog product removals only, one transaction, a revision check each: 409 stale, 422 blocked); `CatalogEntry.revision`. Endpoint tests
 - [x] Catalog page: checkbox column, bulk bar with Remove…, a dialog listing To remove and Kept, still installed; the shared Checkbox's mixed state shows a dash. Tests (selection, preview, partial removal, 409)
 - [x] Docs: SPEC, DESIGN, `.claude/rules/ui-design-system.md`, DECISIONS D-69
+- [x] Follow-up (user): image reference rows show the image name under Product and the tag under Version (record pages and expanded rows). Tests
 - [x] Review checklist (DESIGN.md §10), light-theme screenshots at 768, 1024 and 1440 (the list with a selection, the dialog). PASS: the dialog fits at each width; at 768 the list scrolls sideways as it did before (Type and Used hide to fit first, D-38), the checkbox column adds 40 px
 
 ## Optional (not scheduled)
