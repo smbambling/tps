@@ -17,7 +17,7 @@ import { BulkBar, IconAction } from '@/components/table/toolkit'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 
 import { SelectField, TextField } from './fields'
@@ -56,6 +56,11 @@ export function ChartInstallations({
   const [adding, setAdding] = useState<string | null>(null)
   const charts = (products.data ?? []).filter((p) => p.package_type === 'helm-chart')
   const name = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
+  /** M56 (D-73): a component naming a container image is one of its catalog builds. */
+  const buildTags = (id: string) => {
+    const p = products.data?.find((x) => x.product_id === id)
+    return p?.package_type === 'image' ? (p.builds ?? []).map((b) => b.tag) : null
+  }
   const installations = profile.installations
   const setCharts = profile.chart_installations
   const ipath = `component_profiles[${profile.profile_id}].chart_installations`
@@ -282,10 +287,45 @@ export function ChartInstallations({
                               }
                             />
                           </td>
-                          <td className="py-1 pr-2">{name(i.product_id)}</td>
+                          <td className="py-1 pr-2">
+                            {name(i.product_id)}
+                            {buildTags(i.product_id) && (
+                              <CellTip inline className="ml-1" text={BUILD_HELP}>
+                                <span className="rounded-md border px-1.5 text-xs text-text-muted">build</span>
+                              </CellTip>
+                            )}
+                          </td>
                           {showIds && <td className="py-1 pr-2 font-mono text-xs">{i.installation_id}</td>}
                           <td className="py-1 pr-2">
-                            {open ? (
+                            {open && buildTags(i.product_id) ? (
+                              <NativeSelect
+                                size="sm"
+                                aria-label={`Build of ${i.installation_id}`}
+                                className={cn('w-40 font-mono text-xs', flagged && 'ring-2 ring-warning')}
+                                value={i.recorded_version ?? ''}
+                                onChange={(e) => {
+                                  if (versionPath) marks.clear(versionPath)
+                                  // A picked build is entered by hand: it persists through chart changes.
+                                  setInstallation(i.installation_id, {
+                                    recorded_version: e.target.value || null,
+                                    provenance: 'manual',
+                                    chart_context: null,
+                                    evidence_validity: 'unverified',
+                                  })
+                                }}
+                              >
+                                {!buildTags(i.product_id)?.includes(i.recorded_version ?? '') && (
+                                  <NativeSelectOption value={i.recorded_version ?? ''}>
+                                    {i.recorded_version ? `${i.recorded_version} (not in the catalog)` : 'Choose a build'}
+                                  </NativeSelectOption>
+                                )}
+                                {buildTags(i.product_id)?.map((t) => (
+                                  <NativeSelectOption key={t} value={t}>
+                                    {t}
+                                  </NativeSelectOption>
+                                ))}
+                              </NativeSelect>
+                            ) : open ? (
                               <Input
                                 aria-label={`Version of ${i.installation_id}`}
                                 className={cn(
@@ -327,7 +367,7 @@ export function ChartInstallations({
                           <td className="py-1 text-right whitespace-nowrap">
                             {!open && (
                               <IconAction
-                                label={`Change version of ${name(i.product_id)}`}
+                                label={`Change ${buildTags(i.product_id) ? 'build' : 'version'} of ${name(i.product_id)}`}
                                 onClick={() => setEditing((e) => new Set(e).add(i.installation_id))}
                               >
                                 <PencilIcon />
@@ -368,6 +408,9 @@ export function ChartInstallations({
   )
 }
 
+const BUILD_HELP =
+  "A build of this container image from the catalog: its contents come with it. Its tag compares with the chart's newest version; pick another build only when you run one."
+
 const UNKNOWN_HELP =
   "Discovery couldn't pick one version: the name matched several catalog products, or the chart lists different versions. Select Change to type the version, or run Discover components again to see the details."
 
@@ -388,8 +431,9 @@ function UnknownVersion() {
 }
 
 /**
- * D-44 point 4: a component entered by hand, from the catalog only: a software product
- * (never a Helm chart, never one the chart already owns) and a version, owned by the chart,
+ * D-44 point 4: a component entered by hand, from the catalog only: a software product and a
+ * version, or (M56) a container image and one of its builds (never a Helm chart, never one
+ * the chart already owns), owned by the chart,
  * provenance "entered by hand". The backend builds the draft; a product not in the catalog
  * is added on the Catalog page first.
  */
@@ -414,6 +458,11 @@ function AddComponent({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const options = (products.data ?? []).filter((p) => p.package_type === 'software' && !owned.includes(p.product_id))
+  // M56 (D-73): a container image with builds; the chart deploys one of them.
+  const imageOptions = (products.data ?? []).filter(
+    (p) => p.package_type === 'image' && (p.builds?.length ?? 0) > 0 && !owned.includes(p.product_id),
+  )
+  const image = imageOptions.find((p) => p.product_id === productId)
   const add = async () => {
     setBusy(true)
     setError(null)
@@ -438,25 +487,64 @@ function AddComponent({
       <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1">
           <span className="block text-xs text-text-muted">Catalog product</span>
-          <NativeSelect size="sm" aria-label="Component product" value={productId} onChange={(e) => setProductId(e.target.value)}>
+          <NativeSelect
+            size="sm"
+            aria-label="Component product"
+            value={productId}
+            onChange={(e) => {
+              setProductId(e.target.value)
+              setVersion('')
+            }}
+          >
             <NativeSelectOption value="">Choose a product</NativeSelectOption>
-            {options.map((p) => (
-              <NativeSelectOption key={p.product_id} value={p.product_id}>
-                {p.display_name}
-              </NativeSelectOption>
-            ))}
+            <NativeSelectOptGroup label="Software">
+              {options.map((p) => (
+                <NativeSelectOption key={p.product_id} value={p.product_id}>
+                  {p.display_name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelectOptGroup>
+            {imageOptions.length > 0 && (
+              <NativeSelectOptGroup label="Container images (builds)">
+                {imageOptions.map((p) => (
+                  <NativeSelectOption key={p.product_id} value={p.product_id}>
+                    {p.display_name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelectOptGroup>
+            )}
           </NativeSelect>
         </label>
-        <label className="space-y-1">
-          <span className="block text-xs text-text-muted">Version</span>
-          <Input
-            aria-label="Component version"
-            className="h-8 w-36 font-mono text-xs tabular-nums"
-            value={version}
-            onChange={(e) => setVersion(e.target.value)}
-          />
-        </label>
-        <Button size="sm" disabled={!productId || busy} onClick={add}>
+        {image ? (
+          <label className="space-y-1">
+            <span className="block text-xs text-text-muted">Build</span>
+            <NativeSelect
+              size="sm"
+              aria-label="Component build"
+              className="font-mono"
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+            >
+              <NativeSelectOption value="">Choose a build</NativeSelectOption>
+              {(image.builds ?? []).map((b) => (
+                <NativeSelectOption key={b.tag} value={b.tag}>
+                  {b.tag}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </label>
+        ) : (
+          <label className="space-y-1">
+            <span className="block text-xs text-text-muted">Version</span>
+            <Input
+              aria-label="Component version"
+              className="h-8 w-36 font-mono text-xs tabular-nums"
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+            />
+          </label>
+        )}
+        <Button size="sm" disabled={!productId || (!!image && !version) || busy} onClick={add}>
           Add to chart
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>

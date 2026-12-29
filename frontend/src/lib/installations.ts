@@ -34,15 +34,16 @@ export function groupBySoftwareSet<T extends Pick<EvaluatedInstance, 'component_
 }
 
 export type InstallationEntry =
-  | { type: 'base_image'; ref: EvaluatedBaseImage; depth: 0 }
+  | { type: 'base_image'; ref: EvaluatedBaseImage; depth: number }
   /** M55: a custom build's base, one level under the build's row and above its contents. */
-  | { type: 'build_base'; base: BuildBase; ref: EvaluatedBaseImage; depth: 1 }
+  | { type: 'build_base'; base: BuildBase; ref: EvaluatedBaseImage; depth: number }
   | { type: 'installation'; inst: EvaluatedInstallation; depth: number }
 
 /**
  * D-65: an image platform's rows: each base image reference row (the backend's order, final
  * stage first) followed by its contents one level under it, then the tools. Without base
- * images the installations are returned as they are. Layout only.
+ * images the installations are returned as they are. M56 (D-73): a build a chart deploys
+ * sits in its chart, right after the chart's row and its plain components. Layout only.
  */
 export function withBaseImages(
   installations: EvaluatedInstallation[],
@@ -50,17 +51,39 @@ export function withBaseImages(
 ): InstallationEntry[] {
   const depths = installationDepths(installations)
   const rows = installations.map((inst, n) => ({ inst, depth: depths[n] }))
+  const image = (ref: EvaluatedBaseImage, depth: number): InstallationEntry[] => [
+    { type: 'base_image', ref, depth },
+    ...(ref.base ? [{ type: 'build_base' as const, base: ref.base, ref, depth: depth + 1 }] : []),
+    ...rows
+      .filter((r) => r.inst.image_installation_id === ref.installation_id)
+      .map((r) => ({ type: 'installation' as const, inst: r.inst, depth: depth + 1 })),
+  ]
+  const charted = new Map<string, EvaluatedBaseImage[]>()
+  for (const ref of baseImages)
+    if (ref.owner_chart_installation_id)
+      charted.set(ref.owner_chart_installation_id, [...(charted.get(ref.owner_chart_installation_id) ?? []), ref])
   const out: InstallationEntry[] = []
-  for (const ref of baseImages) {
-    out.push({ type: 'base_image', ref, depth: 0 })
-    if (ref.base) out.push({ type: 'build_base', base: ref.base, ref, depth: 1 })
-    for (const r of rows)
-      if (r.inst.image_installation_id === ref.installation_id)
-        out.push({ type: 'installation', inst: r.inst, depth: r.depth + 1 })
-  }
+  for (const ref of baseImages) if (!ref.owner_chart_installation_id) out.push(...image(ref, 0))
   const refs = new Set(baseImages.map((b) => b.installation_id))
-  for (const r of rows)
-    if (!refs.has(r.inst.image_installation_id ?? '')) out.push({ type: 'installation', ...r })
+  const loose = rows.filter((r) => !refs.has(r.inst.image_installation_id ?? ''))
+  // A chart's builds follow the chart's own row and its plain components (with their runtimes).
+  let current: string | null = null
+  const flush = () => {
+    if (current) for (const ref of charted.get(current) ?? []) out.push(...image(ref, 1))
+    if (current) charted.delete(current)
+  }
+  for (const r of loose) {
+    if (r.inst.kind === 'chart') {
+      flush()
+      current = r.inst.installation_id
+    } else if (r.inst.kind !== 'runtime_dependency' && r.inst.owner_chart_installation_id !== current) {
+      flush()
+      current = null
+    }
+    out.push({ type: 'installation', ...r })
+  }
+  flush()
+  for (const left of charted.values()) for (const ref of left) out.push(...image(ref, 0))
   return out
 }
 

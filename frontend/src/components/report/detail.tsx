@@ -157,7 +157,7 @@ export function InstallationTable({
           if (e.type === 'base_image')
             return (
               <TableRow key={`image/${e.ref.installation_id}`}>
-                <TableCell>
+                <TableCell style={e.depth ? { paddingLeft: `${0.75 + e.depth * 1.25}rem` } : undefined}>
                   <BaseImageName image={e.ref} />
                 </TableCell>
                 <TableCell>
@@ -174,7 +174,7 @@ export function InstallationTable({
           if (e.type === 'build_base')
             return (
               <TableRow key={`base/${e.base.installation_id}`}>
-                <TableCell style={{ paddingLeft: '2rem' }}>
+                <TableCell style={{ paddingLeft: `${0.75 + e.depth * 1.25}rem` }}>
                   <BuildBaseName base={e.base} />
                 </TableCell>
                 <TableCell>

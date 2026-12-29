@@ -598,12 +598,12 @@ Planned 2026-12-29. Depends on M54.
 
 ## M56: Helm charts deploy builds (D-73)
 Planned 2026-12-29. Depends on M55.
-- [ ] Domain (pure): a chart's components are the image builds it deploys, each with its contents; an external chart's newest version names its images (D-34's declared images) and its components compare with them ("chart 96.10.0 brings 3.18.0"); a custom chart's builds are recorded or read from its uploaded archive; an instance's build from the chart's values (`image.tag`, provenance `helm-values`), stale chart context as today (D-27); a hand-entered build under a custom chart prompts a check when the chart's version changes (D-44 point 3). Unit tests (kube-prometheus-stack's images as builds; a custom chart running `arin-irrd4`; values naming the build; a chart version change)
-- [ ] Data: a chart component's reference to a catalog build (Alembic autogenerate migration); existing chart-owned software rows keep working until M57
-- [ ] API: chart installations save builds through preview → save (409); Helm discovery proposes builds from a chart's images, each a candidate with an explicit checkbox and provenance badge. Endpoint tests
-- [ ] Frontend: chart components as builds in the chart installation (configured inside the chart, as today); discovered images listed apart from existing builds. Tests
-- [ ] Docs: SPEC, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-73 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a service with an external chart and one with a custom chart)
+- [x] Domain (pure): a chart's components are the image builds it deploys, each with its contents; an external chart's newest version names its images (D-34's declared images) and its components compare with them ("chart 96.10.0 brings 3.18.0"); a custom chart's builds are recorded or read from its uploaded archive; an instance's build from the chart's values (`image.tag`, provenance `helm-values`), stale chart context as today (D-27); a hand-entered build under a custom chart prompts a check when the chart's version changes (D-44 point 3). Unit tests (kube-prometheus-stack's images as builds; a custom chart running `arin-irrd4`; values naming the build; a chart version change) (built: `domain/chart_builds.py`; only an external image follows the chart, a custom image keeps the team's builds)
+- [x] Data: a chart component's reference to a catalog build (Alembic autogenerate migration); existing chart-owned software rows keep working until M57 (built without a migration: the reference is the chart-owned row's image product and its recorded version as the tag)
+- [x] API: chart installations save builds through preview → save (409); Helm discovery proposes builds from a chart's images, each a candidate with an explicit checkbox and provenance badge. Endpoint tests
+- [x] Frontend: chart components as builds in the chart installation (configured inside the chart, as today); discovered images listed apart from existing builds. Tests
+- [x] Docs: SPEC, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-73 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a service with an external chart and one with a custom chart; not run: no browser tools in the build session)
 
 ## M57: Migrate image platforms and copied contents (D-73)
 Planned 2026-12-29. Depends on M56. The user runs the dry run, reads it, and confirms before anything is written.

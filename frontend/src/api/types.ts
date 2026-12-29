@@ -489,6 +489,14 @@ export interface EvaluatedBaseImage {
   image_source?: ImageSource | null
   /** M55: a custom build's base build, with its own currency. */
   base?: BuildBase | null
+  /** D-73 (M56): a build a Helm chart deploys: its chart, provenance and, when the chart is
+   * the reference (D-34), the chart's newest version and the pin. */
+  owner_chart_installation_id?: string | null
+  provenance?: string | null
+  stale?: boolean
+  update_basis?: 'upstream' | 'chart'
+  chart_version?: string | null
+  chart_pin?: 'values' | 'manual' | null
 }
 
 /** M55 (D-73): the base under a custom build an instance runs. Counted once on its own
@@ -1102,7 +1110,7 @@ export interface JiraGuide {
 
 // --- Helm (schemas/helm.py) ---
 
-export type CandidateStatus = 'matched' | 'ambiguous' | 'unmatched' | 'manual-override'
+export type CandidateStatus = 'matched' | 'ambiguous' | 'unmatched' | 'manual-override' | 'build-not-in-catalog'
 
 export interface HelmCandidate {
   candidate_id: string
@@ -1118,6 +1126,8 @@ export interface HelmCandidate {
   existing_installation_id: string | null
   existing_version: string | null
   repository: string | null
+  /** M56 (D-73): the candidate names a catalog image; false: its tag is not a build yet. */
+  build_in_catalog?: boolean | null
 }
 
 /** D-33: what Artifact Hub declares for one chart version. Never an installed version. */

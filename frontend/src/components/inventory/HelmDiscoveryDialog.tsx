@@ -15,6 +15,7 @@ import type {
 } from '@/api/types'
 import { Advanced } from '@/components/page/Advanced'
 import { CellTip } from '@/components/page/CellTip'
+import { LinkButton } from '@/components/page/LinkButton'
 import { FilePicker } from '@/components/page/FilePicker'
 import { Button } from '@/components/ui/button'
 import {
@@ -38,6 +39,7 @@ const STATUS_TEXT: Record<HelmCandidate['status'], string> = {
   ambiguous: 'Ambiguous',
   unmatched: 'Not in catalog',
   'manual-override': 'Entered by hand',
+  'build-not-in-catalog': 'No build in catalog',
 }
 
 export function ProvenanceBadge({ provenance }: { provenance: string }) {
@@ -117,6 +119,10 @@ export function HelmDiscoveryDialog({
   const [busy, setBusy] = useState(false)
 
   const software = (products.data ?? []).filter((p) => p.package_type === 'software')
+  /** M56 (D-73): an image candidate's catalog builds (tags), for its Build select. */
+  const buildTags = (id: string) => (products.data?.find((p) => p.product_id === id)?.builds ?? []).map((b) => b.tag)
+  const listed = (found?.candidates ?? []).filter((c) => c.build_in_catalog !== false)
+  const noBuild = (found?.candidates ?? []).filter((c) => c.build_in_catalog === false)
   const name = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
   // Where Discover downloads the chart: the installation's override, else the catalog's repository.
   const repo =
@@ -332,7 +338,7 @@ export function HelmDiscoveryDialog({
                 Discovered in {found.chart_name} {found.chart_version}
                 {found.app_version ? ` (app ${found.app_version})` : ''}
               </h4>
-              {found.candidates.length === 0 ? (
+              {listed.length === 0 ? (
                 <p className="text-xs text-text-muted">The chart names no components.</p>
               ) : (
                 <Table className="table-fixed">
@@ -347,7 +353,7 @@ export function HelmDiscoveryDialog({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {found.candidates.map((c) => {
+                    {listed.map((c) => {
                       const ch = choices[c.candidate_id]
                       const byHand = c.status === 'manual-override'
                       const canUse = byHand && !!c.version
@@ -400,6 +406,21 @@ export function HelmDiscoveryDialog({
                             )}
                           </TableCell>
                           <TableCell>
+                            {c.build_in_catalog && !byHand ? (
+                              <NativeSelect
+                                size="sm"
+                                className="w-full min-w-0 font-mono"
+                                aria-label={`Build for ${c.name}`}
+                                value={ch?.useDiscovered ? (c.version ?? '') : (ch?.version ?? '')}
+                                onChange={(e) => setChoice(c.candidate_id, { version: e.target.value })}
+                              >
+                                {buildTags(c.product_ids[0]).map((t) => (
+                                  <NativeSelectOption key={t} value={t}>
+                                    {t}
+                                  </NativeSelectOption>
+                                ))}
+                              </NativeSelect>
+                            ) : (
                             <Input
                               aria-label={`Version for ${c.name}`}
                               className="h-7 w-full font-mono text-xs tabular-nums"
@@ -408,6 +429,7 @@ export function HelmDiscoveryDialog({
                               value={ch?.useDiscovered ? (c.version ?? '') : byHand ? (c.existing_version ?? '') : (ch?.version ?? '')}
                               onChange={(e) => setChoice(c.candidate_id, { version: e.target.value })}
                             />
+                            )}
                           </TableCell>
                           <TableCell>
                             <ProvenanceBadge provenance={ch?.useDiscovered ? c.provenance : byHand ? 'manual' : c.provenance} />
@@ -451,9 +473,38 @@ export function HelmDiscoveryDialog({
               )}
               <p className="mt-1 text-xs text-text-muted">
                 A typed version that differs from the discovered one is recorded as entered by hand. A version entered by
-                hand is kept unless you tick Use discovered version.
+                hand is kept unless you tick Use discovered version. An image that names a catalog image is added as one
+                of its builds; another build picked is recorded as entered by hand.
               </p>
             </section>
+            {noBuild.length > 0 && (
+              <section aria-label="Images with no build in the catalog" className="space-y-1">
+                <h4 className="text-xs font-medium">Images with no build in the catalog</h4>
+                <ul className="space-y-1 text-xs">
+                  {noBuild.map((c) => (
+                    <li key={c.candidate_id} className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{name(c.product_ids[0])}</span>
+                      <span className="font-mono text-text-muted">
+                        {c.discovered_version ?? 'no tag'} {c.path}
+                      </span>
+                      <ProvenanceBadge provenance={c.provenance} />
+                      <LinkButton
+                        size="sm"
+                        variant="link"
+                        to={`/catalog/${encodeURIComponent(c.product_ids[0])}?tab=builds`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Add the build in the Catalog
+                      </LinkButton>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-text-muted">
+                  A chart deploys builds the catalog holds. Add the tag on the image's Builds, then select Discover again.
+                </p>
+              </section>
+            )}
             <DeclaredImages found={found} />
             <CatalogSuggestions
               key={found.suggestions.map((s) => s.suggestion_id).join('|')}

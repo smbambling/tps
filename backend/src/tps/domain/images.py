@@ -194,7 +194,12 @@ def _shared_problems(
     as_software = [
         i.installation_id
         for i in items
-        if (i.base_image is None and i.product_id in image_products)
+        # M56: a chart's component naming an image is a build reference (`chart_builds`).
+        if (
+            i.base_image is None
+            and i.product_id in image_products
+            and (where == "platform" or i.owner_chart_installation_id is None)
+        )
         or any(d.product_id in image_products for d in i.runtime_dependencies)
     ]
     if as_software:
@@ -352,7 +357,10 @@ def mark_contents(
 
 
 def content_update(b: EvaluatedBaseImage) -> ImageUpdate:
-    if b.tags_not_checked is not None:
+    # M56: a chart build with no chart comparison counts once, unconfirmed, as unchecked tags.
+    if b.tags_not_checked is not None or (
+        b.update_unconfirmed and b.currency_band != CurrencyBand.AMBER
+    ):
         return ImageUpdate.TAGS_NOT_CHECKED
     if b.currency_band == CurrencyBand.AMBER:
         return ImageUpdate.UPGRADE_IMAGE
@@ -377,6 +385,15 @@ def content_target(
     names the content; the distro is never changed for the user."""
     if b.tags_not_checked is not None:
         return "tags not checked"
+    if b.update_basis == "chart":
+        # M56 (D-34): a chart's build upgrades only through its chart.
+        if b.update_to:
+            return f"chart {b.chart_version} brings {image_name(b)} {b.update_to}"
+        return (
+            "no chart comparison"
+            if b.currency_band == CurrencyBand.GRAY
+            else (f"chart {b.chart_version} brings no newer {image_name(b)} tag")
+        )
     if named(b.tag) is None:
         if b.update_to:
             return f"upgrade the image (newest in its line: {b.update_to})"
@@ -408,6 +425,8 @@ def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
         update_to=b.update_to if b.currency_band == CurrencyBand.AMBER else None,
         newer_line_release=b.newer_line_tag,
         unconfirmed=b.currency_band != CurrencyBand.AMBER,
+        update_basis=b.update_basis,
+        chart_version=b.chart_version,
     )
 
 

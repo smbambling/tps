@@ -78,6 +78,15 @@ def _strip_registry(repository: str) -> tuple[str | None, str]:
     return registry, repo.removeprefix("library/")
 
 
+def repository_key(reference: str) -> str:
+    """`quay.io/prometheus/prometheus:v3.18.0` and `docker.io/library/nginx` alike, without
+    tag or digest, lower case, Docker Hub named (`docker.io/nginx`); for matching an image a
+    chart names with a catalog image product's repository (D-73)."""
+    registry, repo = _strip_registry(reference.strip())
+    host = "docker.io/" if registry in (None, "index.docker.io/") else registry
+    return f"{host}{repo}".casefold()
+
+
 def display_name(name: str) -> str:
     """`kube-state-metrics` → `Kube State Metrics`."""
     words = [w for w in re.split(r"[-_.\s]+", name) if w]

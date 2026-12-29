@@ -40,9 +40,13 @@ export function ImageTagCell({
     | 'tags_not_checked'
     | 'rebuilt'
     | 'no_longer_rebuilt'
-  >
+  > &
+    Partial<Pick<EvaluatedBaseImage, 'update_basis' | 'chart_version' | 'provenance' | 'stale'>>
   copy?: boolean
 }) {
+  // M56 (D-73): a build a chart deploys compares with the chart's newest version (D-34).
+  const chart = image.update_basis === 'chart'
+
   return (
     <span className="inline-flex items-center gap-1.5">
       <VersionCell
@@ -57,10 +61,17 @@ export function ImageTagCell({
           version_complete: true,
           currency_band: image.currency_band,
           // D-73: a custom image's tags are the team's, never a registry's.
-          currency_note: [image.currency_note, image.image_source === 'custom' ? null : TOOLTIPS.imageTag.text]
+          currency_note: [
+            image.currency_note,
+            image.image_source === 'custom' ? null : chart ? TOOLTIPS.chartBuild.text : TOOLTIPS.imageTag.text,
+          ]
             .filter(Boolean)
             .join('\n'),
           tags_not_checked: image.tags_not_checked,
+          update_basis: image.update_basis ?? 'upstream',
+          chart_version: image.chart_version ?? null,
+          provenance: image.provenance ?? undefined,
+          evidence_validity: image.stale ? 'stale-chart-context' : undefined,
         }}
       />
       {image.rebuilt && <RebuiltTag />}

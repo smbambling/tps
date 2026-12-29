@@ -14,9 +14,9 @@ builds count apart.
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from tps.domain import builds
+from tps.domain import builds, chart_builds
 from tps.domain.builds import Catalog, Key, Origin
-from tps.schemas.common import ImageSource, PlatformCategory
+from tps.schemas.common import EvidenceValidity, ImageSource, PlatformCategory
 from tps.schemas.inventory import (
     BaseImageRef,
     ComponentProfile,
@@ -63,7 +63,16 @@ class Expanded:
     problem: str | None = None
 
 
-def expand(k: Key, cat: Catalog, names: Mapping[str, str] | None = None) -> Expanded:
+def expand(
+    k: Key,
+    cat: Catalog,
+    names: Mapping[str, str] | None = None,
+    *,
+    rid: str | None = None,
+    validity: EvidenceValidity | None = None,
+) -> Expanded:
+    """`rid`: the reference row's ID (M56: a chart's build row keeps its own installation
+    ID); `validity`: given to every content (a stale chart build's contents are Gray)."""
     build = cat.builds.get(k)
     if build is None:
         return Expanded(problem=f"{builds.shown(k, names)} is not a build in the catalog.")
@@ -73,7 +82,7 @@ def expand(k: Key, cat: Catalog, names: Mapping[str, str] | None = None) -> Expa
         problem = f"Its base {builds.shown(c.missing, names)} is not in the catalog."
     elif c.cycle is not None:
         problem = f"Its base chain loops back to {builds.shown(c.cycle, names)}."
-    rid = ref_id(k)
+    rid = rid or ref_id(k)
     items = [
         SoftwareInstallation(
             installation_id=rid,
@@ -97,6 +106,7 @@ def expand(k: Key, cat: Catalog, names: Mapping[str, str] | None = None) -> Expa
                 provenance=x.provenance,
                 is_os_layer=x.distro,
                 owner_image_installation_id=rid,
+                evidence_validity=validity or EvidenceValidity.UNVERIFIED,
             )
         )
         origins[iid] = (x.origin, x.build)
@@ -185,6 +195,7 @@ def problems(
                     blocking=False,
                 )
             )
+    out += _chart_problems(draft, cat, names, product_names)
     older: list[tuple[str, str]] = []  # (instance ID, sentence)
     for inst in draft.instances:
         tag = (inst.build_tag or "").strip()
@@ -233,6 +244,66 @@ def problems(
                 f"{'; '.join(m for _, m in older)}. Confirm each still runs that build.",
                 tuple(i for i, _ in older),
                 blocking=False,
+            )
+        )
+    return out
+
+
+def _chart_problems(
+    draft: ServiceDraft,
+    cat: Catalog,
+    names: Mapping[str, str],
+    product_names: Mapping[str, str],
+) -> list[Problem]:
+    """M56: a chart's build must be a catalog build (blocking); a product both inside a
+    chart's build and owned by the chart as a plain row counts twice (warning)."""
+    out: list[Problem] = []
+    missing: list[str] = []
+    missing_ids: list[str] = []
+    for p in draft.component_profiles:
+        owned: dict[str, list[SoftwareInstallation]] = {}
+        for i in p.installations:
+            if i.owner_chart_installation_id is not None:
+                owned.setdefault(i.owner_chart_installation_id, []).append(i)
+        for rows in owned.values():
+            inside: set[str] = set()
+            for i in rows:
+                if not chart_builds.is_build_row(i, cat.sources):
+                    continue
+                k = chart_builds.key(i)
+                if k not in cat.builds:
+                    missing.append(
+                        builds.shown(k, names) if k[1] else f"{names.get(k[0], k[0])} (no build)"
+                    )
+                    missing_ids.append(i.installation_id)
+                    continue
+                inside |= {x.product_id for x in builds.contents(k, cat)}
+            beside = [
+                i
+                for i in rows
+                if not chart_builds.is_build_row(i, cat.sources) and i.product_id in inside
+            ]
+            if beside:
+                which = ", ".join(
+                    dict.fromkeys(product_names.get(i.product_id, i.product_id) for i in beside)
+                )
+                out.append(
+                    Problem(
+                        "chart_build_content_beside",
+                        f"{which} is inside a build the chart deploys and also one of its "
+                        "components, so it counts twice. Remove the plain component: the build "
+                        "replaces it.",
+                        tuple(i.installation_id for i in beside),
+                        blocking=False,
+                    )
+                )
+    if missing:
+        out.append(
+            Problem(
+                "chart_build_not_in_catalog",
+                f"{', '.join(missing)} is not a build in the catalog. Add it on the image's "
+                "Builds in the Catalog first, or pick one of its builds.",
+                tuple(missing_ids),
             )
         )
     return out

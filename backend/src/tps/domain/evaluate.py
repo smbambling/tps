@@ -13,6 +13,7 @@ from typing import Any
 from tps.domain import (
     build_upgrades,
     builds,
+    chart_builds,
     chart_upgrade,
     currency,
     helm,
@@ -614,6 +615,97 @@ class _Ctx:
             out.append(e)
         return out
 
+    def chart_build(
+        self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation]
+    ) -> tuple[SoftwareInstallation, service_builds.Expanded] | None:
+        """M56 (D-73): a chart's build row as a reference row (its own ID, in the chart) and
+        the build's contents; a stale chart context makes every content Gray (D-27). None
+        when the catalog doesn't hold the build (the row is then evaluated as it stands)."""
+        k = chart_builds.key(inst)
+        if k not in self.builds.builds:
+            return None
+        validity = helm.effective_validity(inst, charts, self.chart_sources)
+        stale = validity == EvidenceValidity.STALE_CHART_CONTEXT
+        ex = service_builds.expand(
+            k,
+            self.builds,
+            self.image_names,
+            rid=inst.installation_id,
+            validity=validity if stale else None,
+        )
+        ref = ex.items[0].model_copy(
+            update={
+                "owner_chart_installation_id": inst.owner_chart_installation_id,
+                "provenance": inst.provenance,
+                "evidence_validity": validity,
+                "chart_context": inst.chart_context,
+            }
+        )
+        return ref, ex
+
+    def chart_build_row(
+        self,
+        b: EvaluatedBaseImage,
+        ref: SoftwareInstallation,
+        evaluated: Sequence[EvaluatedInstallation],
+        charts: Sequence[ChartInstallation],
+    ) -> EvaluatedBaseImage:
+        """M56: a chart's build row. An external image under a chart that is the reference
+        (D-34) takes the chart's declared tag as its update; a custom image keeps the team's
+        builds, a custom or unlisted chart's external image its registry tags (D-44 point 2)."""
+        chart = next(
+            (c for c in charts if c.chart_installation_id == ref.owner_chart_installation_id),
+            None,
+        )
+        update: dict[str, Any] = {
+            "build": True,
+            "owner_chart_installation_id": ref.owner_chart_installation_id,
+            "provenance": ref.provenance,
+        }
+        if ref.evidence_validity == EvidenceValidity.STALE_CHART_CONTEXT:
+            return b.model_copy(
+                update={
+                    **update,
+                    "stale": True,
+                    **_currency_fields(
+                        currency.ImageCurrency(note=chart_builds.STALE_NOTE), rebuilt=False
+                    ),
+                    "update_unconfirmed": False,
+                }
+            )
+        if chart is None or b.image_source == ImageSource.CUSTOM:
+            return b.model_copy(update=update)
+        product = self.by_id.get(chart.product_id)
+        evidence = self.evidence.charts.get(chart.product_id)
+        refreshed = bool(self.evidence.releases.get(chart.product_id))
+        if not chart_builds.uses_chart(product, evidence, chart_refreshed=refreshed):
+            return b.model_copy(update=update)
+        cmp = chart_builds.compare(
+            k=(b.product_id, b.tag),
+            image_name=self.image_names.get(b.product_id, b.product_id),
+            repository=b.repository,
+            provenance=ref.provenance,
+            chart_product=product,
+            chart_evidence=evidence,
+        )
+        inside_newer = any(
+            e.currency_band == CurrencyBand.AMBER
+            for e in evaluated
+            if e.image_installation_id == b.installation_id
+        )
+        return b.model_copy(
+            update={
+                **update,
+                **_currency_fields(cmp.currency, rebuilt=b.rebuilt),
+                # No chart comparison while a content has a newer version: the image
+                # counts once, unconfirmed, so no update is lost (as D-72's tags).
+                "update_unconfirmed": cmp.currency.band == CurrencyBand.GRAY and inside_newer,
+                "update_basis": "chart",
+                "chart_version": cmp.chart_version,
+                "chart_pin": cmp.pin,
+            }
+        )
+
     def config(self, product_id: str) -> ProductConfig | None:
         return self.configs.get(product_id)
 
@@ -697,6 +789,22 @@ class _Ctx:
         return [e for inst in items for e in self.installation(inst, charts)]
 
 
+def _currency_fields(cur: currency.ImageCurrency, *, rebuilt: bool) -> dict[str, Any]:
+    """An `EvaluatedBaseImage`'s currency fields from one comparison."""
+    return {
+        "currency_band": cur.band,
+        "tag_provider": cur.provider,
+        "tags_url": cur.tags_url,
+        "update_to": cur.update_to.name if cur.update_to else None,
+        "update_to_pushed_on": cur.update_to.pushed_on if cur.update_to else None,
+        "newer_line_tag": cur.newer_line.name if cur.newer_line else None,
+        "newer_line_pushed_on": cur.newer_line.pushed_on if cur.newer_line else None,
+        "tags_not_checked": None,
+        "rebuilt": rebuilt,
+        "currency_note": cur.note,
+    }
+
+
 def _team_name(team_id: str, teams: Mapping[str, str]) -> str:
     if team_id == UNASSIGNED_TEAM_ID:
         return UNASSIGNED_TEAM_NAME
@@ -762,6 +870,8 @@ def evaluate_service(
         )
         items = [*built.items, *(profile.installations if profile else [])]
         chart_ids = {c.chart_installation_id for c in charts}
+        chart_refs: list[SoftwareInstallation] = []
+        origins: dict[str, tuple[builds.Origin, builds.Key]] = {}
         # D-68: each container image's contents first, under its reference row (which goes
         # to `base_images`, never into `installations`); then independent software (each
         # followed by its runtime dependencies), then each chart followed by the components
@@ -804,22 +914,41 @@ def evaluate_service(
                     currency_note=ctx.chart_note(chart.product_id),
                 )
             )
-            installations.extend(
-                ctx.installations(
-                    [
-                        x
-                        for x in items
-                        if x.owner_chart_installation_id == chart.chart_installation_id
-                    ],
-                    helm.service_charts(s),
+            owned = [
+                x for x in items if x.owner_chart_installation_id == chart.chart_installation_id
+            ]
+            # M56 (D-73): a chart's builds sit in the chart, each over its contents; the
+            # chart's plain software rows (until M57) as before.
+            plain: list[SoftwareInstallation] = []
+            for x in owned:
+                deployed = (
+                    ctx.chart_build(x, helm.service_charts(s))
+                    if chart_builds.is_build_row(x, ctx.builds.sources)
+                    else None
                 )
-            )
-        installations = ctx.build_origins(installations, built)
+                if deployed is None:
+                    plain.append(x)
+                    continue
+                ref, ex = deployed
+                chart_refs.append(ref)
+                origins.update(ex.origins)
+                installations.extend(
+                    e.model_copy(update={"image_installation_id": ref.installation_id})
+                    for e in ctx.installations(ex.items[1:])
+                )
+            installations.extend(ctx.installations(plain, helm.service_charts(s)))
+        installations = ctx.build_origins(
+            installations,
+            service_builds.Expanded(origins={**built.origins, **origins}),
+        )
+        chart_ids_of = {r.installation_id: r for r in chart_refs}
         base_images = [
-            b.model_copy(update={"build": True})
+            ctx.chart_build_row(b, chart_ids_of[b.installation_id], installations, charts)
+            if b.installation_id in chart_ids_of
+            else b.model_copy(update={"build": True})
             if service_builds.is_build_row(b.installation_id)
             else b
-            for b in ctx.base_images(refs, installations)
+            for b in ctx.base_images([*refs, *chart_refs], installations)
         ]
         base_images = ctx.build_bases(base_images, installations)
         installations = images.mark_contents(installations, base_images)

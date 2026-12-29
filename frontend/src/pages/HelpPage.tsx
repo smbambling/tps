@@ -253,6 +253,16 @@ function BaseImages() {
         added software has no support date.
       </p>
       <p>
+        A Helm chart deploys builds too: a chart's component can be a build of a catalog image, such as
+        prometheus:v3.17.0 under kube-prometheus-stack. Its contents come with it, and it sits in the chart on the
+        service page. Its tag compares with the tag the chart's newest version declares, so the upgrade is the chart's:
+        "chart 96.10.0 brings prometheus:v3.18.0", counted once. A tag your values pin, or one entered by hand, still
+        compares with the chart. A custom image under a chart follows your team's builds, and an image under a custom
+        chart its registry's tags. Discover components proposes each image a catalog image names as one of its builds;
+        an image whose tag isn't a build yet is listed apart, to add on the image's Builds first. When the chart's
+        version changes, a build discovered from it goes stale and one entered by hand asks for a check.
+      </p>
+      <p>
         An image platform is a container image the team builds, such as a tool image with Ansible and Molecule. Its
         Software tab lists its base images, one per stage of the build, then the tools in the image. A base image has
         no support dates of its own: record the products inside it, such as Python and its distro, and the base image's

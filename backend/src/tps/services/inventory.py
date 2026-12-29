@@ -316,6 +316,29 @@ def build_context(
         if profile_id in defaults and tag and service_id != other_service:
             build_users.setdefault((defaults[profile_id][0], tag.strip()), set()).add(service_id)
 
+    # M56: each build a chart deploys (an image product owned by a chart, its tag).
+    images_ = set(
+        session.scalars(
+            select(SoftwareProductRow.product_id).where(
+                SoftwareProductRow.package_type == PackageType.IMAGE
+            )
+        )
+    )
+    for product_id, tag, service_id in session.execute(
+        select(
+            SoftwareInstallationRow.product_id,
+            SoftwareInstallationRow.recorded_version,
+            ComponentProfileRow.service_id,
+        )
+        .join(
+            ComponentProfileRow,
+            SoftwareInstallationRow.profile_id == ComponentProfileRow.profile_id,
+        )
+        .where(SoftwareInstallationRow.owner_chart_installation_id.is_not(None))
+    ):
+        if product_id in images_ and tag and service_id != other_service:
+            build_users.setdefault((product_id, tag.strip()), set()).add(service_id)
+
     team_usage: dict[str, list[str]] = {}
     for model, pk in ((PlatformRow, PlatformRow.platform_id), (ServiceRow, ServiceRow.service_id)):
         for team_id, record_id in session.execute(

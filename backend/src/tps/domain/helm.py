@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from tps.domain import helm_catalog
 from tps.domain.ids import unique_id
 from tps.schemas.common import EvidenceValidity, PackageType, VersionProvenance
 from tps.schemas.helm import (
@@ -248,7 +249,13 @@ def candidates(
     raws += [_image_raw(img, "manifest", "", None, None) for img in manifest]
 
     preferred = list(chart_product.candidate_product_ids) if chart_product else []
-    matches = {r.candidate_id: match_products(r.name, products, preferred) for r in raws}
+    # M56 (D-73): an image a catalog image product names is proposed as one of its builds.
+    image_products = {p.product_id: p for p in products if p.package_type == PackageType.IMAGE}
+    matches = {
+        r.candidate_id: match_images(r.repository, image_products.values())
+        or match_products(r.name, products, preferred)
+        for r in raws
+    }
     versions: dict[str, set[str]] = defaultdict(set)
     for r in raws:
         m = matches[r.candidate_id]
@@ -272,6 +279,23 @@ def candidates(
             status, version = "ambiguous", None
             others = ", ".join(sorted(versions[m[0]]))
             note = "; ".join(x for x in (f"Different versions discovered ({others})", note) if x)
+        image = image_products.get(m[0]) if len(m) == 1 else None
+        in_catalog = (
+            any(b.tag.strip() == (version or "").strip() for b in image.builds)
+            if image is not None
+            else None
+        )
+        if image is not None and not in_catalog and status == "matched":
+            status = "build-not-in-catalog"
+            note = "; ".join(
+                x
+                for x in (
+                    f"{version or 'No tag'} is not a build of {image.display_name} in the "
+                    "catalog; add it on the image's Builds first",
+                    note,
+                )
+                if x
+            )
         if existing is not None and existing.provenance == VersionProvenance.MANUAL:
             status = "manual-override"
             note = "; ".join(x for x in ("Manual override is kept", note) if x)
@@ -290,9 +314,25 @@ def candidates(
                 existing_installation_id=existing.installation_id if existing else None,
                 existing_version=existing.recorded_version if existing else None,
                 repository=r.repository,
+                build_in_catalog=in_catalog,
             )
         )
     return out
+
+
+def match_images(
+    repository: str | None, image_products: Iterable[SoftwareProductDraft]
+) -> list[str]:
+    """Catalog image products whose repository is this image's (registry and `library/`
+    normalized, D-73)."""
+    if not repository:
+        return []
+    want = helm_catalog.repository_key(repository)
+    return sorted(
+        p.product_id
+        for p in image_products
+        if p.image_repository and helm_catalog.repository_key(p.image_repository) == want
+    )
 
 
 # --- Adoption ---
@@ -413,8 +453,8 @@ def component_options(
     chart_installation_id: str,
     products: Sequence[SoftwareProductDraft],
 ) -> list[str]:
-    """Catalog products Add component offers: software only (never a Helm chart) that the
-    chart doesn't already own."""
+    """Catalog products Add component offers: software, or (M56) a container image with
+    builds, never a Helm chart, that the chart doesn't already own."""
     profile = next((p for p in draft.component_profiles if p.profile_id == profile_id), None)
     owned = {
         i.product_id
@@ -424,7 +464,12 @@ def component_options(
     return [
         p.product_id
         for p in products
-        if p.package_type == PackageType.SOFTWARE and p.product_id not in owned
+        if (
+            p.package_type == PackageType.SOFTWARE
+            # M56 (D-73): a container image with builds: the chart deploys one of them.
+            or (p.package_type == PackageType.IMAGE and p.builds)
+        )
+        and p.product_id not in owned
     ]
 
 
@@ -457,6 +502,13 @@ def add_component(
     ):
         raise AdoptError(f"The chart already has {product.display_name} as a component.")
     typed = (version or "").strip() or None
+    if product.package_type == PackageType.IMAGE and typed not in {
+        b.tag.strip() for b in product.builds
+    }:
+        raise AdoptError(
+            f"Pick one of {product.display_name}'s builds; add a new one on its Builds in the "
+            "Catalog first."
+        )
     new_id = unique_id(product_id, {i.installation_id for i in profile.installations})
     items = [
         *profile.installations,

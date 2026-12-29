@@ -39,6 +39,10 @@ export const TOOLTIPS = {
     text: "The image's tag, compared with the registry's tags in the same line and distro (\"15.20-trixie → 15.21-trixie\"). The grey parentheses are the newest line, information only.",
     help: 'base-images',
   },
+  chartBuild: {
+    text: "A build the chart deploys: its tag compares with the tag the chart's newest version declares (\"chart 96.10.0 brings prometheus:v3.18.0\"), so upgrade the chart. Its contents' newer versions come with it and count once.",
+    help: 'base-images',
+  },
   tagsNotChecked: {
     text: "TPS couldn't compare this image's tag with its registry's tags (a login needed, too many tags, none fetched yet, or a floating tag). Its contents' newer versions still count, once, for the image.",
     help: 'base-images',

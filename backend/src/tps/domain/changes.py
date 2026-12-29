@@ -12,6 +12,7 @@ from typing import Any, Literal, assert_never, cast
 
 from tps.domain import (
     builds,
+    chart_builds,
     environments,
     helm,
     image_contents,
@@ -676,11 +677,15 @@ def _manual_component_impacts(
         for iid in ids:
             inst = by_id[iid]
             what = ctx.product_names.get(inst.product_id, inst.product_id)
+            # M56 (D-73): a build entered by hand under the chart: check which build it runs.
+            field_name = (
+                "build" if chart_builds.is_build_row(inst, ctx.image_products) else "version"
+            )
             out.append(
                 ImpactWarning(
                     code="chart_manual_components",
                     severity="warning",
-                    message=f"{name} {chart.chart_version}: check the version of {what} "
+                    message=f"{name} {chart.chart_version}: check the {field_name} of {what} "
                     f"(entered for {before}).",
                     affected_ids=[iid],
                 )

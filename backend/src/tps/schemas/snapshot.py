@@ -203,6 +203,15 @@ class EvaluatedBaseImage(StrictModel):
     build: bool = False
     image_source: ImageSource | None = None
     base: BuildBase | None = None  # D-73 (M55): a custom build's base, with its currency
+    # D-73 (M56): a build a Helm chart deploys: its chart, its provenance (chart default,
+    # values, entered by hand) and, when the chart is the reference (D-34), the chart's
+    # newest version and the pin the hover names. Stale when the chart changed (D-27).
+    owner_chart_installation_id: str | None = None
+    provenance: str | None = None
+    stale: bool = False
+    update_basis: Literal["upstream", "chart"] = "upstream"
+    chart_version: str | None = None
+    chart_pin: Literal["values", "manual"] | None = None
 
 
 class RiskSummary(StrictModel):

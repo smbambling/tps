@@ -28,7 +28,7 @@ export function InstallationRows({
         e.type === 'base_image' ? (
           <TableRow key={`image/${e.ref.installation_id}`} className="bg-surface-muted">
             <TableCell />
-            <TableCell style={{ paddingLeft: `${indent * 1.25}rem` }}>
+            <TableCell style={{ paddingLeft: `${(indent + e.depth) * 1.25}rem` }}>
               <BaseImageName image={e.ref} />
             </TableCell>
             {columns.map((c) =>
@@ -52,7 +52,7 @@ export function InstallationRows({
         ) : e.type === 'build_base' ? (
           <TableRow key={`base/${e.base.installation_id}`} className="bg-surface-muted">
             <TableCell />
-            <TableCell style={{ paddingLeft: `${(indent + 1) * 1.25}rem` }}>
+            <TableCell style={{ paddingLeft: `${(indent + e.depth) * 1.25}rem` }}>
               <BuildBaseName base={e.base} />
             </TableCell>
             {columns.map((c) =>

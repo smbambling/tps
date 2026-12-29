@@ -39,7 +39,9 @@ class DiscoveredChart(StrictModel):
 
 
 CandidateSource = Literal["chart", "subchart", "image", "manifest"]
-CandidateStatus = Literal["matched", "ambiguous", "unmatched", "manual-override"]
+CandidateStatus = Literal[
+    "matched", "ambiguous", "unmatched", "manual-override", "build-not-in-catalog"
+]
 
 
 class HelmCandidate(StrictModel):
@@ -56,6 +58,9 @@ class HelmCandidate(StrictModel):
     existing_installation_id: str | None = None  # already owned by this chart
     existing_version: str | None = None
     repository: str | None = None  # the image repository, for image and manifest candidates
+    # M56 (D-73): the candidate names a catalog image product; adopting records its build
+    # (the tag). False: the tag is not a build in the catalog yet (listed apart).
+    build_in_catalog: bool | None = None
 
 
 class HelmDiscoverRequest(StrictModel):
