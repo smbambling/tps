@@ -63,6 +63,22 @@ export const TOOLTIPS = {
     text: "A newer version comes with the image; check the image for a newer tag. Its tags weren't checked, so the image counts once, unconfirmed.",
     help: 'base-images',
   },
+  serviceBuild: {
+    text: "Pick the image these instances run and its default build from the catalog; its contents come with it, each with its own support dates. An instance that runs another build of the image records it below.",
+    help: 'base-images',
+  },
+  buildOrigin: {
+    text: 'Inside the build the instance runs: from the base build named here, or added by the team in this build.',
+    help: 'base-images',
+  },
+  customImageTag: {
+    text: 'Built by your team: TPS never asks a registry for its tags. Newer builds come from the catalog.',
+    help: 'base-images',
+  },
+  localHost: {
+    text: 'A workstation or CI runner where tool images run. It needs no operating system or orchestration layer recorded.',
+    help: 'base-images',
+  },
   buildDistro: {
     text: "Tick the product that is the build's operating system, such as Debian 12 inside python:3.12.16-slim. Custom builds on this one get it from their base build.",
     help: 'base-images',

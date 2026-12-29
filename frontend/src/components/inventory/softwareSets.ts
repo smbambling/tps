@@ -87,6 +87,8 @@ export function splitInstance(draft: ServiceDraft, idx: number, suggestedId: str
         : i,
     ),
     chart_installations: charts,
+    // D-73: the copy runs the same image and default build.
+    image: from?.image ? { ...from.image } : null,
   }
   const next: ServiceDraft = {
     ...draft,
@@ -109,7 +111,12 @@ export function orphanedBy(draft: ServiceDraft, idx: number): ComponentProfile |
  */
 export function mergeInstance(draft: ServiceDraft, idx: number, targetProfileId: string): ServiceDraft {
   if (draft.instances[idx].component_profile_id === targetProfileId) return draft
-  const instances = draft.instances.map((i, n) => (n === idx ? { ...i, component_profile_id: targetProfileId } : i))
+  // D-73: its own build is a tag of its old set's image; another image's set drops it.
+  const image = (pid: string) => draft.component_profiles.find((p) => p.profile_id === pid)?.image?.product_id
+  const keep = image(draft.instances[idx].component_profile_id) === image(targetProfileId)
+  const instances = draft.instances.map((i, n) =>
+    n === idx ? { ...i, component_profile_id: targetProfileId, build_tag: keep ? (i.build_tag ?? null) : null } : i,
+  )
   const next: ServiceDraft = {
     ...draft,
     instances,

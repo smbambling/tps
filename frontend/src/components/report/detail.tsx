@@ -17,7 +17,7 @@ import { withBaseImages } from '@/lib/installations'
 import { productHref } from '@/lib/routes'
 
 import { ColumnHeader, BandIcon, LifecycleBadge, RunwayCell, UpdatesCount, VersionCell } from './badges'
-import { BASE_IMAGE_NOTE, BaseImageName, ImageTagCell } from './BaseImageName'
+import { BASE_IMAGE_NOTE, BaseImageName, BuildOriginTag, ImageTagCell } from './BaseImageName'
 import { TOOLTIPS } from './tooltips'
 
 // Shared blocks for the record detail pages (D-29). Everything shown is computed by
@@ -183,6 +183,7 @@ export function InstallationTable({
               )}
               {i.kind === 'runtime_dependency' && <span className="ml-1 text-xs text-text-muted">runtime</span>}
               {i.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
+            <BuildOriginTag inst={i} />
             </TableCell>
             <TableCell>
               <VersionCell

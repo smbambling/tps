@@ -182,6 +182,7 @@ def service_schema(row: ServiceRow) -> Service:
             ComponentProfile(
                 profile_id=p.profile_id,
                 display_name=p.display_name,
+                image=BuildRef.model_validate(p.image_build) if p.image_build else None,
                 installations=[_installation(i) for i in p.installations],
                 chart_installations=[
                     ChartInstallation(
@@ -204,6 +205,7 @@ def service_schema(row: ServiceRow) -> Service:
                 hosting_platform_id=i.hosting_platform_id,
                 component_profile_id=i.component_profile_id,
                 environment=i.environment,
+                build_tag=i.build_tag,
             )
             for i in row.instances
         ],
@@ -287,6 +289,33 @@ def build_context(
     ):
         usage.setdefault(product_id, set()).add(service_id)
 
+    # D-73: a set's image is in use by its service; each build by the services running it.
+    build_users: dict[builds.Key, set[str]] = {}
+    defaults: dict[str, builds.Key] = {}
+    for profile_id, service_id, image in session.execute(
+        select(
+            ComponentProfileRow.profile_id,
+            ComponentProfileRow.service_id,
+            ComponentProfileRow.image_build,
+        )
+    ):
+        if not image:
+            continue
+        ref = BuildRef.model_validate(image)
+        usage.setdefault(ref.product_id, set()).add(service_id)
+        defaults[profile_id] = builds.key(ref)
+        if service_id != other_service:
+            build_users.setdefault(builds.key(ref), set()).add(service_id)
+    for profile_id, service_id, tag in session.execute(
+        select(
+            ServiceInstanceRow.component_profile_id,
+            ServiceInstanceRow.service_id,
+            ServiceInstanceRow.build_tag,
+        ).where(ServiceInstanceRow.build_tag.is_not(None))
+    ):
+        if profile_id in defaults and tag and service_id != other_service:
+            build_users.setdefault((defaults[profile_id][0], tag.strip()), set()).add(service_id)
+
     team_usage: dict[str, list[str]] = {}
     for model, pk in ((PlatformRow, PlatformRow.platform_id), (ServiceRow, ServiceRow.service_id)):
         for team_id, record_id in session.execute(
@@ -350,6 +379,7 @@ def build_context(
         ),
         catalog_products=catalog_products(session),
         builds_catalog=builds_catalog(session),
+        build_users={k: sorted(v) for k, v in build_users.items()},
         software_products=frozenset(
             session.scalars(
                 select(SoftwareProductRow.product_id).where(
@@ -486,6 +516,7 @@ def _fill_chart(row: ChartInstallationRow, item: ChartInstallation, pos: int) ->
 def _fill_profile(row: ComponentProfileRow, item: ComponentProfile, pos: int) -> None:
     row.profile_id = item.profile_id
     row.display_name = item.display_name
+    row.image_build = item.image.model_dump(mode="json") if item.image else None
     row.position = pos
     row.installations = _sync_installations(list(row.installations), item.installations)
     row.chart_installations = _sync(
@@ -503,6 +534,7 @@ def _fill_instance(row: ServiceInstanceRow, item: ServiceInstance, pos: int) -> 
     row.hosting_platform_id = item.hosting_platform_id
     row.component_profile_id = item.component_profile_id
     row.environment = item.environment
+    row.build_tag = (item.build_tag or "").strip() or None
     row.position = pos
 
 

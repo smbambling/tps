@@ -18,8 +18,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from tps.domain.image_contents import DEBIAN_CODENAMES, UBUNTU_CODENAMES
+from tps.schemas.common import ImageSource, PackageType
 from tps.schemas.evidence import ImageTag
-from tps.schemas.inventory import Platform, Service
+from tps.schemas.inventory import Platform, Service, SoftwareProductDraft
 
 Registry = Literal["dockerhub", "quay", "registry"]
 
@@ -214,11 +215,21 @@ def rebuilt(recorded_digest: str | None, installed: ImageTag | None) -> bool:
 # --- What to fetch ---
 
 
-def tags_in_use(platforms: Iterable[Platform], services: Iterable[Service]) -> dict[str, set[str]]:
+def tags_in_use(
+    platforms: Iterable[Platform],
+    services: Iterable[Service],
+    products: Iterable[SoftwareProductDraft] = (),
+) -> dict[str, set[str]]:
     """Per image product, the tags its base image rows record (image platforms and service
-    instances' container images): one name-filtered query per tag line, plus each tag's
-    current digest."""
+    instances' container images) and (D-73) its external builds in the catalog: one
+    name-filtered query per tag line, plus each tag's current digest. A custom image's
+    builds are the team's and are never asked of a registry."""
     out: dict[str, set[str]] = {}
+    for prod in products:
+        if prod.package_type == PackageType.IMAGE and prod.image_source == ImageSource.EXTERNAL:
+            for b in prod.builds:
+                if b.tag.strip():
+                    out.setdefault(prod.product_id, set()).add(b.tag.strip())
     items = [i for p in platforms for i in p.installations]
     items += [i for s in services for prof in s.component_profiles for i in prof.installations]
     for i in items:

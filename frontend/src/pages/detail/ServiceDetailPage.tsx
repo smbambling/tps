@@ -148,11 +148,25 @@ function HostSoftware({ group, hosts }: { group: Instance[]; hosts: ObomHost[] }
   )
 }
 
-/** D-68: a container image's reference row sits over its contents. */
+/** D-68: a container image's reference row sits over its contents. D-73: the build it runs
+ * heads them, its contents from the base or added. */
 function InstanceSoftware({ inst, caption }: { inst: Instance; caption: string }) {
   return (
     <div className="space-y-1.5">
-      <h4 className="text-xs font-medium text-text-muted">Instance software</h4>
+      <h4 className="text-xs font-medium text-text-muted">
+        Instance software
+        {inst.build_reference && (
+          <>
+            , runs <span className="font-mono text-text">{inst.build_reference}</span>
+            {inst.build_is_own && ' (its own build)'}
+          </>
+        )}
+      </h4>
+      {inst.build_problem && (
+        <p role="status" className="text-xs text-warning">
+          {inst.build_problem}
+        </p>
+      )}
       <InstallationTable installations={inst.installations} baseImages={inst.base_images} caption={caption} />
     </div>
   )

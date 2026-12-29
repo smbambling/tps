@@ -23,7 +23,7 @@ export type UpgradeBand = 'past_end' | 'ends_soon' | 'likely_unsupported' | 'upd
 export type LineDecisionStep = 'lifecycle' | 'line_history' | 'product_pattern' | 'thin_history' | 'newest_line'
 export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'maintenance_unplanned'
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
-export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'image' | 'other'
+export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'image' | 'local_host' | 'other'
 export type PackageType = 'software' | 'helm-chart' | 'image'
 /** D-65: a base image's stage in a multi-stage build. */
 export type BaseImageRole = 'final' | 'build'
@@ -213,6 +213,8 @@ export interface ComponentProfile {
   installations: SoftwareInstallation[]
   /** Helm charts of the set; every instance using it runs them (D-42). */
   chart_installations: ChartInstallation[]
+  /** D-73: the container image the set runs, as its default build from the catalog. */
+  image?: BuildRef | null
 }
 
 export interface ServiceInstance {
@@ -222,6 +224,8 @@ export interface ServiceInstance {
   component_profile_id: string
   /** One value from the Environments list, or null (D-43). */
   environment: string | null
+  /** D-73: its own build of the set's image (a tag); null runs the set's default build. */
+  build_tag?: string | null
 }
 
 export type CustomerFacing = 'not_assessed' | 'no' | 'yes'
@@ -382,6 +386,9 @@ export interface EvaluatedInstallation {
   /** M52: a content's image reference, and with a finding its target through the image. */
   image_reference?: string | null
   image_target?: string | null
+  /** D-73: a build's content, from the base chain or added, and the build recording it. */
+  build_origin?: 'base' | 'added' | null
+  from_build?: string | null
   sort_key: unknown[]
 }
 
@@ -473,6 +480,9 @@ export interface EvaluatedBaseImage {
   /** M51b: the Docker official-images list no longer builds this tag; a note only. */
   no_longer_rebuilt?: boolean
   currency_note: string | null
+  /** D-73: a catalog build a service instance runs, and its image's source. */
+  build?: boolean
+  image_source?: ImageSource | null
 }
 
 /** D-72: what a content's newer version says about its image. */
@@ -489,6 +499,11 @@ export interface EvaluatedInstance extends RiskSummary {
   installations: EvaluatedInstallation[]
   /** D-68: the container images it runs; their contents are in `installations`. */
   base_images?: EvaluatedBaseImage[]
+  /** D-73: the catalog build it runs, whether it is the instance's own, and why its
+   * contents could not all be read. */
+  build_reference?: string | null
+  build_is_own?: boolean
+  build_problem?: string | null
 }
 
 export interface EvaluatedService extends RiskSummary {

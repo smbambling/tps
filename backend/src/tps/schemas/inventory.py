@@ -200,10 +200,12 @@ class Platform(PlatformDraft):
 
 
 class ComponentProfile(StrictModel):
-    """A software set: the software and Helm charts its instances run (D-42)."""
+    """A software set: the software and Helm charts its instances run (D-42), and (D-73)
+    the container image they run: the image product and its default build."""
 
     profile_id: str
     display_name: str
+    image: BuildRef | None = None
     installations: list[SoftwareInstallation] = Field(default_factory=list)
     chart_installations: list[ChartInstallation] = Field(default_factory=list)
 
@@ -217,6 +219,8 @@ class ServiceInstance(StrictModel):
     component_profile_id: str
     # D-43: one value from the managed Environments list, or none.
     environment: str | None = None
+    # D-73: the build of the set's image this instance runs, when not the set's default.
+    build_tag: str | None = None
 
 
 class ServiceDraft(StrictModel):

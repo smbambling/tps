@@ -39,6 +39,7 @@ export const TERMS = [
   { id: 'image-build', term: 'Build', text: 'One tag of a catalog container image. An external build records what it contains; a custom build its base build and the software the team adds.' },
   { id: 'external-image', term: 'External image', text: 'A container image pulled from a registry such as Docker Hub or Quay; TPS checks there for newer tags.' },
   { id: 'custom-image', term: 'Custom image', text: 'A container image the team builds, such as arin-irrd4. The team records its builds; TPS never asks a registry.' },
+  { id: 'local-host', term: 'Local host', text: 'A platform for where tool images run, such as a workstation or a CI runner. It hosts services as any platform does and needs no OS or orchestration layer.' },
   { id: 'base-build', term: 'Base build', text: 'The build a custom build starts from, such as python:3.12.16-slim. Its contents come with it, never copied.' },
   { id: 'build-stage', term: 'Build stage', text: 'A base image used only to build what ships. Its findings count like the final stage\'s and are labelled build stage.' },
   { id: 'service', term: 'Service', text: 'A collection of software that provides something a user interacts with.' },

@@ -17,6 +17,7 @@ from tps.schemas.common import (
     BaseImageRole,
     CurrencyBand,
     EvidenceValidity,
+    ImageSource,
     ImageUpdate,
     PlatformCategory,
     SupportEndsBand,
@@ -31,6 +32,7 @@ from tps.schemas.snapshot import (
 )
 
 ROLLUP_NOTE = "From the products inside it: the earliest support end among them"
+CUSTOM_NOTE = "Built by your team: TPS never asks a registry for its tags."
 PIN_HINT = "Pin the distro, such as -slim-bookworm, and add it as content marked as the distro."
 
 
@@ -256,10 +258,12 @@ def evaluated_base_images(
     names: Mapping[str, str],
     repositories: Mapping[str, str | None],
     image_tags: Mapping[str, ImageTagsEvidence] | None = None,
+    sources: Mapping[str, ImageSource] | None = None,
 ) -> list[EvaluatedBaseImage]:
     """One row per reference: its support end is the earliest of its contents' (the
     contents' worst band and that band's date, as a platform rollup), never a finding. Its
-    version currency is its tag's, from the registry's tags (D-72)."""
+    version currency is its tag's, from the registry's tags (D-72); a custom image's tags
+    are never asked of a registry (D-73)."""
     out: list[EvaluatedBaseImage] = []
     for ref in refs:
         assert ref.base_image is not None
@@ -272,12 +276,17 @@ def evaluated_base_images(
         distro = next((e for e in inside if e.is_os_layer), None)
         repo = repositories.get(ref.product_id)
         b = ref.base_image
-        cur = currency.image_currency(
-            tag=b.tag,
-            recorded_digest=b.digest,
-            repository=repo,
-            evidence=(image_tags or {}).get(ref.product_id),
-            contents_have_update=any(e.currency_band == CurrencyBand.AMBER for e in inside),
+        source = (sources or {}).get(ref.product_id)
+        cur = (
+            currency.ImageCurrency(note=CUSTOM_NOTE)
+            if source == ImageSource.CUSTOM
+            else currency.image_currency(
+                tag=b.tag,
+                recorded_digest=b.digest,
+                repository=repo,
+                evidence=(image_tags or {}).get(ref.product_id),
+                contents_have_update=any(e.currency_band == CurrencyBand.AMBER for e in inside),
+            )
         )
         out.append(
             EvaluatedBaseImage(
@@ -310,6 +319,7 @@ def evaluated_base_images(
                 rebuilt=cur.rebuilt,
                 no_longer_rebuilt=cur.no_longer_rebuilt,
                 currency_note=cur.note,
+                image_source=source,
             )
         )
     return out
@@ -324,7 +334,12 @@ def mark_contents(
     out: list[EvaluatedInstallation] = []
     for e in installations:
         b = by_ref.get(e.image_installation_id or "")
-        if b is not None and e.currency_band == CurrencyBand.AMBER:
+        # D-73: a custom image's contents keep their own updates (its builds are the team's).
+        if (
+            b is not None
+            and b.image_source != ImageSource.CUSTOM
+            and e.currency_band == CurrencyBand.AMBER
+        ):
             e = e.model_copy(update={"image_update": content_update(b)})
         out.append(e)
     return out

@@ -1,4 +1,4 @@
-import type { EvaluatedBaseImage } from '@/api/types'
+import type { EvaluatedBaseImage, EvaluatedInstallation } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { imageName } from '@/lib/installations'
 
@@ -37,13 +37,33 @@ export function ImageTagCell({ image, copy = false }: { image: EvaluatedBaseImag
           release_provider: image.tag_provider,
           version_complete: true,
           currency_band: image.currency_band,
-          currency_note: [image.currency_note, TOOLTIPS.imageTag.text].filter(Boolean).join('\n'),
+          // D-73: a custom image's tags are the team's, never a registry's.
+          currency_note: [image.currency_note, image.image_source === 'custom' ? null : TOOLTIPS.imageTag.text]
+            .filter(Boolean)
+            .join('\n'),
           tags_not_checked: image.tags_not_checked,
         }}
       />
       {image.rebuilt && <RebuiltTag />}
       {image.no_longer_rebuilt && <NoLongerRebuiltTag />}
     </span>
+  )
+}
+
+/** D-73: a build content's origin beside its name: from the base build, or added by the team;
+ * the hover names the build that records it. */
+export function BuildOriginTag({ inst }: { inst: Pick<EvaluatedInstallation, 'build_origin' | 'from_build'> }) {
+  if (!inst.build_origin) return null
+  const added = inst.build_origin === 'added'
+  return (
+    <CellTip
+      inline
+      className="ml-1"
+      text={`${added ? 'Added in' : 'From'} ${inst.from_build ?? 'the build'}. ${TOOLTIPS.buildOrigin.text}`}
+      help={TOOLTIPS.buildOrigin.help}
+    >
+      <span className="text-xs text-text-muted">{added ? 'added' : 'from the base'}</span>
+    </CellTip>
   )
 }
 

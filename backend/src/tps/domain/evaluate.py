@@ -11,6 +11,7 @@ from functools import partial
 from typing import Any
 
 from tps.domain import (
+    builds,
     chart_upgrade,
     currency,
     helm,
@@ -19,10 +20,12 @@ from tps.domain import (
     jira,
     lifecycle,
     policy,
+    service_builds,
 )
 from tps.schemas.common import (
     CurrencyBand,
     EvidenceValidity,
+    ImageSource,
     JiraWorkType,
     LifecycleStatus,
     PackageType,
@@ -444,6 +447,13 @@ class _Ctx:
             for p in products
             if p.package_type == PackageType.SOFTWARE
         ]
+        # D-73: the catalog's image builds, and each image's short name (`arin-irrd4`).
+        self.builds = builds.catalog(products)
+        self.image_names = {
+            p.product_id: builds.image_name(p)
+            for p in products
+            if p.package_type == PackageType.IMAGE
+        }
 
     def name(self, product_id: str) -> str:
         return self.names.get(product_id, product_id)
@@ -457,6 +467,7 @@ class _Ctx:
             names=self.names,
             repositories={pid: prod.image_repository for pid, prod in self.by_id.items()},
             image_tags=self.evidence.image_tags,
+            sources=self.builds.sources,
         )
 
     def tag_version(self, repository: str | None, tag: str, product_id: str) -> str | None:
@@ -511,7 +522,10 @@ class _Ctx:
                 out.append(e)
                 continue
             target: str | None = None
-            if policy.finding_code(e.support_ends_band, e.lifecycle_status) is not None:
+            # D-73: a custom image's targets come from the team's builds (not its tags).
+            custom = b.image_source == ImageSource.CUSTOM
+            code = policy.finding_code(e.support_ends_band, e.lifecycle_status)
+            if not custom and code is not None:
                 target = images.content_target(
                     e,
                     b,
@@ -521,6 +535,23 @@ class _Ctx:
             out.append(
                 e.model_copy(update={"image_reference": b.reference, "image_target": target})
             )
+        return out
+
+    def build_origins(
+        self, installations: Sequence[EvaluatedInstallation], built: service_builds.Expanded
+    ) -> list[EvaluatedInstallation]:
+        """D-73: each content of a build says whether it came from the base or was added."""
+        out: list[EvaluatedInstallation] = []
+        for e in installations:
+            o = built.origins.get(e.installation_id)
+            if o is not None:
+                e = e.model_copy(
+                    update={
+                        "build_origin": o[0],
+                        "from_build": builds.shown(o[1], self.image_names),
+                    }
+                )
+            out.append(e)
         return out
 
     def config(self, product_id: str) -> ProductConfig | None:
@@ -662,7 +693,14 @@ def evaluate_service(
     for i in s.instances:
         profile = profiles.get(i.component_profile_id)
         charts = profile.chart_installations if profile else []
-        items = profile.installations if profile else []
+        # D-73: the build it runs, as a reference row over its full contents, first.
+        build_key = service_builds.instance_build(profile, i)
+        built = (
+            service_builds.expand(build_key, ctx.builds, ctx.image_names)
+            if build_key is not None
+            else service_builds.Expanded()
+        )
+        items = [*built.items, *(profile.installations if profile else [])]
         chart_ids = {c.chart_installation_id for c in charts}
         # D-68: each container image's contents first, under its reference row (which goes
         # to `base_images`, never into `installations`); then independent software (each
@@ -719,6 +757,13 @@ def evaluate_service(
         base_images = ctx.base_images(refs, installations)
         installations = images.mark_contents(installations, base_images)
         installations = ctx.image_targets(installations, base_images, items)
+        installations = ctx.build_origins(installations, built)
+        base_images = [
+            b.model_copy(update={"build": True})
+            if service_builds.is_build_row(b.installation_id)
+            else b
+            for b in base_images
+        ]
         instances.append(
             EvaluatedInstance(
                 instance_id=i.instance_id,
@@ -734,6 +779,9 @@ def evaluate_service(
                 ],
                 installations=installations,
                 base_images=base_images,
+                build_reference=builds.shown(build_key, ctx.image_names) if build_key else None,
+                build_is_own=bool((i.build_tag or "").strip()) and build_key is not None,
+                build_problem=built.problem,
                 **summarize_risk(installations, name=i.display_name, base_images=base_images),
             )
         )

@@ -20,6 +20,9 @@ class PlatformCategory(StrEnum):
     MANAGED = "managed"
     APPLIANCE = "appliance"
     IMAGE = "image"  # D-65: a container image the team builds (tools, not a host)
+    # D-73: where tool images run (a workstation, a CI runner); never flagged for a missing
+    # OS or orchestration layer.
+    LOCAL_HOST = "local_host"
     OTHER = "other"
 
 
@@ -361,6 +364,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "managed": "Managed service",
         "appliance": "Appliance",
         "image": "Container image",
+        "local_host": "Local host",
         "other": "Other",
     },
     PlatformModel: {"layered": "Layered (OS + software)", "integrated": "Integrated suite"},

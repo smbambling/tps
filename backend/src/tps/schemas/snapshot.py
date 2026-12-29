@@ -9,6 +9,7 @@ from .common import (
     BaseImageRole,
     CurrencyBand,
     CustomerFacing,
+    ImageSource,
     ImageUpdate,
     JiraWorkType,
     LifecycleStatus,
@@ -116,6 +117,10 @@ class EvaluatedInstallation(StrictModel):
     # brings 14.18"), from `images.content_target`.
     image_reference: str | None = None
     image_target: str | None = None
+    # D-73: a content of a catalog build a service runs: from the base chain or added by
+    # the build, and the build that records it (`python:3.12.16-slim`).
+    build_origin: Literal["base", "added"] | None = None
+    from_build: str | None = None
     sort_key: SortKey
 
 
@@ -156,6 +161,10 @@ class EvaluatedBaseImage(StrictModel):
     # M51b: the Docker official-images list no longer builds this tag. A note only.
     no_longer_rebuilt: bool = False
     currency_note: str | None = None  # plain sentence for the hover
+    # D-73: a catalog build a service instance runs (not a typed reference row), and its
+    # image's source; a custom image's tags are never asked of a registry.
+    build: bool = False
+    image_source: ImageSource | None = None
 
 
 class RiskSummary(StrictModel):
@@ -199,6 +208,11 @@ class EvaluatedInstance(RiskSummary):
     installations: list[EvaluatedInstallation]
     # D-68: the container images it runs; their contents are in `installations`.
     base_images: list[EvaluatedBaseImage] = Field(default_factory=list[EvaluatedBaseImage])
+    # D-73: the catalog build it runs (`arin-irrd4:2026.11.3`), its own or its set's default,
+    # and why its contents could not all be read (a build or base missing from the catalog).
+    build_reference: str | None = None
+    build_is_own: bool = False
+    build_problem: str | None = None
 
 
 class EvaluatedService(RiskSummary):

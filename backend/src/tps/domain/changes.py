@@ -18,6 +18,7 @@ from tps.domain import (
     image_names,
     images,
     policy,
+    service_builds,
     sources,
 )
 from tps.domain.ids import unique_id
@@ -107,6 +108,10 @@ class ChangeContext:
     builds_catalog: builds.Catalog = field(default_factory=builds.Catalog)
     # D-73: software products (package type software): what a build may contain
     software_products: frozenset[str] = frozenset()
+    # D-73: each catalog build → the services that run it (other than the target)
+    build_users: Mapping[builds.Key, Sequence[str]] = field(
+        default_factory=dict[builds.Key, Sequence[str]]
+    )
 
 
 @dataclass(frozen=True)
@@ -200,9 +205,11 @@ def changed_shared_profiles(current: ServiceDraft, proposed: ServiceDraft) -> di
         new = new_profiles.get(prof.profile_id)
         if len(instances) < 2 or new is None:
             continue
-        if _dump_installations(prof.installations) != _dump_installations(
-            new.installations
-        ) or _dump_charts(prof.chart_installations) != _dump_charts(new.chart_installations):
+        if (
+            _dump_installations(prof.installations) != _dump_installations(new.installations)
+            or _dump_charts(prof.chart_installations) != _dump_charts(new.chart_installations)
+            or prof.image != new.image  # D-73: the image and default build belong to the set
+        ):
             out[prof.profile_id] = instances
     return out
 
@@ -322,6 +329,7 @@ def apply_profile_choices(
                     for i in edited.installations
                 ],
                 chart_installations=charts,
+                image=edited.image,
             )
         )
         instances[inst_idx] = inst.model_copy(update={"component_profile_id": fork_id})
@@ -789,6 +797,12 @@ def _image_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
                     affected_ids=unknown,
                 )
             )
+        out += [
+            _problem(p, "blocking" if p.blocking else "warning")
+            for p in service_builds.problems(
+                draft, ctx.builds_catalog, _image_names(ctx), ctx.product_names
+            )
+        ]
         return _merge_by_code(out)
     return []
 
@@ -1018,7 +1032,7 @@ def _image_names(ctx: ChangeContext, extra: SoftwareProductDraft | None = None) 
     return out
 
 
-def _problem(p: builds.Problem, severity: Severity) -> ImpactWarning:
+def _problem(p: builds.Problem | service_builds.Problem, severity: Severity) -> ImpactWarning:
     return ImpactWarning(
         code=p.code, severity=severity, message=p.message, affected_ids=list(p.affected)
     )
@@ -1033,7 +1047,7 @@ def _build_impacts(
         return [
             _problem(p, "blocking")
             for p in builds.removed_in_use(current, proposed, ctx.builds_catalog, names)
-        ]
+        ] + _run_by_services(current, proposed, ctx, names)
     live = builds.with_draft(ctx.builds_catalog, proposed)
     out = [
         _problem(p, "blocking")
@@ -1043,6 +1057,7 @@ def _build_impacts(
         _problem(p, "blocking")
         for p in builds.removed_in_use(current, proposed, ctx.builds_catalog, names)
     ]
+    out += _run_by_services(current, proposed, ctx, names)
     out += [
         _problem(p, "warning")
         for p in builds.base_in_use(current, proposed, ctx.builds_catalog, names)
@@ -1066,6 +1081,40 @@ def _build_impacts(
                 )
             )
     return out
+
+
+def _run_by_services(
+    current: SoftwareProductDraft | None,
+    proposed: SoftwareProductDraft | None,
+    ctx: ChangeContext,
+    names: Mapping[str, str],
+) -> list[ImpactWarning]:
+    """D-73: a build this save removes (or the product's every build) that a service still
+    runs blocks, naming the services."""
+    if current is None:
+        return []
+    kept = (
+        {b.tag.strip() for b in proposed.builds}
+        if proposed is not None and proposed.package_type == PackageType.IMAGE
+        else set[str]()
+    )
+    gone: list[str] = []
+    who: list[str] = []
+    for b in current.builds:
+        k = (current.product_id, b.tag.strip())
+        users = list(ctx.build_users.get(k, ()))
+        if k[1] not in kept and users:
+            gone.append(f"{builds.shown(k, names)} is run by {', '.join(users)}")
+            who += [u for u in users if u not in who]
+    if not gone:
+        return []
+    return [
+        _blocking(
+            "build_run_by_service",
+            f"{'; '.join(gone)}. Move those services to another build first.",
+            who,
+        )
+    ]
 
 
 def _tag_contents_impacts(
@@ -1126,6 +1175,7 @@ def _build_removal_impacts(
             _problem(p, "blocking")
             for p in builds.removed_in_use(current, None, ctx.builds_catalog, names)
         ]
+        out += _run_by_services(current, None, ctx, names)
     inside = sorted(
         k
         for k, b in ctx.builds_catalog.builds.items()

@@ -3,7 +3,7 @@ import { TableCell, TableRow } from '@/components/ui/table'
 import { withBaseImages } from '@/lib/installations'
 
 import { LifecycleBadge, RunwayCell, VersionCell } from './badges'
-import { BASE_IMAGE_NOTE, BaseImageName, ImageTagCell } from './BaseImageName'
+import { BASE_IMAGE_NOTE, BaseImageName, BuildOriginTag, ImageTagCell } from './BaseImageName'
 
 /** Cells after the name, in table order; any other key renders an empty cell. */
 export type InstallationColumn = 'version' | 'lifecycle' | 'support' | (string & {})
@@ -84,6 +84,7 @@ function Row({
             )}
             {inst.kind === 'runtime_dependency' && <span className="ml-1 text-xs text-text-muted">runtime</span>}
             {inst.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
+            <BuildOriginTag inst={inst} />
           </TableCell>
           {columns.map((c) =>
             c === 'version' ? (

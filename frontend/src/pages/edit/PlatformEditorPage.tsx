@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useEditorTab } from '@/hooks/useEditorTab'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
+import { TOOLTIPS } from '@/components/report/tooltips'
 import { PLATFORM_CATEGORIES } from '@/lib/kinds'
 import { platformEditHref, platformHref } from '@/lib/routes'
 import { ErrorResult } from '@/pages/ResultPage'
@@ -266,7 +267,13 @@ function PlatformForm({
               label="Category"
               value={draft.category}
               options={PLATFORM_CATEGORIES.map((c) => ({ value: c, label: label('PlatformCategory', c) }))}
-              hint={isImage ? 'A container image the team builds, such as a tool image run on laptops and in pipelines.' : undefined}
+              hint={
+                isImage
+                  ? 'A container image the team builds, such as a tool image run on laptops and in pipelines.'
+                  : draft.category === 'local_host'
+                    ? TOOLTIPS.localHost.text
+                    : undefined
+              }
               // D-65: an image is layered (base images, then its tools).
               onChange={(v) => set(v === 'image' ? { category: v, platform_model: 'layered' } : { category: v as PlatformCategory })}
             />
@@ -333,7 +340,11 @@ function PlatformForm({
             />
           ) : layered ? (
             <>
-              <OsLayerField installations={draft.installations} onChange={(installations) => set({ installations })} />
+              <OsLayerField
+                installations={draft.installations}
+                onChange={(installations) => set({ installations })}
+                localHost={draft.category === 'local_host'}
+              />
               <section aria-label="Software on this platform" className="space-y-2">
                 <h3 className="text-sm font-semibold">Software on this platform</h3>
                 <p className="text-xs text-text-muted">
@@ -459,9 +470,12 @@ function ImageSoftware({
 function OsLayerField({
   installations,
   onChange,
+  localHost = false,
 }: {
   installations: SoftwareInstallation[]
   onChange: (v: SoftwareInstallation[]) => void
+  /** D-73: a Local host needs no operating system recorded. */
+  localHost?: boolean
 }) {
   const products = useProducts()
   const os = installations.find((i) => i.is_os_layer)
@@ -471,6 +485,7 @@ function OsLayerField({
   return (
     <section aria-label="Operating system" className="space-y-2">
       <h3 className="text-sm font-semibold">Operating system</h3>
+      {localHost && <p className="text-xs text-text-muted">Optional on a Local host: a workstation or CI runner needs none.</p>}
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor="os-product" className="text-xs font-medium">

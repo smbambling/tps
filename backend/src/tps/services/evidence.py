@@ -284,10 +284,13 @@ def refresh(session: Session, user: CurrentUser) -> RefreshRun:
         session.rollback()
         raise RefreshInProgress()
     started = datetime.now(UTC)
+    products = inventory.list_records(session, "software_product")
     jobs = plan(
-        inventory.list_records(session, "software_product"),
+        products,
         image_tags.tags_in_use(
-            inventory.list_records(session, "platform"), inventory.list_records(session, "service")
+            inventory.list_records(session, "platform"),
+            inventory.list_records(session, "service"),
+            products,
         ),
     )
     outcomes, names = asyncio.run(fetch_all(jobs, started))

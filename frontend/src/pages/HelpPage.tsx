@@ -231,6 +231,15 @@ function BaseImages() {
         reports and never counts on its own.
       </p>
       <p>
+        A service runs builds: each software set picks the image its instances run and a default build, and an instance
+        that runs another build of the image, such as IRRd SEA on arin-irrd4:2026.11.3 while IRRd IAD runs 2026.12.1,
+        records its own. Its software is then the build's contents, through the base chain, each with its own support
+        dates and marked from the base or added. Instances on one build count once for the set; instances on different
+        builds count apart, and a finding names the build, such as IRRd 4.2.8 in arin-irrd4:2026.11.3. A custom image's
+        tags are never asked of a registry. Tool images run on a Local host platform, such as a workstation or a CI
+        runner, which needs no operating system or orchestration layer recorded.
+      </p>
+      <p>
         An image platform is a container image the team builds, such as a tool image with Ansible and Molecule. Its
         Software tab lists its base images, one per stage of the build, then the tools in the image. A base image has
         no support dates of its own: record the products inside it, such as Python and its distro, and the base image's

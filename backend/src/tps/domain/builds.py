@@ -19,7 +19,7 @@ from datetime import date
 from typing import Literal
 
 from tps.domain import image_tags
-from tps.schemas.common import ImageSource, PackageType
+from tps.schemas.common import ImageSource, PackageType, VersionProvenance
 from tps.schemas.images import BuildContentView, CatalogBuild
 from tps.schemas.inventory import BuildRef, ImageBuild, SoftwareProductDraft
 
@@ -112,6 +112,7 @@ class BuiltContent:
     distro: bool
     origin: Origin
     build: Key
+    provenance: VersionProvenance = VersionProvenance.MANUAL
 
 
 def contents(start: Key, cat: Catalog) -> list[BuiltContent]:
@@ -125,10 +126,14 @@ def contents(start: Key, cat: Catalog) -> list[BuiltContent]:
         origin: Origin = "added" if k == start else "base"
         if cat.source(k[0]) == ImageSource.CUSTOM:
             out += [
-                BuiltContent(s.product_id, s.version, False, origin, k) for s in b.added_software
+                BuiltContent(s.product_id, s.version, False, origin, k, s.provenance)
+                for s in b.added_software
             ]
         else:
-            out += [BuiltContent(s.product_id, s.version, s.distro, origin, k) for s in b.contents]
+            out += [
+                BuiltContent(s.product_id, s.version, s.distro, origin, k, s.provenance)
+                for s in b.contents
+            ]
     return out
 
 

@@ -152,6 +152,8 @@ class ComponentProfileRow(Base):
         ForeignKey("services.service_id", ondelete="CASCADE"), index=True
     )
     display_name: Mapped[str] = mapped_column(String(200))
+    # D-73: the container image the set runs: `{product_id, tag}` of its default build.
+    image_build: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     service: Mapped[ServiceRow] = relationship(back_populates="component_profiles")
@@ -185,6 +187,8 @@ class ServiceInstanceRow(Base):
     )
     # D-43: one environment per instance, a value from the managed list (or none).
     environment: Mapped[str | None] = mapped_column(String(100))
+    # D-73: its own build (a tag of its set's image); None runs the set's default build.
+    build_tag: Mapped[str | None] = mapped_column(String(200))
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     service: Mapped[ServiceRow] = relationship(back_populates="instances")

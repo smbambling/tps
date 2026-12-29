@@ -8,6 +8,7 @@ import type { ComponentProfile, Platform, ServiceDraft, ServiceInstance, Softwar
 import { BaseImagesEditor } from '@/components/inventory/BaseImagesEditor'
 import { ChartInstallations } from '@/components/inventory/ChartInstallations'
 import { InstallationsEditor } from '@/components/inventory/InstallationsEditor'
+import { SetImageBuild } from '@/components/inventory/SetImageBuild'
 import { freeId, splitImage } from '@/components/inventory/installation'
 import { TextField } from '@/components/inventory/fields'
 import type { ReviewMarks } from '@/components/inventory/marks'
@@ -427,6 +428,29 @@ export function SoftwareTab({ state }: { state: ServiceEditorState }) {
                 </p>
               )}
             </div>
+
+            {profile && (
+              <SetImageBuild
+                image={profile.image ?? null}
+                instances={users}
+                onImage={(image) =>
+                  setDraft((d) => ({
+                    ...d,
+                    component_profiles: d.component_profiles.map((p, n) => (n === profileIdx ? { ...p, image } : p)),
+                    // Own builds are tags of the old image: another image (or none) clears them.
+                    instances:
+                      image?.product_id === profile.image?.product_id
+                        ? d.instances
+                        : d.instances.map((i) =>
+                            i.component_profile_id === profile.profile_id ? { ...i, build_tag: null } : i,
+                          ),
+                  }))
+                }
+                onInstanceBuild={(idx, build_tag) =>
+                  setDraft((d) => ({ ...d, instances: d.instances.map((i, n) => (n === idx ? { ...i, build_tag } : i)) }))
+                }
+              />
+            )}
 
             {profile ? (
               <SetSoftware
