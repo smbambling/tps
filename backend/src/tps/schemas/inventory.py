@@ -9,6 +9,7 @@ from .common import (
     CustomerFacing,
     DocumentationCoverage,
     EvidenceValidity,
+    ImageSource,
     LifecycleStatus,
     ObservabilityCoverage,
     PackageType,
@@ -43,6 +44,44 @@ class ManualLifecycleEntry(StrictModel):
     note: str | None = None
 
 
+class BuildRef(StrictModel):
+    """D-73: a catalog build, by its image product and tag (`python-image`, `3.12.16-slim`)."""
+
+    product_id: str = Field(min_length=1)
+    tag: str = Field(min_length=1)
+
+
+class BuildSoftware(StrictModel):
+    """D-73: a software product inside a build: an external build's contents or the software
+    a custom build adds. `distro` marks an external build's base OS (one per build)."""
+
+    product_id: str = Field(min_length=1)
+    version: str | None = None
+    distro: bool = False
+    provenance: VersionProvenance = VersionProvenance.MANUAL
+
+
+class BuildStage(StrictModel):
+    """D-73: a builder image a custom build compiles in (`FROM golang:1.23 AS builder`)."""
+
+    build: BuildRef
+    stage_name: str | None = None
+
+
+class ImageBuild(StrictModel):
+    """D-73: one tag of a catalog image product. An external build records what it contains;
+    a custom build its base build, the software the team adds and its build stages. Never a
+    report record, never counted."""
+
+    tag: str = Field(min_length=1)
+    contents: list[BuildSoftware] = Field(default_factory=list[BuildSoftware])  # external
+    base_build: BuildRef | None = None  # custom
+    added_software: list[BuildSoftware] = Field(default_factory=list[BuildSoftware])  # custom
+    build_stages: list[BuildStage] = Field(default_factory=list[BuildStage])  # custom
+    build_date: date | None = None  # custom: orders a rebuild and tags with no version
+    digest: str | None = None  # `sha256:…`
+
+
 class SoftwareProductDraft(StrictModel):
     """Catalog definition: identity and tracking defaults, never an installed version."""
 
@@ -73,6 +112,10 @@ class SoftwareProductDraft(StrictModel):
     chart_name: str | None = None
     # D-65: a container image product's repository, such as `docker.io/library/python`.
     image_repository: str | None = None
+    # D-73: an image product is external (pulled) or custom (built by the team), and holds
+    # its builds, one per tag. Other package types keep the default and no builds.
+    image_source: ImageSource = ImageSource.EXTERNAL
+    builds: list[ImageBuild] = Field(default_factory=list[ImageBuild])
     candidate_product_ids: list[str] = Field(default_factory=list)
 
 

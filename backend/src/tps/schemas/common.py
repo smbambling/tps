@@ -29,6 +29,13 @@ class PackageType(StrEnum):
     IMAGE = "image"  # D-65: a base image repository; its contents carry the evidence
 
 
+class ImageSource(StrEnum):
+    """D-73: a container image product is pulled from a registry or built by the team."""
+
+    EXTERNAL = "external"  # pulled from Docker Hub, Quay and the like; TPS checks upstream
+    CUSTOM = "custom"  # built and managed by the team; the team records its builds
+
+
 class BaseImageRole(StrEnum):
     """D-65: a base image reference's stage in a multi-stage build."""
 
@@ -359,6 +366,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
     PlatformModel: {"layered": "Layered (OS + software)", "integrated": "Integrated suite"},
     PackageType: {"software": "Software", "helm-chart": "Helm chart", "image": "Container image"},
     BaseImageRole: {"final": "Final stage", "build": "Build stage"},
+    ImageSource: {"external": "External", "custom": "Custom"},
     LineDecisionStep: {
         "lifecycle": "Lifecycle evidence",
         "line_history": "The line's own history",

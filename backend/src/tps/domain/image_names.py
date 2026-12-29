@@ -169,3 +169,8 @@ def split_tag(typed: str, chosen_repository: str | None) -> ImageName:
 
 def _last(repository: str) -> str:
     return repository.rsplit("/", 1)[-1]
+
+
+def last_part(repository: str) -> str:
+    """`docker.io/library/python` → `python`: the short name a build is shown with (D-73)."""
+    return _last(repository.strip().strip("/"))

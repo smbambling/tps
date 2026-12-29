@@ -3,6 +3,7 @@ from .helm import ChartReadRow
 from .inventory import (
     ChartInstallationRow,
     ComponentProfileRow,
+    ImageBuildRow,
     PlatformRow,
     ServiceInstanceRow,
     ServiceRow,
@@ -19,6 +20,7 @@ __all__ = [
     "ComponentProfileRow",
     "EvidenceRecordRow",
     "EvidenceRefreshRunRow",
+    "ImageBuildRow",
     "JiraImportRow",
     "JiraTicketRow",
     "PlatformRow",

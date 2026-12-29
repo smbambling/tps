@@ -63,6 +63,10 @@ export const TOOLTIPS = {
     text: "A newer version comes with the image; check the image for a newer tag. Its tags weren't checked, so the image counts once, unconfirmed.",
     help: 'base-images',
   },
+  buildDistro: {
+    text: "Tick the product that is the build's operating system, such as Debian 12 inside python:3.12.16-slim. Custom builds on this one get it from their base build.",
+    help: 'base-images',
+  },
   distro: {
     text: "Tick the product that is the image's operating system, such as Debian 12 inside postgres:16.4-bookworm: it is shown as the image's distro. An image with no distro ticked is listed in Missing data, because its OS support date is unknown.",
     help: 'base-images',

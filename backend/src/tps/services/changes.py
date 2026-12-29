@@ -69,7 +69,7 @@ def save(session: Session, req: ChangeRequest, user: CurrentUser) -> SaveResult:
             if created:
                 row = inventory.ROW_TYPES[req.target_type]()
                 session.add(row)
-            inventory.write_draft(row, evaluation.effective)
+            inventory.write_draft(row, evaluation.effective, user)
             inventory.stamp(row, user, created=created)
             revision = row.revision
         session.commit()

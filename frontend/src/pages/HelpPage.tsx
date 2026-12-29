@@ -215,6 +215,22 @@ function BaseImages() {
   return (
     <Section id="base-images">
       <p>
+        In the Catalog, a container image is External, pulled from Docker Hub, Quay or another registry, or Custom,
+        built by your team. Its Builds tab holds one build per tag. An external build records what the tag contains,
+        such as Python 3.12.16 and Debian 12 as the distro inside python:3.12.16-slim, and the tag's suggestions fill
+        most of it in. A custom build, such as arin-irrd4:2026.12.1, names its base build (an external build or another
+        custom one), the software your team adds, such as IRRd 4.2.9, its build stages and an optional build date. The
+        base's contents come from the base build and are never copied, so a newer base is recorded once. Read a
+        Dockerfile on a custom build sets the base build from the final FROM line and build stages from the others.
+      </p>
+      <p>
+        Builds are compared by version first, such as 2026.12.1 after 2026.11.3, within the same tag line, so a hotfix
+        2026.11.4 built later is the update for 2026.11.3 while 2026.12.1 stays current. The build date only decides
+        between two builds of one version and orders tags with no version, such as latest. A custom image's newest
+        build is the newest your catalog holds; TPS never asks a registry for it. A build is never a record in the
+        reports and never counts on its own.
+      </p>
+      <p>
         An image platform is a container image the team builds, such as a tool image with Ansible and Molecule. Its
         Software tab lists its base images, one per stage of the build, then the tools in the image. A base image has
         no support dates of its own: record the products inside it, such as Python and its distro, and the base image's

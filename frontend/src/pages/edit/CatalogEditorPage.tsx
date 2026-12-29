@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { useEndoflifeSearch, useEvidenceProviders, useProducts } from '@/api/queries'
-import type { PackageType, ProviderOption, SoftwareProduct, SoftwareProductDraft, SourceCandidate } from '@/api/types'
+import type { ImageSource, PackageType, ProviderOption, SoftwareProduct, SoftwareProductDraft, SourceCandidate } from '@/api/types'
+import { BuildsEditor } from '@/components/catalog/BuildsEditor'
 import { useCatalogOrder } from '@/components/catalog/catalogRows'
 import { findDuplicates, REVIEW_STEP, useSessionDraft } from '@/components/create/stepState'
 import { DuplicateNote, ReviewStep, StepBar, StepFooter } from '@/components/create/steps'
@@ -46,6 +47,8 @@ const BLANK: SoftwareProductDraft = {
   chart_repo_url: null,
   chart_name: null,
   image_repository: null,
+  image_source: 'external',
+  builds: [],
   candidate_product_ids: [],
 }
 
@@ -59,12 +62,26 @@ const TABS = [
   { value: 'details', label: 'Details' },
   { value: 'sources', label: 'Sources' },
 ] as const
+// D-73: a container image has no sources of its own; its second tab holds its builds.
+const IMAGE_TABS = [
+  { value: 'details', label: 'Details' },
+  { value: 'builds', label: 'Builds' },
+] as const
 // Creating (D-30): What is it, Where facts come from, Review and save.
 const STEPS = [
   { value: 'details', label: 'What is it' },
   { value: 'sources', label: 'Where facts come from' },
   { ...REVIEW_STEP, label: 'Review and save' },
 ]
+const IMAGE_STEPS = [
+  { value: 'details', label: 'What is it' },
+  { value: 'builds', label: 'Builds' },
+  { ...REVIEW_STEP, label: 'Review and save' },
+]
+const SOURCE_LABELS: Record<ImageSource, { label: string; hint: string }> = {
+  external: { label: 'External', hint: 'Pulled from Docker Hub, Quay or another registry. TPS checks there for newer tags.' },
+  custom: { label: 'Custom', hint: 'Built by your team. Your team records each build; TPS never asks a registry.' },
+}
 
 /**
  * D-44: "Supported: newest release line only", lifecycle evidence entered by hand with a link
@@ -154,8 +171,11 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   }))
   const initial = product ? (stripMeta(product) as SoftwareProductDraft) : blank
   const base = product?.meta.revision ?? 0
-  const [tab, setTab] = useEditorTab(creating ? STEPS : TABS)
   const [draft, setDraft, clearDraft] = useSessionDraft(creating ? 'product' : null, initial)
+  const imageTabs = draft.package_type === 'image'
+  const steps = imageTabs ? IMAGE_STEPS : STEPS
+  const tabList = imageTabs ? IMAGE_TABS : TABS
+  const [tab, setTab] = useEditorTab(creating ? steps : tabList)
   const [removing, setRemoving] = useState(false)
   const dirty = !same(draft, initial)
   const guard = useUnsavedGuard(dirty && !creating)
@@ -181,7 +201,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     onSaved: (r) => {
       guard.allowNext()
       clearDraft()
-      nav.open(catalogEditHref(r.target_id, tab === 'sources' ? 'sources' : undefined), {}, true)
+      nav.open(catalogEditHref(r.target_id, tab === 'sources' || tab === 'builds' ? tab : undefined), {}, true)
     },
   })
 
@@ -228,13 +248,13 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   )
   const tabs = [
     {
-      ...TABS[0],
+      ...tabList[0],
       changed: !same(
-        [draft.package_type, draft.display_name, draft.purpose, draft.product_id, draft.chart_repo_url, draft.chart_name, draft.orchestration, draft.image_repository, draft.operating_system],
-        [initial.package_type, initial.display_name, initial.purpose, initial.product_id, initial.chart_repo_url, initial.chart_name, initial.orchestration, initial.image_repository, initial.operating_system],
+        [draft.package_type, draft.display_name, draft.purpose, draft.product_id, draft.chart_repo_url, draft.chart_name, draft.orchestration, draft.image_repository, draft.operating_system, draft.image_source],
+        [initial.package_type, initial.display_name, initial.purpose, initial.product_id, initial.chart_repo_url, initial.chart_name, initial.orchestration, initial.image_repository, initial.operating_system, initial.image_source],
       ),
     },
-    { ...TABS[1], changed: dirty },
+    { ...tabList[1], changed: imageTabs ? !same(draft.builds ?? [], initial.builds ?? []) : dirty },
   ]
   const back = { to: `/catalog${preservedSearch('catalog')}`, label: 'Catalog' }
 
@@ -245,7 +265,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
       tabs={tabs}
       tab={tab}
       onTab={setTab}
-      stepBar={creating ? <StepBar steps={STEPS} step={tab} onStep={setTab} /> : undefined}
+      stepBar={creating ? <StepBar steps={steps} step={tab} onStep={setTab} /> : undefined}
       actions={
         product ? (
           <>
@@ -259,7 +279,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
       saveBar={
         creating ? (
           <StepFooter
-            steps={STEPS}
+            steps={steps}
             step={tab}
             onStep={setTab}
             flow={flow}
@@ -270,7 +290,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
               setDraft(BLANK)
               clearDraft()
               flow.reset()
-              setTab(STEPS[0].value)
+              setTab(steps[0].value)
             }}
             onReload={() => nav.open('/catalog/new', {}, true)}
           />
@@ -355,9 +375,37 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
             )}
           </div>
           {isImage && (
+            <fieldset className="space-y-1" aria-label="Source">
+              <legend className="text-sm font-medium">Where does it come from?</legend>
+              <div className="inline-flex gap-0.5 rounded-lg bg-border p-0.5" role="radiogroup">
+                {(['external', 'custom'] as const).map((src) => (
+                  <label
+                    key={src}
+                    className={cn(
+                      'cursor-pointer rounded-md px-3 py-1 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary',
+                      (draft.image_source ?? 'external') === src
+                        ? 'bg-surface font-medium text-text shadow-raised'
+                        : 'text-text-muted',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="image-source"
+                      className="sr-only"
+                      checked={(draft.image_source ?? 'external') === src}
+                      onChange={() => set({ image_source: src })}
+                    />
+                    {SOURCE_LABELS[src].label}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-text-muted">{SOURCE_LABELS[draft.image_source ?? 'external'].hint}</p>
+            </fieldset>
+          )}
+          {isImage && (
             <p className="text-sm text-text-muted">
-              A base image has no support dates of its own. On an image platform, record the products inside it (the
-              distro and the runtime); each keeps its own sources.
+              An image has no support dates of its own: what is inside it carries them. Record each tag in use on the
+              Builds tab.
             </p>
           )}
           {!isChart && !isImage && (
@@ -414,11 +462,14 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
         </div>
       )}
 
-      {tab === 'sources' && isImage && (
-        <p className="max-w-3xl text-sm text-text-muted">
-          No sources for a container image. Its contents carry the support dates: add them under the base image on the
-          image platform.
-        </p>
+      {tab === 'builds' && isImage && (
+        <BuildsEditor
+          productId={draft.product_id}
+          imageName={imageShortName(draft)}
+          source={draft.image_source ?? 'external'}
+          builds={draft.builds ?? []}
+          onChange={(builds) => set({ builds })}
+        />
       )}
       {tab === 'sources' && !isImage && (
         <div className="max-w-3xl space-y-5">
@@ -553,6 +604,10 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     </EditorShell>
   )
 }
+
+/** The name builds are shown with: the repository's last part, else the product's name. */
+const imageShortName = (d: SoftwareProductDraft) =>
+  d.image_repository?.trim().replace(/\/+$/, '').split('/').pop()?.split(':')[0] || d.display_name
 
 const serves = (p: ProviderOption | undefined, type: SoftwareProductDraft['package_type']) =>
   !!p && p.package_types.includes(type)

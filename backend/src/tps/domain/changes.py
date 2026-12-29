@@ -10,7 +10,16 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, assert_never, cast
 
-from tps.domain import environments, helm, image_contents, image_names, images, policy, sources
+from tps.domain import (
+    builds,
+    environments,
+    helm,
+    image_contents,
+    image_names,
+    images,
+    policy,
+    sources,
+)
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
     ChangePreview,
@@ -20,7 +29,7 @@ from tps.schemas.changesets import (
     SharedProfileChoice,
     TargetType,
 )
-from tps.schemas.common import PackageType, VersionProvenance
+from tps.schemas.common import ImageSource, PackageType, VersionProvenance
 from tps.schemas.images import ContentInside
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
@@ -55,6 +64,7 @@ ITEM_ID_KEYS = (
     "profile_id",
     "chart_installation_id",
     "dependency_id",
+    "tag",  # D-73: a catalog image product's builds
 )
 # Globally unique child IDs; the service supplies those owned by other records.
 CHILD_KINDS = ("profile", "instance", "chart_installation")
@@ -93,6 +103,10 @@ class ChangeContext:
     os_products: frozenset[str] = frozenset()
     # D-70: catalog software products as a tag's proposals match them
     catalog_products: Sequence[image_contents.CatalogProduct] = ()
+    # D-73: every image product's builds and source, as stored
+    builds_catalog: builds.Catalog = field(default_factory=builds.Catalog)
+    # D-73: software products (package type software): what a build may contain
+    software_products: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -991,11 +1005,151 @@ def _catalog_impacts(
     ]
 
 
+# --- D-73: image builds ---
+
+
+def _image_names(ctx: ChangeContext, extra: SoftwareProductDraft | None = None) -> dict[str, str]:
+    """Image product → the short name a build is shown with (`python`, `arin-irrd4`)."""
+    out = {pid: ctx.product_names.get(pid, pid) for pid in ctx.builds_catalog.sources}
+    out |= {pid: image_names.last_part(repo) for pid, repo in ctx.image_repositories.items()}
+    if extra is not None:
+        repo = extra.image_repository
+        out[extra.product_id] = image_names.last_part(repo) if repo else extra.display_name
+    return out
+
+
+def _problem(p: builds.Problem, severity: Severity) -> ImpactWarning:
+    return ImpactWarning(
+        code=p.code, severity=severity, message=p.message, affected_ids=list(p.affected)
+    )
+
+
+def _build_impacts(
+    current: SoftwareProductDraft | None, proposed: SoftwareProductDraft, ctx: ChangeContext
+) -> list[ImpactWarning]:
+    names = _image_names(ctx, proposed)
+    if proposed.package_type != PackageType.IMAGE:
+        # Builds dropped with the type change may still be named by other builds.
+        return [
+            _problem(p, "blocking")
+            for p in builds.removed_in_use(current, proposed, ctx.builds_catalog, names)
+        ]
+    live = builds.with_draft(ctx.builds_catalog, proposed)
+    out = [
+        _problem(p, "blocking")
+        for p in builds.problems(proposed, live, ctx.software_products, names)
+    ]
+    out += [
+        _problem(p, "blocking")
+        for p in builds.removed_in_use(current, proposed, ctx.builds_catalog, names)
+    ]
+    out += [
+        _problem(p, "warning")
+        for p in builds.base_in_use(current, proposed, ctx.builds_catalog, names)
+    ]
+    out += _tag_contents_impacts(current, proposed, ctx, names)
+    if proposed.image_source == ImageSource.EXTERNAL:
+        before = {b.tag: b for b in current.builds} if current else {}
+        no_distro = [  # builds this save adds or changes
+            b.tag
+            for b in proposed.builds
+            if before.get(b.tag) != b and b.contents and not any(c.distro for c in b.contents)
+        ]
+        if no_distro:
+            which = ", ".join(builds.shown((proposed.product_id, t), names) for t in no_distro)
+            out.append(
+                ImpactWarning(
+                    code="build_distro_unknown",
+                    severity="info",
+                    message=f"No content is marked as the distro of {which}. {images.PIN_HINT}",
+                    affected_ids=[proposed.product_id],
+                )
+            )
+    return out
+
+
+def _tag_contents_impacts(
+    current: SoftwareProductDraft | None,
+    proposed: SoftwareProductDraft,
+    ctx: ChangeContext,
+    names: Mapping[str, str],
+) -> list[ImpactWarning]:
+    """D-70: an external build whose recorded contents differ from what its tag names (only
+    builds this save adds or changes)."""
+    if proposed.image_source != ImageSource.EXTERNAL:
+        return []
+    old = {b.tag.strip(): b for b in current.builds} if current else {}
+    out: list[str] = []
+    for b in proposed.builds:
+        if old.get(b.tag.strip()) == b or not b.contents:
+            continue
+        inside = [
+            ContentInside(
+                installation_id=f"c{i}",
+                product_id=c.product_id,
+                recorded_version=c.version,
+                is_os_layer=c.distro,
+            )
+            for i, c in enumerate(b.contents)
+        ]
+        found = image_contents.propose(
+            proposed.image_repository, b.tag, ctx.catalog_products, inside
+        )
+        for p in found.proposals:
+            if p.state == "differs":
+                out.append(
+                    f"{builds.shown((proposed.product_id, b.tag), names)}'s tag names "
+                    f"{p.product_name or p.name} {p.version}; the build records "
+                    f"{p.existing_version or 'no version'}"
+                )
+    if not out:
+        return []
+    return [
+        ImpactWarning(
+            code="build_contents_differ_from_tag",
+            severity="warning",
+            message=f"{'; '.join(out)}. Check what the image really holds.",
+            affected_ids=[proposed.product_id],
+        )
+    ]
+
+
+def _build_removal_impacts(
+    target_id: str, current: Draft | None, ctx: ChangeContext
+) -> list[ImpactWarning]:
+    """Removing a product: its builds may still be named by other builds (blocking), and a
+    software product may still be inside builds (blocking)."""
+    out: list[ImpactWarning] = []
+    if isinstance(current, SoftwareProductDraft):
+        names = _image_names(ctx)
+        out += [
+            _problem(p, "blocking")
+            for p in builds.removed_in_use(current, None, ctx.builds_catalog, names)
+        ]
+    inside = sorted(
+        k
+        for k, b in ctx.builds_catalog.builds.items()
+        if k[0] != target_id
+        and any(s.product_id == target_id for s in (*b.contents, *b.added_software))
+    )
+    if inside:
+        names = _image_names(ctx)
+        out.append(
+            _blocking(
+                "product_in_build",
+                f"This product is inside {', '.join(builds.shown(k, names) for k in inside)}. "
+                "Remove it from those builds first.",
+                sorted({k[0] for k in inside}),
+            )
+        )
+    return out
+
+
 _KEPT = "Jira history and catalog products are kept."
 
 
 def _removal_impacts(
-    target_type: TargetType, target_id: str, ctx: ChangeContext
+    target_type: TargetType, target_id: str, ctx: ChangeContext, current: Draft | None = None
 ) -> list[ImpactWarning]:
     match target_type:
         case "platform":
@@ -1017,9 +1171,10 @@ def _removal_impacts(
             ]
         case "software_product":
             users = list(ctx.product_usage.get(target_id, []))
+            out: list[ImpactWarning] = []
             if users:
-                return [_blocking("product_in_use", "This product is still installed.", users)]
-            return []
+                out.append(_blocking("product_in_use", "This product is still installed.", users))
+            return out + _build_removal_impacts(target_id, current, ctx)
         case "team":
             users = list(ctx.team_usage.get(target_id, []))
             if not users:
@@ -1059,7 +1214,8 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
 
     if req.operation == "remove":
         preview = preview_of(
-            diff(_dump(current), {}), _removal_impacts(req.target_type, req.target_id, ctx)
+            diff(_dump(current), {}),
+            _removal_impacts(req.target_type, req.target_id, ctx, current),
         )
         return Evaluation(preview=preview, effective=None)
 
@@ -1080,6 +1236,17 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         proposed, name_impacts = _image_name(proposed)
         impacts.extend(name_impacts)
         proposed, removed = sources.normalize(proposed)
+        proposed, dropped = builds.wrong_source_fields(proposed)
+        if dropped:
+            impacts.append(
+                ImpactWarning(
+                    code="build_fields_no_longer_apply",
+                    severity="warning",
+                    message="No longer used by this image's source, so removed: "
+                    f"{'; '.join(dropped)}.",
+                    affected_ids=[proposed.product_id],
+                )
+            )
         if removed:
             impacts.append(
                 ImpactWarning(
@@ -1137,6 +1304,12 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         impacts.extend(_source_impacts(effective))
     if isinstance(current, SoftwareProductDraft) and isinstance(effective, SoftwareProductDraft):
         impacts.extend(_catalog_impacts(current, effective, ctx))
+    if isinstance(effective, SoftwareProductDraft):
+        impacts.extend(
+            _build_impacts(
+                current if isinstance(current, SoftwareProductDraft) else None, effective, ctx
+            )
+        )
 
     preview = preview_of(diff(_dump(current), _dump(effective)), impacts)
     return Evaluation(preview=preview, effective=effective)

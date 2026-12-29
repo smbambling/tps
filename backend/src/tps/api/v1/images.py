@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from tps.db.session import get_session
 from tps.schemas.images import (
+    CatalogBuild,
     DockerfileRead,
     DockerfileRequest,
     ImageContentsProposal,
@@ -28,3 +29,9 @@ def read_dockerfile(req: DockerfileRequest, session: SessionDep) -> DockerfileRe
     """Read-only (D-71): each FROM line of a pasted or uploaded Dockerfile as a base image
     reference to tick. Nothing is built or pulled, and the text is not kept."""
     return images.read_dockerfile(session, req)
+
+
+@router.get("/builds", response_model=list[CatalogBuild])
+def list_builds(session: SessionDep) -> list[CatalogBuild]:
+    """Read-only (D-73): every catalog build with its contents, from the base or added."""
+    return images.list_builds(session)

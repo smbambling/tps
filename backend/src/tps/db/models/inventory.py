@@ -1,10 +1,11 @@
 """Inventory tables. Roots carry `revision` + audit columns; value objects live in JSONB."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -57,7 +58,44 @@ class SoftwareProductRow(AuditMixin, Base):
     chart_repo_url: Mapped[str | None] = mapped_column(Text)
     chart_name: Mapped[str | None] = mapped_column(String(200))
     image_repository: Mapped[str | None] = mapped_column(Text)  # D-65
+    # D-73: external (pulled) or custom (built by the team); meaningful for images only.
+    image_source: Mapped[str] = mapped_column(
+        String(20), default="external", server_default="external"
+    )
     candidate_product_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+
+    builds: Mapped[list[ImageBuildRow]] = relationship(
+        back_populates="product",
+        cascade="all, delete-orphan",
+        order_by="ImageBuildRow.position",
+    )
+
+
+class ImageBuildRow(Base):
+    """D-73: one build (tag) of a catalog image product. References to other builds (the
+    base build, build stages) are `{product_id, tag}` values checked by the preview."""
+
+    __tablename__ = "image_builds"
+    __table_args__ = (UniqueConstraint("product_id", "tag", name="uq_image_build_tag"),)
+
+    pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[str] = mapped_column(
+        ForeignKey("software_products.product_id", ondelete="CASCADE"), index=True
+    )
+    tag: Mapped[str] = mapped_column(String(200))
+    contents: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    base_build: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    added_software: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    build_stages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    build_date: Mapped[date | None] = mapped_column(Date)
+    digest: Mapped[str | None] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_by: Mapped[str] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    product: Mapped[SoftwareProductRow] = relationship(back_populates="builds")
 
 
 class PlatformRow(AuditMixin, Base):

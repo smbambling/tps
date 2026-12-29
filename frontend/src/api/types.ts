@@ -27,6 +27,54 @@ export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appl
 export type PackageType = 'software' | 'helm-chart' | 'image'
 /** D-65: a base image's stage in a multi-stage build. */
 export type BaseImageRole = 'final' | 'build'
+/** D-73: an image product is pulled from a registry (external) or built by the team (custom). */
+export type ImageSource = 'external' | 'custom'
+
+/** D-73: a catalog build, by its image product and tag. */
+export interface BuildRef {
+  product_id: string
+  tag: string
+}
+/** D-73: an external build's contents or the software a custom build adds. */
+export interface BuildSoftware {
+  product_id: string
+  version: string | null
+  /** An external build's distro (one per build). */
+  distro: boolean
+  provenance: string
+}
+export interface BuildStage {
+  build: BuildRef
+  stage_name: string | null
+}
+/** D-73: one tag of a catalog image product. Never a report record. */
+export interface ImageBuild {
+  tag: string
+  contents: BuildSoftware[]
+  base_build: BuildRef | null
+  added_software: BuildSoftware[]
+  build_stages: BuildStage[]
+  build_date: string | null
+  digest: string | null
+}
+/** D-73: a saved build with its full contents, from the base chain or added (read-only). */
+export interface CatalogBuild {
+  product_id: string
+  image_name: string
+  source: ImageSource
+  tag: string
+  reference: string
+  build_date: string | null
+  contents: {
+    product_id: string
+    product_name: string
+    version: string | null
+    distro: boolean
+    origin: 'base' | 'added'
+    from_build: string
+  }[]
+  chain_problem: string | null
+}
 export type PlatformModel = 'layered' | 'integrated'
 
 /** `/labels`: enum class name → value → display label. */
@@ -136,6 +184,9 @@ export interface SoftwareProductDraft {
   chart_name: string | null
   /** D-65: a container image's repository, such as `docker.io/library/python`. */
   image_repository?: string | null
+  /** D-73: external or custom, and the image's builds (images only). */
+  image_source?: ImageSource
+  builds?: ImageBuild[]
   candidate_product_ids: string[]
 }
 export interface SoftwareProduct extends SoftwareProductDraft {

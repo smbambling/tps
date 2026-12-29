@@ -11,6 +11,7 @@ from tps.auth import CurrentUser
 from tps.db.models import (
     ChartInstallationRow,
     ComponentProfileRow,
+    ImageBuildRow,
     PlatformRow,
     ServiceInstanceRow,
     ServiceRow,
@@ -18,13 +19,14 @@ from tps.db.models import (
     SoftwareProductRow,
     TeamRow,
 )
-from tps.domain import helm, ids, image_contents
+from tps.domain import builds, helm, ids, image_contents
 from tps.domain.changes import ChangeContext
 from tps.schemas.changesets import TargetType
 from tps.schemas.common import (
     AuditMeta,
     CustomerFacing,
     EvidenceValidity,
+    ImageSource,
     LifecycleStatus,
     PackageType,
     PlatformCategory,
@@ -34,8 +36,12 @@ from tps.schemas.common import (
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     BaseImageRef,
+    BuildRef,
+    BuildSoftware,
+    BuildStage,
     ChartInstallation,
     ComponentProfile,
+    ImageBuild,
     ManualLifecycleEntry,
     OperationalAssessment,
     Platform,
@@ -63,6 +69,7 @@ ROW_TYPES: dict[TargetType, type[Root]] = {
 }
 
 _LOAD = {
+    "software_product": [selectinload(SoftwareProductRow.builds)],
     "platform": [selectinload(PlatformRow.installations)],
     "service": [
         selectinload(ServiceRow.component_profiles).selectinload(ComponentProfileRow.installations),
@@ -131,8 +138,22 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         chart_repo_url=row.chart_repo_url,
         chart_name=row.chart_name,
         image_repository=row.image_repository,
+        image_source=ImageSource(row.image_source),
+        builds=[_build(b) for b in row.builds],
         candidate_product_ids=row.candidate_product_ids,
         meta=_meta(row),
+    )
+
+
+def _build(row: ImageBuildRow) -> ImageBuild:
+    return ImageBuild(
+        tag=row.tag,
+        contents=[BuildSoftware.model_validate(c) for c in row.contents],
+        base_build=BuildRef.model_validate(row.base_build) if row.base_build else None,
+        added_software=[BuildSoftware.model_validate(c) for c in row.added_software],
+        build_stages=[BuildStage.model_validate(s) for s in row.build_stages],
+        build_date=row.build_date,
+        digest=row.digest,
     )
 
 
@@ -328,6 +349,14 @@ def build_context(
             )
         ),
         catalog_products=catalog_products(session),
+        builds_catalog=builds_catalog(session),
+        software_products=frozenset(
+            session.scalars(
+                select(SoftwareProductRow.product_id).where(
+                    SoftwareProductRow.package_type == PackageType.SOFTWARE
+                )
+            )
+        ),
         image_repositories={
             pid: repo
             for pid, repo in session.execute(
@@ -339,6 +368,16 @@ def build_context(
             if repo
         },
     )
+
+
+def builds_catalog(session: Session) -> builds.Catalog:
+    """D-73: every stored image build with its product's source."""
+    rows = session.scalars(
+        select(SoftwareProductRow)
+        .where(SoftwareProductRow.package_type == PackageType.IMAGE)
+        .options(selectinload(SoftwareProductRow.builds))
+    )
+    return builds.catalog(product_schema(r) for r in rows)
 
 
 def catalog_products(session: Session) -> list[image_contents.CatalogProduct]:
@@ -471,14 +510,39 @@ def _team(team_id: str) -> str | None:
     return None if team_id == UNASSIGNED_TEAM_ID else team_id
 
 
-def write_draft(row: Root, draft: Any) -> None:
+def _sync_builds(
+    rows: list[ImageBuildRow], items: Sequence[ImageBuild], user: CurrentUser | None
+) -> list[ImageBuildRow]:
+    """D-73: builds by tag; `created_by` / `updated_by` on each one added or changed."""
+    existing = {r.tag: r for r in rows}
+    now = datetime.now(UTC)
+    who = user.id if user is not None else "system"
+    out: list[ImageBuildRow] = []
+    for pos, item in enumerate(items):
+        data = item.model_dump(mode="json")
+        row = existing.pop(item.tag, None)
+        if row is None:
+            row = ImageBuildRow(created_by=who, created_at=now, updated_by=who, updated_at=now)
+        elif _build(row) != item:
+            row.updated_by = who
+            row.updated_at = now
+        for field in ("tag", "contents", "base_build", "added_software", "build_stages", "digest"):
+            setattr(row, field, data[field])
+        row.build_date = item.build_date
+        row.position = pos
+        out.append(row)
+    return out
+
+
+def write_draft(row: Root, draft: Any, user: CurrentUser | None = None) -> None:
     match (row, draft):
         case (TeamRow(), TeamDraft()):
             row.team_id = draft.team_id
             row.display_name = draft.display_name
         case (SoftwareProductRow(), SoftwareProductDraft()):
-            for field, value in draft.model_dump(mode="json").items():
+            for field, value in draft.model_dump(mode="json", exclude={"builds"}).items():
                 setattr(row, field, value)
+            row.builds = _sync_builds(list(row.builds), draft.builds, user)
         case (PlatformRow(), PlatformDraft()):
             row.platform_id = draft.platform_id
             row.display_name = draft.display_name

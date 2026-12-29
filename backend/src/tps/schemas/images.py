@@ -1,10 +1,11 @@
 """D-70: contents proposed from a known base image's tag."""
 
+from datetime import date
 from typing import Literal
 
 from pydantic import Field
 
-from tps.schemas.common import BaseImageRole, StrictModel
+from tps.schemas.common import BaseImageRole, ImageSource, StrictModel
 
 
 class ContentInside(StrictModel):
@@ -94,3 +95,31 @@ class DockerfileReference(StrictModel):
 class DockerfileRead(StrictModel):
     references: list[DockerfileReference] = Field(default_factory=list[DockerfileReference])
     notes: list[str] = Field(default_factory=list[str])
+
+
+# --- D-73: the catalog's image builds ---
+
+
+class BuildContentView(StrictModel):
+    """One product inside a build: from its base chain or added by the build itself."""
+
+    product_id: str
+    product_name: str
+    version: str | None
+    distro: bool
+    origin: Literal["base", "added"]
+    from_build: str  # `python:3.12.16-slim`, the build in the chain that records it
+
+
+class CatalogBuild(StrictModel):
+    """A saved build with its full contents through the base chain (read-only)."""
+
+    product_id: str
+    image_name: str  # `python`
+    source: ImageSource
+    tag: str
+    reference: str  # `python:3.12.16-slim`
+    build_date: date | None = None
+    contents: list[BuildContentView] = Field(default_factory=list[BuildContentView])
+    # The base chain could not be followed: a base the catalog lacks, or a loop.
+    chain_problem: str | None = None

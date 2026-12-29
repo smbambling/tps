@@ -9,6 +9,7 @@ import { useCallback } from 'react'
 
 import { api } from './client'
 import type {
+  CatalogBuild,
   CatalogEntry,
   EndoflifeMatch,
   SourceCheck,
@@ -385,6 +386,10 @@ export const adoptChart = (body: HelmAdoptRequest) =>
 /** D-71: the base images a pasted or uploaded Dockerfile names (read-only). */
 export const readDockerfile = (body: DockerfileRequest) =>
   api<DockerfileRead>('/images/dockerfile', { method: 'POST', body })
+
+/** D-73: every catalog build with its contents through the base chain (read-only). */
+export const useImageBuilds = () =>
+  useQuery({ queryKey: [...keys.inventory, 'image-builds'], queryFn: () => api<CatalogBuild[]>('/images/builds') })
 
 /** D-70: what a known base image's tag says is inside it (read-only). */
 export const useImageContents = (body: ImageContentsRequest) =>
