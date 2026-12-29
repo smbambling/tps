@@ -6,9 +6,8 @@ triggered it. Facts only (D-14): never effort, staffing or capacity.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal
 
-from tps.domain import policy
+from tps.domain import images, policy
 from tps.domain.currency import months_between
 from tps.schemas.common import (
     BaseImageRole,
@@ -34,6 +33,7 @@ from tps.schemas.report import (
     FocusRow,
     FocusSuggestion,
     FocusWhy,
+    RecordKind,
 )
 from tps.schemas.snapshot import (
     EvaluatedInstallation,
@@ -53,7 +53,7 @@ RULE_ORDER = list(FocusRule)
 
 @dataclass(frozen=True)
 class FocusInput:
-    item_type: Literal["platform", "service"]
+    item_type: RecordKind
     item_id: str
     display_name: str
     assessment: OperationalAssessment
@@ -500,13 +500,14 @@ def _merged(members: Sequence[FocusRow], on: date) -> FocusRow:
 
 def rows(items: Iterable[FocusItem], on: date) -> list[FocusRow]:
     """Every record on view as a row, in order; platforms with the same fold key share one
-    row at the first one's place (D-57). Services never fold."""
+    row at the first one's place (D-57), and images with images only (D-66). Services never
+    fold."""
     folds: list[list[FocusRow]] = []
-    at: dict[FoldKey, int] = {}
+    at: dict[tuple[str, FoldKey], int] = {}
     for item in items:
         r = row(item, on)
-        if item.item_type == "platform":
-            key = fold_key(item)
+        if item.item_type != "service":
+            key = (item.item_type, fold_key(item))
             if key in at:
                 folds[at[key]].append(r)
                 continue
@@ -538,7 +539,7 @@ def platform_inputs(
     findings = _findings(attention)
     return [
         FocusInput(
-            item_type="platform",
+            item_type=images.record_kind(p),
             item_id=p.platform_id,
             display_name=p.display_name,
             assessment=p.assessment,

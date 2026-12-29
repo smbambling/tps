@@ -109,3 +109,26 @@ def test_image_suffix_on_suggested_id(client):
         "/api/v1/ids/suggest", params={"kind": "platform", "name": "ops age", "category": "image"}
     )
     assert r.json()["id"] == "ops-age-image"
+
+
+def test_images_as_their_own_kind_in_reports(client, save):
+    """D-66: `focus_kind=image`, the roadmap's image group, Summary splits and Completed work
+    `kind`."""
+    _products(save)
+    assert client.post(
+        "/api/v1/changes/save", json=change("platform", "ops-age-image", IMAGE)
+    ).is_success
+    p = client.get("/api/v1/report/priorities", params={"focus_kind": "image"}).json()
+    assert p["focus_kind"] == "image"
+    assert {r["item_type"] for g in p["focus_groups"] for r in g["rows"]} <= {"image"}
+    assert p["roadmap"]["platforms"] == [] and "images" in p["roadmap"]
+    plats = client.get("/api/v1/report/priorities", params={"focus_kind": "platform"}).json()
+    assert plats["focus_count"] == 0
+    h = client.get("/api/v1/report/home").json()["summary"]
+    assert (h["platform_count"], h["image_count"]) == (0, 1)
+    w = client.get("/api/v1/report/completed-work", params={"kind": "image"}).json()
+    assert w["kind"] == "image"
+    assert [(r["record_type"], r["record_id"]) for r in w["rows"]] == [("image", "ops-age-image")]
+    none = client.get("/api/v1/report/completed-work", params={"kind": "platform"}).json()
+    assert none["rows"] == []
+    assert client.get("/api/v1/report/completed-work", params={"kind": "x"}).status_code == 422

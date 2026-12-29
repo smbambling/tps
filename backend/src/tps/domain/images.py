@@ -10,6 +10,7 @@ own: its support end is the earliest of its contents' and it is never a finding 
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from typing import Literal
 
 from tps.domain import policy
 from tps.schemas.common import (
@@ -20,15 +21,20 @@ from tps.schemas.common import (
     SupportEndsBand,
 )
 from tps.schemas.inventory import PlatformDraft, SoftwareInstallation
-from tps.schemas.snapshot import EvaluatedBaseImage, EvaluatedInstallation
+from tps.schemas.snapshot import EvaluatedBaseImage, EvaluatedInstallation, EvaluatedPlatform
 
 ROLLUP_NOTE = "From the products inside it: the earliest support end among them"
 TAG_NOTE = "A base image's tag; the products inside it are compared with their releases"
 PIN_HINT = "Pin the distro, such as -slim-bookworm, and add it as content marked as the distro."
 
 
-def is_image(p: PlatformDraft) -> bool:
-    return p.category == PlatformCategory.IMAGE
+def is_image(p: PlatformDraft | EvaluatedPlatform) -> bool:
+    return p.category == PlatformCategory.IMAGE.value
+
+
+def record_kind(p: EvaluatedPlatform) -> Literal["platform", "image"]:
+    """D-66: an image platform is its own kind in reports; "platform" excludes images."""
+    return "image" if is_image(p) else "platform"
 
 
 def references(items: Iterable[SoftwareInstallation]) -> list[SoftwareInstallation]:

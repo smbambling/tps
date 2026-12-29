@@ -21,9 +21,9 @@ import { ActiveFilters, IconAction } from '@/components/table/toolkit'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { plural } from '@/lib/format'
+import { RECORD_KIND_TEXT } from '@/lib/kinds'
 import { catalogEditHref, findSourcesHref, itemHref, productHref, recordEditHref } from '@/lib/routes'
 
-const KIND = { platform: 'Platform', service: 'Service' } as const
 
 /** Where the version runs: each record a link, separated by commas. */
 function Where({ records }: { records: RecordRef[] }) {
@@ -117,7 +117,7 @@ function AssessmentTable({ rows, criticality }: { rows: MissingAssessment[]; cri
               <TableCell>
                 <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
               </TableCell>
-              <TableCell>{KIND[r.kind]}</TableCell>
+              <TableCell>{RECORD_KIND_TEXT[r.kind]}</TableCell>
               <TableCell className="text-text-muted @max-xl:hidden">{r.team_name}</TableCell>
               {!criticality && <TableCell>{label('BusinessCriticality', r.business_criticality)}</TableCell>}
               <TableCell className="text-text-muted">
@@ -157,7 +157,7 @@ function JiraTable({ rows, fix }: { rows: MissingJira[]; fix: 'jira' | 'customer
             <TableCell>
               <NameLink to={itemHref(r.kind, r.record_id)}>{r.display_name}</NameLink>
             </TableCell>
-            <TableCell>{KIND[r.kind]}</TableCell>
+            <TableCell>{RECORD_KIND_TEXT[r.kind]}</TableCell>
             <TableCell className="text-text-muted">{r.team_name}</TableCell>
             <TableCell className="text-right">
               {fix === 'jira' ? (

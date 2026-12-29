@@ -19,6 +19,7 @@ import type {
   ChangeRequest,
   CompletedWorkSort,
   CompletedWorkView,
+  FocusKind,
   DuplicateDraft,
   DuplicateRequest,
   HelmAdoptRequest,
@@ -166,6 +167,8 @@ export interface WorkParams {
   sort?: CompletedWorkSort
   work_type?: WorkFilter
   team_id?: string
+  /** D-66: Kind narrows the table only. */
+  kind?: FocusKind
 }
 
 export const useCompletedWork = (p: WorkParams) =>

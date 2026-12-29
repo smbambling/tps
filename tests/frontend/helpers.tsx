@@ -324,10 +324,11 @@ export function workByMonth(over: Record<string, unknown> = {}) {
   }
 }
 
-const cell = (band: string, platform_count = 0, service_count = 0) => ({
+const cell = (band: string, platform_count = 0, service_count = 0, image_count = 0) => ({
   band,
-  count: platform_count + service_count,
+  count: platform_count + service_count + image_count,
   platform_count,
+  image_count,
   service_count,
 })
 const riskRow = (business_criticality: string, cells: ReturnType<typeof cell>[]) => ({
@@ -357,12 +358,12 @@ const rv = (product_id: string, name: string, version: string, band: string, end
 
 /** Roadmap at a glance (D-53): 10 records past end, OpenShift 4.20 in Q2 2027, two versions in Q4 2027. */
 export const GLANCE = [
-  { kind: 'past_end', key: null, label: 'Past end', record_count: 10, platform_count: 8, service_count: 2, versions: [rv('postgresql', 'PostgreSQL', '9.0', 'red', '2015-10-08', 1, 134), rv('centos', 'CentOS', '7.9', 'red', '2024-06-30', 5, 29)] },
-  { kind: 'quarter', key: '2027-Q1', label: 'Q1', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
-  { kind: 'quarter', key: '2027-Q2', label: 'Q2', record_count: 1, platform_count: 1, service_count: 0, versions: [rv('openshift', 'OpenShift', '4.20', 'amber', '2027-04-21')] },
-  { kind: 'quarter', key: '2027-Q3', label: 'Q3', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
-  { kind: 'quarter', key: '2027-Q4', label: 'Q4', record_count: 2, platform_count: 1, service_count: 1, versions: [rv('postgresql', 'PostgreSQL', '15', 'green', '2027-11-11'), rv('rhel', 'RHEL', '9.4', 'green', '2027-12-01')] },
-  { kind: 'later', key: 'later', label: '2028+', record_count: 0, platform_count: 0, service_count: 0, versions: [] },
+  { kind: 'past_end', key: null, label: 'Past end', record_count: 10, platform_count: 8, image_count: 0, service_count: 2, versions: [rv('postgresql', 'PostgreSQL', '9.0', 'red', '2015-10-08', 1, 134), rv('centos', 'CentOS', '7.9', 'red', '2024-06-30', 5, 29)] },
+  { kind: 'quarter', key: '2027-Q1', label: 'Q1', record_count: 0, platform_count: 0, image_count: 0, service_count: 0, versions: [] },
+  { kind: 'quarter', key: '2027-Q2', label: 'Q2', record_count: 1, platform_count: 1, image_count: 0, service_count: 0, versions: [rv('openshift', 'OpenShift', '4.20', 'amber', '2027-04-21')] },
+  { kind: 'quarter', key: '2027-Q3', label: 'Q3', record_count: 0, platform_count: 0, image_count: 0, service_count: 0, versions: [] },
+  { kind: 'quarter', key: '2027-Q4', label: 'Q4', record_count: 2, platform_count: 1, image_count: 0, service_count: 1, versions: [rv('postgresql', 'PostgreSQL', '15', 'green', '2027-11-11'), rv('rhel', 'RHEL', '9.4', 'green', '2027-12-01')] },
+  { kind: 'later', key: 'later', label: '2028+', record_count: 0, platform_count: 0, image_count: 0, service_count: 0, versions: [] },
 ]
 
 const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4'].map((q, n) => ({
@@ -423,7 +424,9 @@ export const ROADMAP = {
       later: [rv('postgresql', 'PostgreSQL', '17', 'green', '2029-11-08', 1)],
     }),
   ],
+  images: [],
   platform_count: 8,
+  image_count: 0,
   service_count: 1,
 }
 
@@ -448,6 +451,7 @@ export const BY_TEAM = [
     display_name: 'Ops',
     record_count: 8,
     platform_count: 6,
+    image_count: 0,
     service_count: 2,
     eol_count: 7,
     ends_soon_count: 1,
@@ -459,6 +463,7 @@ export const BY_TEAM = [
     display_name: 'Network',
     record_count: 1,
     platform_count: 1,
+    image_count: 0,
     service_count: 0,
     eol_count: 0,
     ends_soon_count: 0,
@@ -470,6 +475,7 @@ export const BY_TEAM = [
     display_name: 'Unassigned',
     record_count: 2,
     platform_count: 1,
+    image_count: 0,
     service_count: 1,
     eol_count: 2,
     ends_soon_count: 0,
@@ -487,13 +493,14 @@ export function homeView(over: Record<string, unknown> = {}) {
     meta: META,
     summary: {
       statuses: [
-        { status: 'red', count: 9, platform_count: 7, service_count: 2 },
-        { status: 'amber', count: 1, platform_count: 1, service_count: 0 },
-        { status: 'update', count: 11, platform_count: 8, service_count: 3 },
-        { status: 'gray', count: 1, platform_count: 0, service_count: 1 },
+        { status: 'red', count: 9, platform_count: 7, image_count: 0, service_count: 2 },
+        { status: 'amber', count: 1, platform_count: 1, image_count: 0, service_count: 0 },
+        { status: 'update', count: 11, platform_count: 8, image_count: 0, service_count: 3 },
+        { status: 'gray', count: 1, platform_count: 0, image_count: 0, service_count: 1 },
       ],
       record_count: 11,
       platform_count: 8,
+      image_count: 0,
       service_count: 3,
       installation_count: 20,
       dated_installation_count: 16,
@@ -571,6 +578,7 @@ export function prioritiesView(over: Record<string, unknown> = {}) {
     focus_groups: [],
     roadmap: ROADMAP,
     upgrade_platform_count: 9,
+    upgrade_image_count: 0,
     upgrade_service_count: 2,
     ...over,
   }

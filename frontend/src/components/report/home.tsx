@@ -19,6 +19,7 @@ import type {
 } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { formatMonth, formatMonthRange, plural } from '@/lib/format'
+import { kindSplit } from '@/lib/kinds'
 import { itemHref, listHref, MISSING_DATA, prioritiesHref, recordEditHref, workHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -199,7 +200,7 @@ export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: strin
                   </Link>
                 </th>
                 <td className={cn(TD, 'text-right font-mono tabular-nums')}>
-                  <span aria-label={`${plural(r.platform_count, 'platform')}, ${plural(r.service_count, 'service')}`}>
+                  <span aria-label={kindSplit(r)} title={kindSplit(r)}>
                     {r.record_count}
                   </span>
                 </td>
@@ -277,13 +278,16 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
                       </span>
                     ) : (
                       <Link
-                        to={listHref(c.platform_count > 0 ? 'platforms' : 'services', {
+                        to={listHref(c.platform_count + c.image_count > 0 ? 'platforms' : 'services', {
                           status: c.band,
                           criticality: r.business_criticality,
                           team_id,
+                          // D-66: a count of container images only opens Platforms filtered to Container image.
+                          category: c.platform_count === 0 && c.image_count > 0 ? 'image' : '',
                         })}
                         className={cn('hover:underline', RISK_TEXT[c.band])}
-                        aria-label={`${c.count} ${crit} ${label('SupportEndsBand', c.band)}: ${plural(c.platform_count, 'platform')}, ${plural(c.service_count, 'service')}`}
+                        aria-label={`${c.count} ${crit} ${label('SupportEndsBand', c.band)}: ${kindSplit(c)}`}
+                        title={kindSplit(c)}
                       >
                         {c.count}
                       </Link>

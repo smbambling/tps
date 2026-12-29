@@ -6,11 +6,13 @@ import type { FocusGroup, FocusKind, FocusLikely, FocusMember, FocusRow, FocusWh
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { formatMonth, plural } from '@/lib/format'
+import { RECORD_KIND_TEXT } from '@/lib/kinds'
 import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { BandIcon, ColumnHeader, DiamondIcon } from './badges'
 import { ExpandButton, Pager } from './controls'
+import { KindSwitch } from './KindSwitch'
 import { TOOLTIPS } from './tooltips'
 
 /**
@@ -66,7 +68,7 @@ export function WhereToFocus({
   filtered?: boolean
   onClear?: () => void
   /** Records with upgrade work, whatever their rule (D-56): links to the list pages' Upgrades due filter. */
-  upgrades: { platforms: number; services: number }
+  upgrades: Upgrades
   team_id: string
 }) {
   const { label } = useLabels()
@@ -82,7 +84,7 @@ export function WhereToFocus({
             <span className="font-mono tabular-nums">{count}</span> {count === 1 ? 'record' : 'records'}, most critical first
           </span>
         </h2>
-        <KindSwitch kind={kind} onKind={onKind} />
+        <KindSwitch kind={kind} onKind={onKind} tip={TOOLTIPS.focusKind} />
       </div>
       {groups.length === 0 ? (
         filtered ? (
@@ -192,22 +194,26 @@ export function WhereToFocus({
   )
 }
 
-/** "Every record with upgrade work: 9 platforms, 2 services", each a link to its list filtered (D-56). */
-function UpgradeLinks({ upgrades, team_id }: { upgrades: { platforms: number; services: number }; team_id: string }) {
+/**
+ * "Every record with upgrade work: 9 platforms, 2 container images, 2 services", each a link to its
+ * list filtered to Upgrades due (D-56); container images open Platforms filtered to Container image (D-66).
+ */
+function UpgradeLinks({ upgrades, team_id }: { upgrades: Upgrades; team_id: string }) {
   const parts = (
     [
-      ['platforms', upgrades.platforms, 'platform'],
-      ['services', upgrades.services, 'service'],
+      ['platforms', upgrades.platforms, 'platform', ''],
+      ['platforms', upgrades.images, 'container image', 'image'],
+      ['services', upgrades.services, 'service', ''],
     ] as const
   ).filter(([, n]) => n > 0)
   if (parts.length === 0) return null
   return (
     <p className="text-xs text-text-muted">
       Every record with upgrade work:{' '}
-      {parts.map(([page, n, noun], i) => (
-        <span key={page}>
+      {parts.map(([page, n, noun, category], i) => (
+        <span key={noun}>
           {i > 0 && ', '}
-          <Link to={listHref(page, { team_id, upgrades: true })} className="text-primary hover:underline">
+          <Link to={listHref(page, { team_id, upgrades: true, category })} className="text-primary hover:underline">
             <span className="font-mono tabular-nums">{n}</span> {n === 1 ? noun : `${noun}s`}
           </Link>
         </span>
@@ -216,37 +222,9 @@ function UpgradeLinks({ upgrades, team_id }: { upgrades: { platforms: number; se
   )
 }
 
-const NOUN: Record<FocusKind, string> = { all: 'record', platform: 'platform', service: 'service' }
-const KINDS: { value: FocusKind; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'platform', label: 'Platforms' },
-  { value: 'service', label: 'Services' },
-]
+type Upgrades = { platforms: number; images: number; services: number }
 
-/** Kind (D-54): a small segmented control in the heading, never a tab bar (D-47). */
-function KindSwitch({ kind, onKind }: { kind: FocusKind; onKind: (k: FocusKind) => void }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-      <ColumnHeader tip={TOOLTIPS.focusKind}>Kind</ColumnHeader>
-      <span role="group" aria-label="Kind" className="inline-flex gap-0.5 rounded-lg bg-border p-0.5">
-        {KINDS.map((k) => (
-          <button
-            key={k.value}
-            type="button"
-            aria-pressed={kind === k.value}
-            onClick={() => kind !== k.value && onKind(k.value)}
-            className={cn(
-              'h-6 rounded-md px-2 text-xs transition-colors',
-              kind === k.value ? 'bg-surface font-medium text-text shadow-raised' : 'text-text-muted hover:text-text',
-            )}
-          >
-            {k.label}
-          </button>
-        ))}
-      </span>
-    </span>
-  )
-}
+const NOUN: Record<FocusKind, string> = { all: 'record', platform: 'platform', image: 'container image', service: 'service' }
 
 /** Every cell of a row, the narrow Assessment one included (only Documentation and Observability or it shows). */
 const COLUMNS = 7
@@ -268,6 +246,7 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
   const criticality = label('BusinessCriticality', r.business_criticality)
   const folded = r.members.length > 0
   const title = r.fold_label ?? r.display_name
+  const members = plural(r.members.length, r.item_type === 'image' ? 'container image' : 'platform')
   return (
     <tr className="hover:bg-surface-muted">
       <th scope="row" className={cn(TD, 'text-left font-normal')}>
@@ -277,11 +256,11 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
               <CellTip text={title} className="font-medium">
                 {title}
               </CellTip>
-              <ExpandButton open={open} onToggle={onToggle} label={`${title} on ${r.members.length} platforms`} />
+              <ExpandButton open={open} onToggle={onToggle} label={`${title} on ${members}`} />
             </span>
             <span className="block text-xs text-text-muted">
               <CellTip inline text={r.members.map((m) => m.display_name).join(', ')}>
-                <span className="font-mono tabular-nums">{r.members.length}</span> platforms
+                <span className="font-mono tabular-nums">{r.members.length}</span> {r.item_type === 'image' ? 'container images' : 'platforms'}
               </CellTip>
               <span className="@3xl:hidden">, {criticality}</span>
             </span>
@@ -292,7 +271,7 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
               {r.display_name}
             </NameLink>
             <span className="block text-xs text-text-muted">
-              {r.item_type === 'platform' ? 'Platform' : 'Service'}
+              {RECORD_KIND_TEXT[r.item_type]}
               <span className="@3xl:hidden">, {criticality}</span>
             </span>
           </>

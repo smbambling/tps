@@ -2,13 +2,14 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { useCompletedWork, useLabels } from '@/api/queries'
-import type { CompletedWorkRow, CompletedWorkSort, WorkFilter } from '@/api/types'
+import type { CompletedWorkRow, CompletedWorkSort, FocusKind, WorkFilter } from '@/api/types'
 import { LinkButton } from '@/components/page/LinkButton'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { ColumnHeader } from '@/components/report/badges'
 import { ExpandButton } from '@/components/report/controls'
 import { CompletedWorkPanel } from '@/components/report/home'
+import { KindSwitch } from '@/components/report/KindSwitch'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { WorkMixBar } from '@/components/report/WorkMixBar'
 import { useTableSettings } from '@/components/table/tableState'
@@ -26,6 +27,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useExpandedRows, usePreservedScroll, usePreservedViewState } from '@/hooks/usePreservedViewState'
+import { FOCUS_KINDS, KIND_CHOICES } from '@/lib/kinds'
 import { platformHref, serviceHref } from '@/lib/routes'
 
 const SORTS: { value: CompletedWorkSort; label: string }[] = [
@@ -46,7 +48,7 @@ const COLUMNS: ColumnDef[] = [
 
 const DRIVERS_SHOWN = 2
 
-const DEFAULTS = { q: '', sort: 'most_tickets', work_type: 'all', team_id: '', open: '', empty: '' }
+const DEFAULTS = { q: '', sort: 'most_tickets', work_type: 'all', team_id: '', kind: '', open: '', empty: '' }
 
 export function CompletedWorkPage() {
   const [state, update] = usePreservedViewState('work', DEFAULTS)
@@ -55,6 +57,7 @@ export function CompletedWorkPage() {
   const settings = useTableSettings('work')
   const { show } = settings
   const [search, setSearch] = useState(state.q)
+  const kind: FocusKind = FOCUS_KINDS.includes(state.kind as FocusKind) ? (state.kind as FocusKind) : 'all'
 
   useEffect(() => {
     if (search === state.q) return
@@ -67,6 +70,7 @@ export function CompletedWorkPage() {
     sort: state.sort as CompletedWorkSort,
     work_type: state.work_type as WorkFilter,
     team_id: state.team_id || undefined,
+    kind: kind === 'all' ? undefined : kind,
   })
   usePreservedScroll('work', q.isSuccess)
   const data = q.data
@@ -78,7 +82,7 @@ export function CompletedWorkPage() {
 
   const clear = () => {
     setSearch('')
-    update({ q: '', work_type: 'all', team_id: '' })
+    update({ q: '', work_type: 'all', team_id: '', kind: '' })
   }
   const filters: ActiveFilter[] = []
   if (state.q) filters.push({ key: 'q', label: `Search: ${state.q}`, onRemove: () => {
@@ -91,6 +95,12 @@ export function CompletedWorkPage() {
       key: 'work',
       label: `Work type: ${label('WorkFilter', state.work_type)}`,
       onRemove: () => update({ work_type: 'all' }),
+    })
+  if (kind !== 'all')
+    filters.push({
+      key: 'kind',
+      label: `Kind: ${KIND_CHOICES.find((k) => k.value === kind)?.label}`,
+      onRemove: () => update({ kind: '' }),
     })
   if (state.team_id)
     filters.push({
@@ -118,6 +128,7 @@ export function CompletedWorkPage() {
             {label('WorkFilter', w)}
           </FilterChip>
         ))}
+        <KindSwitch kind={kind} onKind={(k) => update({ kind: k === 'all' ? '' : k })} tip={TOOLTIPS.workKind} />
         <AddFilter
           groups={[
             {
@@ -230,7 +241,7 @@ export function CompletedWorkPage() {
   )
 }
 
-const TYPE_TEXT = { service: 'Service', instance: 'Instance', platform: 'Platform' } as const
+const TYPE_TEXT = { service: 'Service', instance: 'Instance', platform: 'Platform', image: 'Container image' } as const
 
 function WorkRow({
   row,
@@ -244,7 +255,11 @@ function WorkRow({
   nested?: boolean
 }) {
   const href =
-    row.record_type === 'service' ? serviceHref(row.record_id) : row.record_type === 'platform' ? platformHref(row.record_id) : null
+    row.record_type === 'service'
+      ? serviceHref(row.record_id)
+      : row.record_type === 'platform' || row.record_type === 'image'
+        ? platformHref(row.record_id)
+        : null
   return (
     <TableRow className={nested ? 'bg-surface-muted' : undefined}>
       <TableCell>{expand}</TableCell>

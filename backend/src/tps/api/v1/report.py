@@ -212,8 +212,12 @@ def completed_work(
     sort: CompletedWorkSort = "most_tickets",
     work_type: WorkFilter = WorkFilter.ALL,
     team_id: TeamQ = None,
+    kind: FocusKind = "all",
 ) -> CompletedWorkView:
-    return report.completed_work(snap, q=q, sort=sort, work_type=work_type, team_id=team_id)
+    """`kind` (D-66) narrows the table only, as the search does."""
+    return report.completed_work(
+        snap, q=q, sort=sort, work_type=work_type, team_id=team_id, kind=kind
+    )
 
 
 @router.get("/report/missing-data", response_model=MissingDataView)

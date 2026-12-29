@@ -502,11 +502,13 @@ Requested after M46, before M47.
 
 ## M47: Images as their own kind in reports (D-66)
 Requested after M46. Depends on M46's image platforms.
-- [ ] Domain: a record kind for image platforms (`platform` excludes images); Where to focus `focus_kind` `image`, folding only within a kind; the Support roadmap's "Container images by base image" group (rows per base image product, ends from contents, build stages included); Summary splits (By team, Risk by criticality, Roadmap at a glance) and "Every record with upgrade work" by kind; Completed work kind filter. Unit tests (no image in a Platforms count, folds never mix kinds, a build-stage end on the roadmap)
-- [ ] API: `focus_kind=image`, the roadmap group, kind splits in the Summary and Priorities views, Completed work `kind`; endpoint tests
-- [ ] Frontend: Kind control All / Platforms / Container images / Services on Where to focus and Completed work; "Container image" kind lines; the roadmap group and its links (Platforms filtered to Container image and the base image); Summary accessible names and hovers with the split; links to Platforms filtered to Container image. Tests
-- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-66 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Where to focus with Container images picked, the roadmap group, Summary with images, Completed work with the Kind filter), the same dev data before and after
+- [x] Domain: a record kind for image platforms (`platform` excludes images); Where to focus `focus_kind` `image`, folding only within a kind; the Support roadmap's "Container images by base image" group (rows per base image product, ends from contents, build stages included); Summary splits (By team, Risk by criticality, Roadmap at a glance) and "Every record with upgrade work" by kind; Completed work kind filter. Unit tests (no image in a Platforms count, folds never mix kinds, a build-stage end on the roadmap)
+- [x] API: `focus_kind=image`, the roadmap group, kind splits in the Summary and Priorities views, Completed work `kind`; endpoint tests
+- [x] Frontend: Kind control All / Platforms / Container images / Services on Where to focus and Completed work; "Container image" kind lines; the roadmap group and its links (Platforms filtered to Container image and the base image); Summary accessible names and hovers with the split; links to Platforms filtered to Container image. Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-66 built note
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Where to focus with Container images picked, the roadmap group, Summary with images, Completed work with the Kind filter), the same dev data. REVISE, fixed: the 2028+ chip ran 23 px out of its cell at 1024 (its name hidden); later chips now wrap the date under the name and between month and year. PASS after: no page or table scrolls sideways at 768, 1024 or 1440
+- [x] Added in the build: a Tools in images roadmap row (software outside the base images), `listHref` category; tests `test_image_kind.py`, `test_images_api.py`, `ImageKind.test.tsx`
+- [ ] Still open: the Platforms list cannot exclude images, so platforms-only counts link to a list that also holds images (D-66 built note)
 
 ## M48: Container images on service software (D-68)
 Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`postgres:16.4-bookworm`: PostgreSQL 16.4, Debian 12) on `irrd-iad-instance` and `irrd-sea-instance`.

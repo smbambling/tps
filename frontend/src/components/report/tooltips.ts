@@ -92,8 +92,12 @@ export const TOOLTIPS = {
     help: 'support-roadmap',
   },
   focusKind: {
-    text: 'Narrows Where to focus to platforms or services without changing the order; the counts and Show all follow it.',
+    text: 'Narrows Where to focus to platforms, container images or services without changing the order; the counts and Show all follow it. Container images fold only with container images.',
     help: 'where-to-focus',
+  },
+  workKind: {
+    text: 'Narrows the table to platforms, container images or services; Completed work by month keeps every record of the team.',
+    help: 'base-images',
   },
   roadmapGlance: {
     text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; Past end opens Where to focus on Priorities, the others the Support roadmap at that quarter.',

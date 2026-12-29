@@ -27,6 +27,7 @@ from tps.schemas.report import (
     CompletedWorkView,
     Finding,
     FocusItem,
+    FocusKind,
     HostedInstance,
     ObomHost,
     Page,
@@ -667,7 +668,7 @@ def work_mix(summary: JiraWorkSummary | None) -> list[WorkMixEntry]:
 
 
 def _work_row(
-    record_type: Literal["service", "instance", "platform"],
+    record_type: Literal["service", "instance", "platform", "image"],
     record_id: str,
     name: str,
     team_id: str,
@@ -713,7 +714,10 @@ def completed_work(
     sort: CompletedWorkSort = "most_tickets",
     work_type: WorkFilter = WorkFilter.ALL,
     team_id: str | None = None,
+    kind: FocusKind = "all",
 ) -> CompletedWorkView:
+    """Every record's tickets for the team; `q` and `kind` (D-66) narrow the rows only, never
+    Completed work by month."""
     summaries = {
         (s.boundary_type, s.boundary_id): s for s in snap.work_summaries.get(work_type, [])
     }
@@ -745,14 +749,16 @@ def completed_work(
         if _team_ok(p.team_id, team_id):
             rows.append(
                 _work_row(
-                    "platform",
+                    images.record_kind(p),
                     p.platform_id,
                     p.display_name,
                     p.team_id,
                     summaries.get(("platform", p.platform_id)),
                 )
             )
-    rows = sorted((r for r in rows if _matches(r, q)), key=_SORTS[sort])
+    rows = sorted(
+        (r for r in rows if _matches(r, q) and kind in ("all", r.record_type)), key=_SORTS[sort]
+    )
     tickets = work_months.tickets_in_window(
         snap,
         service_ids={s.service_id for s in snap.services if _team_ok(s.team_id, team_id)},
@@ -761,6 +767,7 @@ def completed_work(
     return CompletedWorkView(
         meta=meta(snap),
         work_type=work_type,
+        kind=kind,
         sort=sort,
         by_month=work_months.by_month(tickets, snap.assessment_date),
         rows=rows,
@@ -822,7 +829,7 @@ def platform_detail(snap: ReportSnapshot, platform_id: str) -> PlatformDetail | 
         findings=attention[0].findings if attention else [],
         focus=focus_items[0].suggestions if focus_items else [],
         work=_work_row(
-            "platform",
+            images.record_kind(p),
             p.platform_id,
             p.display_name,
             p.team_id,

@@ -226,6 +226,14 @@ function BaseImages() {
         distro in both stages is one finding.
       </p>
       <p>
+        On Priorities, Summary and Completed work a container image is its own kind, beside platforms and services, so a
+        tool image never reads as a host; it still counts toward risk. Where to focus and Completed work offer Container
+        images in their Kind control, and images fold only with images. The Support roadmap groups them by base image:
+        each row holds the support ends of the products inside that base image in every stage, build stages included and
+        named in the hover, then Tools in images for the software outside the base images. Summary's counts name
+        container images apart in their hovers.
+      </p>
+      <p>
         On the Software page each base image, such as python, is a row marked container image, listing the images built
         on it. Its status comes from the products inside it, so it never counts in the cards or in Upgrades due: those
         products count instead.
@@ -262,10 +270,10 @@ function WhereToFocus() {
         Jira section show them.
       </p>
       <p>
-        Kind, in the heading, narrows the table to platforms or services (All by default). The order stays the same; the
-        record count, Show all and the pages describe the narrowed set. It does not change the data gaps line or the
-        Support roadmap. Under the table, Every record with upgrade work links to Platforms and Services with their
-        Upgrades due filter.
+        Kind, in the heading, narrows the table to platforms, container images or services (All by default). The order
+        stays the same; the record count, Show all and the pages describe the narrowed set. It does not change the data
+        gaps line or the Support roadmap. Under the table, Every record with upgrade work links to Platforms and
+        Services with their Upgrades due filter, and container images to Platforms filtered to Container image.
       </p>
       <p>
         The search above Priorities finds a record by its name or by the software behind its row, such as "CentOS 7.9"

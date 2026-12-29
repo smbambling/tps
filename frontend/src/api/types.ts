@@ -473,7 +473,7 @@ export interface FocusSuggestion {
 }
 
 export interface FocusItem {
-  item_type: 'platform' | 'service'
+  item_type: RecordKind
   item_id: string
   display_name: string
   business_criticality: string
@@ -509,7 +509,7 @@ export interface FocusMember {
 
 /** D-51: one record in Where to focus, under its first rule; or platforms alike folded into one row (D-57). Everything is the backend's. */
 export interface FocusRow {
-  item_type: 'platform' | 'service'
+  item_type: RecordKind
   item_id: string
   display_name: string
   business_criticality: string
@@ -673,7 +673,7 @@ export interface WorkMixEntry {
 }
 
 export interface CompletedWorkRow {
-  record_type: 'service' | 'instance' | 'platform'
+  record_type: 'service' | 'instance' | 'platform' | 'image'
   record_id: string
   display_name: string
   team_id: string
@@ -689,6 +689,8 @@ export interface CompletedWorkRow {
 export interface CompletedWorkView {
   meta: SnapshotMeta
   work_type: WorkFilter
+  /** D-66: Kind narrows the table only. */
+  kind: FocusKind
   sort: CompletedWorkSort
   /** D-53: Completed work by month for the team; search and work type aside. */
   by_month: WorkByMonth
@@ -1049,7 +1051,8 @@ export interface HelmAdoptResult {
   skipped: string[]
 }
 
-export type RecordKind = 'platform' | 'service'
+/** D-66: image platforms are their own kind in reports; `platform` excludes them. */
+export type RecordKind = 'platform' | 'image' | 'service'
 
 // --- Home, the leadership view (D-46): every number from domain/home.py ---
 
@@ -1057,6 +1060,7 @@ export interface HomeStatusCount {
   status: SummaryStatus
   count: number
   platform_count: number
+  image_count: number
   service_count: number
 }
 
@@ -1064,6 +1068,7 @@ export interface HomeSummary {
   statuses: HomeStatusCount[]
   record_count: number
   platform_count: number
+  image_count: number
   service_count: number
   installation_count: number
   dated_installation_count: number
@@ -1083,8 +1088,10 @@ export interface RoadmapVersion {
   support_ends_band: SupportEndsBand
   support_end_date: string | null
   months_past_end: number | null
-  /** Platforms of the row (platform rows), instances (service rows), records (tiles). */
+  /** Platforms of the row (platform rows), images (image rows), instances (service rows), records (tiles). */
   record_count: number
+  /** Image rows (D-66): "build" when every stage holding it builds. */
+  image_role?: BaseImageRole | null
 }
 
 export interface RoadmapQuarter {
@@ -1095,11 +1102,11 @@ export interface RoadmapQuarter {
   last_day: string
 }
 
-export type RoadmapRowKind = 'service' | 'os' | 'orchestration' | 'other'
+export type RoadmapRowKind = 'service' | 'os' | 'orchestration' | 'other' | 'image'
 
 export interface RoadmapRow {
   kind: RoadmapRowKind
-  /** Service ID, product ID, or `other`. */
+  /** Service ID, product ID (a base image product on image rows), `other`, or `tools` (Tools in images). */
   key: string
   label: string
   business_criticality: string | null
@@ -1134,8 +1141,12 @@ export interface SupportRoadmap {
   later_label: string
   services: RoadmapRow[]
   platforms: RoadmapRow[]
-  /** Platforms in any row. */
+  /** D-66: Container images by base image, then Tools in images. */
+  images: RoadmapRow[]
+  /** Platforms (not images) in any row. */
   platform_count: number
+  /** Container images in any image row. */
+  image_count: number
   /** Services with a row. */
   service_count: number
 }
@@ -1148,6 +1159,7 @@ export interface GlanceTile {
   label: string
   record_count: number
   platform_count: number
+  image_count: number
   service_count: number
   versions: RoadmapVersion[]
 }
@@ -1215,6 +1227,7 @@ export interface RiskCell {
   band: SupportEndsBand
   count: number
   platform_count: number
+  image_count: number
   service_count: number
 }
 
@@ -1258,6 +1271,7 @@ export interface TeamRow {
   display_name: string
   record_count: number
   platform_count: number
+  image_count: number
   service_count: number
   eol_count: number
   ends_soon_count: number
@@ -1301,10 +1315,11 @@ export interface PrioritiesView {
   roadmap: SupportRoadmap
   /** Records with upgrade work (the list pages' Upgrades due filter), whatever their rule. */
   upgrade_platform_count: number
+  upgrade_image_count: number
   upgrade_service_count: number
 }
 
-export type FocusKind = 'all' | 'platform' | 'service'
+export type FocusKind = 'all' | 'platform' | 'image' | 'service'
 
 export interface PrioritiesParams {
   team_id?: string

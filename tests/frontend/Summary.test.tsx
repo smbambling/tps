@@ -140,7 +140,7 @@ test('Risk by criticality counts records by criticality and band; each count ope
   // A mixed cell opens Platforms (as the summary line does); its name gives both counts.
   expect(within(panel).getByRole('link', { name: '2 Critical EOL: 1 platform, 1 service' })).toHaveAttribute(
     'href',
-    '/platforms?status=red&team_id=ops&q=&page=&criticality=critical&software=&version=&upgrades=',
+    '/platforms?status=red&team_id=ops&q=&page=&criticality=critical&software=&version=&category=&upgrades=',
   )
   expect(within(panel).getByRole('link', { name: '1 Critical Unknown: 0 platforms, 1 service' })).toHaveAttribute(
     'href',
@@ -148,7 +148,7 @@ test('Risk by criticality counts records by criticality and band; each count ope
   )
   expect(within(panel).getByRole('link', { name: '1 Moderate Supported: 1 platform, 0 services' })).toHaveAttribute(
     'href',
-    '/platforms?status=green&team_id=ops&q=&page=&criticality=moderate&software=&version=&upgrades=',
+    '/platforms?status=green&team_id=ops&q=&page=&criticality=moderate&software=&version=&category=&upgrades=',
   )
   // Zero is muted text, never a link.
   expect(within(rows[3]).queryByRole('link')).toBeNull()

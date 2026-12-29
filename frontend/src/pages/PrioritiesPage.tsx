@@ -12,6 +12,7 @@ import { ActiveFilters, AddFilter, FilterChip, type ActiveFilter } from '@/compo
 import { buttonVariants } from '@/components/ui/button'
 import { useExpandedRows, usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
+import { FOCUS_KINDS } from '@/lib/kinds'
 
 const DEFAULTS = {
   team_id: '',
@@ -24,7 +25,6 @@ const DEFAULTS = {
   roadmap_quarters: '',
   roadmap_sort: '',
 }
-const KINDS: FocusKind[] = ['platform', 'service']
 
 /**
  * Priorities (D-53, D-54, D-56): what to fix first, and how. The data gaps line, the Support roadmap
@@ -38,7 +38,7 @@ const KINDS: FocusKind[] = ['platform', 'service']
 export function PrioritiesPage() {
   const [state, update] = usePreservedViewState('priorities', DEFAULTS)
   const { label, options } = useLabels()
-  const kind: FocusKind = KINDS.includes(state.focus_kind as FocusKind) ? (state.focus_kind as FocusKind) : 'all'
+  const kind: FocusKind = FOCUS_KINDS.includes(state.focus_kind as FocusKind) ? (state.focus_kind as FocusKind) : 'all'
   const [search, setSearch] = useState(state.focus_q)
   // A link (Summary, the list pages) resets the stored search: follow it, but never undo typing.
   const sent = useRef(state.focus_q)
@@ -194,7 +194,11 @@ export function PrioritiesPage() {
             onKind={(k) => update({ focus_kind: k === 'all' ? '' : k, focus_page: '1' })}
             filtered={!!(data.focus_q || data.focus_rule)}
             onClear={clearFocus}
-            upgrades={{ platforms: data.upgrade_platform_count, services: data.upgrade_service_count }}
+            upgrades={{
+              platforms: data.upgrade_platform_count,
+              images: data.upgrade_image_count,
+              services: data.upgrade_service_count,
+            }}
             team_id={state.team_id}
           />
         </>

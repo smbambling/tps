@@ -6,6 +6,7 @@ import type { GlanceTile, RoadmapRow, RoadmapSort, RoadmapVersion, SupportRoadma
 import { CellTip } from '@/components/page/CellTip'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { formatDate, formatMonth, plural } from '@/lib/format'
+import { kindSplit } from '@/lib/kinds'
 import { listHref, prioritiesHref, roadmapHref, serviceHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -28,17 +29,18 @@ function when(v: RoadmapVersion, later = false): string {
 
 const versionName = (v: RoadmapVersion) => (v.version ? `${v.product_display_name} ${v.version}` : v.product_display_name)
 
-/** What a row's counts count: platforms in a platform row, instances in a service row. */
-const unit = (row: RoadmapRow) => (row.kind === 'service' ? 'instance' : 'platform')
+/** What a row's counts count: platforms in a platform row, images in an image row, instances in a service row. */
+const unit = (row: RoadmapRow) => (row.kind === 'service' ? 'instance' : row.kind === 'image' ? 'container image' : 'platform')
 
-/** "OpenShift 4.20: support ends 2027-04-21 on 1 platform". */
+/** "OpenShift 4.20: support ends 2027-04-21 on 1 platform"; "…, in a build stage" (D-66). */
 function sentence(v: RoadmapVersion, what: string): string {
   const end = v.support_end_date
     ? v.months_past_end !== null
       ? `support ended ${formatDate(v.support_end_date)}, ${v.months_past_end} months ago`
       : `support ends ${formatDate(v.support_end_date)}`
     : 'no support date'
-  return `${versionName(v)}: ${end} on ${plural(v.record_count, what)}`
+  const stage = v.image_role === 'build' ? ', in a build stage' : ''
+  return `${versionName(v)}: ${end} on ${plural(v.record_count, what)}${stage}`
 }
 
 // --- Support roadmap (Priorities) ---
@@ -55,6 +57,8 @@ const NARROW = '@2xl:border-0 @2xl:p-0! @2xl:*:hidden'
 const WIDE_COL = '@max-2xl:w-0'
 const NARROW_COL = 'w-0 @max-2xl:w-auto'
 const SHOWN = 2 // versions a quarter cell names before "+N"
+/** The image row for software outside the base images (domain/support_roadmap.py TOOLS_KEY). */
+const TOOLS_KEY = 'tools'
 
 const SORTS: { value: RoadmapSort; label: string }[] = [
   { value: 'default', label: 'Default order' },
@@ -104,7 +108,7 @@ export function SupportRoadmapPanel({
           </NativeSelect>
         )}
       </div>
-      {data.services.length === 0 && data.platforms.length === 0 ? (
+      {data.services.length === 0 && data.platforms.length === 0 && data.images.length === 0 ? (
         <p className="text-sm text-text-muted">
           {picked.length > 0
             ? `No support ends in ${either(picked.map((c) => c.label))}.`
@@ -155,13 +159,20 @@ export function SupportRoadmapPanel({
               ))}
             </Group>
           )}
+          {data.images.length > 0 && (
+            <Group title="Container images by base image" count={plural(data.image_count, 'container image')} cols={cols}>
+              {data.images.map((r) => (
+                <Row key={`${r.kind}:${r.key}`} row={r} data={data} team_id={team_id} />
+              ))}
+            </Group>
+          )}
         </table>
       </div>
       )}
       <p className="text-xs text-text-muted">
         Support ends ahead only; software past its end is in Where to focus. Each row opens the record, or Platforms
         filtered to its software. A platform can sit in several rows. A service counts only its own software, never its
-        hosts'.
+        hosts'. A container image counts the contents of every stage of its base images, build stages included.
       </p>
     </section>
   )
@@ -229,13 +240,25 @@ function Row({ row: r, data, team_id }: { row: RoadmapRow; data: SupportRoadmap;
   const kind =
     (r.kind === 'service'
       ? label('BusinessCriticality', r.business_criticality ?? 'not_assessed')
-      : `${r.kind === 'os' ? 'OS' : r.kind === 'orchestration' ? 'Orchestration' : 'No OS or orchestration'}, ${plural(r.records.length, 'platform')}`) + noDate
+      : r.kind === 'image'
+        ? plural(r.records.length, 'container image')
+        : `${r.kind === 'os' ? 'OS' : r.kind === 'orchestration' ? 'Orchestration' : 'No OS or orchestration'}, ${plural(r.records.length, 'platform')}`) + noDate
   const to =
     r.kind === 'service'
       ? serviceHref(r.key)
       : r.kind === 'other'
         ? null
-        : listHref('platforms', { software: r.key, team_id })
+        : r.kind === 'image'
+          ? listHref('platforms', { category: 'image', software: r.key === TOOLS_KEY ? '' : r.key, team_id })
+          : listHref('platforms', { software: r.key, team_id })
+  const opens =
+    r.kind === 'service'
+      ? `${r.label}: open the service`
+      : r.kind === 'image'
+        ? r.key === TOOLS_KEY
+          ? `${r.label}: open Platforms filtered to Container image`
+          : `${r.label}: open Platforms filtered to Container image and ${r.label}`
+        : `${r.label}: open Platforms filtered to ${r.label}`
   const names = r.records.map((x) => x.display_name).join(', ')
   return (
     <tr className="hover:bg-surface-muted">
@@ -244,7 +267,7 @@ function Row({ row: r, data, team_id }: { row: RoadmapRow; data: SupportRoadmap;
           <Link
             to={to}
             className="block truncate font-medium hover:underline"
-            aria-label={r.kind === 'service' ? `${r.label}: open the service` : `${r.label}: open Platforms filtered to ${r.label}`}
+            aria-label={opens}
           >
             {r.label}
           </Link>
@@ -284,11 +307,16 @@ function Ends({ versions, row, later = false }: { versions: RoadmapVersion[]; ro
           key={`${v.product_id}:${v.version}`}
           inline
           text={sentence(v, what)}
-          className="inline-flex max-w-full items-center gap-1 rounded-[6px] border bg-surface px-1.5 py-0.5 text-xs"
+          className={cn(
+            'inline-flex max-w-full items-center gap-x-1 rounded-[6px] border bg-surface px-1.5 py-0.5 text-xs',
+            // The narrow later column wraps the date under the name, and between month and year,
+            // instead of running out of its cell (M47).
+            later && 'flex-wrap',
+          )}
         >
           <StatusIcon tone={BAND_TONE[v.support_ends_band]} />
-          <span className="truncate font-mono tabular-nums">{v.product_id === row.key ? (v.version ?? v.product_display_name) : versionName(v)}</span>
-          <span className="whitespace-nowrap text-text-muted">{when(v, later)}</span>
+          <span className={cn('truncate font-mono tabular-nums', later && 'max-w-full')}>{v.product_id === row.key ? (v.version ?? v.product_display_name) : versionName(v)}</span>
+          <span className={cn('text-text-muted', !later && 'whitespace-nowrap')}>{when(v, later)}</span>
         </CellTip>
       ))}
       {rest.length > 0 && (
@@ -364,7 +392,7 @@ export function RoadmapGlancePanel({ tiles, team_id }: { tiles: GlanceTile[]; te
               <li key={t.label} className="min-w-0">
                 <Link
                   to={t.kind === 'past_end' ? prioritiesHref(team_id) : roadmapHref(team_id, t.key ?? '')}
-                  aria-label={`${t.label}: ${plural(t.record_count, 'record')} (${plural(t.platform_count, 'platform')}, ${plural(t.service_count, 'service')}). ${line}`}
+                  aria-label={`${t.label}: ${plural(t.record_count, 'record')} (${kindSplit(t)}). ${line}`}
                   className={cn(
                     'flex h-full flex-col gap-1 rounded-lg border px-3 py-2.5 transition-colors hover:bg-surface-muted',
                     t.kind === 'past_end' && t.record_count > 0 ? 'bg-error-subtle' : 'bg-surface',

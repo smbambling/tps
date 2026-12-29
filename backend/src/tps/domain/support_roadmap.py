@@ -4,7 +4,10 @@ Rows: each service (its own software), then the platforms grouped by their OS la
 product, by their orchestration product (the catalog's Orchestration flag), and "Other
 platforms" for those with neither; a platform can sit in several rows. Platform rows
 describe the platforms' own software only, never the services they host (and a service
-row never inherits its hosts', domain-invariants).
+row never inherits its hosts', domain-invariants). Container images are their own group
+(D-66): one row per base image product, its ends from the contents of every stage using
+it (build stages included, a version only in build stages marked so), then "Tools in
+images" for the software outside the base images; images never sit in a platform row.
 
 Each row gives its support ends ahead (Amber and Green bands) placed in the four calendar
 quarters after the assessment date's quarter, then "2028+". Ends later in the assessment
@@ -24,9 +27,9 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
 
-from tps.domain import report
+from tps.domain import images, report
 from tps.domain.currency import months_between
-from tps.schemas.common import SupportEndsBand
+from tps.schemas.common import BaseImageRole, SupportEndsBand
 from tps.schemas.report import (
     LATER_KEY,
     GlanceTile,
@@ -48,9 +51,11 @@ from tps.schemas.snapshot import (
 QUARTERS = 4
 OTHER_KEY = "other"
 OTHER_LABEL = "Other platforms"
+TOOLS_KEY = "tools"
+TOOLS_LABEL = "Tools in images"
 
 VersionKey = tuple[str, str | None]  # product_id, major.minor
-RecordKey = tuple[Literal["platform", "service"], str]
+RecordKey = tuple[Literal["platform", "image", "service"], str]
 
 
 # --- Quarters ---
@@ -263,6 +268,69 @@ def platform_rows(
     return [r for r in out if ahead(r)]
 
 
+def _image_row(
+    key: str,
+    label: str,
+    owned: Sequence[tuple[EvaluatedPlatform, EvaluatedInstallation]],
+    on: date,
+    qs: Sequence[RoadmapQuarter],
+) -> RoadmapRow:
+    """One image row (D-66): `owned` is each image with the installations the row covers."""
+    members = list({p.platform_id: p for p, _ in owned}.values())
+    pairs = [(p.platform_id, i) for p, i in owned]
+    cols, later = _timeline(pairs, on, qs)
+    roles: dict[VersionKey, set[BaseImageRole | None]] = {}
+    for _, i in owned:
+        roles.setdefault(_key(i), set()).add(i.image_role)
+
+    def marked(v: RoadmapVersion) -> RoadmapVersion:
+        build = roles.get((v.product_id, v.version)) == {BaseImageRole.BUILD}
+        return v.model_copy(update={"image_role": BaseImageRole.BUILD}) if build else v
+
+    gray = {p.platform_id for p, i in owned if i.support_ends_band == SupportEndsBand.GRAY}
+    return RoadmapRow(
+        kind="image",
+        key=key,
+        label=label,
+        records=[
+            RecordRef(kind="image", record_id=p.platform_id, display_name=p.display_name)
+            for p in members
+        ],
+        no_date_count=len(gray),
+        quarters=[[marked(v) for v in c] for c in cols],
+        later=[marked(v) for v in later],
+    )
+
+
+def image_rows(
+    platforms: Sequence[EvaluatedPlatform], on: date, qs: Sequence[RoadmapQuarter]
+) -> list[RoadmapRow]:
+    """Container images by base image (D-66): one row per base image product (by earliest
+    end, then name), its contents in every stage of every image using it; then Tools in
+    images (the software outside the base images). Rows with nothing ahead are left out."""
+    groups: dict[str, tuple[str, list[tuple[EvaluatedPlatform, EvaluatedInstallation]]]] = {}
+    tools: list[tuple[EvaluatedPlatform, EvaluatedInstallation]] = []
+    for p in platforms:
+        if not images.is_image(p):
+            continue
+        refs = {b.installation_id: b for b in p.base_images}
+        for b in p.base_images:
+            groups.setdefault(b.product_id, (b.product_display_name, []))
+        for i in p.installations:
+            ref = refs.get(i.image_installation_id or "")
+            if ref is not None:
+                groups[ref.product_id][1].append((p, i))
+            else:
+                tools.append((p, i))
+    out = sorted(
+        (_image_row(pid, name, owned, on, qs) for pid, (name, owned) in groups.items() if owned),
+        key=lambda r: (_earliest(r), r.label.casefold()),
+    )
+    if tools:
+        out.append(_image_row(TOOLS_KEY, TOOLS_LABEL, tools, on, qs))
+    return [r for r in out if ahead(r)]
+
+
 def _scope(
     snap: ReportSnapshot, team_id: str | None
 ) -> tuple[list[EvaluatedPlatform], list[EvaluatedService]]:
@@ -318,7 +386,9 @@ def support_roadmap(
         return by_soonest(out) if sort == "soonest" else out
 
     service_rows = shown(r for r in (service_row(s, on, qs) for s in services) if ahead(r))
-    rows = shown(platform_rows(platforms, orchestration, on, qs))
+    hosts = [p for p in platforms if not images.is_image(p)]
+    rows = shown(platform_rows(hosts, orchestration, on, qs))
+    image_group = shown(image_rows(platforms, on, qs))
     return SupportRoadmap(
         chips=[
             RoadmapChip(key=k, label=lbl, picked=not everything and k in keys)
@@ -330,7 +400,9 @@ def support_roadmap(
         later_label=later_label,
         services=service_rows,
         platforms=rows,
+        images=image_group,
         platform_count=len({x.record_id for r in rows for x in r.records}),
+        image_count=len({x.record_id for r in image_group for x in r.records}),
         service_count=len(service_rows),
     )
 
@@ -360,6 +432,7 @@ def _tile(
         label=label,
         record_count=len(records),
         platform_count=sum(1 for k, _ in records if k == "platform"),
+        image_count=sum(1 for k, _ in records if k == "image"),
         service_count=sum(1 for k, _ in records if k == "service"),
         versions=sorted((_version(v, on) for v in versions.values()), key=_by_date),
     )
@@ -373,7 +446,7 @@ def glance(snap: ReportSnapshot, *, team_id: str | None) -> list[GlanceTile]:
     qs, _, later_label = quarters(on)
     platforms, services = _scope(snap, team_id)
     owned: list[tuple[RecordKey, EvaluatedInstallation]] = [
-        *((("platform", p.platform_id), i) for p in platforms for i in p.installations),
+        *(((images.record_kind(p), p.platform_id), i) for p in platforms for i in p.installations),
         *((("service", s.service_id), i) for s in services for _, i in service_installations(s)),
     ]
     upcoming = (SupportEndsBand.AMBER, SupportEndsBand.GREEN)

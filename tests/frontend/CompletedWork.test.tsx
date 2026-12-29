@@ -36,7 +36,7 @@ const quiet = {
 
 test('search, sort, work type and team are sent to the API; rows show facts only', async () => {
   const api = mockApi({
-    'GET /report/completed-work': () => ({ meta: META, work_type: 'all', sort: 'most_tickets', by_month: workByMonth(), rows: [row, quiet] }),
+    'GET /report/completed-work': () => ({ meta: META, work_type: 'all', kind: 'all', sort: 'most_tickets', by_month: workByMonth(), rows: [row, quiet] }),
   })
   renderApp('/work')
   expect(await screen.findByText('IRRD')).toBeInTheDocument()
@@ -70,7 +70,7 @@ test('search, sort, work type and team are sent to the API; rows show facts only
 
 test('nothing imported yet points to Jira import', async () => {
   mockApi({
-    'GET /report/completed-work': () => ({ meta: META, work_type: 'all', sort: 'most_tickets', by_month: workByMonth({ ticket_count: 0 }), rows: [quiet] }),
+    'GET /report/completed-work': () => ({ meta: META, work_type: 'all', kind: 'all', sort: 'most_tickets', by_month: workByMonth({ ticket_count: 0 }), rows: [quiet] }),
   })
   renderApp('/work')
   expect(await screen.findByText('No completed work yet')).toBeInTheDocument()
@@ -80,6 +80,7 @@ test('nothing imported yet points to Jira import', async () => {
 const view = (over: Record<string, unknown> = {}) => ({
   meta: META,
   work_type: 'all',
+  kind: 'all',
   sort: 'most_tickets',
   by_month: workByMonth(),
   rows: [row],
