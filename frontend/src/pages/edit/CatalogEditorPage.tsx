@@ -155,6 +155,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     enabled: creating,
     kind: 'software_product',
     name: draft.display_name,
+    packageType: draft.package_type,
     onSuggest: (product_id) => set({ product_id }),
   })
   const flow = useEditFlow({
@@ -205,10 +206,12 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
       (splitSource(initial.lifecycle_source)[0] !== 'manual' && initial.manual_lifecycle.length > 0) ||
       initial.old_lines_maintained,
   )
+  // D-65 note: a container image may share its name with software (PostgreSQL, the image
+  // and the database inside it), so a name matches only products of the same type.
   const duplicates = creating
     ? findDuplicates(products.data, draft.display_name, draft.product_id, (p) => ({
         id: p.product_id,
-        name: p.display_name,
+        name: p.package_type === draft.package_type ? p.display_name : '',
       }))
     : []
   const missing = [!draft.display_name.trim() && 'Name', !draft.product_id.trim() && 'ID'].filter(
@@ -334,10 +337,10 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
             {isChart && !fromArtifactHub && <ChartRepoFields draft={draft} set={set} />}
             {isImage && (
               <TextField
-                label="Repository"
+                label="Image"
                 value={draft.image_repository ?? null}
-                placeholder="docker.io/library/python"
-                hint="Where the image is pulled from, without a tag. Tags are recorded on each image platform."
+                placeholder="postgres:16.4-bookworm"
+                hint="The name you would docker pull, or its Docker Hub, Quay or GitHub package link. The preview shows the full repository saved, such as docker.io/library/postgres; tags are recorded where the image is used."
                 onChange={(v) => set({ image_repository: v.trim() ? v : null })}
               />
             )}

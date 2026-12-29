@@ -293,8 +293,8 @@ export const saveChange = (req: ChangeRequest) =>
   api<SaveResult>('/changes/save', { method: 'POST', body: req })
 export const duplicateDraft = (req: DuplicateRequest) =>
   api<DuplicateDraft>('/changes/duplicate', { method: 'POST', body: req })
-export const suggestId = (kind: string, name: string, category?: string) =>
-  api<{ id: string }>('/ids/suggest', { query: { kind, name, category } })
+export const suggestId = (kind: string, name: string, category?: string, packageType?: string) =>
+  api<{ id: string }>('/ids/suggest', { query: { kind, name, category, package_type: packageType } })
 
 // --- Jira (D-26) ---
 

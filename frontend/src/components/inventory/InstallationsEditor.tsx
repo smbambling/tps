@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 import { useLabels, useProducts } from '@/api/queries'
 import type { RuntimeDependency, SoftwareInstallation } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
+import { ColumnHeader } from '@/components/report/badges'
+import type { Tip } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -29,6 +31,7 @@ export function InstallationsEditor({
   showIds = false,
   takenIds = [],
   osLayerLabel = 'OS layer',
+  osLayerTip,
 }: {
   value: SoftwareInstallation[]
   onChange: (v: SoftwareInstallation[]) => void
@@ -42,6 +45,8 @@ export function InstallationsEditor({
   takenIds?: string[]
   /** The `is_os_layer` column's name ("Distro" inside a base image, D-65). */
   osLayerLabel?: string
+  /** A tooltip on that column's header (the Distro column, D-65). */
+  osLayerTip?: Tip
 }) {
   const products = useProducts()
   const { options } = useLabels()
@@ -93,7 +98,11 @@ export function InstallationsEditor({
                   Support status if not tracked
                 </CellTip>
               </th>
-              {showOsLayer && <th className="py-1 font-medium">{osLayerLabel}</th>}
+              {showOsLayer && (
+                <th className="py-1 font-medium">
+                  {osLayerTip ? <ColumnHeader tip={osLayerTip}>{osLayerLabel}</ColumnHeader> : osLayerLabel}
+                </th>
+              )}
               <th />
             </tr>
           </thead>

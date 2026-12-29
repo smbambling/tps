@@ -327,6 +327,16 @@ def build_context(
                 )
             )
         ),
+        image_repositories={
+            pid: repo
+            for pid, repo in session.execute(
+                select(SoftwareProductRow.product_id, SoftwareProductRow.image_repository).where(
+                    SoftwareProductRow.package_type == PackageType.IMAGE,
+                    SoftwareProductRow.image_repository.is_not(None),
+                )
+            )
+            if repo
+        },
     )
 
 
@@ -334,7 +344,11 @@ IdKind = TargetType | str  # plus "instance", "profile", "jira_component"
 
 
 def suggest_id(
-    session: Session, kind: IdKind, name: str, category: PlatformCategory | None = None
+    session: Session,
+    kind: IdKind,
+    name: str,
+    category: PlatformCategory | None = None,
+    package_type: PackageType | None = None,
 ) -> str:
     """SPEC §2.5: generated from the name, unique among existing IDs of that kind."""
     match kind:
@@ -353,7 +367,10 @@ def suggest_id(
         case "chart_installation":
             existing = set(session.scalars(select(ChartInstallationRow.chart_installation_id)))
             return ids.plain_id(name, existing)
-        case "service" | "software_product" | "team":
+        case "software_product":
+            existing = set(session.scalars(select(SoftwareProductRow.product_id)))
+            return ids.product_id(name, package_type, existing)
+        case "service" | "team":
             row_type = ROW_TYPES[kind]
             return ids.plain_id(name, set(session.scalars(select(_pk(row_type)))))
     raise ValueError(f"unknown ID kind {kind!r}")

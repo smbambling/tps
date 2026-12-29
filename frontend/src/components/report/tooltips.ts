@@ -35,6 +35,10 @@ export const TOOLTIPS = {
     text: 'A base or container image has no support dates of its own: its support end is the earliest of the products inside it, and it never counts as a finding. A build stage counts like the final stage.',
     help: 'base-images',
   },
+  distro: {
+    text: "Tick the product that is the image's operating system, such as Debian 12 inside postgres:16.4-bookworm: it is shown as the image's distro. An image with no distro ticked is listed in Missing data, because its OS support date is unknown.",
+    help: 'base-images',
+  },
   lifecycle: {
     text: 'Upstream support phase: Supported, Maintenance, Extended, EOL, or Unknown when no lifecycle evidence exists. Beside Unknown, Likely unsupported (and on a record page Quiet line) is inferred from the release history, never a vendor date.',
     help: 'lifecycle',

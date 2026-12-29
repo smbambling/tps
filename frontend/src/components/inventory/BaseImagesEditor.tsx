@@ -4,6 +4,7 @@ import { useId } from 'react'
 import { useLabels, useProducts } from '@/api/queries'
 import type { BaseImageRef, BaseImageRole, SoftwareInstallation } from '@/api/types'
 import { Advanced } from '@/components/page/Advanced'
+import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -257,6 +258,7 @@ export function BaseImagesEditor({
                 emptyText="Nothing recorded inside yet, such as the distro and the runtime."
                 showOsLayer
                 osLayerLabel="Distro"
+                osLayerTip={TOOLTIPS.distro}
                 showIds={showIds}
                 takenIds={ids.filter((i) => !inside.some((c) => c.installation_id === i))}
               />

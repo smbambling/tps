@@ -184,7 +184,10 @@ def problems(product: SoftwareProductDraft) -> tuple[list[str], list[str]]:
         except InvalidSource as exc:
             blocking.append(f"{kind.capitalize()} source: {exc}")
     if product.package_type == PackageType.IMAGE and not (product.image_repository or "").strip():
-        blocking.append("A container image needs its repository, such as docker.io/library/python.")
+        blocking.append(
+            "A container image needs its image name as in docker pull, such as postgres "
+            "or bitnami/postgresql."
+        )
     lines = [e.version_line.strip() for e in product.manual_lifecycle]
     if len(set(lines)) != len(lines):
         blocking.append("Manual lifecycle entries repeat a version line.")

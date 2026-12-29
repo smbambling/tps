@@ -87,6 +87,11 @@ def test_suggest_id(client, seeded):
     # Jira components: simple names, never numbered (components may be shared).
     jira = client.get("/api/v1/ids/suggest", params={"kind": "jira_component", "name": "SEA VM"})
     assert jira.json() == {"id": "sea-vm"}
+    image = client.get(
+        "/api/v1/ids/suggest",
+        params={"kind": "software_product", "name": "PostgreSQL", "package_type": "image"},
+    )
+    assert image.json() == {"id": "postgresql-image"}
 
 
 def test_newest_line_policy_round_trips_and_needs_a_link(client):

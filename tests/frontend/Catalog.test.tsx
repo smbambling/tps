@@ -232,6 +232,15 @@ test('step 1 warns when the product is already in the catalog', async () => {
   expect(screen.getByRole('link', { name: 'RHEL' })).toHaveAttribute('href', '/catalog/rhel')
 })
 
+test('a container image may share its name with software: no duplicate note, an -image ID', async () => {
+  const api = mockApi({ 'GET /products': () => [PRODUCT], 'GET /ids/suggest': () => ({ id: 'rhel-image' }) })
+  renderApp('/catalog/new?type=image')
+  await userEvent.type(await screen.findByLabelText('Name'), 'RHEL')
+  await waitFor(() => expect(screen.getByLabelText('ID')).toHaveValue('rhel-image'))
+  expect(api.find('GET', '/ids/suggest').at(-1)?.params.get('package_type')).toBe('image')
+  expect(screen.queryByText(/Already in your catalog/)).not.toBeInTheDocument()
+})
+
 test('manual dates sit in the sources tab only when Manual is chosen; overrides open under Advanced', async () => {
   mockApi({ 'GET /products': () => [PRODUCT], 'GET /catalog/summary': () => [ENTRY] })
   renderApp('/catalog/rhel?tab=sources')

@@ -31,9 +31,11 @@ export function useSuggestedId(opts: {
   kind: string
   name: string
   category?: string
+  /** A catalog product's type: a container image's ID ends in `-image` (D-65 note). */
+  packageType?: string
   onSuggest: (id: string) => void
 }) {
-  const { enabled, kind, name, category, onSuggest } = opts
+  const { enabled, kind, name, category, packageType, onSuggest } = opts
   const [touched, setTouched] = useState(false)
   const cb = useRef(onSuggest)
   useEffect(() => {
@@ -43,7 +45,7 @@ export function useSuggestedId(opts: {
     if (!enabled || touched || !name.trim()) return
     let live = true
     const t = setTimeout(() => {
-      suggestId(kind, name, category)
+      suggestId(kind, name, category, packageType)
         .then((r) => live && cb.current(r.id))
         .catch(() => {})
     }, 250)
@@ -51,7 +53,7 @@ export function useSuggestedId(opts: {
       live = false
       clearTimeout(t)
     }
-  }, [enabled, touched, kind, name, category])
+  }, [enabled, touched, kind, name, category, packageType])
   const markTouched = useCallback(() => setTouched(true), [])
   return { markTouched, touched }
 }

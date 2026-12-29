@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from tps.db.session import get_session
-from tps.schemas.common import PlatformCategory
+from tps.schemas.common import PackageType, PlatformCategory
 from tps.schemas.inventory import Platform, Service, SoftwareProduct, Team
 from tps.services import inventory
 
@@ -67,8 +67,9 @@ def suggest_id(
     ],
     name: Annotated[str, Query(min_length=1)],
     category: PlatformCategory | None = None,
+    package_type: PackageType | None = None,
 ) -> dict[str, str]:
     try:
-        return {"id": inventory.suggest_id(session, kind, name, category)}
+        return {"id": inventory.suggest_id(session, kind, name, category, package_type)}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

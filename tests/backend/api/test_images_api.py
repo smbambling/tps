@@ -59,6 +59,34 @@ def test_image_product_needs_a_repository_and_drops_sources(client):
     assert {"invalid_evidence_source", "fields_no_longer_apply"} <= codes
 
 
+def test_image_product_takes_a_pull_name_or_docker_hub_link(client, save):
+    typed = {"product_id": "pg-image", "display_name": "postgres", "purpose": "x"}
+    typed |= {"package_type": "image", "image_repository": "postgres:15.20-trixie"}
+    preview = client.post(
+        "/api/v1/changes/preview", json=change("software_product", "pg-image", typed)
+    ).json()
+    assert [i["code"] for i in preview["impacts"]] == ["image_tag_not_stored"]
+    assert "tag 15.20-trixie" in preview["impacts"][0]["message"]
+    save("software_product", "pg-image", typed)
+    stored = client.get("/api/v1/products/pg-image").json()
+    assert stored["image_repository"] == "docker.io/library/postgres"
+
+    linked = typed | {"product_id": "bn-image"}
+    linked["image_repository"] = "https://hub.docker.com/r/bitnami/postgresql"
+    save("software_product", "bn-image", linked)
+    assert client.get("/api/v1/products/bn-image").json()["image_repository"] == (
+        "docker.io/bitnami/postgresql"
+    )
+    bad = typed | {"product_id": "x-image", "image_repository": "https://hub.docker.com/search"}
+    codes = [
+        i["code"]
+        for i in client.post(
+            "/api/v1/changes/preview", json=change("software_product", "x-image", bad)
+        ).json()["impacts"]
+    ]
+    assert "invalid_image_name" in codes
+
+
 def test_image_platform_save_409_report_and_missing_data(client, save):
     _products(save)
     saved = client.post("/api/v1/changes/save", json=change("platform", "ops-age-image", IMAGE))
@@ -244,3 +272,43 @@ def test_service_container_image_save_409_report_and_missing_data(client, seeded
     sw = client.get("/api/v1/report/overview/software").json()["rows"]
     pg_row = next(r for r in sw if r["product_id"] == "postgres-image")
     assert pg_row["installation_count"] == 2
+
+
+def test_tag_typed_as_the_whole_image_name_keeps_only_the_tag(client, seeded):
+    seeded(
+        "software_product",
+        "debian",
+        {"product_id": "debian", "display_name": "Debian", "purpose": "x"},
+    )
+    seeded(
+        "software_product",
+        "postgres-image",
+        {
+            "product_id": "postgres-image",
+            "display_name": "postgres",
+            "purpose": "x",
+            "package_type": "image",
+            "image_repository": "docker.io/library/postgres",
+        },
+    )
+    typed = _service_with_image(distro=True)
+    ref = typed["component_profiles"][0]["installations"][0]["base_image"]
+    ref["tag"] = "postgres:15.20-trixie"
+    saved = client.post(
+        "/api/v1/changes/save", json=change("service", "irrd", typed, base=1, choices=ALL)
+    )
+    assert saved.status_code == 200, saved.json()
+    (note,) = [i for i in saved.json()["preview"]["impacts"] if i["code"] == "image_tag_split"]
+    assert "postgres:15.20-trixie → 15.20-trixie" in note["message"]
+    stored = client.get("/api/v1/services/irrd").json()
+    assert stored["component_profiles"][0]["installations"][0]["base_image"]["tag"] == (
+        "15.20-trixie"
+    )
+
+    ref["tag"] = "mysql:8.4"
+    blocked = client.post(
+        "/api/v1/changes/save", json=change("service", "irrd", typed, base=2, choices=ALL)
+    )
+    assert blocked.status_code == 422
+    codes = {i["code"] for i in blocked.json()["detail"]["preview"]["impacts"]}
+    assert "image_tag_other_image" in codes

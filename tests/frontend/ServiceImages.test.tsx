@@ -155,6 +155,9 @@ test("the service editor shows Container images without Role or Stage, and a 409
     within(pg).getAllByLabelText("Product").at(-1)!,
     "debian",
   );
+  expect(
+    within(pg).getByLabelText(/^Distro: Tick the product that is the image's operating system/),
+  ).toBeInTheDocument();
   await userEvent.click(within(pg).getAllByLabelText("Distro").at(-1)!);
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>

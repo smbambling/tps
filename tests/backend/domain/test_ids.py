@@ -1,6 +1,7 @@
 import pytest
 
 from tps.domain import ids
+from tps.schemas.common import PackageType
 from tps.schemas.common import PlatformCategory as PC
 
 
@@ -44,3 +45,10 @@ def test_collisions_get_numbered():
 def test_empty_name_rejected():
     with pytest.raises(ValueError):
         ids.plain_id("!!!")
+
+
+def test_product_id_suffixes_container_images() -> None:
+    assert ids.product_id("PostgreSQL", PackageType.IMAGE, {"postgresql"}) == "postgresql-image"
+    assert ids.product_id("postgres image", PackageType.IMAGE) == "postgres-image"
+    assert ids.product_id("PostgreSQL", PackageType.SOFTWARE, {"postgresql"}) == "postgresql-2"
+    assert ids.product_id("PostgreSQL", None) == "postgresql"

@@ -4,7 +4,7 @@ import re
 import unicodedata
 from collections.abc import Collection
 
-from tps.schemas.common import PlatformCategory
+from tps.schemas.common import PackageType, PlatformCategory
 
 INSTANCE_SUFFIX = "instance"
 
@@ -60,3 +60,10 @@ def jira_component(name: str) -> str:
 def plain_id(name: str, existing: Collection[str] = ()) -> str:
     """Services, software products, teams, profiles."""
     return unique_id(slugify(name), existing)
+
+
+def product_id(name: str, package_type: PackageType | None, existing: Collection[str] = ()) -> str:
+    """A catalog product's ID; a container image's ends in `-image` (`postgresql-image`), so
+    an image may share its name with the software inside it (D-65 note)."""
+    suffix = "image" if package_type == PackageType.IMAGE else None
+    return unique_id(_with_suffix(slugify(name), suffix), existing)

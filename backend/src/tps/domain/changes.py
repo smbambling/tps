@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, assert_never, cast
 
-from tps.domain import environments, helm, images, policy, sources
+from tps.domain import environments, helm, image_names, images, policy, sources
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
     ChangePreview,
@@ -20,7 +20,7 @@ from tps.schemas.changesets import (
     SharedProfileChoice,
     TargetType,
 )
-from tps.schemas.common import VersionProvenance
+from tps.schemas.common import PackageType, VersionProvenance
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
     ChartInstallation,
@@ -86,6 +86,8 @@ class ChangeContext:
     product_names: Mapping[str, str] = field(default_factory=dict[str, str])
     # D-65: container image products (base images only)
     image_products: frozenset[str] = frozenset()
+    # D-65 note: container image product_id -> its catalog repository
+    image_repositories: Mapping[str, str] = field(default_factory=dict[str, str])
     # D-67: products marked Operating system in the catalog
     os_products: frozenset[str] = frozenset()
 
@@ -807,6 +809,92 @@ def _advisory_impacts(draft: Draft) -> list[ImpactWarning]:
     ]
 
 
+def _image_name(
+    product: SoftwareProductDraft,
+) -> tuple[SoftwareProductDraft, list[ImpactWarning]]:
+    """D-65 note: an image product's repository typed as pulled (`postgres:16.4-bookworm`)
+    or as a Docker Hub link is stored in full (`docker.io/library/postgres`); a tag or
+    digest typed with it belongs on each platform or software set, so the preview says so."""
+    text = (product.image_repository or "").strip()
+    if product.package_type != PackageType.IMAGE or not text:
+        return product, []
+    try:
+        name = image_names.parse(text)
+    except image_names.InvalidImageName as exc:
+        return product, [_blocking("invalid_image_name", str(exc), [product.product_id])]
+    product = product.model_copy(update={"image_repository": name.repository})
+    dropped = [v for v in (name.tag and f"tag {name.tag}", name.digest and "digest") if v]
+    if not dropped:
+        return product, []
+    return product, [
+        ImpactWarning(
+            code="image_tag_not_stored",
+            severity="info",
+            message=f"The catalog keeps the repository {name.repository}. Record the "
+            f"{' and '.join(dropped)} on each image platform or software set that uses it.",
+            affected_ids=[product.product_id],
+        )
+    ]
+
+
+def _split_tags(
+    items: list[SoftwareInstallation], ctx: ChangeContext
+) -> tuple[list[SoftwareInstallation], list[tuple[str, str]], list[tuple[str, str]]]:
+    """(rows, (ID, typed → tag), (ID, problem)) for one installation list's base image tags."""
+    rows: list[SoftwareInstallation] = []
+    split: list[tuple[str, str]] = []
+    bad: list[tuple[str, str]] = []
+    for inst in items:
+        ref = inst.base_image
+        if ref is None or not image_names.looks_like_name(ref.tag):
+            rows.append(inst)
+            continue
+        try:
+            name = image_names.split_tag(ref.tag, ctx.image_repositories.get(inst.product_id))
+        except image_names.InvalidImageName as exc:
+            bad.append((inst.installation_id, str(exc)))
+            rows.append(inst)
+            continue
+        update: dict[str, object] = {"tag": name.tag}
+        if name.digest:
+            update["digest"] = name.digest
+        rows.append(inst.model_copy(update={"base_image": ref.model_copy(update=update)}))
+        split.append((inst.installation_id, f"{ref.tag.strip()} → {name.tag}"))
+    return rows, split, bad
+
+
+def _image_tags[D: PlatformDraft | ServiceDraft](
+    draft: D, ctx: ChangeContext
+) -> tuple[D, list[ImpactWarning]]:
+    """D-65 note: a Tag field holding the whole name (`postgres:15.20-trixie`) keeps only
+    its tag (and digest), an info note; a name that is not the chosen image blocks."""
+    split: list[tuple[str, str]] = []
+    bad: list[tuple[str, str]] = []
+    if isinstance(draft, PlatformDraft):
+        rows, split, bad = _split_tags(draft.installations, ctx)
+        out = draft.model_copy(update={"installations": rows}) if split else draft
+    else:
+        profiles: list[ComponentProfile] = []
+        for profile in draft.component_profiles:
+            rows, s, b = _split_tags(profile.installations, ctx)
+            split += s
+            bad += b
+            profiles.append(profile.model_copy(update={"installations": rows}) if s else profile)
+        out = draft.model_copy(update={"component_profiles": profiles}) if split else draft
+    impacts = [_blocking("image_tag_other_image", m, [i]) for i, m in bad]
+    if split:
+        impacts.append(
+            ImpactWarning(
+                code="image_tag_split",
+                severity="info",
+                message="A Tag field held the whole image name, so only its tag is saved "
+                f"(the image is picked beside it): {', '.join(t for _, t in split)}.",
+                affected_ids=[i for i, _ in split],
+            )
+        )
+    return out, impacts
+
+
 def _source_impacts(product: SoftwareProductDraft) -> list[ImpactWarning]:
     blocking, advisory = sources.problems(product)
     out = [_blocking("invalid_evidence_source", m, [product.product_id]) for m in blocking]
@@ -929,6 +1017,8 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         impacts.append(_blocking("id_taken", "This ID is already in use.", [req.target_id]))
 
     if isinstance(proposed, SoftwareProductDraft):
+        proposed, name_impacts = _image_name(proposed)
+        impacts.extend(name_impacts)
         proposed, removed = sources.normalize(proposed)
         if removed:
             impacts.append(
@@ -939,6 +1029,9 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
                     affected_ids=[proposed.product_id],
                 )
             )
+    if isinstance(proposed, PlatformDraft | ServiceDraft):
+        proposed, tag_impacts = _image_tags(proposed, ctx)
+        impacts.extend(tag_impacts)
     if isinstance(proposed, ServiceDraft):
         proposed, newly_stale = helm.apply_staleness(proposed, ctx.chart_sources)
         impacts.extend(_stale_impacts(newly_stale, proposed))

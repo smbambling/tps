@@ -519,6 +519,7 @@ Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`pos
 - [x] Dev data: IRRd's PostgreSQL as `postgres` image with PostgreSQL and Debian inside, on both instances, then `scripts/db_dump.sh`
 - [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the service editor's container image group, the service page OBOM, the Missing data panel). REVISE, fixed: at 768 Missing data's base image table squeezed Record and Image to one or two letters; Team now hides below 36rem ("Team hidden to fit") and Stage or instances truncates with a tooltip. PASS after: no page scrolls sideways at 768, 1024 or 1440
 - [x] Added in the build: `container_image_chart` (an image or its content under a chart) and `image_as_software` for a container image as a runtime dependency; no migration was needed
+- [x] Follow-up (D-68 image-name note, user, 2026-12-29): the catalog's Image field takes the `docker pull` name or a Docker Hub link and stores the full repository (`domain/image_names.py`); a typed tag or digest gets an info note (`image_tag_not_stored`), an unreadable name blocks; a base image Tag field holding the whole name keeps only the tag (`image_tag_split`) or blocks when it names another image (`image_tag_other_image`); a Distro column tooltip; an image may share a software product's name (ID suffix `-image`, the duplicate note by type). Tests
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
