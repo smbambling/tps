@@ -34,6 +34,8 @@ from tps.schemas.helm import (
     ChartRead,
     ChartReadOrigin,
     ChartTarget,
+    ChartVersionImages,
+    ChartVersionImagesRequest,
     DiscoveredChart,
     HelmAdoptRequest,
     HelmAdoptResult,
@@ -255,7 +257,7 @@ def _read_upload(
 
 def _read_download(
     session: Session,
-    req: HelmDiscoverRequest,
+    req: HelmDiscoverRequest | ChartVersionImagesRequest,
     key: _Key,
     values: dict[str, Any] | None,
     user: CurrentUser,
@@ -429,6 +431,79 @@ def discover(session: Session, req: HelmDiscoverRequest, user: CurrentUser) -> H
         artifacthub_note=lookups.artifacthub_note,
         suggestions=suggestions,
         read=read.info,
+    )
+
+
+async def _declared(
+    product: SoftwareProductDraft, version: str
+) -> tuple[ArtifactHubChart | None, str | None]:
+    async with evidence.make_client() as client:
+        return await _artifacthub(
+            evidence.make_http(client), product, product.chart_repo_url, version
+        )
+
+
+def version_images(
+    session: Session, req: ChartVersionImagesRequest, user: CurrentUser
+) -> ChartVersionImages:
+    """D-76 (M62): an external chart version's images for its catalog record: the chart
+    archive's (kept read, else downloaded and kept, D-44 point 9) and Artifact Hub's declared
+    images, matched to catalog image builds. Only the chart read is stored."""
+    try:
+        product = SoftwareProductDraft.model_validate(req.product)
+    except ValidationError as exc:
+        raise InvalidPayload(exc.errors(include_url=False, include_context=False)) from exc
+    if product.package_type != PackageType.HELM_CHART:
+        raise BadRequest(f"{product.product_id or 'This product'} is not a Helm chart.")
+    if chart_versions.is_custom(product):
+        raise BadRequest("A custom chart's images are typed: nothing is read for it.")
+    version = req.version.strip()
+    products = [
+        p
+        for p in inventory.list_records(session, "software_product")
+        if p.product_id != product.product_id
+    ]
+    repo = (product.chart_repo_url or "").rstrip("/")
+    key = _Key(repo, product.chart_name or product.product_id, version)
+    tree: DiscoveredChart | None = None
+    info: ChartRead | None = None
+    read_note: str | None = None
+    try:
+        if not repo or not product.chart_name:
+            row = _kept(session, key)
+            if row is not None:
+                tree, info = DiscoveredChart.model_validate(row.chart), _info(row, kept=True)
+            else:
+                read_note = (
+                    "The chart has no repository URL and chart name yet, so its archive "
+                    "was not read."
+                )
+        else:
+            try:
+                read = _read_download(session, req, key, None, user)
+                tree, info = read.tree, read.info
+            except (BadRequest, DiscoveryFailed) as exc:
+                read_note = f"The chart archive could not be read: {exc}"
+        session.commit()
+    except BaseException:
+        session.rollback()
+        raise
+    if tree is not None and tree.version and tree.version != version:
+        read_note = f"The archive says version {tree.version}, not {version}."
+    ah, ah_note = asyncio.run(_declared(product, version))
+    current = next((v for v in product.chart_versions if v.version.strip() == version), None)
+    return ChartVersionImages(
+        version=version,
+        read=info,
+        read_note=read_note,
+        artifacthub_url=ah.page_url if ah else None,
+        artifacthub_note=ah_note,
+        suggestions=helm.version_images(
+            chart_tree=tree,
+            declared=ah.images if ah else [],
+            products=products,
+            current=current,
+        ),
     )
 
 

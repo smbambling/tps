@@ -91,7 +91,8 @@ export function BuildsEditor({
   )
 }
 
-function BuildGroup({
+/** One build's fields; also the New build… dialog's editor (D-76, M62), not removable there. */
+export function BuildGroup({
   productId,
   repository,
   imageName,
@@ -99,6 +100,7 @@ function BuildGroup({
   build,
   others,
   onChange,
+  removable = true,
 }: {
   productId: string
   repository: string | null
@@ -107,6 +109,7 @@ function BuildGroup({
   build: ImageBuild
   others: ImageBuild[]
   onChange: (next: ImageBuild | null) => void
+  removable?: boolean
 }) {
   const uid = `b${useId().replace(/:/g, '')}`
   const shown = `${imageName || 'image'}${build.tag ? `:${build.tag}` : ''}`
@@ -142,16 +145,18 @@ function BuildGroup({
             />
           </div>
         )}
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          className="ml-auto"
-          aria-label={`Remove build ${shown}`}
-          title="Remove this build"
-          onClick={() => onChange(null)}
-        >
-          <Trash2Icon />
-        </Button>
+        {removable && (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="ml-auto"
+            aria-label={`Remove build ${shown}`}
+            title="Remove this build"
+            onClick={() => onChange(null)}
+          >
+            <Trash2Icon />
+          </Button>
+        )}
       </div>
       {custom && (
         <p className="text-xs text-text-muted">

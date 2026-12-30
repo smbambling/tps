@@ -8,6 +8,8 @@ from tps.db.session import get_session
 from tps.schemas.helm import (
     ChartRead,
     ChartTarget,
+    ChartVersionImages,
+    ChartVersionImagesRequest,
     HelmAdoptRequest,
     HelmAdoptResult,
     HelmDiscoverRequest,
@@ -37,3 +39,12 @@ def kept_read(req: ChartTarget, session: SessionDep) -> ChartRead | None:
 def adopt(req: HelmAdoptRequest, session: SessionDep) -> HelmAdoptResult:
     """Read-only: returns an unsaved draft; saving goes through preview → save."""
     return helm.adopt(session, req)
+
+
+@router.post("/version-images", response_model=ChartVersionImages)
+def version_images(
+    req: ChartVersionImagesRequest, session: SessionDep, user: UserDep
+) -> ChartVersionImages:
+    """D-76 (M62): an external chart version's images, suggested for its catalog record.
+    Writes only the kept chart read (D-44 point 9); the catalog saves through preview → save."""
+    return helm.version_images(session, req, user)

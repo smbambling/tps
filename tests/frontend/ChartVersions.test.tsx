@@ -108,7 +108,7 @@ test("the chart's images come from its catalog version, each with a Build select
   // Add component is gone (D-76): a chart's images are its catalog version's.
   expect(within(chart).queryByRole('button', { name: 'Add component' })).toBeNull()
   const pick = within(images).getByLabelText('Build of prometheus')
-  expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual(['Default (v3.17.0)', 'v3.18.0'])
+  expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual(['Default (v3.17.0)', 'v3.18.0', 'New build…'])
   await userEvent.selectOptions(pick, 'v3.18.0')
   expect(within(images).getByLabelText('Provenance: Manual')).toBeInTheDocument()
 
@@ -120,7 +120,7 @@ test("the chart's images come from its catalog version, each with a Build select
   })
 })
 
-test('a version the catalog lacks says Discover records its images', async () => {
+test('a version the catalog lacks says so; the select offers the catalog versions', async () => {
   const other = structuredClone(SERVICE)
   other.component_profiles[0].chart_installations[0].chart_version = '97.0.0'
   mockApi({
@@ -134,7 +134,13 @@ test('a version the catalog lacks says Discover records its images', async () =>
   expect(
     await within(chart).findByText(/kube-prometheus-stack 97.0.0 is not a version in the catalog yet/),
   ).toBeInTheDocument()
-  expect(within(chart).getByText('In the catalog: 96.9.5')).toBeInTheDocument()
+  // D-76 (M62): the Version select lists the catalog's versions, then New chart version….
+  const pick = within(chart).getByLabelText('Chart version')
+  expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual([
+    '97.0.0 (not in the catalog)',
+    '96.9.5',
+    'New chart version…',
+  ])
 })
 
 const candidate = (over: Record<string, unknown>) => ({

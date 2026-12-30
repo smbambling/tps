@@ -33,6 +33,7 @@ import type {
   DockerfileRequest,
   ImageContentsRequest,
   ChartRead,
+  ChartVersionImages,
   EnvironmentReplace,
   Environments,
   JiraDrivers,
@@ -382,6 +383,10 @@ export const keptChartRead = (body: ChartTarget) =>
   api<ChartRead | null>('/helm/kept-read', { method: 'POST', body })
 export const adoptChart = (body: HelmAdoptRequest) =>
   api<HelmAdoptResult>('/helm/adopt', { method: 'POST', body })
+
+/** D-76 (M62): an external chart version's images from its archive and Artifact Hub. */
+export const chartVersionImages = (body: { product: object; version: string; read_again?: boolean }) =>
+  api<ChartVersionImages>('/helm/version-images', { method: 'POST', body })
 
 /** D-71: the base images a pasted or uploaded Dockerfile names (read-only). */
 export const readDockerfile = (body: DockerfileRequest) =>

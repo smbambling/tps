@@ -136,7 +136,7 @@ test("a software set runs containers from the catalog; an instance picks its own
     "postgres",
   ]);
   const sea = within(region).getByLabelText("Build of irrd (IRRd SEA)");
-  expect(within(sea).getAllByRole("option").map((o) => o.textContent)).toEqual(["Default (2026.12.1)", "2026.11.3"]);
+  expect(within(sea).getAllByRole("option").map((o) => o.textContent)).toEqual(["Default (2026.12.1)", "2026.11.3", "New build…"]);
   await userEvent.selectOptions(sea, "2026.11.3");
 
   await userEvent.click(screen.getByRole("button", { name: "Save" }));

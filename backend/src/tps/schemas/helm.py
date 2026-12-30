@@ -175,3 +175,47 @@ class HelmAdoptResult(StrictModel):
     product: dict[str, Any] | None = None
     product_base_revision: int | None = None
     product_review_paths: list[str] = Field(default_factory=list)
+
+
+# --- A catalog chart version's images, suggested from the chart (D-76, M62) ---
+
+SuggestedImageSource = Literal["chart", "artifacthub"]
+SuggestedImageStatus = Literal[
+    "ready", "recorded", "build-not-in-catalog", "no-image", "ambiguous", "no-tag"
+]
+
+
+class ChartVersionImagesRequest(StrictModel):
+    """A chart product's draft (may be unsaved) and one of its versions."""
+
+    product: dict[str, Any]
+    version: str = Field(min_length=1, max_length=100)
+    # D-44 point 9: bypass the kept read and read the archive again.
+    read_again: bool = False
+
+
+class SuggestedChartImage(StrictModel):
+    """An image the chart (or Artifact Hub) names for one version, matched to a catalog
+    image build. Only `ready` rows can be ticked; nothing is recorded until the user saves."""
+
+    suggestion_id: str
+    name: str  # the image's key in the chart (`prometheus`)
+    source: SuggestedImageSource
+    path: str | None  # the values path in the chart archive; None for Artifact Hub
+    repository: str
+    tag: str | None
+    subchart: str | None
+    provenance: VersionProvenance
+    product_id: str | None  # the catalog image it matches, when exactly one
+    status: SuggestedImageStatus
+    selected: bool
+    note: str | None = None
+
+
+class ChartVersionImages(StrictModel):
+    version: str
+    read: ChartRead | None
+    read_note: str | None = None  # why the chart archive was not read
+    artifacthub_url: str | None = None
+    artifacthub_note: str | None = None
+    suggestions: list[SuggestedChartImage] = Field(default_factory=list)

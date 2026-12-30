@@ -19,6 +19,9 @@ from tps.schemas.helm import (
     ChartImage,
     DiscoveredChart,
     HelmCandidate,
+    SuggestedChartImage,
+    SuggestedImageSource,
+    SuggestedImageStatus,
 )
 from tps.schemas.inventory import (
     BuildRef,
@@ -393,6 +396,96 @@ def match_images(
         for p in image_products
         if p.image_repository and helm_catalog.repository_key(p.image_repository) == want
     )
+
+
+# --- A catalog chart version's images (D-76, M62) ---
+
+
+def _split_image(reference: str) -> tuple[str, str | None]:
+    """`quay.io/prometheus/prometheus:v3.1` → (`quay.io/prometheus/prometheus`, `v3.1`)."""
+    path = reference.strip().split("@", 1)[0]
+    head, sep, tail = path.rpartition("/")
+    name, colon, tag = tail.partition(":")
+    return f"{head}{sep}{name}", (tag or None) if colon else None
+
+
+def version_images(
+    *,
+    chart_tree: DiscoveredChart | None,
+    declared: Sequence[str],
+    products: Sequence[SoftwareProductDraft],
+    current: ChartVersion | None,
+) -> list[SuggestedChartImage]:
+    """What a chart version deploys, for its catalog record (D-76): the images the chart
+    archive's values name (`chart_tree`, chart defaults), then the ones Artifact Hub
+    declares (`declared`) that the archive did not name. Each is matched to a catalog image
+    by repository and to one of its builds by tag. Only a match to an existing build is
+    `ready` (ticked unless its subchart is disabled, or already `recorded` with that build);
+    an image with no such build is listed for New build…, one with no catalog image for
+    adding it. Nothing is recorded here."""
+    images = [p for p in products if p.package_type == PackageType.IMAGE]
+    by_id = {p.product_id: p for p in images}
+    recorded = {i.name: builds_key(i.build) for i in current.images} if current else {}
+    raws: list[_Raw] = []
+    if chart_tree is not None:
+        _walk(chart_tree, raws)
+    rows: list[
+        tuple[SuggestedImageSource, _Raw | None, str, str | None]
+    ] = []  # (source, raw, repo, tag)
+    seen: set[tuple[str, str | None]] = set()
+    for r in raws:
+        if r.source != "image" or not r.repository:
+            continue
+        k = (helm_catalog.repository_key(r.repository), r.version)
+        if k in seen:
+            continue
+        seen.add(k)
+        rows.append(("chart", r, r.repository, r.version))
+    named = {k[0] for k in seen}
+    for ref in declared:
+        repo, tag = _split_image(ref)
+        k = (helm_catalog.repository_key(repo), tag)
+        if not repo or k[0] in named or k in seen:
+            continue
+        seen.add(k)
+        rows.append(("artifacthub", None, repo, tag))
+
+    out: list[SuggestedChartImage] = []
+    for source, raw, repo, tag in rows:
+        m = match_images(repo, images)
+        name = raw.name if raw else helm_catalog.image_name(repo)
+        status: SuggestedImageStatus = "ready"
+        note = raw.note if raw else "Declared on Artifact Hub; not named in the chart's values"
+        pid = m[0] if len(m) == 1 else None
+        if not m:
+            status = "no-image"
+        elif len(m) > 1:
+            status = "ambiguous"
+            note = "; ".join(x for x in (f"Matches {len(m)} catalog images", note) if x)
+        elif not tag:
+            status = "no-tag"
+        elif tag not in {b.tag.strip() for b in by_id[m[0]].builds}:
+            status = "build-not-in-catalog"
+        elif recorded.get(name) == (m[0], tag):
+            status = "recorded"
+        disabled = bool(raw and raw.note and "Disabled by values" in raw.note)
+        out.append(
+            SuggestedChartImage(
+                suggestion_id=f"{source}:{raw.path if raw else repo}",
+                name=name,
+                source=source,
+                path=raw.path if raw else None,
+                repository=repo,
+                tag=tag,
+                subchart=_subchart(raw.path) if raw else None,
+                provenance=VersionProvenance.CHART_DEFAULT,
+                product_id=pid,
+                status=status,
+                selected=status == "ready" and not disabled,
+                note=note,
+            )
+        )
+    return out
 
 
 # --- Adoption (D-76) ---

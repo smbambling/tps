@@ -9,19 +9,29 @@ import { TOOLTIPS } from './tooltips'
  * gives the full reference. D-74: a set's container is named first (`irrd`), its image after it
  * in muted text. */
 export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
-  const text = image.container ? `Container ${image.container} runs ${image.full_reference}` : image.full_reference
+  // D-76 (M62): a chart's image is named as in its chart version (`nginx`), the image after it.
+  const named = image.container ?? image.chart_image ?? null
+  const text = image.container
+    ? `Container ${image.container} runs ${image.full_reference}`
+    : image.chart_image
+      ? `The chart's ${image.chart_image} runs ${image.full_reference}`
+      : image.full_reference
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
       <CellTip inline text={text} help={TOOLTIPS.baseImage.help}>
-        {image.container ? (
+        {named ? (
           <span>
-            <span className="font-mono">{image.container}</span>{' '}
-            <span className="text-text-muted">{imageName(image)}</span>
+            <span className="font-mono">{named}</span> <span className="text-text-muted">{imageName(image)}</span>
           </span>
         ) : (
           <span>{imageName(image)}</span>
         )}
       </CellTip>
+      {image.chart_override && (
+        <CellTip inline text={TOOLTIPS.chartOwnBuild.text} help={TOOLTIPS.chartOwnBuild.help}>
+          <span className="shrink-0 rounded-md border px-1.5 text-xs text-text-muted">own build</span>
+        </CellTip>
+      )}
     </span>
   )
 }

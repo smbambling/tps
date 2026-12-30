@@ -2,13 +2,15 @@ import { ExternalLinkIcon, FileCodeIcon, PlusIcon, Trash2Icon } from 'lucide-rea
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 
-import { useImageBuilds } from '@/api/queries'
+import { useImageBuilds, useProducts } from '@/api/queries'
+import { imageShortName, NEW_OPTION } from '@/components/catalog/builds'
+import { useNewBuild } from '@/components/catalog/useNewBuild'
 import type { CatalogBuild, ServiceInstance, SetContainer } from '@/api/types'
 import { ComposeDialog } from '@/components/inventory/ComposeDialog'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { catalogEditHref } from '@/lib/routes'
 
@@ -36,6 +38,12 @@ export function SetContainers({
   const images = [...new Map(builds.map((b) => [b.product_id, b])).values()]
   const buildsOf = (pid: string) => builds.filter((b) => b.product_id === pid)
   const imageName = (pid: string) => images.find((b) => b.product_id === pid)?.image_name ?? pid
+  // D-76 (M62): images with no build yet are offered to open New build….
+  const products = useProducts()
+  const noBuilds = (products.data ?? []).filter(
+    (p) => p.package_type === 'image' && !images.some((b) => b.product_id === p.product_id),
+  )
+  const newBuild = useNewBuild()
 
   /** Apply `next` containers; `rename` / `drop` rewrite the instances' own builds. */
   const commit = (next: SetContainer[], edit?: { from: string; to?: string }) => {
@@ -126,7 +134,10 @@ export function SetContainers({
                       onChange={(e) => {
                         const pid = e.target.value
                         const first = buildsOf(pid)[0]
-                        if (!first) return
+                        if (!first) {
+                          newBuild.open(pid, (b) => commit(set(n, { image: b }), { from: c.name }))
+                          return
+                        }
                         commit(set(n, { image: { product_id: pid, tag: first.tag } }), { from: c.name })
                       }}
                     >
@@ -135,6 +146,15 @@ export function SetContainers({
                           {b.image_name} ({b.source === 'custom' ? 'custom' : 'external'})
                         </NativeSelectOption>
                       ))}
+                      {noBuilds.length > 0 && (
+                        <NativeSelectOptGroup label="No builds yet">
+                          {noBuilds.map((p) => (
+                            <NativeSelectOption key={p.product_id} value={p.product_id}>
+                              {p.display_name} (no builds yet)
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelectOptGroup>
+                      )}
                       {!imageKnown && (
                         <NativeSelectOption value={c.image.product_id}>
                           {c.image.product_id} (not in the catalog)
@@ -149,7 +169,11 @@ export function SetContainers({
                         className="min-w-28 font-mono"
                         aria-label={`Default build of ${c.name || `container ${n + 1}`}`}
                         value={c.image.tag}
-                        onChange={(e) => commit(set(n, { image: { ...c.image, tag: e.target.value } }))}
+                        onChange={(e) =>
+                          e.target.value === NEW_OPTION
+                            ? newBuild.open(c.image.product_id, (b) => commit(set(n, { image: b })))
+                            : commit(set(n, { image: { ...c.image, tag: e.target.value } }))
+                        }
                       >
                         {mine.map((b) => (
                           <NativeSelectOption key={b.tag} value={b.tag}>
@@ -159,6 +183,7 @@ export function SetContainers({
                         {!mine.some((b) => b.tag === c.image.tag) && (
                           <NativeSelectOption value={c.image.tag}>{c.image.tag} (not in the catalog)</NativeSelectOption>
                         )}
+                        {imageKnown && <NativeSelectOption value={NEW_OPTION}>New build…</NativeSelectOption>}
                       </NativeSelect>
                       <Link
                         to={catalogEditHref(c.image.product_id, 'builds')}
@@ -194,9 +219,31 @@ export function SetContainers({
       )}
 
       {!all.isLoading && builds.length === 0 ? (
-        <p className="text-xs text-text-muted">
-          No image builds in the catalog yet. Add them on an image's Builds tab in the Catalog.
-        </p>
+        <div className="space-y-2">
+          <p className="text-xs text-text-muted">
+            No image builds in the catalog yet. Add them on an image's Builds tab in the Catalog
+            {noBuilds.length > 0 ? ', or here:' : '.'}
+          </p>
+          {noBuilds.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {noBuilds.map((p) => (
+                <Button
+                  key={p.product_id}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    newBuild.open(p.product_id, (b) =>
+                      commit([...containers, { name: imageShortName(p), image: b }]),
+                    )
+                  }
+                >
+                  {p.display_name} (no builds yet): New build…
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={add} disabled={all.isLoading}>
@@ -207,6 +254,7 @@ export function SetContainers({
           </Button>
         </div>
       )}
+      {newBuild.dialog}
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} draft={containers} onAdd={fromCompose} />
 
       {containers.length > 0 && instances.length > 0 && (
@@ -215,6 +263,12 @@ export function SetContainers({
           containers={containers}
           instances={instances}
           buildsOf={buildsOf}
+          onNewBuild={(idx, c) =>
+            newBuild.open(c.image.product_id, (b) => {
+              const inst = instances.find((u) => u.idx === idx)?.instance
+              onChange(containers, new Map([[idx, { ...(inst?.container_builds ?? {}), [c.name]: b.tag }]]))
+            })
+          }
           onBuild={(idx, name, tag) => {
             const inst = instances.find((u) => u.idx === idx)?.instance
             const { [name]: _drop, ...rest } = inst?.container_builds ?? {}
@@ -238,12 +292,14 @@ function InstanceBuilds({
   instances,
   buildsOf,
   onBuild,
+  onNewBuild,
 }: {
   uid: string
   containers: SetContainer[]
   instances: { instance: ServiceInstance; idx: number }[]
   buildsOf: (pid: string) => CatalogBuild[]
   onBuild: (idx: number, container: string, tag: string | null) => void
+  onNewBuild: (idx: number, container: SetContainer) => void
 }) {
   return (
     <Table aria-label="Builds per instance" className="table-fixed">
@@ -276,7 +332,11 @@ function InstanceBuilds({
                       className="w-full font-mono"
                       aria-label={`Build of ${c.name || `container ${n + 1}`} (${name})`}
                       value={own}
-                      onChange={(e) => onBuild(idx, c.name, e.target.value || null)}
+                      onChange={(e) =>
+                        e.target.value === NEW_OPTION
+                          ? onNewBuild(idx, c)
+                          : onBuild(idx, c.name, e.target.value || null)
+                      }
                     >
                       <NativeSelectOption value="">Default ({c.image.tag})</NativeSelectOption>
                       {mine
@@ -289,6 +349,7 @@ function InstanceBuilds({
                       {own && own !== c.image.tag && !mine.some((b) => b.tag === own) && (
                         <NativeSelectOption value={own}>{own} (not in the catalog)</NativeSelectOption>
                       )}
+                      <NativeSelectOption value={NEW_OPTION}>New build…</NativeSelectOption>
                     </NativeSelect>
                   </TableCell>
                 )

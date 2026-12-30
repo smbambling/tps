@@ -1244,6 +1244,31 @@ export interface HelmAdoptResult {
 }
 
 /** D-73: platforms and services; a container image is never a record. */
+/** D-76 (M62): an image a chart version deploys, suggested for its catalog record. */
+export interface SuggestedChartImage {
+  suggestion_id: string
+  name: string
+  source: 'chart' | 'artifacthub'
+  path: string | null
+  repository: string
+  tag: string | null
+  subchart: string | null
+  provenance: string
+  product_id: string | null
+  status: 'ready' | 'recorded' | 'build-not-in-catalog' | 'no-image' | 'ambiguous' | 'no-tag'
+  selected: boolean
+  note: string | null
+}
+
+export interface ChartVersionImages {
+  version: string
+  read: ChartRead | null
+  read_note: string | null
+  artifacthub_url: string | null
+  artifacthub_note: string | null
+  suggestions: SuggestedChartImage[]
+}
+
 export type RecordKind = 'platform' | 'service'
 
 // --- Home, the leadership view (D-46): every number from domain/home.py ---

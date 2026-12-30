@@ -1,4 +1,4 @@
-import type { DockerfileReference, ImageBuild } from '@/api/types'
+import type { ChartVersion, DockerfileReference, ImageBuild, SoftwareProductDraft } from '@/api/types'
 
 export const BLANK_BUILD: ImageBuild = {
   tag: '',
@@ -28,3 +28,12 @@ export function fromDockerfile(build: ImageBuild, picked: DockerfileReference[])
   return { base_build: base, build_stages: stages }
 }
 
+
+/** The value of the "New build…" / "New chart version…" option ending a select (D-76, M62). */
+export const NEW_OPTION = '__new__'
+
+/** The name builds are shown with: the repository's last part, else the product's name. */
+export const imageShortName = (d: Pick<SoftwareProductDraft, 'image_repository' | 'display_name'>) =>
+  d.image_repository?.trim().replace(/\/+$/, '').split('/').pop()?.split(':')[0] || d.display_name
+
+export const BLANK_VERSION: ChartVersion = { version: '', images: [], release_date: null }

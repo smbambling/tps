@@ -3,7 +3,9 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { useEndoflifeSearch, useEvidenceProviders, useProducts } from '@/api/queries'
 import type { ImageSource, PackageType, ProviderOption, SoftwareProduct, SoftwareProductDraft, SourceCandidate } from '@/api/types'
+import { imageShortName } from '@/components/catalog/builds'
 import { BuildsEditor } from '@/components/catalog/BuildsEditor'
+import { ChartVersionsEditor } from '@/components/catalog/ChartVersionsEditor'
 import { useCatalogOrder } from '@/components/catalog/catalogRows'
 import { findDuplicates, REVIEW_STEP, useSessionDraft } from '@/components/create/stepState'
 import { DuplicateNote, ReviewStep, StepBar, StepFooter } from '@/components/create/steps'
@@ -49,6 +51,7 @@ const BLANK: SoftwareProductDraft = {
   image_repository: null,
   image_source: 'external',
   builds: [],
+  chart_versions: [],
   candidate_product_ids: [],
 }
 
@@ -73,6 +76,18 @@ const STEPS = [
   { value: 'sources', label: 'Where facts come from' },
   { ...REVIEW_STEP, label: 'Review and save' },
 ]
+// D-76 (M62): a Helm chart's versions sit beside its sources.
+const CHART_TABS = [
+  { value: 'details', label: 'Details' },
+  { value: 'sources', label: 'Sources' },
+  { value: 'versions', label: 'Versions' },
+] as const
+const CHART_STEPS = [
+  { value: 'details', label: 'What is it' },
+  { value: 'sources', label: 'Where facts come from' },
+  { value: 'versions', label: 'Versions' },
+  { ...REVIEW_STEP, label: 'Review and save' },
+]
 const IMAGE_STEPS = [
   { value: 'details', label: 'What is it' },
   { value: 'builds', label: 'Builds' },
@@ -81,6 +96,12 @@ const IMAGE_STEPS = [
 const SOURCE_LABELS: Record<ImageSource, { label: string; hint: string }> = {
   external: { label: 'External', hint: 'Pulled from Docker Hub, Quay or another registry. TPS checks there for newer tags.' },
   custom: { label: 'Custom', hint: 'Built by your team. Your team records each build; TPS never asks a registry.' },
+}
+// D-76: a chart's origin changes what is recorded and read.
+const CHART_SOURCE_HINTS: Record<ImageSource, string> = {
+  external:
+    'Published on Artifact Hub or a chart repository. TPS checks there for newer versions and suggests each version’s images.',
+  custom: 'Built by your team. Your team records each version and its images; its newest version here is the newest.',
 }
 
 /**
@@ -173,8 +194,9 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
   const base = product?.meta.revision ?? 0
   const [draft, setDraft, clearDraft] = useSessionDraft(creating ? 'product' : null, initial)
   const imageTabs = draft.package_type === 'image'
-  const steps = imageTabs ? IMAGE_STEPS : STEPS
-  const tabList = imageTabs ? IMAGE_TABS : TABS
+  const chartTabs = draft.package_type === 'helm-chart'
+  const steps = imageTabs ? IMAGE_STEPS : chartTabs ? CHART_STEPS : STEPS
+  const tabList: readonly { value: string; label: string }[] = imageTabs ? IMAGE_TABS : chartTabs ? CHART_TABS : TABS
   const [tab, setTab] = useEditorTab(creating ? steps : tabList)
   const [removing, setRemoving] = useState(false)
   const dirty = !same(draft, initial)
@@ -201,12 +223,17 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     onSaved: (r) => {
       guard.allowNext()
       clearDraft()
-      nav.open(catalogEditHref(r.target_id, tab === 'sources' || tab === 'builds' ? tab : undefined), {}, true)
+      nav.open(
+        catalogEditHref(r.target_id, tab === 'sources' || tab === 'builds' || tab === 'versions' ? tab : undefined),
+        {},
+        true,
+      )
     },
   })
 
   const isChart = draft.package_type === 'helm-chart'
   const isImage = draft.package_type === 'image'
+  const customChart = isChart && draft.image_source === 'custom'
   const providers = useEvidenceProviders().data ?? []
   const spec = (ref: string | null) => providers.find((p) => p.provider === splitSource(ref)[0])
   const lcProvider = splitSource(draft.lifecycle_source)[0]
@@ -254,7 +281,15 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
         [initial.package_type, initial.display_name, initial.purpose, initial.product_id, initial.chart_repo_url, initial.chart_name, initial.orchestration, initial.image_repository, initial.operating_system, initial.image_source],
       ),
     },
-    { ...tabList[1], changed: imageTabs ? !same(draft.builds ?? [], initial.builds ?? []) : dirty },
+    {
+      ...tabList[1],
+      changed: imageTabs
+        ? !same(draft.builds ?? [], initial.builds ?? [])
+        : chartTabs
+          ? !same({ ...draft, chart_versions: [] }, { ...initial, chart_versions: [] })
+          : dirty,
+    },
+    ...(chartTabs ? [{ ...tabList[2], changed: !same(draft.chart_versions ?? [], initial.chart_versions ?? []) }] : []),
   ]
   const back = { to: `/catalog${preservedSearch('catalog')}`, label: 'Catalog' }
 
@@ -374,7 +409,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
               />
             )}
           </div>
-          {isImage && (
+          {(isImage || isChart) && (
             <fieldset className="space-y-1" aria-label="Source">
               <legend className="text-sm font-medium">Where does it come from?</legend>
               <div className="inline-flex gap-0.5 rounded-lg bg-border p-0.5" role="radiogroup">
@@ -399,7 +434,11 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
                   </label>
                 ))}
               </div>
-              <p className="text-xs text-text-muted">{SOURCE_LABELS[draft.image_source ?? 'external'].hint}</p>
+              <p className="text-xs text-text-muted">
+                {isChart
+                  ? CHART_SOURCE_HINTS[draft.image_source ?? 'external']
+                  : SOURCE_LABELS[draft.image_source ?? 'external'].hint}
+              </p>
             </fieldset>
           )}
           {isImage && (
@@ -442,7 +481,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
           )}
           {isChart && fromArtifactHub && <FromArtifactHub draft={draft} />}
           {creating && !isChart && !isImage && <EndoflifeMatch draft={draft} set={set} />}
-          {creating && isChart && !fromArtifactHub && (
+          {creating && isChart && !customChart && !fromArtifactHub && (
             <FindSources title="Find it on Artifact Hub" draft={draft} auto onUse={useCandidate} />
           )}
 
@@ -472,7 +511,23 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
           onChange={(builds) => set({ builds })}
         />
       )}
-      {tab === 'sources' && !isImage && (
+      {tab === 'versions' && isChart && (
+        <ChartVersionsEditor chart={draft} onChange={(chart_versions) => set({ chart_versions })} />
+      )}
+      {tab === 'sources' && customChart && (
+        <div className="max-w-3xl space-y-3">
+          <p className="text-sm text-text-muted">
+            A custom chart has no release source: TPS never asks a repository. Services are compared with the newest
+            version on the Versions tab, by version number, then release date.
+          </p>
+          {draft.release_source && (
+            <p role="status" className="text-sm text-warning">
+              Saving drops its release source ({draft.release_source}), which no longer applies.
+            </p>
+          )}
+        </div>
+      )}
+      {tab === 'sources' && !isImage && !customChart && (
         <div className="max-w-3xl space-y-5">
           <p className="text-sm text-text-muted">
             {isChart
@@ -605,10 +660,6 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     </EditorShell>
   )
 }
-
-/** The name builds are shown with: the repository's last part, else the product's name. */
-const imageShortName = (d: SoftwareProductDraft) =>
-  d.image_repository?.trim().replace(/\/+$/, '').split('/').pop()?.split(':')[0] || d.display_name
 
 const serves = (p: ProviderOption | undefined, type: SoftwareProductDraft['package_type']) =>
   !!p && p.package_types.includes(type)

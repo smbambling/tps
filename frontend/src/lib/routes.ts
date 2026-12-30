@@ -6,7 +6,7 @@ export const itemHref = (type: 'platform' | 'service' | 'software', id: string) 
   type === 'platform' ? platformHref(id) : type === 'service' ? serviceHref(id) : productHref(id)
 
 // Manage-area editors (D-30: everything opens in the main section).
-export const catalogEditHref = (id: string, tab?: 'details' | 'sources' | 'builds' | 'advanced') =>
+export const catalogEditHref = (id: string, tab?: 'details' | 'sources' | 'builds' | 'versions' | 'advanced') =>
   `/catalog/${encodeURIComponent(id)}${tab && tab !== 'details' ? `?tab=${tab}` : ''}`
 /** D-34: the Sources tab with Find sources already run. */
 export const findSourcesHref = (id: string) => `${catalogEditHref(id, 'sources')}&find=1`

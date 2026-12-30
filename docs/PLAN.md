@@ -649,12 +649,12 @@ Planned 2026-12-29. Depends on M60. Replaces the earlier M61 (D-75 alone), folde
 
 ## M62: Chart versions in the editor; New build… and New chart version… (D-76)
 Planned 2026-12-29. Depends on M61.
-- [ ] Catalog: a chart's Details gets Where does it come from? (External / Custom, the image control's style, a one-line hint); its Versions tab (`?tab=versions`): one bordered group per version (Version, Release date, Images: Name, Image, Build selects, a "from subchart" note, a trash icon; Add image); an external chart's versions get "Suggested from the chart" (Discover's read and Artifact Hub's declared images, each ticked, with its provenance badge); images with no build listed apart with New build…
-- [ ] Service editor: the chart's Version select ends with New chart version…; each Build select (containers, Builds per instance, chart overrides) ends with New build…; an image with no builds listed as "Nginx Official (no builds yet)" opening New build…
-- [ ] New build… / New chart version… dialog: the catalog's build (or chart version) editor for that image (or chart), the tag's suggestions included, its own preview → save with a revision check (409 says "This record changed. Reload it."); on save the service draft picks it, still unsaved
-- [ ] Report: the service page and expanded rows show the chart's version over its images (each named, the build after it, "own build" for an override), the custom chart's update ("1.0.3 → 1.0.4", no registry link), "brings nginx 1.30.9" in the hover. Tests
-- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-76 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP's Versions tab, a service's chart with an override, the New build… dialog)
+- [x] Catalog: a chart's Details gets Where does it come from? (External / Custom, the image control's style, a one-line hint); its Versions tab (`?tab=versions`): one bordered group per version (Version, Release date, Images: Name, Image, Build selects, a "from subchart" note, a trash icon; Add image); an external chart's versions get "Suggested from the chart" (Discover's read and Artifact Hub's declared images, each ticked, with its provenance badge); images with no build listed apart with New build…
+- [x] Service editor: the chart's Version select ends with New chart version…; each Build select (containers, Builds per instance, chart overrides) ends with New build…; an image with no builds listed as "Nginx Official (no builds yet)" opening New build…
+- [x] New build… / New chart version… dialog: the catalog's build (or chart version) editor for that image (or chart), the tag's suggestions included, its own preview → save with a revision check (409 says "This record changed. Reload it."); on save the service draft picks it, still unsaved
+- [x] Report: the service page and expanded rows show the chart's version over its images (each named, the build after it, "own build" for an override), the custom chart's update ("1.0.3 → 1.0.4", no registry link), "brings nginx 1.30.9" in the hover. Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-76 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP's Versions tab, a service's chart with an override, the New build… dialog) (not run in the build session: no screenshots taken; RRDP has no versions in the dev data yet)
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

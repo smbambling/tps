@@ -261,3 +261,69 @@ def test_use_discovered_version_replaces_a_build_entered_by_hand():
     )
     own = used.draft.component_profiles[0].chart_installations[0].image_builds
     assert (own["nginx"].tag, own["nginx"].provenance) == ("1.29.4", "helm-values")
+
+
+def test_version_images_match_builds_and_skip_what_the_archive_named():
+    from tps.domain.helm import version_images
+    from tps.schemas.helm import ChartImage, DiscoveredChart
+    from tps.schemas.inventory import SoftwareProductDraft
+
+    tree = DiscoveredChart(
+        name="rrdp",
+        path="",
+        version="1.0.4",
+        images=[
+            ChartImage(
+                path="image",
+                repository="nginx",
+                tag="1.30.9",
+                provenance="chart-default",
+            )
+        ],
+        subcharts=[
+            DiscoveredChart(
+                name="cache",
+                path="charts/cache",
+                enabled=False,
+                condition="cache.enabled",
+                images=[
+                    ChartImage(
+                        path="image",
+                        repository="docker.io/library/redis",
+                        tag="7.4",
+                        provenance="chart-default",
+                    )
+                ],
+            )
+        ],
+    )
+    nginx = SoftwareProductDraft(
+        product_id="nginx-official-image",
+        display_name="Nginx Official",
+        purpose="",
+        package_type="image",
+        image_repository="docker.io/library/nginx",
+        builds=[{"tag": "1.30.9"}],
+    )
+    redis = SoftwareProductDraft(
+        product_id="redis-image",
+        display_name="Redis",
+        purpose="",
+        package_type="image",
+        image_repository="redis",
+        builds=[{"tag": "7.4"}],
+    )
+    got = version_images(
+        chart_tree=tree,
+        declared=["docker.io/library/nginx:1.30.9", "ghcr.io/acme/sidecar:2"],
+        products=[nginx, redis],
+        current=None,
+    )
+    rows = {s.name: s for s in got}
+    assert set(rows) == {"nginx", "redis", "sidecar"}
+    assert rows["nginx"].status == "ready" and rows["nginx"].selected
+    assert rows["nginx"].product_id == "nginx-official-image" and rows["nginx"].source == "chart"
+    # A disabled subchart's image is offered unticked, with its subchart named.
+    assert rows["redis"].status == "ready" and not rows["redis"].selected
+    assert rows["redis"].subchart == "cache"
+    assert rows["sidecar"].source == "artifacthub" and rows["sidecar"].status == "no-image"

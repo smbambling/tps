@@ -281,6 +281,15 @@ function BaseImages() {
         apart, to add in the Catalog first. When the chart&apos;s version changes, a build you picked asks for a check.
       </p>
       <p>
+        A chart in the Catalog is External (published on Artifact Hub or a chart repository) or Custom (built by your
+        team, such as RRDP). Its Versions tab holds each version and the builds it deploys. For an external chart, Read
+        the chart suggests each version&apos;s images from the chart archive and Artifact Hub, each to tick; a custom
+        chart&apos;s versions are typed, and its newest version there is the update services are compared with. In a
+        service, the chart&apos;s Version select ends with New chart version… and each Build select with New build…:
+        the dialog saves to the Catalog first, then the service picks it, still unsaved. On the service page a build
+        marked own build is the service&apos;s own, set by its values.
+      </p>
+      <p>
         Image platforms, images as their own kind in reports, and software sets that copied an image&apos;s contents
         are gone: a platform never holds a container image, and a software set names the build it runs. Tool images
         are custom images run by services on a Local host platform.

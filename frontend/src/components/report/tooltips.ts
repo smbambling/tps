@@ -43,6 +43,10 @@ export const TOOLTIPS = {
     text: "A build the chart's version deploys: its tag compares with the newest chart version in the catalog first (\"RRDP 1.0.4 brings nginx:1.30.9.\"), so upgrade the chart. Its contents' newer versions come with it and count once.",
     help: 'base-images',
   },
+  chartOwnBuild: {
+    text: "The service runs its own build of this image, set by its values, not the chart version's default. Changing the chart version prompts a check of it.",
+    help: 'base-images',
+  },
   tagsNotChecked: {
     text: "TPS couldn't compare this image's tag with its registry's tags (a login needed, too many tags, none fetched yet, or a floating tag). Its contents' newer versions still count, once, for the image.",
     help: 'base-images',

@@ -3,6 +3,9 @@ import { useState } from 'react'
 
 import { suggestId, useProducts } from '@/api/queries'
 import type { ChartImageOverride, ChartInstallation, ComponentProfile, HelmAdoptResult, ServiceDraft } from '@/api/types'
+import { NEW_OPTION } from '@/components/catalog/builds'
+import { useNewBuild } from '@/components/catalog/useNewBuild'
+import { useNewChartVersion } from '@/components/catalog/useNewChartVersion'
 import { CellTip } from '@/components/page/CellTip'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -37,6 +40,8 @@ export function ChartInstallations({
 }) {
   const products = useProducts()
   const [discovering, setDiscovering] = useState<string | null>(null)
+  const newBuild = useNewBuild()
+  const newVersion = useNewChartVersion()
   const charts = (products.data ?? []).filter((p) => p.package_type === 'helm-chart')
   const product = (id: string) => products.data?.find((p) => p.product_id === id)
   const setCharts = profile.chart_installations
@@ -102,7 +107,9 @@ export function ChartInstallations({
         const chartProduct = product(c.product_id)
         const versions = chartProduct?.chart_versions ?? []
         const picked = versions.find((v) => v.version === c.chart_version.trim())
-        const listId = `chart-versions-${profile.profile_id}-${idx}`
+        const versionId = `chart-version-${profile.profile_id}-${idx}`
+        const versionPath = `${ipath}[${c.chart_installation_id}].chart_version`
+        const known = versions.some((v) => v.version === c.chart_version)
         const options = chartOptions.some((o) => o.value === c.product_id)
           ? chartOptions
           : [{ value: c.product_id, label: c.product_id || 'Choose a chart' }, ...chartOptions]
@@ -119,24 +126,43 @@ export function ChartInstallations({
                 options={options}
                 onChange={(v) => setChart(idx, { product_id: v, image_builds: {} })}
               />
-              <TextField
-                label="Chart version"
-                path={`${ipath}[${c.chart_installation_id}].chart_version`}
-                marks={marks}
-                value={c.chart_version}
-                list={listId}
-                hint={
-                  versions.length > 0
-                    ? `In the catalog: ${versions.map((v) => v.version).join(', ')}`
-                    : 'No versions in the catalog yet'
-                }
-                onChange={(v) => setChart(idx, { chart_version: v })}
-              />
-              <datalist id={listId}>
-                {versions.map((v) => (
-                  <option key={v.version} value={v.version} />
-                ))}
-              </datalist>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={versionId} className="text-xs font-medium">
+                  Chart version
+                </label>
+                {/* D-76 (M62): the catalog's versions, then New chart version… */}
+                <NativeSelect
+                  id={versionId}
+                  size="sm"
+                  className={marks.has(versionPath) ? 'w-full font-mono ring-2 ring-warning' : 'w-full font-mono'}
+                  value={c.chart_version}
+                  disabled={!chartProduct}
+                  onChange={(e) => {
+                    marks.clear(versionPath)
+                    if (e.target.value === NEW_OPTION)
+                      newVersion.open(c.product_id, (v) => setChart(idx, { chart_version: v }))
+                    else setChart(idx, { chart_version: e.target.value })
+                  }}
+                >
+                  {!c.chart_version && (
+                    <NativeSelectOption value="" disabled>
+                      Pick a version
+                    </NativeSelectOption>
+                  )}
+                  {c.chart_version && !known && (
+                    <NativeSelectOption value={c.chart_version}>
+                      {c.chart_version}
+                      {chartProduct ? ' (not in the catalog)' : ''}
+                    </NativeSelectOption>
+                  )}
+                  {versions.map((v) => (
+                    <NativeSelectOption key={v.version} value={v.version}>
+                      {v.version}
+                    </NativeSelectOption>
+                  ))}
+                  <NativeSelectOption value={NEW_OPTION}>New chart version…</NativeSelectOption>
+                </NativeSelect>
+              </div>
               <TextField label="Release" value={c.release_name} onChange={(v) => setChart(idx, { release_name: v })} />
               <TextField label="Namespace" value={c.namespace} onChange={(v) => setChart(idx, { namespace: v })} />
               {showIds && (
@@ -178,7 +204,7 @@ export function ChartInstallations({
             {!picked ? (
               <p className="text-xs text-text-muted">
                 {c.chart_version.trim()
-                  ? `${chartProduct?.display_name ?? 'This chart'} ${c.chart_version.trim()} is not a version in the catalog yet. Use Discover components to record the images it deploys.`
+                  ? `${chartProduct?.display_name ?? 'This chart'} ${c.chart_version.trim()} is not a version in the catalog yet. Pick one, or add it with New chart version… or Discover components.`
                   : 'Pick a version: its images come from the catalog.'}
               </p>
             ) : picked.images.length === 0 ? (
@@ -224,7 +250,11 @@ export function ChartInstallations({
                             aria-label={`Build of ${image.name}`}
                             className={marks.has(path) ? 'w-full font-mono text-xs ring-2 ring-warning' : 'w-full font-mono text-xs'}
                             value={own?.tag ?? ''}
-                            onChange={(e) => setOwn(idx, image.name, e.target.value)}
+                            onChange={(e) =>
+                              e.target.value === NEW_OPTION
+                                ? newBuild.open(image.build.product_id, (b) => setOwn(idx, image.name, b.tag))
+                                : setOwn(idx, image.name, e.target.value)
+                            }
                           >
                             <NativeSelectOption value="">Default ({image.build.tag})</NativeSelectOption>
                             {own && !tags.includes(own.tag) && (
@@ -237,6 +267,7 @@ export function ChartInstallations({
                                   {t}
                                 </NativeSelectOption>
                               ))}
+                            {imageProduct && <NativeSelectOption value={NEW_OPTION}>New build…</NativeSelectOption>}
                           </NativeSelect>
                         </td>
                         <td className="py-1">
@@ -251,6 +282,8 @@ export function ChartInstallations({
           </div>
         )
       })}
+      {newBuild.dialog}
+      {newVersion.dialog}
       {discoveringChart && (
         <HelmDiscoveryDialog
           open
