@@ -25,7 +25,9 @@ def _impacts(items, current_items=None):
         payload=draft(items),
     )
     current = (
-        PlatformDraft.model_validate(draft(current_items)) if current_items is not None else None
+        PlatformDraft.model_validate(draft(current_items))
+        if current_items is not None
+        else None
     )
     ctx = changes.ChangeContext(
         product_ids=frozenset({"rhel", "docker"}),
@@ -39,12 +41,16 @@ def _impacts(items, current_items=None):
 
 
 def test_a_marked_os_as_the_os_layer_is_quiet():
-    got = _impacts([inst("os", "rhel", "9.4", is_os_layer=True), inst("d", "docker", "26.1")])
+    got = _impacts(
+        [inst("os", "rhel", "9.4", is_os_layer=True), inst("d", "docker", "26.1")]
+    )
     assert "os_layer_not_os" not in got and "os_as_layer" not in got
 
 
 def test_mismatches_warn_never_block():
-    got = _impacts([inst("os", "docker", "26.1", is_os_layer=True), inst("r", "rhel", "9.4")])
+    got = _impacts(
+        [inst("os", "docker", "26.1", is_os_layer=True), inst("r", "rhel", "9.4")]
+    )
     assert got["os_layer_not_os"] == ("warning", ["os"])
     assert got["os_as_layer"] == ("warning", ["r"])
 

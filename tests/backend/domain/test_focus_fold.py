@@ -15,7 +15,9 @@ from tps.schemas.report import Finding, FocusFact, FocusItem, FocusSuggestion
 CRIT = {"business_criticality": "critical"}
 
 
-def _finding(code: C = C.SUPPORT_ENDED, version: str = "7.9", end: date = date(2024, 6, 30)):
+def _finding(
+    code: C = C.SUPPORT_ENDED, version: str = "7.9", end: date = date(2024, 6, 30)
+):
     return Finding(
         code=code,
         installation_id="os",
@@ -46,7 +48,9 @@ def _item(
     )
     others = [
         FocusSuggestion(
-            rule=r, facts=[FocusFact(code=F.OBSERVABILITY_COVERAGE, value=v)], findings=[]
+            rule=r,
+            facts=[FocusFact(code=F.OBSERVABILITY_COVERAGE, value=v)],
+            findings=[],
         )
         for r, v in tags
     ]
@@ -74,7 +78,11 @@ def test_identical_platforms_fold_into_the_first_ones_row():
     )
     [r] = rows
     assert _shape(rows) == [("a", ["a", "b", "c"])]
-    assert r.display_name == "A" and [m.display_name for m in r.members] == ["A", "B", "C"]
+    assert r.display_name == "A" and [m.display_name for m in r.members] == [
+        "A",
+        "B",
+        "C",
+    ]
     # Titled by what they share (the chips' versions), not by one of them.
     assert r.fold_label == "RHEL 7.9"
     # Each member keeps its own oldest end; the row has the earliest.
@@ -111,7 +119,9 @@ def test_each_part_of_the_key_breaks_the_fold():
         assert len(focus.rows([base, other], TODAY)) == 2, other.item_id
     # A rule with no findings folds only on the same facts.
     facts = [FocusFact(code=F.OBSERVABILITY_COVERAGE, value="None")]
-    same = [_item(i, rule=R.CRITICAL_OBSERVABILITY, findings=[], facts=facts) for i in "xy"]
+    same = [
+        _item(i, rule=R.CRITICAL_OBSERVABILITY, findings=[], facts=facts) for i in "xy"
+    ]
     assert _shape(folded := focus.rows(same, TODAY)) == [("x", ["x", "y"])]
     assert folded[0].fold_label == "X, Y"  # no versions: their names
     other = _item(
@@ -130,7 +140,13 @@ def test_services_never_fold():
 
 def test_a_folded_row_keeps_its_first_members_place():
     rows = focus.rows(
-        [_item("a"), _item("b", crit="critical"), _item("c"), _item("d", kind="service")], TODAY
+        [
+            _item("a"),
+            _item("b", crit="critical"),
+            _item("c"),
+            _item("d", kind="service"),
+        ],
+        TODAY,
     )
     assert _shape(rows) == [("a", ["a", "c"]), ("b", []), ("d", [])]
 
@@ -138,11 +154,15 @@ def test_a_folded_row_keeps_its_first_members_place():
 def _fleet(services=()):
     """11 platforms of their own (RHEL 7.10 to 7.20) and 8 alike on RHEL 7.9: 12 rows."""
     own = [
-        platform(f"a{k}", [inst("os", "rhel", f"7.{k}", is_os_layer=True)], assessment=CRIT)
+        platform(
+            f"a{k}", [inst("os", "rhel", f"7.{k}", is_os_layer=True)], assessment=CRIT
+        )
         for k in range(10, 21)
     ]
     alike = [
-        platform(f"b{k}", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT)
+        platform(
+            f"b{k}", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT
+        )
         for k in range(8)
     ]
     return snap([*own, *alike], services, evidence=EV)
@@ -165,7 +185,9 @@ def test_the_cut_and_pages_count_rows_and_the_headings_records():
     [fold] = [r for r in _rows(p1) + _rows(p2) if r.members]
     assert fold.item_id == "b0" and len(fold.members) == 8
     assert p2.focus_groups[0].record_count == 19
-    last = priorities.priorities_view(s, team_id=None, focus_expanded=True, focus_page=99)
+    last = priorities.priorities_view(
+        s, team_id=None, focus_expanded=True, focus_page=99
+    )
     assert last.focus_page.page == 2 and _shape(_rows(last)) == _shape(_rows(p2))
 
 
@@ -191,9 +213,15 @@ def test_folds_split_on_documentation_and_observability():
     spof = {**CRIT, "documentation_coverage": "basic", "single_point_of_failure": "yes"}
     s = snap(
         [
-            platform("a", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
-            platform("b", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof),
-            platform("c", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT),
+            platform(
+                "a", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof
+            ),
+            platform(
+                "b", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=spof
+            ),
+            platform(
+                "c", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT
+            ),
             platform(
                 "e",
                 [inst("os", "rhel", "7.9", is_os_layer=True)],
@@ -209,7 +237,12 @@ def test_folds_split_on_documentation_and_observability():
     )
     v = priorities.priorities_view(s, team_id=None)
     assert [
-        ([m.item_id for m in r.members], r.documentation, r.observability, r.assessment_short)
+        (
+            [m.item_id for m in r.members],
+            r.documentation,
+            r.observability,
+            r.assessment_short,
+        )
         for r in _rows(v)
     ] == [
         (["a", "b", "e"], "Basic", None, "Basic docs"),  # SPOF differs: still one row

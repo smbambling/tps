@@ -101,7 +101,11 @@ def seeded(save):
     """A team, two products, two platforms and a two-instance service sharing a profile."""
     save("team", "ops", {"team_id": "ops", "display_name": "Ops"})
     for pid, name in (("postgresql", "PostgreSQL"), ("nginx", "nginx")):
-        save("software_product", pid, {"product_id": pid, "display_name": name, "purpose": "x"})
+        save(
+            "software_product",
+            pid,
+            {"product_id": pid, "display_name": name, "purpose": "x"},
+        )
     for pid in ("sea-vm", "iad-vm"):
         save(
             "platform",
@@ -127,8 +131,16 @@ SERVICE = {
             "profile_id": "shared",
             "display_name": "Shared",
             "installations": [
-                {"installation_id": "db", "product_id": "postgresql", "recorded_version": "15.2"},
-                {"installation_id": "web", "product_id": "nginx", "recorded_version": "1.24"},
+                {
+                    "installation_id": "db",
+                    "product_id": "postgresql",
+                    "recorded_version": "15.2",
+                },
+                {
+                    "installation_id": "web",
+                    "product_id": "nginx",
+                    "recorded_version": "1.24",
+                },
             ],
         }
     ],

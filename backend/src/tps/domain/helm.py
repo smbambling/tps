@@ -8,10 +8,9 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
 
 from tps.domain import helm_catalog
-from tps.domain.ids import unique_id
+from tps.domain.builds import key as builds_key
 from tps.schemas.common import EvidenceValidity, PackageType, VersionProvenance
 from tps.schemas.helm import (
     AdoptSelection,
@@ -22,8 +21,11 @@ from tps.schemas.helm import (
     HelmCandidate,
 )
 from tps.schemas.inventory import (
+    BuildRef,
+    ChartImageOverride,
     ChartInstallation,
-    ComponentProfile,
+    ChartVersion,
+    ChartVersionImage,
     ServiceDraft,
     SoftwareInstallation,
     SoftwareProductDraft,
@@ -90,29 +92,6 @@ def service_charts(draft: ServiceDraft) -> dict[str, ChartInstallation]:
     return {
         c.chart_installation_id: c for p in draft.component_profiles for c in p.chart_installations
     }
-
-
-def apply_staleness(
-    draft: ServiceDraft, sources: Mapping[str, ChartSource]
-) -> tuple[ServiceDraft, dict[str, list[str]]]:
-    """Set each chart-owned installation's validity; returns chart ID → installations that
-    became stale in this draft."""
-    charts = service_charts(draft)
-    newly: dict[str, list[str]] = defaultdict(list)
-    profiles: list[ComponentProfile] = []
-    for p in draft.component_profiles:
-        items: list[SoftwareInstallation] = []
-        for inst in p.installations:
-            v = effective_validity(inst, charts, sources)
-            if v == EvidenceValidity.STALE_CHART_CONTEXT != inst.evidence_validity:
-                newly[inst.owner_chart_installation_id or ""].append(inst.installation_id)
-            items.append(
-                inst
-                if v == inst.evidence_validity
-                else inst.model_copy(update={"evidence_validity": v})
-            )
-        profiles.append(p.model_copy(update={"installations": items}))
-    return draft.model_copy(update={"component_profiles": profiles}), dict(newly)
 
 
 @dataclass(frozen=True)
@@ -294,19 +273,24 @@ def _walk(chart: DiscoveredChart, out: list[_Raw], disabled: str | None = None) 
 
 def candidates(
     *,
-    chart: DiscoveredChart,
+    chart_tree: DiscoveredChart,
     chart_product: SoftwareProductDraft | None,
     products: Sequence[SoftwareProductDraft],
-    owned: Sequence[SoftwareInstallation],
+    chart: ChartInstallation | None = None,
+    catalog_version: ChartVersion | None = None,
     manifest: Sequence[ChartImage] = (),
 ) -> list[HelmCandidate]:
     """Everything the chart (and imported documents) names, matched to the catalog.
 
     Ambiguous discoveries stay Unknown (`version` None): a name matching several
-    products, or one product reported with different versions.
+    products, or one product reported with different versions. D-75: a chart deploys
+    builds, so only an image matched to a catalog image product can be ticked; a match to a
+    software product is listed apart (`not-image`). `catalog_version`: the chart's catalog version
+    (its images' default builds); `chart`: the service's own builds (`image_builds`).
     """
+    tree = chart_tree
     raws: list[_Raw] = []
-    _walk(chart, raws)
+    _walk(tree, raws)
     raws += [_image_raw(img, "manifest", "", None, None) for img in manifest]
 
     preferred = list(chart_product.candidate_product_ids) if chart_product else []
@@ -322,7 +306,10 @@ def candidates(
         m = matches[r.candidate_id]
         if len(m) == 1 and r.version:
             versions[m[0]].add(r.version)
-    owned_by_product = {i.product_id: i for i in owned}
+    defaults = (
+        {i.name: builds_key(i.build) for i in catalog_version.images} if catalog_version else {}
+    )
+    overrides = dict(chart.image_builds) if chart else {}
 
     out: list[HelmCandidate] = []
     for r in raws:
@@ -330,7 +317,9 @@ def candidates(
         status: CandidateStatus = "matched"
         note = r.note
         version = r.version
-        existing = owned_by_product.get(m[0]) if len(m) == 1 else None
+        own = overrides.get(r.name)
+        default = defaults.get(r.name)
+        existing = own.tag if own else default[1] if default else None
         if not m:
             status = "unmatched"
         elif len(m) > 1:
@@ -357,7 +346,18 @@ def candidates(
                 )
                 if x
             )
-        if existing is not None and existing.provenance == VersionProvenance.MANUAL:
+        if image is None and status == "matched":
+            status = "not-image"
+            note = "; ".join(
+                x
+                for x in (
+                    "Matches software, not a container image: a chart deploys builds, so add "
+                    "its image in the Catalog",
+                    note,
+                )
+                if x
+            )
+        if own is not None and own.provenance == VersionProvenance.MANUAL:
             status = "manual-override"
             note = "; ".join(x for x in ("Manual override is kept", note) if x)
         out.append(
@@ -372,8 +372,7 @@ def candidates(
                 product_ids=m,
                 status=status,
                 note=note,
-                existing_installation_id=existing.installation_id if existing else None,
-                existing_version=existing.recorded_version if existing else None,
+                existing_version=existing,
                 repository=r.repository,
                 build_in_catalog=in_catalog,
             )
@@ -396,11 +395,31 @@ def match_images(
     )
 
 
-# --- Adoption ---
+# --- Adoption (D-76) ---
 
 
 class AdoptError(ValueError):
     pass
+
+
+def _subchart(path: str) -> str | None:
+    """`charts/grafana:image` → `grafana`; None for the root chart or a manifest."""
+    where = path.split(":", 1)[0]
+    parts = where.split("/")
+    names = [parts[n + 1] for n, x in enumerate(parts[:-1]) if x == "charts"]
+    return names[-1] if names else None
+
+
+@dataclass(frozen=True)
+class Adopted:
+    """The service draft (its chart's own builds) and, when the catalog's version gains or
+    changes images, the chart product to save through its own preview → save."""
+
+    draft: ServiceDraft
+    product: SoftwareProductDraft | None
+    review: list[str]
+    product_review: list[str]
+    skipped: list[str]
 
 
 def adopt(
@@ -408,184 +427,136 @@ def adopt(
     *,
     profile_id: str,
     chart_installation_id: str,
-    chart_context: str | None,
+    chart_product: SoftwareProductDraft,
     selections: Sequence[AdoptSelection],
-    link_installation_ids: Sequence[str] = (),
-    product_ids: Iterable[str] = (),
-) -> tuple[ServiceDraft, list[str], list[str]]:
-    """Apply the selected candidates and links to the chart's software set (D-42).
-
-    Returns (draft, review paths, skipped messages). Selected candidates create or
-    update an installation owned by the chart; a manual override is replaced only by an
-    explicit Use discovered version (`use_discovered`, D-44 point 5).
-    Links set only the owner of one existing independent installation.
-    """
+    products: Sequence[SoftwareProductDraft],
+) -> Adopted:
+    """Apply the selected candidates (D-76): a chart default becomes an image of the chart's
+    catalog version (added, or its build changed); a tag from imported values or a manifest,
+    or one typed, becomes the service's own build of that image (an override), unless it is
+    the version's default. A manual override is replaced only by an explicit Use discovered
+    version (D-44 point 5). Only catalog image builds are accepted (D-75)."""
     pidx = next(
         (n for n, p in enumerate(draft.component_profiles) if p.profile_id == profile_id), None
     )
     if pidx is None:
         raise AdoptError(f"Software set {profile_id} is not in the draft.")
-    if chart_installation_id not in {
-        c.chart_installation_id for c in draft.component_profiles[pidx].chart_installations
-    }:
-        raise AdoptError(f"Chart installation {chart_installation_id} is not in {profile_id}.")
-    if selections and not chart_context:
-        raise AdoptError("The chart context of the discovery is required.")
-    known = set(product_ids)
     profile = draft.component_profiles[pidx]
-    items = list(profile.installations)
-    prefix = f"component_profiles[{profile.profile_id}].installations"
+    cidx = next(
+        (
+            n
+            for n, c in enumerate(profile.chart_installations)
+            if c.chart_installation_id == chart_installation_id
+        ),
+        None,
+    )
+    if cidx is None:
+        raise AdoptError(f"Chart installation {chart_installation_id} is not in {profile_id}.")
+    chart = profile.chart_installations[cidx]
+    version = chart.chart_version.strip()
+    if not version:
+        raise AdoptError("The chart needs a version first.")
+    by_id = {p.product_id: p for p in products}
+    versions = list(chart_product.chart_versions)
+    vidx = next((n for n, v in enumerate(versions) if v.version.strip() == version), None)
+    cv = versions[vidx] if vidx is not None else ChartVersion(version=version)
+    images = list(cv.images)
+    overrides = dict(chart.image_builds)
+    vpath = f"chart_versions[{version}].images"
+    cpath = (
+        f"component_profiles[{profile_id}].chart_installations[{chart_installation_id}]"
+        ".image_builds"
+    )
     review: list[str] = []
+    product_review: list[str] = []
     skipped: list[str] = []
+    later: list[tuple[str, str, VersionProvenance, bool]] = []  # overrides, once images are in
 
-    for iid in link_installation_ids:
-        n = next((k for k, x in enumerate(items) if x.installation_id == iid), None)
-        if n is None:
-            raise AdoptError(f"Installation {iid} is not in profile {profile.profile_id}.")
-        if items[n].owner_chart_installation_id not in (None, chart_installation_id):
-            raise AdoptError(f"Installation {iid} already belongs to another chart.")
-        items[n] = items[n].model_copy(
-            update={"owner_chart_installation_id": chart_installation_id}
-        )
-        review.append(f"{prefix}[{iid}].owner_chart_installation_id")
-
-    taken = {x.installation_id for x in items}
     for sel in selections:
-        if known and sel.product_id not in known:
+        image = by_id.get(sel.product_id)
+        if image is None:
             raise AdoptError(f"Unknown catalog product {sel.product_id}.")
+        if image.package_type != PackageType.IMAGE:
+            raise AdoptError(
+                f"{image.display_name} is not a container image: a chart deploys builds. Add "
+                "its image in the Catalog, with the build the chart runs."
+            )
         typed = sel.version_override.strip() if sel.version_override else None
         manual = typed is not None and typed != sel.candidate.version
-        version = typed if manual else sel.candidate.version
-        provenance = VersionProvenance.MANUAL if manual else sel.candidate.provenance
-        n = next(
-            (
-                k
-                for k, x in enumerate(items)
-                if x.owner_chart_installation_id == chart_installation_id
-                and x.product_id == sel.product_id
-            ),
-            None,
-        )
-        fields: dict[str, Any] = {
-            "recorded_version": version,
-            "provenance": provenance,
-            "chart_context": None if manual else chart_context,
-            "evidence_validity": (
-                EvidenceValidity.UNVERIFIED if manual else EvidenceValidity.VALID
-            ),
-        }
-        if n is not None:
-            if (
-                items[n].provenance == VersionProvenance.MANUAL
-                and not manual
-                and not sel.use_discovered
-            ):
-                skipped.append(
-                    f"{items[n].installation_id}: manual override {items[n].recorded_version} kept"
-                )
-                continue
-            items[n] = items[n].model_copy(update=fields)
-            review.append(f"{prefix}[{items[n].installation_id}].recorded_version")
-            continue
-        new_id = unique_id(sel.product_id, taken)
-        taken.add(new_id)
-        items.append(
-            SoftwareInstallation(
-                installation_id=new_id,
-                product_id=sel.product_id,
-                owner_chart_installation_id=chart_installation_id,
-                **fields,
+        tag = typed if manual else (sel.candidate.version or "").strip()
+        if not tag or tag not in {b.tag.strip() for b in image.builds}:
+            raise AdoptError(
+                f"{tag or 'No tag'} is not a build of {image.display_name}; add it on its "
+                "Builds in the Catalog first."
             )
-        )
-        review += [f"{prefix}[{new_id}].installation_id", f"{prefix}[{new_id}].recorded_version"]
+        name = sel.candidate.name
+        provenance = VersionProvenance.MANUAL if manual else sel.candidate.provenance
+        if provenance == VersionProvenance.CHART_DEFAULT and not sel.candidate.source == "manifest":
+            n = next((k for k, i in enumerate(images) if i.name == name), None)
+            ref = BuildRef(product_id=image.product_id, tag=tag)
+            if n is None:
+                images.append(
+                    ChartVersionImage(name=name, build=ref, subchart=_subchart(sel.candidate.path))
+                )
+                product_review.append(f"{vpath}[{name}]")
+            elif builds_key(images[n].build) != builds_key(ref):
+                images[n] = images[n].model_copy(update={"build": ref})
+                product_review.append(f"{vpath}[{name}].build")
+            # The default now matches the chart: an override equal to it is dropped below.
+            later.append((name, tag, provenance, sel.use_discovered))
+            continue
+        later.append((name, tag, provenance, sel.use_discovered))
 
-    profiles = list(draft.component_profiles)
-    profiles[pidx] = profile.model_copy(update={"installations": items})
-    return draft.model_copy(update={"component_profiles": profiles}), review, skipped
-
-
-# --- Add component (D-44 point 4) ---
-
-
-def component_options(
-    draft: ServiceDraft,
-    *,
-    profile_id: str,
-    chart_installation_id: str,
-    products: Sequence[SoftwareProductDraft],
-) -> list[str]:
-    """Catalog products Add component offers: software, or (M56) a container image with
-    builds, never a Helm chart, that the chart doesn't already own."""
-    profile = next((p for p in draft.component_profiles if p.profile_id == profile_id), None)
-    owned = {
-        i.product_id
-        for i in (profile.installations if profile else ())
-        if i.owner_chart_installation_id == chart_installation_id
-    }
-    return [
-        p.product_id
-        for p in products
+    defaults = {i.name: builds_key(i.build) for i in images}
+    for name, tag, provenance, use_discovered in later:
+        default = defaults.get(name)
+        if default is None:
+            skipped.append(
+                f"{name}: {tag} comes from your values, but {chart_product.display_name} "
+                f"{version} records no image by that name. Discover without values first, so "
+                "its default is recorded."
+            )
+            continue
+        was = overrides.get(name)
         if (
-            p.package_type == PackageType.SOFTWARE
-            # M56 (D-73): a container image with builds: the chart deploys one of them.
-            or (p.package_type == PackageType.IMAGE and p.builds)
-        )
-        and p.product_id not in owned
-    ]
+            was is not None
+            and was.provenance == VersionProvenance.MANUAL
+            and provenance != VersionProvenance.MANUAL
+            and not use_discovered
+        ):
+            skipped.append(f"{name}: manual override {was.tag} kept")
+            continue
+        if default[1] == tag:
+            if was is not None and provenance != VersionProvenance.CHART_DEFAULT:
+                del overrides[name]
+                review.append(f"{cpath}.{name}")
+            elif was is not None and use_discovered:
+                del overrides[name]
+                review.append(f"{cpath}.{name}")
+            continue
+        if provenance == VersionProvenance.CHART_DEFAULT:
+            continue
+        new = ChartImageOverride(tag=tag, provenance=provenance)
+        if was != new:
+            overrides[name] = new
+            review.append(f"{cpath}.{name}")
 
-
-def add_component(
-    draft: ServiceDraft,
-    *,
-    profile_id: str,
-    chart_installation_id: str,
-    product_id: str,
-    version: str | None,
-    products: Sequence[SoftwareProductDraft],
-) -> tuple[ServiceDraft, list[str]]:
-    """A component entered by hand: an installation of a catalog software product, owned
-    by the chart, provenance `manual`. Returns (draft, review paths). Raises AdoptError."""
-    pidx = next(
-        (n for n, p in enumerate(draft.component_profiles) if p.profile_id == profile_id), None
-    )
-    if pidx is None:
-        raise AdoptError(f"Software set {profile_id} is not in the draft.")
-    profile = draft.component_profiles[pidx]
-    if chart_installation_id not in {c.chart_installation_id for c in profile.chart_installations}:
-        raise AdoptError(f"Chart installation {chart_installation_id} is not in {profile_id}.")
-    product = next((p for p in products if p.product_id == product_id), None)
-    if product is None:
-        raise AdoptError(f"Unknown catalog product {product_id}; add it on the Catalog page.")
-    if product.package_type == PackageType.HELM_CHART:
-        raise AdoptError(f"{product.display_name} is a Helm chart: add it under Helm charts.")
-    if product_id not in component_options(
-        draft, profile_id=profile_id, chart_installation_id=chart_installation_id, products=products
-    ):
-        raise AdoptError(f"The chart already has {product.display_name} as a component.")
-    typed = (version or "").strip() or None
-    if product.package_type == PackageType.IMAGE and typed not in {
-        b.tag.strip() for b in product.builds
-    }:
-        raise AdoptError(
-            f"Pick one of {product.display_name}'s builds; add a new one on its Builds in the "
-            "Catalog first."
-        )
-    new_id = unique_id(product_id, {i.installation_id for i in profile.installations})
-    items = [
-        *profile.installations,
-        SoftwareInstallation(
-            installation_id=new_id,
-            product_id=product_id,
-            recorded_version=typed,
-            provenance=VersionProvenance.MANUAL,
-            evidence_validity=EvidenceValidity.UNVERIFIED,
-            owner_chart_installation_id=chart_installation_id,
-        ),
-    ]
+    product: SoftwareProductDraft | None = None
+    if product_review:
+        cv = cv.model_copy(update={"images": images})
+        if vidx is None:
+            versions.append(cv)
+        else:
+            versions[vidx] = cv
+        product = chart_product.model_copy(update={"chart_versions": versions})
+    charts = list(profile.chart_installations)
+    charts[cidx] = chart.model_copy(update={"image_builds": overrides})
     profiles = list(draft.component_profiles)
-    profiles[pidx] = profile.model_copy(update={"installations": items})
-    prefix = f"component_profiles[{profile_id}].installations[{new_id}]"
-    return (
+    profiles[pidx] = profile.model_copy(update={"chart_installations": charts})
+    return Adopted(
         draft.model_copy(update={"component_profiles": profiles}),
-        [f"{prefix}.installation_id", f"{prefix}.recorded_version"],
+        product,
+        review,
+        product_review,
+        skipped,
     )

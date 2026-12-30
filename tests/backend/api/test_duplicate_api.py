@@ -26,7 +26,11 @@ def test_duplicate_platform_draft_saves(client, seeded):
 def test_duplicate_instance_targets_existing_service(client, seeded):
     resp = client.post(
         "/api/v1/changes/duplicate",
-        json={"kind": "instance", "source_id": "irrd", "instance_id": "irrd-sea-instance"},
+        json={
+            "kind": "instance",
+            "source_id": "irrd",
+            "instance_id": "irrd-sea-instance",
+        },
     )
     assert resp.status_code == 200
     body = resp.json()
@@ -61,7 +65,9 @@ def test_duplicate_instance_from_an_unsaved_draft(client, seeded):
 
 
 def test_duplicate_service_and_errors(client, seeded):
-    ok = client.post("/api/v1/changes/duplicate", json={"kind": "service", "source_id": "irrd"})
+    ok = client.post(
+        "/api/v1/changes/duplicate", json={"kind": "service", "source_id": "irrd"}
+    )
     assert ok.status_code == 200 and ok.json()["target_id"] == "irrd-2"
     missing = client.post(
         "/api/v1/changes/duplicate", json={"kind": "instance", "source_id": "irrd"}

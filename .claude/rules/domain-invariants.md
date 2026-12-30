@@ -48,5 +48,5 @@ paths:
   - Discard uploaded documents after parsing.
 - Adding a chart installation creates no installations and never links existing ones automatically.
 - Track the provenance of each version: `manual`, `chart-default`, `helm-values`, or `helm-manifest` (and `image-tag` for base image contents read from a tag, D-70).
-- Changing a chart's version or repository marks the installations it owns as `stale-chart-context`.
+- A chart's images come from its catalog chart version (D-76): changing the version changes them, and a kept override prompts a check (`chart_override_check`).
 - Manual overrides persist.

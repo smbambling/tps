@@ -1,6 +1,10 @@
 import pytest
 
-from tps.domain.duplicate import duplicate_instance, duplicate_platform, duplicate_service
+from tps.domain.duplicate import (
+    duplicate_instance,
+    duplicate_platform,
+    duplicate_service,
+)
 from tps.schemas.inventory import PlatformDraft, ServiceDraft
 
 ASSESS = {"business_criticality": "high", "notes": "secret note"}
@@ -13,7 +17,9 @@ PLATFORM = PlatformDraft.model_validate(
         "platform_model": "layered",
         "jira_component": "irrd-sea",
         "assessment": ASSESS,
-        "installations": [{"installation_id": "os", "product_id": "rhel", "assessment": ASSESS}],
+        "installations": [
+            {"installation_id": "os", "product_id": "rhel", "assessment": ASSESS}
+        ],
     }
 )
 
@@ -58,7 +64,9 @@ SERVICE = ServiceDraft.model_validate(
 )
 
 
-@pytest.mark.parametrize(("jira", "expected"), [("shared", "irrd-sea"), ("separate", None)])
+@pytest.mark.parametrize(
+    ("jira", "expected"), [("shared", "irrd-sea"), ("separate", None)]
+)
 def test_platform_copy_ids_jira_and_no_notes(jira, expected):
     draft, review = duplicate_platform(PLATFORM, {"irrd-sea-vm"}, jira)
     assert draft.platform_id == "irrd-sea-vm-2"
@@ -98,7 +106,9 @@ def test_service_copy_renames_children_and_remaps_refs():
 
 
 def test_instance_copy_shares_profile_and_its_charts():
-    draft, review = duplicate_instance(SERVICE, "irrd-sea-instance", {"instance": set()})
+    draft, review = duplicate_instance(
+        SERVICE, "irrd-sea-instance", {"instance": set()}
+    )
     assert [i.instance_id for i in draft.instances] == [
         "irrd-sea-instance",
         "irrd-sea-instance-2",

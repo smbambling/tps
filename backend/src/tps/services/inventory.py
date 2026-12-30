@@ -19,7 +19,7 @@ from tps.db.models import (
     SoftwareProductRow,
     TeamRow,
 )
-from tps.domain import builds, helm, ids, image_contents
+from tps.domain import builds, chart_versions, helm, ids, image_contents
 from tps.domain.changes import ChangeContext
 from tps.schemas.changesets import TargetType
 from tps.schemas.common import (
@@ -38,7 +38,9 @@ from tps.schemas.inventory import (
     BuildRef,
     BuildSoftware,
     BuildStage,
+    ChartImageOverride,
     ChartInstallation,
+    ChartVersion,
     ComponentProfile,
     ImageBuild,
     ManualLifecycleEntry,
@@ -138,6 +140,7 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         image_repository=row.image_repository,
         image_source=ImageSource(row.image_source),
         builds=[_build(b) for b in row.builds],
+        chart_versions=[ChartVersion.model_validate(v) for v in row.chart_versions],
         candidate_product_ids=row.candidate_product_ids,
         meta=_meta(row),
     )
@@ -190,6 +193,10 @@ def service_schema(row: ServiceRow) -> Service:
                         release_name=c.release_name,
                         namespace=c.namespace,
                         repo_url_override=c.repo_url_override,
+                        image_builds={
+                            name: ChartImageOverride.model_validate(o)
+                            for name, o in c.image_builds.items()
+                        },
                     )
                     for c in p.chart_installations
                 ],
@@ -318,28 +325,25 @@ def build_context(
             if default is not None and tag.strip():
                 build_users.setdefault((default[0], tag.strip()), set()).add(service_id)
 
-    # M56: each build a chart deploys (an image product owned by a chart, its tag).
-    images_ = set(
-        session.scalars(
-            select(SoftwareProductRow.product_id).where(
-                SoftwareProductRow.package_type == PackageType.IMAGE
-            )
-        )
-    )
-    for product_id, tag, service_id in session.execute(
+    # D-76: each build a chart deploys: its catalog version's images, or the service's own.
+    chart_cat = chart_catalog(session)
+    version_users: dict[tuple[str, str], set[str]] = {}
+    for product_id, version, own, service_id in session.execute(
         select(
-            SoftwareInstallationRow.product_id,
-            SoftwareInstallationRow.recorded_version,
+            ChartInstallationRow.product_id,
+            ChartInstallationRow.chart_version,
+            ChartInstallationRow.image_builds,
             ComponentProfileRow.service_id,
-        )
-        .join(
-            ComponentProfileRow,
-            SoftwareInstallationRow.profile_id == ComponentProfileRow.profile_id,
-        )
-        .where(SoftwareInstallationRow.owner_chart_installation_id.is_not(None))
+        ).join(ComponentProfileRow)
     ):
-        if product_id in images_ and tag and service_id != other_service:
-            build_users.setdefault((product_id, tag.strip()), set()).add(service_id)
+        if service_id == other_service:
+            continue
+        version_users.setdefault((product_id, version.strip()), set()).add(service_id)
+        cv = chart_cat.version(product_id, version)
+        for i in cv.images if cv else []:
+            o = own.get(i.name) or {}
+            tag = (o.get("tag") or "").strip() or i.build.tag.strip()
+            build_users.setdefault((i.build.product_id, tag), set()).add(service_id)
 
     # D-74: other services' Helm releases, on each instance's hosting platform.
     helm_releases = [
@@ -422,6 +426,18 @@ def build_context(
         catalog_products=catalog_products(session),
         builds_catalog=builds_catalog(session),
         build_users={k: sorted(v) for k, v in build_users.items()},
+        chart_catalog=chart_cat,
+        chart_version_users={k: sorted(v) for k, v in version_users.items()},
+        chart_build_users=chart_versions.build_users(
+            product_schema(r)
+            for r in session.scalars(
+                select(SoftwareProductRow).where(
+                    SoftwareProductRow.package_type == PackageType.HELM_CHART,
+                    SoftwareProductRow.product_id
+                    != (target_id if target_type == "software_product" else None),
+                )
+            )
+        ),
         helm_releases=helm_releases,
         software_products=frozenset(
             session.scalars(
@@ -441,6 +457,14 @@ def build_context(
             if repo
         },
     )
+
+
+def chart_catalog(session: Session) -> chart_versions.ChartCatalog:
+    """D-76: every Helm chart product's versions and source, as stored."""
+    rows = session.scalars(
+        select(SoftwareProductRow).where(SoftwareProductRow.package_type == PackageType.HELM_CHART)
+    )
+    return chart_versions.catalog(product_schema(r) for r in rows)
 
 
 def builds_catalog(session: Session) -> builds.Catalog:

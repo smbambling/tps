@@ -5,7 +5,10 @@ from tps.schemas.inventory import ServiceDraft, ServiceInstance
 
 def inst(iid: str, service: str = "irrd") -> EnvironmentInstance:
     return EnvironmentInstance(
-        service_id=service, service_name=service.upper(), instance_id=iid, instance_name=iid.upper()
+        service_id=service,
+        service_name=service.upper(),
+        instance_id=iid,
+        instance_name=iid.upper(),
     )
 
 
@@ -34,7 +37,10 @@ def test_list_edit_blocks_case_insensitive_duplicates_and_removing_a_used_value(
         uses={"staging": [inst("sea")]},
     )
     codes = {i.code: i for i in p.impacts}
-    assert set(codes["duplicate_environment"].affected_ids) == {"production", "Production"}
+    assert set(codes["duplicate_environment"].affected_ids) == {
+        "production",
+        "Production",
+    }
     used = codes["environment_in_use"]
     assert used.severity == "blocking" and "IRRD SEA" in used.message
     assert p.diffs[0].new_value == ["production", "Production", "test"]
@@ -65,8 +71,12 @@ def test_replace_moves_every_user_and_needs_a_list_target():
         "services[ingress].instances[edge].environment",
     ]
     assert "2 instances in INGRESS, IRRD" in p.impacts[0].message
-    bad = env.replace_preview(from_value="prod", to_value="prd", values=["production"], uses=uses)
-    assert {i.code for i in bad.impacts if i.severity == "blocking"} == {"unknown_environment"}
+    bad = env.replace_preview(
+        from_value="prod", to_value="prd", values=["production"], uses=uses
+    )
+    assert {i.code for i in bad.impacts if i.severity == "blocking"} == {
+        "unknown_environment"
+    }
 
 
 def test_in_use_lists_list_values_first_then_the_others():
@@ -98,7 +108,9 @@ def test_a_capitalisation_change_renames_a_used_value_instead_of_removing_it():
 
 
 def test_only_a_one_to_one_capitalisation_change_counts_as_a_rename():
-    assert env.case_renames(["production"], ["Production"]) == {"production": "Production"}
+    assert env.case_renames(["production"], ["Production"]) == {
+        "production": "Production"
+    }
     assert env.case_renames(["production"], ["prod"]) == {}
     # Two new spellings of one value: a duplicate, not a rename.
     assert env.case_renames(["production"], ["Production", "PRODUCTION"]) == {}

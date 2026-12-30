@@ -51,24 +51,41 @@ def fired(x: focus.FocusInput) -> dict[R, dict[F, str]]:
     ("case", "expected"),
     [
         # 1. critical_lifecycle
-        (fx([FINDING], business_criticality="critical", **FULL), {R.CRITICAL_LIFECYCLE}),
+        (
+            fx([FINDING], business_criticality="critical", **FULL),
+            {R.CRITICAL_LIFECYCLE},
+        ),
         (fx([FINDING], business_criticality="high", **FULL), {R.CRITICAL_LIFECYCLE}),
         # Below High the same finding is Other upgrade work (D-56).
         (fx([FINDING], business_criticality="moderate", **FULL), {R.UPGRADE_WORK}),
         (fx([], business_criticality="critical", **FULL), set()),
         # 2. critical_observability
         # D-63: a single point of failure alone is no longer a rule.
-        (fx(business_criticality="high", **{**FULL, "single_point_of_failure": "yes"}), set()),
         (
-            fx(business_criticality="high", **{**FULL, "observability_coverage": "basic"}),
+            fx(
+                business_criticality="high",
+                **{**FULL, "single_point_of_failure": "yes"},
+            ),
+            set(),
+        ),
+        (
+            fx(
+                business_criticality="high",
+                **{**FULL, "observability_coverage": "basic"},
+            ),
             {R.CRITICAL_OBSERVABILITY},
         ),
         (
-            fx(business_criticality="high", **{**FULL, "observability_coverage": "none"}),
+            fx(
+                business_criticality="high",
+                **{**FULL, "observability_coverage": "none"},
+            ),
             {R.CRITICAL_OBSERVABILITY},
         ),
         (
-            fx(business_criticality="low", **{**FULL, "single_point_of_failure": "yes"}),
+            fx(
+                business_criticality="low", **{**FULL, "single_point_of_failure": "yes"}
+            ),
             set(),
         ),
         # Assessment incomplete is retired (D-58): Missing data owns assessment gaps.
@@ -89,9 +106,13 @@ def test_other_upgrade_work_below_high_only_and_not_for_extended():
     [s] = focus.suggestions(fx([FINDING], business_criticality="low", **FULL))
     assert (s.rule, s.findings) == (R.UPGRADE_WORK, [FINDING])
     assert {f.code for f in s.facts} == {F.BUSINESS_CRITICALITY}
-    extended = FINDING.model_copy(update={"code": "extended", "support_ends_band": "green"})
+    extended = FINDING.model_copy(
+        update={"code": "extended", "support_ends_band": "green"}
+    )
     assert fired(fx([extended], business_criticality="low", **FULL)) == {}
-    assert R.UPGRADE_WORK not in fired(fx([FINDING], business_criticality="high", **FULL))
+    assert R.UPGRADE_WORK not in fired(
+        fx([FINDING], business_criticality="high", **FULL)
+    )
     assert focus.RULE_ORDER[-1] == R.UPGRADE_WORK
 
 
@@ -148,7 +169,11 @@ def test_order_by_rule_then_criticality_then_sort_key():
     later = (4, 0, date(9999, 12, 31), 1, "x")
     items = [
         item("upgrade", [FINDING]),
-        item("resilience", business_criticality="critical", observability_coverage="basic"),
+        item(
+            "resilience",
+            business_criticality="critical",
+            observability_coverage="basic",
+        ),
         item("high-life", [FINDING], business_criticality="high"),
         item("crit-life-late", [FINDING], key=later, business_criticality="critical"),
         item("crit-life", [FINDING], business_criticality="critical"),
@@ -182,7 +207,9 @@ def views():
                 assessment=CRIT,
             ),
             platform(
-                "net-vm", team_id="net", assessment={**CRIT, "observability_coverage": "none"}
+                "net-vm",
+                team_id="net",
+                assessment={**CRIT, "observability_coverage": "none"},
             ),
         ],
         [
@@ -202,7 +229,9 @@ def views():
 
 def _items(s, *, team_id=None, kind=None):
     return [
-        i for i in report.focus_items(s, team_id=team_id) if kind is None or i.item_type == kind
+        i
+        for i in report.focus_items(s, team_id=team_id)
+        if kind is None or i.item_type == kind
     ]
 
 
@@ -222,7 +251,11 @@ def test_many_unplanned_tickets_and_no_other_rule_is_not_in_where_to_focus():
     low = {"business_criticality": "low", **FULL, "documentation_coverage": "none"}
     s = snap(
         [platform("vm", assessment=low)],
-        [service("busy", {"p": []}, [("busy-1", "vm", "p")], jira="busy", assessment=low)],
+        [
+            service(
+                "busy", {"p": []}, [("busy-1", "vm", "p")], jira="busy", assessment=low
+            )
+        ],
         tickets=[ticket(f"OPS-{n}", ["busy"], "unplanned", "ann") for n in range(12)],
     )
     assert report.focus_items(s, team_id=None) == []
@@ -231,8 +264,13 @@ def test_many_unplanned_tickets_and_no_other_rule_is_not_in_where_to_focus():
 
 def test_platforms_view_uses_own_facts_and_team_filter():
     s = views()
-    assert [(i.item_id, [x.rule for x in i.suggestions]) for i in _items(s, kind="platform")] == [
-        ("old-vm", [R.CRITICAL_LIFECYCLE]),  # never inherits the service's Jira or findings
+    assert [
+        (i.item_id, [x.rule for x in i.suggestions]) for i in _items(s, kind="platform")
+    ] == [
+        (
+            "old-vm",
+            [R.CRITICAL_LIFECYCLE],
+        ),  # never inherits the service's Jira or findings
         ("net-vm", [R.CRITICAL_OBSERVABILITY]),
     ]
     assert [i.item_id for i in _items(s, team_id="net", kind="platform")] == ["net-vm"]
@@ -252,7 +290,12 @@ def test_every_rule_on_view_resilience_included():
         ("net-vm", R.CRITICAL_OBSERVABILITY, "None"),
     ]
     [net] = [r for r in rows if r.item_id == "net-vm"]
-    assert (net.why, net.likely_unsupported, net.documentation, net.assessment_short) == (
+    assert (
+        net.why,
+        net.likely_unsupported,
+        net.documentation,
+        net.assessment_short,
+    ) == (
         [],
         None,
         "Operational",
@@ -263,7 +306,12 @@ def test_every_rule_on_view_resilience_included():
 def test_jira_tickets_no_longer_split_a_fold():
     """D-59: a platform with heavy Jira work folds with an identical one (D-57)."""
     vms = [
-        platform(pid, [inst("os", "rhel", "7.9", is_os_layer=True)], jira=pid, assessment=CRIT)
+        platform(
+            pid,
+            [inst("os", "rhel", "7.9", is_os_layer=True)],
+            jira=pid,
+            assessment=CRIT,
+        )
         for pid in ("vm-a", "vm-b")
     ]
     s = snap(

@@ -1,8 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { InfoIcon, RotateCwIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { ApiError } from '@/api/client'
-import { adoptChart, discoverChart, keptChartRead, useLabels, useProducts } from '@/api/queries'
+import { ApiError, STALE_MESSAGE } from '@/api/client'
+import { adoptChart, discoverChart, keptChartRead, keys, saveChange, useLabels, useProducts } from '@/api/queries'
 import type {
   AdoptSelection,
   ChartInstallation,
@@ -11,7 +12,6 @@ import type {
   HelmCandidate,
   HelmDiscovery,
   ServiceDraft,
-  SoftwareInstallation,
 } from '@/api/types'
 import { Advanced } from '@/components/page/Advanced'
 import { CellTip } from '@/components/page/CellTip'
@@ -40,6 +40,7 @@ const STATUS_TEXT: Record<HelmCandidate['status'], string> = {
   unmatched: 'Not in catalog',
   'manual-override': 'Entered by hand',
   'build-not-in-catalog': 'No build in catalog',
+  'not-image': 'Software, not an image',
 }
 
 export function ProvenanceBadge({ provenance }: { provenance: string }) {
@@ -86,8 +87,10 @@ const MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
 /**
  * SPEC §3: discovery reads the exact chart (archive + packaged subcharts) and optional
  * imported values or manifest; nothing is linked automatically. Candidates are selected
- * one by one, and linking an existing independent installation is a separate action.
- * The result is an unsaved draft: the editor's Save stores it (D-4).
+ * one by one (D-76): a chart default is recorded as an image of the chart's catalog version
+ * (saved to the catalog here, through its own preview → save with a revision check); a tag
+ * from values, a manifest or typed is the service's own build, left in the unsaved draft
+ * for the editor's Save (D-4). D-75: only catalog image builds can be ticked.
  */
 export function HelmDiscoveryDialog({
   open,
@@ -95,7 +98,6 @@ export function HelmDiscoveryDialog({
   draft,
   profileId,
   chart,
-  independent,
   onApplied,
 }: {
   open: boolean
@@ -104,25 +106,27 @@ export function HelmDiscoveryDialog({
   /** The software set that holds the chart (D-42). */
   profileId: string
   chart: ChartInstallation
-  independent: SoftwareInstallation[]
   onApplied: (r: HelmAdoptResult) => void
 }) {
   const products = useProducts()
+  const qc = useQueryClient()
   const [archive, setArchive] = useState<File | null>(null)
   const [kept, setKept] = useState<ChartRead | null>(null)
   const [values, setValues] = useState<{ name: string; text: string } | null>(null)
   const [manifest, setManifest] = useState<{ name: string; text: string } | null>(null)
   const [found, setFound] = useState<HelmDiscovery | null>(null)
   const [choices, setChoices] = useState<Record<string, Choice>>({})
-  const [links, setLinks] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const software = (products.data ?? []).filter((p) => p.package_type === 'software')
+  /** D-75: a chart deploys builds, so a candidate is matched to a catalog image with builds. */
+  const images = (products.data ?? []).filter((p) => p.package_type === 'image' && (p.builds?.length ?? 0) > 0)
   /** M56 (D-73): an image candidate's catalog builds (tags), for its Build select. */
   const buildTags = (id: string) => (products.data?.find((p) => p.product_id === id)?.builds ?? []).map((b) => b.tag)
-  const listed = (found?.candidates ?? []).filter((c) => c.build_in_catalog !== false)
+  const isImage = (id: string) => images.some((p) => p.product_id === id)
+  const listed = (found?.candidates ?? []).filter((c) => c.build_in_catalog !== false && c.status !== 'not-image')
   const noBuild = (found?.candidates ?? []).filter((c) => c.build_in_catalog === false)
+  const notImage = (found?.candidates ?? []).filter((c) => c.status === 'not-image')
   const name = (id: string) => products.data?.find((p) => p.product_id === id)?.display_name ?? id
   // Where Discover downloads the chart: the installation's override, else the catalog's repository.
   const repo =
@@ -213,10 +217,26 @@ export function HelmDiscoveryDialog({
         draft,
         profile_id: profileId,
         chart_installation_id: chart.chart_installation_id,
-        chart_context: found?.chart_context ?? null,
         selections,
-        link_installation_ids: links,
       })
+      // D-76: the chart version's images are catalog data: saved now, before the draft
+      // that picks them, with the chart product's revision (a stale one is a 409).
+      if (r.product) {
+        try {
+          await saveChange({
+            target_type: 'software_product',
+            target_id: r.product.product_id,
+            operation: 'upsert',
+            base_revision: r.product_base_revision ?? 0,
+            payload: r.product,
+            shared_profile_choices: [],
+          })
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 409) throw new Error(STALE_MESSAGE)
+          throw e
+        }
+        await qc.invalidateQueries({ queryKey: keys.inventory })
+      }
       onApplied(r)
       onOpenChange(false)
     })
@@ -358,7 +378,8 @@ export function HelmDiscoveryDialog({
                       const byHand = c.status === 'manual-override'
                       const canUse = byHand && !!c.version
                       const locked = byHand && !ch?.useDiscovered
-                      const options = c.product_ids.length > 1 ? c.product_ids : software.map((p) => p.product_id)
+                      const options = c.product_ids.length > 1 ? c.product_ids : images.map((p) => p.product_id)
+                      const imageChosen = !!ch?.product_id && isImage(ch.product_id)
                       const status = [
                         STATUS_TEXT[c.status],
                         c.existing_version ? `now ${c.existing_version}` : null,
@@ -406,7 +427,7 @@ export function HelmDiscoveryDialog({
                             )}
                           </TableCell>
                           <TableCell>
-                            {c.build_in_catalog && !byHand ? (
+                            {(c.build_in_catalog || imageChosen) && !byHand ? (
                               <NativeSelect
                                 size="sm"
                                 className="w-full min-w-0 font-mono"
@@ -414,7 +435,10 @@ export function HelmDiscoveryDialog({
                                 value={ch?.useDiscovered ? (c.version ?? '') : (ch?.version ?? '')}
                                 onChange={(e) => setChoice(c.candidate_id, { version: e.target.value })}
                               >
-                                {buildTags(c.product_ids[0]).map((t) => (
+                                {!buildTags(ch?.product_id || c.product_ids[0]).includes(ch?.version ?? '') && (
+                                  <NativeSelectOption value={ch?.version ?? ''}>Choose a build</NativeSelectOption>
+                                )}
+                                {buildTags(ch?.product_id || c.product_ids[0]).map((t) => (
                                   <NativeSelectOption key={t} value={t}>
                                     {t}
                                   </NativeSelectOption>
@@ -472,9 +496,9 @@ export function HelmDiscoveryDialog({
                 </Table>
               )}
               <p className="mt-1 text-xs text-text-muted">
-                A typed version that differs from the discovered one is recorded as entered by hand. A version entered by
-                hand is kept unless you tick Use discovered version. An image that names a catalog image is added as one
-                of its builds; another build picked is recorded as entered by hand.
+                A chart default is recorded on the chart's version in the Catalog, shared by every service running it. A
+                tag from your values, or another build picked, is this service's own build. A build entered by hand is
+                kept unless you tick Use discovered version.
               </p>
             </section>
             {noBuild.length > 0 && (
@@ -505,6 +529,37 @@ export function HelmDiscoveryDialog({
                 </p>
               </section>
             )}
+            {notImage.length > 0 && (
+              <section aria-label="Software, not container images" className="space-y-1">
+                <h4 className="text-xs font-medium">Software, not container images</h4>
+                <ul className="space-y-1 text-xs">
+                  {notImage.map((c) => (
+                    <li key={c.candidate_id} className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{name(c.product_ids[0])}</span>
+                      <span className="font-mono text-text-muted">
+                        {c.discovered_version ?? 'no version'} {c.path}
+                      </span>
+                      <ProvenanceBadge provenance={c.provenance} />
+                      {c.repository && (
+                        <LinkButton
+                          size="sm"
+                          variant="link"
+                          to={`/catalog/new?type=image&image=${encodeURIComponent(c.repository)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Add its image in the Catalog
+                        </LinkButton>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-text-muted">
+                  A chart deploys container images, so the software it brings comes inside their builds. Add the image
+                  and the build it runs, then select Discover again.
+                </p>
+              </section>
+            )}
             <DeclaredImages found={found} />
             <CatalogSuggestions
               key={found.suggestions.map((s) => s.suggestion_id).join('|')}
@@ -514,41 +569,12 @@ export function HelmDiscoveryDialog({
           </div>
         )}
 
-        <section aria-label="Existing independent installations" className="space-y-1">
-          <h4 className="text-xs font-medium">Existing independent installations</h4>
-          {independent.length === 0 ? (
-            <p className="text-xs text-text-muted">None in this instance's software set.</p>
-          ) : (
-            <ul className="space-y-1 text-sm">
-              {independent.map((i) => (
-                <li key={i.installation_id} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    aria-label={`Link ${i.installation_id} to this chart`}
-                    checked={links.includes(i.installation_id)}
-                    onChange={(e) =>
-                      setLinks((ls) =>
-                        e.target.checked ? [...ls, i.installation_id] : ls.filter((x) => x !== i.installation_id),
-                      )
-                    }
-                  />
-                  <span>{name(i.product_id)}</span>
-                  <span className="font-mono text-xs text-text-muted">
-                    {i.installation_id}, version {i.recorded_version ?? "not recorded"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="text-xs text-text-muted">Linking keeps the installation's version and provenance.</p>
-        </section>
-
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={busy || (selections.length === 0 && links.length === 0)} onClick={apply}>
-            Add selected to draft
+          <Button disabled={busy || selections.length === 0} onClick={apply}>
+            Add selected
           </Button>
         </DialogFooter>
       </DialogContent>

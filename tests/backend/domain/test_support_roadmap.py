@@ -10,7 +10,10 @@ from tps.domain.evaluate import EvidenceIndex
 
 DOCKER = product("docker", "Docker", orchestration=True)
 EVD = EvidenceIndex(
-    lifecycle={**EV.lifecycle, "docker": [lifecycle("docker", "26.1", date(2027, 1, 20))]}
+    lifecycle={
+        **EV.lifecycle,
+        "docker": [lifecycle("docker", "26.1", date(2027, 1, 20))],
+    }
 )
 
 
@@ -21,16 +24,27 @@ def _snap(team_id: str = "ops"):
     return snap(
         [
             platform(
-                "a", [inst("os", "rhel", "7.9", is_os_layer=True), inst("dk", "docker", "26.1.4")]
+                "a",
+                [
+                    inst("os", "rhel", "7.9", is_os_layer=True),
+                    inst("dk", "docker", "26.1.4"),
+                ],
             ),
-            platform("b", [inst("os", "rhel", "8.10", is_os_layer=True)], team_id="net"),
+            platform(
+                "b", [inst("os", "rhel", "8.10", is_os_layer=True)], team_id="net"
+            ),
             platform("c", [inst("dk", "docker", "26.1.2")]),
             platform("d", [inst("db", "postgresql", "10.4")]),
         ],
         [
             service(
                 "irrd",
-                {"p": [inst("db", "postgresql", "15.2"), inst("web", "nginx", "1.20.1")]},
+                {
+                    "p": [
+                        inst("db", "postgresql", "15.2"),
+                        inst("web", "nginx", "1.20.1"),
+                    ]
+                },
                 [("irrd-1", "a", "p"), ("irrd-2", "c", "p")],
                 team_id=team_id,
             )
@@ -67,7 +81,9 @@ def test_ends_later_in_the_current_quarter_fall_in_the_first_column():
 def test_platforms_group_by_os_layer_then_orchestration_then_other():
     r = support_roadmap.support_roadmap(_snap(), team_id=None)
     # Other platforms (d) has nothing ahead: left out (D-54).
-    assert [(row.kind, row.label, [x.record_id for x in row.records]) for row in r.platforms] == [
+    assert [
+        (row.kind, row.label, [x.record_id for x in row.records]) for row in r.platforms
+    ] == [
         ("os", "RHEL", ["a", "b"]),
         ("orchestration", "Docker", ["a", "c"]),
     ]
@@ -75,7 +91,9 @@ def test_platforms_group_by_os_layer_then_orchestration_then_other():
     # A row describes all of its platforms' own software, a platform in two rows in both.
     assert _cells(rhel.quarters[0]) == [("RHEL", "8.10", 1)]  # 2026-09-30: Q3 2026
     # RHEL 7.9 on a is past end: not on the roadmap (Upgrades due lists it).
-    assert all(v.version != "7.9" for row in r.platforms for c in row.quarters for v in c)
+    assert all(
+        v.version != "7.9" for row in r.platforms for c in row.quarters for v in c
+    )
     # Docker 26.1 on a and c, two patch versions: one version, two platforms (Q1 2027).
     assert _cells(docker.quarters[2]) == [("Docker", "26.1", 2)]
     assert docker.quarters[2][0].support_end_date == date(2027, 1, 20)
@@ -85,11 +103,20 @@ def test_platforms_group_by_os_layer_then_orchestration_then_other():
 def test_a_row_with_no_support_end_ahead_is_left_out():
     s = snap(
         [platform("old", [inst("os", "rhel", "7.9", is_os_layer=True)])],
-        [service("pg", {"p": [inst("db", "postgresql", "10.4")]}, [("pg-1", "old", "p")])],
+        [
+            service(
+                "pg", {"p": [inst("db", "postgresql", "10.4")]}, [("pg-1", "old", "p")]
+            )
+        ],
         evidence=EVD,
     )
     r = support_roadmap.support_roadmap(s, team_id=None)
-    assert (r.platforms, r.services, r.platform_count, r.service_count) == ([], [], 0, 0)
+    assert (r.platforms, r.services, r.platform_count, r.service_count) == (
+        [],
+        [],
+        0,
+        0,
+    )
     assert [x.label for x in r.quarters] == ["Q3", "Q4", "Q1 2027", "Q2 2027"]
     # The glance still counts them past end.
     past = support_roadmap.glance(s, team_id=None)[0]
@@ -122,7 +149,12 @@ def test_glance_counts_each_record_once_and_matches_the_roadmap():
     # a sits in RHEL and Docker: counted once.
     assert (past.record_count, past.platform_count, past.service_count) == (2, 2, 0)
     assert _cells(past.versions) == [("PostgreSQL", "10.4", 1), ("RHEL", "7.9", 1)]
-    assert (q3.record_count, q4.record_count, q1.record_count, q2.record_count) == (1, 0, 2, 0)
+    assert (q3.record_count, q4.record_count, q1.record_count, q2.record_count) == (
+        1,
+        0,
+        2,
+        0,
+    )
     assert (later.record_count, later.service_count) == (1, 1)
     # Each tile's versions are the roadmap's versions in the same column.
     r = support_roadmap.support_roadmap(s, team_id=None)
@@ -173,7 +205,9 @@ def test_software_filter_on_the_list_pages():
 
 def test_versions_carry_their_band():
     rhel, docker = support_roadmap.support_roadmap(_snap(), team_id=None).platforms
-    assert rhel.quarters[0][0].support_ends_band == "amber"  # 2026-09-30, within 6 months
+    assert (
+        rhel.quarters[0][0].support_ends_band == "amber"
+    )  # 2026-09-30, within 6 months
     assert docker.quarters[2][0].support_ends_band == "green"
 
 
@@ -183,7 +217,11 @@ def test_an_orchestration_product_as_the_os_layer_has_one_row():
         [
             platform("okd-a", [inst("os", "docker", "26.1.4", is_os_layer=True)]),
             platform(
-                "vm", [inst("os", "rhel", "9.4", is_os_layer=True), inst("dk", "docker", "26.1.4")]
+                "vm",
+                [
+                    inst("os", "rhel", "9.4", is_os_layer=True),
+                    inst("dk", "docker", "26.1.4"),
+                ],
             ),
         ],
         evidence=EVD,
@@ -215,7 +253,14 @@ def test_columns_have_stable_keys_and_the_glance_tiles_carry_them():
     assert [q.key for q in r.quarters] == ["2026-Q3", "2026-Q4", "2027-Q1", "2027-Q2"]
     assert r.later_shown and r.sort == "default"
     tiles = support_roadmap.glance(_snap(), team_id=None)
-    assert [t.key for t in tiles] == [None, "2026-Q3", "2026-Q4", "2027-Q1", "2027-Q2", "later"]
+    assert [t.key for t in tiles] == [
+        None,
+        "2026-Q3",
+        "2026-Q4",
+        "2027-Q1",
+        "2027-Q2",
+        "later",
+    ]
 
 
 def test_one_quarter_keeps_its_column_rows_and_counts():
@@ -226,7 +271,9 @@ def test_one_quarter_keeps_its_column_rows_and_counts():
     assert r.services == []
     rhel, docker = r.platforms
     assert [_cells(c) for c in rhel.quarters] == [[("Docker", "26.1", 1)]]
-    assert [_cells(c) for c in docker.quarters] == [[("Docker", "26.1", 2)]] and docker.later == []
+    assert [_cells(c) for c in docker.quarters] == [
+        [("Docker", "26.1", 2)]
+    ] and docker.later == []
     # A row keeps its platforms (a, b); the heading counts the platforms in the shown rows.
     assert [x.record_id for x in rhel.records] == ["a", "b"]
     assert (r.platform_count, r.service_count) == (3, 0)
@@ -243,14 +290,19 @@ def test_one_quarter_keeps_its_column_rows_and_counts():
         team_id=None,
         picked=["2027-Q1"],
     )
-    assert [row.label for row in only.platforms] == ["Docker"] and only.platform_count == 1
+    assert [row.label for row in only.platforms] == [
+        "Docker"
+    ] and only.platform_count == 1
 
 
 def test_two_quarters_and_later_only():
     r = _rm(picked=["2026-Q3", "2027-Q1"])
     assert [q.key for q in r.quarters] == ["2026-Q3", "2027-Q1"]
     rhel, docker = r.platforms
-    assert [_cells(c) for c in rhel.quarters] == [[("RHEL", "8.10", 1)], [("Docker", "26.1", 1)]]
+    assert [_cells(c) for c in rhel.quarters] == [
+        [("RHEL", "8.10", 1)],
+        [("Docker", "26.1", 1)],
+    ]
     assert [_cells(c) for c in docker.quarters] == [[], [("Docker", "26.1", 2)]]
     assert r.platform_count == 3
     later = _rm(picked=["later"])
@@ -270,7 +322,12 @@ def test_all_five_or_unknown_keys_are_everything():
 
 def test_no_ends_in_the_picked_quarter():
     r = _rm(picked=["2026-Q4"])
-    assert (r.services, r.platforms, r.platform_count, r.service_count) == ([], [], 0, 0)
+    assert (r.services, r.platforms, r.platform_count, r.service_count) == (
+        [],
+        [],
+        0,
+        0,
+    )
     assert [q.label for q in r.quarters] == ["Q4"]
 
 
@@ -288,12 +345,23 @@ def test_soonest_orders_each_group_by_its_earliest_shown_end():
         [
             service(
                 "s-later",
-                {"p": [inst("old", "postgresql", "10.4"), inst("db", "postgresql", "15.2")]},
+                {
+                    "p": [
+                        inst("old", "postgresql", "10.4"),
+                        inst("db", "postgresql", "15.2"),
+                    ]
+                },
                 [("x-1", "late", "p")],
                 assessment={"business_criticality": "critical"},
             ),
-            service("s-soon", {"q": [inst("dk", "docker", "26.1.4")]}, [("y-1", "late", "q")]),
-            service("s-tie", {"q": [inst("dk", "docker", "26.1.2")]}, [("z-1", "late", "q")]),
+            service(
+                "s-soon",
+                {"q": [inst("dk", "docker", "26.1.4")]},
+                [("y-1", "late", "q")],
+            ),
+            service(
+                "s-tie", {"q": [inst("dk", "docker", "26.1.2")]}, [("z-1", "late", "q")]
+            ),
         ],
         evidence=EVD,
         products=[*PRODUCTS, DOCKER],
@@ -322,8 +390,12 @@ def test_priorities_passes_the_roadmap_choices_and_the_glance_is_unchanged():
     v = priorities.priorities_view(
         s, team_id=None, roadmap_quarters=["2027-Q1"], roadmap_sort="soonest"
     )
-    assert [q.key for q in v.roadmap.quarters] == ["2027-Q1"] and v.roadmap.sort == "soonest"
+    assert [q.key for q in v.roadmap.quarters] == [
+        "2027-Q1"
+    ] and v.roadmap.sort == "soonest"
     assert v.focus_groups == priorities.priorities_view(s, team_id=None).focus_groups
     from tps.domain import home
 
-    assert home.home_view(s, team_id=None).glance == support_roadmap.glance(s, team_id=None)
+    assert home.home_view(s, team_id=None).glance == support_roadmap.glance(
+        s, team_id=None
+    )

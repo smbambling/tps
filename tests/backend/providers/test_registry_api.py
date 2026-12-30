@@ -30,18 +30,26 @@ def test_ghcr_anonymous_token_and_link_paging(fetch):
 
 def test_ghcr_digest_from_a_manifest_head(fetch):
     d = fetch(lambda h: oci.digest(h, "ghcr.io", "dexidp/dex", "v2.41.1-alpine"))
-    assert d == "sha256:bc7cfce7c17f52864e2bb2a4dc1d2f86a41e3019f6d42e81d92a301fad0c8a1d"
+    assert (
+        d == "sha256:bc7cfce7c17f52864e2bb2a4dc1d2f86a41e3019f6d42e81d92a301fad0c8a1d"
+    )
     assert fetch(lambda h: oci.digest(h, "ghcr.io", "dexidp/dex", "v9.9.9")) is None
 
 
 def test_artifact_registry_lists_upload_dates_and_digests(fetch):
     listing = fetch(lambda h: oci.tags(h, "registry.k8s.io", "pause"))
     t = next(t for t in listing.tags if t.name == "3.10.2")
-    assert t.pushed_on == date(2026, 3, 30) and t.digest and t.digest.startswith("sha256:f548")
+    assert (
+        t.pushed_on == date(2026, 3, 30)
+        and t.digest
+        and t.digest.startswith("sha256:f548")
+    )
 
 
 def test_a_denied_token_needs_a_login(fetch):
-    with pytest.raises(oci.LoginRequired, match="ghcr.io needs a login to list owner/app's tags"):
+    with pytest.raises(
+        oci.LoginRequired, match="ghcr.io needs a login to list owner/app's tags"
+    ):
         fetch(lambda h: oci.tags(h, "ghcr.io", "owner/app"))
 
 
@@ -50,7 +58,9 @@ def test_basic_auth_needs_a_login():
         return httpx.Response(401, headers={"www-authenticate": 'Basic realm="x"'})
 
     with pytest.raises(oci.LoginRequired):
-        run_with(httpx.MockTransport(basic), lambda h: oci.tags(h, "registry.example", "a/b"))
+        run_with(
+            httpx.MockTransport(basic), lambda h: oci.tags(h, "registry.example", "a/b")
+        )
 
 
 def test_paging_is_capped_and_says_so():
@@ -59,9 +69,13 @@ def test_paging_is_capped_and_says_so():
     def endless(request: httpx.Request) -> httpx.Response:
         calls.append(str(request.url))
         nxt = f'</v2/a/b/tags/list?last={len(calls)}&n=1000>; rel="next"'
-        return httpx.Response(200, json={"tags": [f"1.{len(calls)}"]}, headers={"link": nxt})
+        return httpx.Response(
+            200, json={"tags": [f"1.{len(calls)}"]}, headers={"link": nxt}
+        )
 
-    listing = run_with(httpx.MockTransport(endless), lambda h: oci.tags(h, "r.example", "a/b"))
+    listing = run_with(
+        httpx.MockTransport(endless), lambda h: oci.tags(h, "r.example", "a/b")
+    )
     assert len(calls) == oci.MAX_PAGES and listing.truncated
 
 
@@ -100,9 +114,15 @@ def image(repo: str) -> SoftwareProductDraft:
 
 def test_every_other_registry_uses_the_registry_api():
     ref = image_tags_ref(image("ghcr.io/dexidp/dex"))
-    assert ref and (ref.provider, ref.key) == (EvidenceProvider.REGISTRY, "ghcr.io/dexidp/dex")
+    assert ref and (ref.provider, ref.key) == (
+        EvidenceProvider.REGISTRY,
+        "ghcr.io/dexidp/dex",
+    )
     hub = image_tags_ref(image("index.docker.io/library/postgres"))
-    assert hub and (hub.provider, hub.key) == (EvidenceProvider.DOCKERHUB, "library/postgres")
+    assert hub and (hub.provider, hub.key) == (
+        EvidenceProvider.DOCKERHUB,
+        "library/postgres",
+    )
 
 
 def test_fetch_keeps_the_lines_in_use_and_the_installed_digest(fetch):
@@ -119,14 +139,21 @@ def test_fetch_keeps_the_lines_in_use_and_the_installed_digest(fetch):
 
 def test_fetch_stores_a_login_as_tags_not_checked(fetch):
     p = image("ghcr.io/owner/app")
-    ev, note = fetch(lambda h: fetch_image_tags(h, p, image_tags_ref(p), ["1.0-trixie"], NOW))
-    assert ev.not_checked == "ghcr.io needs a login to list owner/app's tags" and not ev.tags
+    ev, note = fetch(
+        lambda h: fetch_image_tags(h, p, image_tags_ref(p), ["1.0-trixie"], NOW)
+    )
+    assert (
+        ev.not_checked == "ghcr.io needs a login to list owner/app's tags"
+        and not ev.tags
+    )
     assert note and "no credentials" in note
 
 
 def test_fetch_reads_the_official_images_list_for_docker_hub(fetch):
     p = image("docker.io/library/postgres")
-    ev, _ = fetch(lambda h: fetch_image_tags(h, p, image_tags_ref(p), ["15.20-trixie"], NOW))
+    ev, _ = fetch(
+        lambda h: fetch_image_tags(h, p, image_tags_ref(p), ["15.20-trixie"], NOW)
+    )
     assert ev.official_tags and "15.20-trixie" in ev.official_tags
 
 
@@ -139,7 +166,8 @@ def test_an_unreadable_official_images_list_only_drops_the_note(fetch):
     ] = Recorded(status=500)
     p = image("docker.io/library/postgres")
     ev, note = fetch(
-        lambda h: fetch_image_tags(h, p, image_tags_ref(p), ["15.20-trixie"], NOW), routes=routes
+        lambda h: fetch_image_tags(h, p, image_tags_ref(p), ["15.20-trixie"], NOW),
+        routes=routes,
     )
     assert ev.official_tags is None and ev.tags
     assert note == (

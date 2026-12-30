@@ -403,14 +403,23 @@ def wrong_source_fields(product: SoftwareProductDraft) -> tuple[SoftwareProductD
     custom build, base build, added software and build stages on an external one. Builds on
     a product that is not an image are dropped too."""
     if product.package_type != PackageType.IMAGE:
-        if not product.builds and product.image_source == ImageSource.EXTERNAL:
-            return product, []
+        # D-76: a Helm chart keeps its source (External / Custom) and its versions.
+        chart = product.package_type == PackageType.HELM_CHART
+        source = product.image_source if chart else ImageSource.EXTERNAL
+        versions = product.chart_versions if chart else []
         dropped = [f"builds ({len(product.builds)})"] if product.builds else []
+        if len(versions) != len(product.chart_versions):
+            dropped.append(f"chart versions ({len(product.chart_versions)})")
+        if not dropped and source == product.image_source:
+            return product, []
         return product.model_copy(
-            update={"builds": [], "image_source": ImageSource.EXTERNAL}
+            update={"builds": [], "image_source": source, "chart_versions": versions}
         ), dropped
     custom = product.image_source == ImageSource.CUSTOM
     dropped: list[str] = []
+    if product.chart_versions:
+        dropped.append(f"chart versions ({len(product.chart_versions)})")
+        product = product.model_copy(update={"chart_versions": []})
     builds: list[ImageBuild] = []
     for b in product.builds:
         if custom and b.contents:

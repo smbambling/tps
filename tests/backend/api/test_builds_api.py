@@ -37,7 +37,10 @@ SLIM = {
         {"product_id": "debian", "version": "12", "distro": True},
     ],
 }
-SLIM_15 = {"tag": "3.12.15-slim", "contents": [{"product_id": "python", "version": "3.12.15"}]}
+SLIM_15 = {
+    "tag": "3.12.15-slim",
+    "contents": [{"product_id": "python", "version": "3.12.15"}],
+}
 
 
 def _irrd(*builds: dict) -> dict:
@@ -62,7 +65,9 @@ def _custom(tag: str, base: str, irrd: str, when: str | None = None) -> dict:
 
 
 def _ok(client, target_id, payload, base=0):
-    r = client.post(SAVE, json=change("software_product", target_id, payload, base=base))
+    r = client.post(
+        SAVE, json=change("software_product", target_id, payload, base=base)
+    )
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -70,11 +75,13 @@ def _ok(client, target_id, payload, base=0):
 def test_builds_save_with_a_revision_check_and_audit(client, save, db):
     _software(save)
     before = db.scalar(select(ReportSnapshotRow.generated_at))
-    preview = client.post(PREVIEW, json=change("software_product", "python-image", _python(SLIM)))
+    preview = client.post(
+        PREVIEW, json=change("software_product", "python-image", _python(SLIM))
+    )
     assert preview.status_code == 200
-    assert [d["path"] for d in preview.json()["diffs"] if d["path"].startswith("builds")] == [
-        "builds"
-    ]
+    assert [
+        d["path"] for d in preview.json()["diffs"] if d["path"].startswith("builds")
+    ] == ["builds"]
     _ok(client, "python-image", _python(SLIM))
     assert db.scalar(select(ReportSnapshotRow.generated_at)) != before  # rebuilt
 
@@ -97,9 +104,13 @@ def test_builds_save_with_a_revision_check_and_audit(client, save, db):
     diffs = client.post(
         PREVIEW, json=change("software_product", "python-image", two, base=1)
     ).json()["diffs"]
-    assert [(d["path"], d["change_type"]) for d in diffs] == [("builds[3.12.15-slim]", "added")]
+    assert [(d["path"], d["change_type"]) for d in diffs] == [
+        ("builds[3.12.15-slim]", "added")
+    ]
     _ok(client, "python-image", two, base=1)
-    stale = client.post(SAVE, json=change("software_product", "python-image", two, base=1))
+    stale = client.post(
+        SAVE, json=change("software_product", "python-image", two, base=1)
+    )
     assert stale.status_code == 409
 
     # Software products keep the default source and no builds.
@@ -128,7 +139,8 @@ def test_custom_builds_and_the_build_list(client, save):
     iad = out["arin-irrd4:2026.12.1"]
     assert iad["source"] == "custom" and iad["build_date"] == "2026-12-01"
     assert [
-        (c["product_name"], c["version"], c["origin"], c["from_build"]) for c in iad["contents"]
+        (c["product_name"], c["version"], c["origin"], c["from_build"])
+        for c in iad["contents"]
     ] == [
         ("Python", "3.12.16", "base", "python:3.12.16-slim"),
         ("Debian", "12", "base", "python:3.12.16-slim"),
@@ -162,7 +174,9 @@ def test_build_warnings(client, save):
     ).json()
     assert [i["code"] for i in removed["impacts"]] == ["build_in_use"]
     # A software product inside a build can't be removed.
-    deb = client.post(PREVIEW, json=change("software_product", "debian", op="remove", base=1))
+    deb = client.post(
+        PREVIEW, json=change("software_product", "debian", op="remove", base=1)
+    )
     assert [(i["code"], i["affected_ids"]) for i in deb.json()["impacts"]] == [
         ("product_in_build", ["python-image"])
     ]
@@ -179,9 +193,12 @@ def test_build_warnings(client, save):
     impacts = client.post(
         PREVIEW, json=change("software_product", "python-image", differs, base=1)
     ).json()["impacts"]
-    msg = next(i for i in impacts if i["code"] == "build_contents_differ_from_tag")["message"]
+    msg = next(i for i in impacts if i["code"] == "build_contents_differ_from_tag")[
+        "message"
+    ]
     assert (
-        "python:3.12.17-slim-bookworm's tag names Python 3.12.17; the build records 3.12.9" in msg
+        "python:3.12.17-slim-bookworm's tag names Python 3.12.17; the build records 3.12.9"
+        in msg
     )
     assert any(i["code"] == "build_distro_unknown" for i in impacts)
 
@@ -189,7 +206,10 @@ def test_build_warnings(client, save):
     impacts = client.post(
         PREVIEW, json=change("software_product", "arin-irrd4", unknown, base=1)
     ).json()["impacts"]
-    assert [(i["code"], i["severity"]) for i in impacts][0] == ("build_ref_unknown", "blocking")
+    assert [(i["code"], i["severity"]) for i in impacts][0] == (
+        "build_ref_unknown",
+        "blocking",
+    )
 
 
 def test_a_cycle_blocks_and_source_fields_are_dropped(client, save):
@@ -203,7 +223,10 @@ def test_a_cycle_blocks_and_source_fields_are_dropped(client, save):
         "image_repository": "harbor.example.com/arin/company-base",
         "image_source": "custom",
         "builds": [
-            {"tag": "1", "base_build": {"product_id": "python-image", "tag": "3.12.16-slim"}}
+            {
+                "tag": "1",
+                "base_build": {"product_id": "python-image", "tag": "3.12.16-slim"},
+            }
         ],
     }
     _ok(client, "company-base", base)
@@ -212,11 +235,19 @@ def test_a_cycle_blocks_and_source_fields_are_dropped(client, save):
         "arin-irrd4",
         _irrd({"tag": "1", "base_build": {"product_id": "company-base", "tag": "1"}}),
     )
-    loop = base | {"builds": [{"tag": "1", "base_build": {"product_id": "arin-irrd4", "tag": "1"}}]}
-    r = client.post(PREVIEW, json=change("software_product", "company-base", loop, base=1)).json()
-    assert [i["code"] for i in r["impacts"] if i["severity"] == "blocking"] == ["build_cycle"]
+    loop = base | {
+        "builds": [{"tag": "1", "base_build": {"product_id": "arin-irrd4", "tag": "1"}}]
+    }
+    r = client.post(
+        PREVIEW, json=change("software_product", "company-base", loop, base=1)
+    ).json()
+    assert [i["code"] for i in r["impacts"] if i["severity"] == "blocking"] == [
+        "build_cycle"
+    ]
 
     flipped = _python(SLIM | {"base_build": {"product_id": "x", "tag": "1"}})
-    r = client.post(PREVIEW, json=change("software_product", "python-image", flipped, base=1))
+    r = client.post(
+        PREVIEW, json=change("software_product", "python-image", flipped, base=1)
+    )
     codes = [i["code"] for i in r.json()["impacts"]]
     assert "build_fields_no_longer_apply" in codes and "build_ref_unknown" not in codes

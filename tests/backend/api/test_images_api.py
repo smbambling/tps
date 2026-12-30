@@ -38,7 +38,10 @@ def test_image_product_takes_a_pull_name_or_docker_hub_link(client, save):
     assert client.get("/api/v1/products/bn-image").json()["image_repository"] == (
         "docker.io/bitnami/postgresql"
     )
-    bad = typed | {"product_id": "x-image", "image_repository": "https://hub.docker.com/search"}
+    bad = typed | {
+        "product_id": "x-image",
+        "image_repository": "https://hub.docker.com/search",
+    }
     codes = [
         i["code"]
         for i in client.post(
@@ -62,7 +65,9 @@ def _service_running(tag: str, **extra) -> dict:
     svc = copy.deepcopy(module.SERVICE)
     profile = svc["component_profiles"][0]
     profile["installations"] = [profile["installations"][1]]  # nginx
-    profile["containers"] = [{"name": "app", "image": {"product_id": "postgres-image", "tag": tag}}]
+    profile["containers"] = [
+        {"name": "app", "image": {"product_id": "postgres-image", "tag": tag}}
+    ]
     return svc | extra
 
 
@@ -70,7 +75,12 @@ def _image_catalog(seeded, debian: dict | None = None) -> None:
     seeded(
         "software_product",
         "debian",
-        {"product_id": "debian", "display_name": "Debian", "purpose": "x", **(debian or {})},
+        {
+            "product_id": "debian",
+            "display_name": "Debian",
+            "purpose": "x",
+            **(debian or {}),
+        },
     )
     seeded(
         "software_product",
@@ -89,7 +99,10 @@ def _image_catalog(seeded, debian: dict | None = None) -> None:
                         {"product_id": "debian", "version": "12", "distro": True},
                     ],
                 },
-                {"tag": "16.4", "contents": [{"product_id": "postgresql", "version": "16.4"}]},
+                {
+                    "tag": "16.4",
+                    "contents": [{"product_id": "postgresql", "version": "16.4"}],
+                },
                 {
                     "tag": "14.3-bullseye",
                     "contents": [
@@ -106,7 +119,8 @@ def test_a_set_running_a_build_save_409_report_and_missing_data(client, seeded):
     _image_catalog(seeded)
     no_distro = _service_running("16.4")
     saved = client.post(
-        "/api/v1/changes/save", json=change("service", "irrd", no_distro, base=1, choices=ALL)
+        "/api/v1/changes/save",
+        json=change("service", "irrd", no_distro, base=1, choices=ALL),
     )
     assert saved.status_code == 200, saved.json()
     stored = client.get("/api/v1/services/irrd").json()
@@ -114,7 +128,9 @@ def test_a_set_running_a_build_save_409_report_and_missing_data(client, seeded):
         {"name": "app", "image": {"product_id": "postgres-image", "tag": "16.4"}}
     ]
     # Typed image rows are gone from the API: never stored, never shown.
-    assert all("base_image" not in i for i in stored["component_profiles"][0]["installations"])
+    assert all(
+        "base_image" not in i for i in stored["component_profiles"][0]["installations"]
+    )
     assert stored["meta"]["updated_by"] == "local-user"
 
     missing = client.get("/api/v1/report/missing-data").json()["base_image_distro"]
@@ -126,24 +142,32 @@ def test_a_set_running_a_build_save_409_report_and_missing_data(client, seeded):
         2,
     )
     stale = client.post(
-        "/api/v1/changes/save", json=change("service", "irrd", no_distro, base=1, choices=ALL)
+        "/api/v1/changes/save",
+        json=change("service", "irrd", no_distro, base=1, choices=ALL),
     )
     assert stale.status_code == 409
 
     ok = client.post(
         "/api/v1/changes/save",
-        json=change("service", "irrd", _service_running("16.4-bookworm"), base=2, choices=ALL),
+        json=change(
+            "service", "irrd", _service_running("16.4-bookworm"), base=2, choices=ALL
+        ),
     )
     assert ok.status_code == 200, ok.json()
     inst = client.get("/api/v1/report/services/irrd").json()["service"]["instances"][0]
     ref = "build:app:postgres-image:16.4-bookworm"
     assert [b["reference"] for b in inst["base_images"]] == ["postgres:16.4-bookworm"]
-    assert {i["installation_id"]: i["image_installation_id"] for i in inst["installations"]} == {
+    assert {
+        i["installation_id"]: i["image_installation_id"] for i in inst["installations"]
+    } == {
         f"{ref}/postgresql": ref,
         f"{ref}/debian": ref,
         "web": None,
     }
-    assert client.get("/api/v1/report/missing-data").json()["base_image_distro"]["total"] == 0
+    assert (
+        client.get("/api/v1/report/missing-data").json()["base_image_distro"]["total"]
+        == 0
+    )
     sw = client.get("/api/v1/report/overview/software").json()["rows"]
     pg_row = next(r for r in sw if r["product_id"] == "postgres-image")
     assert pg_row["installation_count"] == 2
@@ -158,7 +182,9 @@ def test_image_platforms_typed_rows_and_the_image_kind_are_refused(client, seede
         "platform_model": "layered",
         "team_id": "ops",
     }
-    r = client.post("/api/v1/changes/preview", json=change("platform", "ops-age-image", plat))
+    r = client.post(
+        "/api/v1/changes/preview", json=change("platform", "ops-age-image", plat)
+    )
     assert r.status_code == 422
     typed = [
         {
@@ -203,7 +229,9 @@ def test_findings_inside_a_build_name_it_and_its_target(client, seeded):
         seeded,
         {
             "lifecycle_source": "manual",
-            "manual_lifecycle": [{"version_line": "11", "support_end_date": "2024-08-14"}],
+            "manual_lifecycle": [
+                {"version_line": "11", "support_end_date": "2024-08-14"}
+            ],
         },
     )
     svc = _service_running("14.3-bullseye", customer_facing="yes")
@@ -218,7 +246,9 @@ def test_findings_inside_a_build_name_it_and_its_target(client, seeded):
     assert debian["image_target"] == "tags not checked"
 
     p = client.get("/api/v1/report/priorities").json()
-    row = next(r for g in p["focus_groups"] for r in g["rows"] if r["item_id"] == "irrd")
+    row = next(
+        r for g in p["focus_groups"] for r in g["rows"] if r["item_id"] == "irrd"
+    )
     chip = next(c for c in row["chips"] if c["label"] == "Debian 11")
     assert chip["text"].startswith(
         "Debian 11 in postgres:14.3-bullseye: Support ended (2024-08-14)"

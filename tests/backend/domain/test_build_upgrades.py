@@ -28,19 +28,27 @@ def python_tags(*names: str) -> ImageTagsEvidence:
     )
 
 
-def with_builds(irrd_builds: list[dict], python_builds: list[dict] | None = None) -> list:
+def with_builds(
+    irrd_builds: list[dict], python_builds: list[dict] | None = None
+) -> list:
     out = []
     for p in PRODUCTS_D73:
         if p.product_id == "arin-irrd4-image":
-            p = p.model_copy(update={"builds": [type(p.builds[0])(**b) for b in irrd_builds]})
+            p = p.model_copy(
+                update={"builds": [type(p.builds[0])(**b) for b in irrd_builds]}
+            )
         if p.product_id == "python-image" and python_builds is not None:
-            p = p.model_copy(update={"builds": [type(p.builds[0])(**b) for b in python_builds]})
+            p = p.model_copy(
+                update={"builds": [type(p.builds[0])(**b) for b in python_builds]}
+            )
         out.append(p)
     return out
 
 
 def run(products=PRODUCTS_D73, evidence=EV, sea_tag: str | None = "2026.11.3"):
-    s = snap([HOST], [irrd_service(sea_tag=sea_tag)], evidence=evidence, products=products)
+    s = snap(
+        [HOST], [irrd_service(sea_tag=sea_tag)], evidence=evidence, products=products
+    )
     return s, s.services[0].instances
 
 
@@ -89,7 +97,10 @@ def test_a_build_with_no_version_orders_by_build_date():
                     "containers": [
                         {
                             "name": "irrd",
-                            "image": {"product_id": "arin-irrd4-image", "tag": "main-a1b2c3"},
+                            "image": {
+                                "product_id": "arin-irrd4-image",
+                                "tag": "main-a1b2c3",
+                            },
                         }
                     ],
                 }
@@ -116,7 +127,8 @@ def test_irrds_own_release_counts_once():
     assert irrd_iad.image_update is None
     assert irrd_iad.update_to == "4.5.6"
     got = sorted(
-        (u.product_display_name, u.recorded_version, u.update_to) for u in s.services[0].updates
+        (u.product_display_name, u.recorded_version, u.update_to)
+        for u in s.services[0].updates
     )
     assert got == [("IRRd", "4.2.9", "4.5.6"), ("arin-irrd4", "2026.11.3", "2026.12.1")]
 
@@ -128,7 +140,9 @@ def test_base_contents_upgrade_through_the_base_counted_once():
             "irrd": EV.releases["irrd"],
             "python": [release("python", v) for v in ("3.12.17", "3.12.16", "3.12.15")],
         },
-        image_tags={"python-image": python_tags("3.12.15-slim", "3.12.16-slim", "3.12.17-slim")},
+        image_tags={
+            "python-image": python_tags("3.12.15-slim", "3.12.16-slim", "3.12.17-slim")
+        },
     )
     s, (iad, _) = run(evidence=ev, sea_tag=None)
     (b,) = iad.base_images
@@ -216,7 +230,9 @@ def test_finding_targets_through_the_newer_build_and_own_release():
     assert focus.upgrade_target(f) == "arin-irrd4 2026.12.1 brings 4.5.6"
 
     # The current build: IRRd 4.2.9 has no newer build carrying a fix, so its own release.
-    products = with_builds([irrd_build("2026.12.1", "3.12.16-slim", "4.2.9", date(2026, 5, 20))])
+    products = with_builds(
+        [irrd_build("2026.12.1", "3.12.16-slim", "4.2.9", date(2026, 5, 20))]
+    )
     s, _ = run(products, ev, sea_tag=None)
     (item,) = report.service_attention(s.services)
     (f,) = [f for f in item.findings if f.product_id == "irrd"]
@@ -231,7 +247,9 @@ def test_a_base_rebuild_target():
                 lifecycle("debian", "13", date(2030, 6, 1)),
             ],
         },
-        image_tags={"python-image": python_tags("3.12.16-slim", "3.12.16-slim-bookworm")},
+        image_tags={
+            "python-image": python_tags("3.12.16-slim", "3.12.16-slim-bookworm")
+        },
     )
     products = with_builds(
         [irrd_build("2026.12.1", "3.12.16-slim", "4.2.9", date(2026, 5, 20))],
@@ -254,7 +272,9 @@ def test_a_base_rebuild_that_brings_a_fix():
                 lifecycle("python", "3.13", date(2029, 10, 31)),
             ],
         },
-        image_tags={"python-image": python_tags("3.12.16-slim", "3.12.17-slim", "3.13.1-slim")},
+        image_tags={
+            "python-image": python_tags("3.12.16-slim", "3.12.17-slim", "3.13.1-slim")
+        },
     )
     s, _ = run(evidence=ev, sea_tag=None)
     (item,) = report.service_attention(s.services)
@@ -263,4 +283,6 @@ def test_a_base_rebuild_that_brings_a_fix():
         "no base in its line fixes it; rebuild arin-irrd4 on python 3.13.1-slim, "
         "which brings 3.13.1"
     )
-    assert focus.finding_sentence(f).startswith("Python 3.12.16 in arin-irrd4:2026.12.1:")
+    assert focus.finding_sentence(f).startswith(
+        "Python 3.12.16 in arin-irrd4:2026.12.1:"
+    )

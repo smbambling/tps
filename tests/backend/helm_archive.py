@@ -49,9 +49,17 @@ def sample_chart() -> bytes:
         "postgresql",
         "15.5.0",
         "16.2.0",
-        {"image": {"registry": "docker.io", "repository": "bitnami/postgresql", "tag": "16.2.0"}},
+        {
+            "image": {
+                "registry": "docker.io",
+                "repository": "bitnami/postgresql",
+                "tag": "16.2.0",
+            }
+        },
     )
-    redis = chart("redis", "19.0.0", "7.2.4", {"image": {"repository": "redis", "tag": "7.2.4"}})
+    redis = chart(
+        "redis", "19.0.0", "7.2.4", {"image": {"repository": "redis", "tag": "7.2.4"}}
+    )
     return chart(
         "irrd",
         "2.1.0",
@@ -63,8 +71,17 @@ def sample_chart() -> bytes:
             "cache": {"enabled": False},
         },
         dependencies=[
-            {"name": "postgresql", "version": "15.5.0", "condition": "postgresql.enabled"},
-            {"name": "redis", "version": "19.0.0", "alias": "cache", "condition": "cache.enabled"},
+            {
+                "name": "postgresql",
+                "version": "15.5.0",
+                "condition": "postgresql.enabled",
+            },
+            {
+                "name": "redis",
+                "version": "19.0.0",
+                "alias": "cache",
+                "condition": "cache.enabled",
+            },
         ],
         subcharts={"postgresql-15.5.0": pg, "redis-19.0.0": redis},
     )

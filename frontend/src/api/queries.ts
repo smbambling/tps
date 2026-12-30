@@ -380,8 +380,6 @@ export const discoverChart = (body: {
 type ChartTarget = { draft: object; profile_id: string; chart_installation_id: string }
 export const keptChartRead = (body: ChartTarget) =>
   api<ChartRead | null>('/helm/kept-read', { method: 'POST', body })
-export const addChartComponent = (body: ChartTarget & { product_id: string; version: string | null }) =>
-  api<HelmAdoptResult>('/helm/add-component', { method: 'POST', body })
 export const adoptChart = (body: HelmAdoptRequest) =>
   api<HelmAdoptResult>('/helm/adopt', { method: 'POST', body })
 

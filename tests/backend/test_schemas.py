@@ -8,7 +8,9 @@ from tps.schemas.inventory import OperationalAssessment, SoftwareInstallation
 
 def test_assessments_default_to_not_assessed():
     a = OperationalAssessment()
-    assert {v.value for k, v in a if k not in {"notes", "assessed_at"}} == {"not_assessed"}
+    assert {v.value for k, v in a if k not in {"notes", "assessed_at"}} == {
+        "not_assessed"
+    }
     assert not hasattr(a, "change_difficulty")
 
 

@@ -95,7 +95,9 @@ def test_a_snapshot_stored_before_update_links_is_rebuilt(db, seeded):
     payload["services"] = [
         {
             **s,
-            "instances": [{**i, "installations": drop(i["installations"])} for i in s["instances"]],
+            "instances": [
+                {**i, "installations": drop(i["installations"])} for i in s["instances"]
+            ],
         }
         for s in payload["services"]
     ]

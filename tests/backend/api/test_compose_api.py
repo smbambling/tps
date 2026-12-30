@@ -23,7 +23,10 @@ def test_compose_read(client, save) -> None:
         json={
             "text": text,
             "containers": [
-                {"name": "postgres", "image": {"product_id": "postgresql-image", "tag": "x"}}
+                {
+                    "name": "postgres",
+                    "image": {"product_id": "postgresql-image", "tag": "x"},
+                }
             ],
         },
     )

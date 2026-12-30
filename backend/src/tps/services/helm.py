@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser
 from tps.db.models import ChartReadRow
-from tps.domain import helm, helm_catalog
+from tps.domain import chart_versions, helm, helm_catalog
 from tps.domain import sources as source_refs
 from tps.domain.sources import AnityaProject
 from tps.importers import helm_chart
@@ -30,7 +30,6 @@ from tps.providers.base import Http, ProviderError
 from tps.schemas.common import EvidenceProvider, PackageType
 from tps.schemas.helm import (
     MAX_ARCHIVE_BYTES,
-    AddComponentRequest,
     ArtifactHubChart,
     ChartRead,
     ChartReadOrigin,
@@ -388,11 +387,7 @@ def discover(session: Session, req: HelmDiscoverRequest, user: CurrentUser) -> H
     tree = read.tree
     lookups = asyncio.run(_lookups(chart_product, repo, chart.chart_version))
 
-    owned = [
-        i
-        for i in profile.installations
-        if i.owner_chart_installation_id == chart.chart_installation_id
-    ]
+    charts = chart_versions.catalog(products)
     warnings: list[str] = []
     if tree.version and tree.version != chart.chart_version:
         warnings.append(f"The archive says version {tree.version}, not {chart.chart_version}.")
@@ -401,10 +396,11 @@ def discover(session: Session, req: HelmDiscoverRequest, user: CurrentUser) -> H
     if req.manifest_yaml:
         warnings.append("An imported manifest does not prove what is actually running.")
     candidates = helm.candidates(
-        chart=tree,
+        chart_tree=tree,
         chart_product=chart_product,
         products=products,
-        owned=owned,
+        chart=chart,
+        catalog_version=charts.version(chart.product_id, chart.chart_version),
         manifest=manifest,
     )
     suggestions = helm_catalog.suggestions(
@@ -437,38 +433,33 @@ def discover(session: Session, req: HelmDiscoverRequest, user: CurrentUser) -> H
 
 
 def adopt(session: Session, req: HelmAdoptRequest) -> HelmAdoptResult:
-    draft = _draft(req.draft)
-    product_ids = [p.product_id for p in inventory.list_records(session, "software_product")]
-    session.rollback()
-    try:
-        new, review, skipped = helm.adopt(
-            draft,
-            profile_id=req.profile_id,
-            chart_installation_id=req.chart_installation_id,
-            chart_context=req.chart_context,
-            selections=req.selections,
-            link_installation_ids=req.link_installation_ids,
-            product_ids=product_ids,
-        )
-    except helm.AdoptError as exc:
-        raise BadRequest(str(exc)) from exc
-    return HelmAdoptResult(draft=new.model_dump(mode="json"), review_paths=review, skipped=skipped)
-
-
-def add_component(session: Session, req: AddComponentRequest) -> HelmAdoptResult:
-    """D-44 point 4: an unsaved draft with one component entered by hand."""
+    """D-76: unsaved drafts; nothing is written. The chart product's draft (its version's
+    images) is saved before the service's, each through its own preview → save."""
     draft = _draft(req.draft)
     products = inventory.list_records(session, "software_product")
     session.rollback()
+    _, chart = _locate(draft, req.profile_id, req.chart_installation_id)
+    chart_product = next((p for p in products if p.product_id == chart.product_id), None)
+    if chart_product is None or chart_product.package_type != PackageType.HELM_CHART:
+        raise BadRequest(f"{chart.product_id} is not a Helm chart in the catalog.")
     try:
-        new, review = helm.add_component(
+        got = helm.adopt(
             draft,
             profile_id=req.profile_id,
             chart_installation_id=req.chart_installation_id,
-            product_id=req.product_id,
-            version=req.version,
+            chart_product=SoftwareProductDraft.model_validate(
+                chart_product.model_dump(exclude={"meta"})
+            ),
+            selections=req.selections,
             products=products,
         )
     except helm.AdoptError as exc:
         raise BadRequest(str(exc)) from exc
-    return HelmAdoptResult(draft=new.model_dump(mode="json"), review_paths=review)
+    return HelmAdoptResult(
+        draft=got.draft.model_dump(mode="json"),
+        review_paths=got.review,
+        skipped=got.skipped,
+        product=got.product.model_dump(mode="json") if got.product else None,
+        product_base_revision=chart_product.meta.revision if got.product else None,
+        product_review_paths=got.product_review,
+    )

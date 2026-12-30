@@ -38,14 +38,17 @@ PYTHON = _image(
         ],
     ),
     ImageBuild(
-        tag="3.12.15-slim", contents=[BuildSoftware(product_id="python", version="3.12.15")]
+        tag="3.12.15-slim",
+        contents=[BuildSoftware(product_id="python", version="3.12.15")],
     ),
     repo="docker.io/library/python",
 )
 GOLANG = _image(
     "golang-image",
     ImageSource.EXTERNAL,
-    ImageBuild(tag="1.23-alpine3.20", contents=[BuildSoftware(product_id="go", version="1.23")]),
+    ImageBuild(
+        tag="1.23-alpine3.20", contents=[BuildSoftware(product_id="go", version="1.23")]
+    ),
     repo="docker.io/library/golang",
 )
 COMPANY = _image(
@@ -102,9 +105,13 @@ def test_chain_of_two_custom_builds_and_its_contents():
         ("irrd", "4.2.9", False, "added", ("arin-irrd4", "2026.12.1")),
     ]
     # Build stages never ship: golang's Go is not inside.
-    assert "go" not in {x.product_id for x in builds.contents(("arin-irrd4", "2026.12.1"), CAT)}
+    assert "go" not in {
+        x.product_id for x in builds.contents(("arin-irrd4", "2026.12.1"), CAT)
+    }
     # An external build's own contents count as its own.
-    assert {x.origin for x in builds.contents(("python-image", "3.12.16-slim"), CAT)} == {"added"}
+    assert {
+        x.origin for x in builds.contents(("python-image", "3.12.16-slim"), CAT)
+    } == {"added"}
 
 
 def test_a_cycle_and_a_missing_base():
@@ -126,11 +133,15 @@ def test_a_cycle_and_a_missing_base():
     assert "a:1 → b:1 → a:1" in problems[0].message
 
     lost = _image(
-        "c", ImageSource.CUSTOM, ImageBuild(tag="1", base_build=BuildRef(product_id="a", tag="9"))
+        "c",
+        ImageSource.CUSTOM,
+        ImageBuild(tag="1", base_build=BuildRef(product_id="a", tag="9")),
     )
     cat = builds.catalog([loop, back, lost])
     assert builds.chain(("c", "1"), cat).missing == ("a", "9")
-    assert [p.code for p in builds.problems(lost, cat, SOFTWARE, {})] == ["build_ref_unknown"]
+    assert [p.code for p in builds.problems(lost, cat, SOFTWARE, {})] == [
+        "build_ref_unknown"
+    ]
 
 
 def _facts(*items: tuple[str, date | None]) -> list[BuildFacts]:
@@ -149,22 +160,31 @@ def test_calendar_versions_and_the_hotfix_line():
     iad = builds.update(BuildFacts("2026.12.1", date(2026, 12, 1)), catalog)
     assert iad == builds.BuildUpdate(True)
     assert (
-        builds.newer(BuildFacts("2026.11.4", date(2026, 12, 10)), BuildFacts("2026.12.1")) is False
+        builds.newer(
+            BuildFacts("2026.11.4", date(2026, 12, 10)), BuildFacts("2026.12.1")
+        )
+        is False
     )
 
 
 def test_semantic_versions_and_line_rules():
-    catalog = _facts(("1.4.2", None), ("1.5.0", None), ("2.0.0", None), ("1.4.3-debug", None))
+    catalog = _facts(
+        ("1.4.2", None), ("1.5.0", None), ("2.0.0", None), ("1.4.3-debug", None)
+    )
     out = builds.update(BuildFacts("1.4.1"), catalog)
     # 1.4.3-debug carries a suffix the installed tag does not name, so it still matches the
     # line (D-72); the newest overall is 2.0.0.
     assert out == builds.BuildUpdate(True, update_to="1.4.3-debug", newest="2.0.0")
-    slim = builds.update(BuildFacts("1.4.1-slim"), _facts(("1.4.2", None), ("1.4.3-slim", None)))
+    slim = builds.update(
+        BuildFacts("1.4.1-slim"), _facts(("1.4.2", None), ("1.4.3-slim", None))
+    )
     assert slim == builds.BuildUpdate(True, update_to="1.4.3-slim")
 
 
 def test_a_rebuild_of_one_version_by_date():
-    catalog = _facts(("2026.12.1", date(2026, 12, 1)), ("2026.12.1-r2", date(2026, 12, 9)))
+    catalog = _facts(
+        ("2026.12.1", date(2026, 12, 1)), ("2026.12.1-r2", date(2026, 12, 9))
+    )
     out = builds.update(BuildFacts("2026.12.1", date(2026, 12, 1)), catalog)
     assert out == builds.BuildUpdate(True, update_to="2026.12.1-r2")
     undated = builds.update(BuildFacts("2026.12.1"), catalog)
@@ -175,12 +195,18 @@ def test_tags_with_no_version_by_date():
     catalog = _facts(
         ("latest", date(2026, 12, 1)),
         ("3f2a9c1", date(2026, 12, 12)),
-        ("2026.12.1", date(2026, 12, 20)),  # names a version: not ordered against hashes
+        (
+            "2026.12.1",
+            date(2026, 12, 20),
+        ),  # names a version: not ordered against hashes
     )
     out = builds.update(BuildFacts("latest", date(2026, 12, 1)), catalog)
     assert out == builds.BuildUpdate(True, update_to="3f2a9c1")
     assert builds.update(BuildFacts("latest"), catalog) == builds.BuildUpdate(False)
-    assert builds.newer(BuildFacts("latest", date(2026, 1, 1)), BuildFacts("2026.12.1")) is None
+    assert (
+        builds.newer(BuildFacts("latest", date(2026, 1, 1)), BuildFacts("2026.12.1"))
+        is None
+    )
 
 
 def test_problems():
@@ -213,7 +239,9 @@ def test_problems():
             ],
         ),
     )
-    assert [p.code for p in builds.problems(twice, CAT, SOFTWARE, NAMES)] == ["build_distro_twice"]
+    assert [p.code for p in builds.problems(twice, CAT, SOFTWARE, NAMES)] == [
+        "build_distro_twice"
+    ]
 
 
 def test_removed_while_referenced_and_base_in_use():
@@ -237,7 +265,9 @@ def test_removed_while_referenced_and_base_in_use():
         }
     )
     warn = builds.base_in_use(PYTHON, changed, CAT, NAMES)
-    assert [(p.code, p.affected) for p in warn] == [("base_build_in_use", ("company-base",))]
+    assert [(p.code, p.affected) for p in warn] == [
+        ("base_build_in_use", ("company-base",))
+    ]
 
 
 def test_wrong_source_fields_are_dropped():

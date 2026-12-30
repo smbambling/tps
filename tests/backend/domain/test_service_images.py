@@ -14,7 +14,11 @@ from tps.schemas.changesets import ChangeRequest
 def pg_products(*, distro: bool = True):
     contents = [
         {"product_id": "postgresql", "version": "16.4"},
-        *([{"product_id": "debian", "version": "12", "distro": True}] if distro else []),
+        *(
+            [{"product_id": "debian", "version": "12", "distro": True}]
+            if distro
+            else []
+        ),
     ]
     return [
         *PRODUCTS,
@@ -56,13 +60,19 @@ def irrd_snap(*, distro: bool = True):
 
 def test_reference_rows_sit_apart_and_roll_up_their_contents():
     inst0 = irrd_snap().services[0].instances[0]
-    assert {i.installation_id: i.image_installation_id for i in inst0.installations} == {
+    assert {
+        i.installation_id: i.image_installation_id for i in inst0.installations
+    } == {
         f"{REF}/postgresql": REF,
         f"{REF}/debian": REF,
         "irrd": None,
     }
     (b,) = inst0.base_images
-    assert (b.reference, b.distro_known, b.build) == ("postgres:16.4-bookworm", True, True)
+    assert (b.reference, b.distro_known, b.build) == (
+        "postgres:16.4-bookworm",
+        True,
+        True,
+    )
     assert (b.support_ends_band, b.support_end_date) == ("red", date(2026, 4, 1))
 
 
@@ -82,7 +92,10 @@ def test_software_page_lists_instances_for_the_image_without_counting_it():
     s = irrd_snap()
     view = report.software_view(s, team_id=None, page=1, page_size=50)
     pg = {r.product_id: r for r in view.rows}["postgres-image"]
-    assert [u.owner_id for u in pg.installations] == ["irrd-iad-instance", "irrd-sea-instance"]
+    assert [u.owner_id for u in pg.installations] == [
+        "irrd-iad-instance",
+        "irrd-sea-instance",
+    ]
     assert pg.installations[0].installation.kind == "base_image"
     assert pg.most_at_risk.support_ends_band == "red"
     red = report.software_view(s, team_id=None, page=1, page_size=50, status="red")
@@ -142,7 +155,10 @@ def _codes(target_type: str, payload: dict) -> set[tuple[str, str]]:
         base_revision=0,
         payload=payload,
     )
-    return {(i.code, i.severity) for i in changes.evaluate(req, None, _ctx()).preview.impacts}
+    return {
+        (i.code, i.severity)
+        for i in changes.evaluate(req, None, _ctx()).preview.impacts
+    }
 
 
 def _service(items: list[dict], image: dict | None = None) -> dict:
@@ -186,7 +202,8 @@ TYPED = [
 
 def test_a_set_running_a_build_saves():
     codes = _codes(
-        "service", _service([], {"product_id": "postgres-image", "tag": "16.4-bookworm"})
+        "service",
+        _service([], {"product_id": "postgres-image", "tag": "16.4-bookworm"}),
     )
     assert not any(sev == "blocking" for _, sev in codes), codes
 
@@ -206,7 +223,11 @@ def test_an_image_as_software_blocks():
             "irrd",
             "4.4.4",
             runtime_dependencies=[
-                {"dependency_id": "d", "product_id": "postgres-image", "recorded_version": "1"}
+                {
+                    "dependency_id": "d",
+                    "product_id": "postgres-image",
+                    "recorded_version": "1",
+                }
             ],
         )
     ]

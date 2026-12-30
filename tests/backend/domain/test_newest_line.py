@@ -3,7 +3,16 @@ and chart-owned components."""
 
 from datetime import date
 
-from report_fixtures import TODAY, inst, lifecycle, platform, product, release, service, snap
+from report_fixtures import (
+    TODAY,
+    inst,
+    lifecycle,
+    platform,
+    product,
+    release,
+    service,
+    snap,
+)
 
 from tps.domain import focus, sources
 from tps.domain import lifecycle as lc
@@ -81,7 +90,10 @@ def test_undated_successor_and_single_line_histories():
     undated = [release("am", "0.30.0", date(2025, 6, 1)), release("am", "0.31.0")]
     i = _eval("0.30.0", undated)
     assert i.lifecycle_status == "unknown" and i.lifecycle_provider is None
-    single = [release("am", "1.0.0", date(2020, 1, 1)), release("am", "1.0.4", date(2021, 1, 1))]
+    single = [
+        release("am", "1.0.0", date(2020, 1, 1)),
+        release("am", "1.0.4", date(2021, 1, 1)),
+    ]
     i = _eval("1.0.2", single)
     assert i.lifecycle_status == "supported"
     assert i.update_to == "1.0.4"
@@ -91,7 +103,9 @@ def test_manual_dates_win_over_the_policy_and_the_policy_over_providers():
     entry = ManualLifecycleEntry(version_line="0.31", support_end_date=date(2027, 1, 1))
     manual = POLICY.model_copy(update={"manual_lifecycle": [entry]})
     assert _eval("0.31.1", prod=manual).support_end_date == date(2027, 1, 1)
-    provided = _eval("0.31.1", lifecycle={"am": [lifecycle("am", "0.31", date(2028, 1, 1))]})
+    provided = _eval(
+        "0.31.1", lifecycle={"am": [lifecycle("am", "0.31", date(2028, 1, 1))]}
+    )
     assert provided.support_end_date == date(2026, 5, 2)
 
 
@@ -101,18 +115,32 @@ def test_without_the_policy_the_line_stays_unknown():
 
 
 def _draft(**kw):
-    return SoftwareProductDraft(product_id="am", display_name="Alertmanager", purpose="x", **kw)
+    return SoftwareProductDraft(
+        product_id="am", display_name="Alertmanager", purpose="x", **kw
+    )
 
 
 def test_policy_needs_a_link_and_is_dropped_without_releases_or_with_a_lifecycle_source():
-    blocking, _ = sources.problems(_draft(release_source="github:o/r", newest_line_only=True))
-    assert blocking == ["Newest release line only needs a link to the project's policy."]
     blocking, _ = sources.problems(
-        _draft(release_source="github:o/r", newest_line_only=True, newest_line_policy_url="x")
+        _draft(release_source="github:o/r", newest_line_only=True)
+    )
+    assert blocking == [
+        "Newest release line only needs a link to the project's policy."
+    ]
+    blocking, _ = sources.problems(
+        _draft(
+            release_source="github:o/r",
+            newest_line_only=True,
+            newest_line_policy_url="x",
+        )
     )
     assert blocking == ["The support policy link must start with https:// or http://."]
     kept, removed = sources.normalize(
-        _draft(release_source="github:o/r", newest_line_only=True, newest_line_policy_url=URL)
+        _draft(
+            release_source="github:o/r",
+            newest_line_only=True,
+            newest_line_policy_url=URL,
+        )
     )
     assert removed == [] and kept.newest_line_only
     for kw in ({}, {"release_source": "github:o/r", "lifecycle_source": "endoflife:x"}):
@@ -133,20 +161,22 @@ def test_policy_needs_a_link_and_is_dropped_without_releases_or_with_a_lifecycle
     assert removed == [] and chart.newest_line_only and chart.old_lines_maintained
 
 
-# --- D-44 points 6 and 7: charts and chart-owned components get the D-36 tiers ---
+# --- D-44 points 6 and 7: a chart's own line gets the D-36 tiers (D-76: a chart owns no
+# plain software, so its images keep their own evidence) ---
 
 KPS = [
     release("kps", "82.2.0", date(2025, 3, 1)),
     release("kps", "82.2.1", date(2025, 4, 1)),
     release("kps", "96.11.0", date(2026, 5, 20)),
 ]
-PROM = [
-    release("prom", "3.1.0", date(2025, 1, 10)),
-    release("prom", "3.18.0", date(2026, 5, 1)),
-]
 PRODUCTS = [
-    product("kps", "kube-prometheus-stack", "helm-chart", release_source="artifacthub:p/kps"),
-    product("prom", "Prometheus", release_source="github:prometheus/prometheus"),
+    product(
+        "kps",
+        "kube-prometheus-stack",
+        "helm-chart",
+        release_source="artifacthub:p/kps",
+        chart_versions=[{"version": "82.2.0"}],
+    ),
 ]
 
 
@@ -158,44 +188,40 @@ def _service(crit="high"):
         "release_name": "mon",
         "namespace": "mon",
     }
-    owned = inst(
-        "p1", "prom", "3.1.0", owner_chart_installation_id="mon", chart_context="|kps|82.2.0"
-    )
     return snap(
         [platform("iad")],
         [
             service(
                 "prom1",
-                {"p": [owned]},
+                {"p": []},
                 [("iad-i", "iad", "p", [chart])],
                 assessment={"business_criticality": crit},
             )
         ],
-        evidence=EvidenceIndex(releases={"kps": KPS, "prom": PROM}),
+        evidence=EvidenceIndex(releases={"kps": KPS}),
         products=PRODUCTS,
     )
 
 
-def test_chart_row_and_chart_owned_component_get_tiers_and_the_chart_arrow_stays():
-    rows = {i.installation_id: i for i in _service().services[0].instances[0].installations}
-    chart, prom = rows["mon"], rows["p1"]
+def test_chart_row_gets_tiers():
+    rows = {
+        i.installation_id: i for i in _service().services[0].instances[0].installations
+    }
+    chart = rows["mon"]
     assert chart.release_line_activity.tier == "likely_unsupported"
     assert chart.release_line_activity.chip == "82.2 line: no release in 14 months"
     assert chart.release_line_activity.note.endswith(
         "Charts have no support dates: if the project supports only its newest line, "
         "set that in the catalog."
     )
-    assert prom.release_line_activity.note.endswith("Add support dates to confirm.")
-    assert prom.release_line_activity.tier == "likely_unsupported"
-    assert prom.update_basis == "chart"  # D-34 unchanged
-    assert chart.lifecycle_status == prom.lifecycle_status == "unknown"
+    assert chart.lifecycle_status == "unknown"
 
 
-def test_where_to_focus_cites_the_chart_and_the_component():
+def test_where_to_focus_cites_the_chart():
     items = focus.service_focus(_service().services, [])
-    sug = next(x for x in items[0].suggestions if x.rule == FocusRule.LIKELY_UNSUPPORTED)
+    sug = next(
+        x for x in items[0].suggestions if x.rule == FocusRule.LIKELY_UNSUPPORTED
+    )
     assert sug.facts[1].value == (
-        "kube-prometheus-stack chart 82.2.0: no 82.2 release in 14 months, newest line 96.11; "
-        "Prometheus 3.1.0 (from chart kube-prometheus-stack 82.2.0): no 3.1 release in "
-        "16 months, newest line 3.18"
+        "kube-prometheus-stack chart 82.2.0: no 82.2 release in 14 months, newest line 96.11"
     )

@@ -103,10 +103,10 @@ function Versions() {
         an expanded row, the copy button copies the target version as shown.
       </p>
       <p>
-        Software a Helm chart installs follows its chart: the arrow is the version the newest stable chart on Artifact Hub
-        brings, and the parentheses the newest upstream release. Software of a custom chart, or of a chart Artifact Hub
-        doesn't list, compares with its own upstream releases. A listed chart that declares no single image for the
-        software, or isn't refreshed yet, shows No chart comparison.
+        An image a Helm chart deploys follows its chart: the arrow is the build the newest chart version in the catalog
+        brings, else the tag the newest stable chart on Artifact Hub declares. A custom chart&apos;s update is the
+        newest version in the catalog. A listed chart that declares no single tag for the image, or isn&apos;t refreshed
+        yet, shows No chart comparison.
       </p>
       <Terms
         items={[
@@ -252,7 +252,7 @@ function BaseImages() {
       <p>
         Read a compose file in the Containers section lists each service of a docker-compose.yml as a container to
         tick, its name the service's key and its image matched to the catalog's builds. Variables take their defaults,
-        such as postgres:$&#123;PG_TAG:-14.3-bullseye&#125;; one with no default leaves the service unread, since no .env
+        such as <Mono>{'postgres:${PG_TAG:-14.3-bullseye}'}</Mono>; one with no default leaves the service unread, since no .env
         file is read. A service with build and no image is built here: pick its custom build. An image not in the
         catalog, or a tag that is not a build yet, has a link to add it first. Nothing is pulled or run, and the text
         is not kept.
@@ -270,14 +270,15 @@ function BaseImages() {
         added software has no support date.
       </p>
       <p>
-        A Helm chart deploys builds too: a chart's component can be a build of a catalog image, such as
-        prometheus:v3.17.0 under kube-prometheus-stack. Its contents come with it, and it sits in the chart on the
-        service page. Its tag compares with the tag the chart's newest version declares, so the upgrade is the chart's:
-        "chart 96.10.0 brings prometheus:v3.18.0", counted once. A tag your values pin, or one entered by hand, still
-        compares with the chart. A custom image under a chart follows your team's builds, and an image under a custom
-        chart its registry's tags. Discover components proposes each image a catalog image names as one of its builds;
-        an image whose tag isn't a build yet is listed apart, to add on the image's Builds first. When the chart's
-        version changes, a build discovered from it goes stale and one entered by hand asks for a check.
+        A Helm chart deploys builds too. Each version of a chart in the catalog names the image builds it deploys, such
+        as prometheus:v3.17.0 in kube-prometheus-stack 58.6.1, recorded once for every service running it. A service
+        picks the chart&apos;s version and may pick another build of an image when its values override the tag. Each
+        build&apos;s contents come with it, and it sits in the chart on the service page. Its tag compares with the
+        newest catalog version first: &quot;RRDP 1.0.4 brings nginx:1.30.9.&quot;, counted once. A custom image under a
+        chart follows your team&apos;s builds. Discover components proposes each image a catalog image names as one of
+        its builds: a chart default is saved to the chart&apos;s version in the Catalog, another tag is the
+        service&apos;s own build. An image whose tag isn&apos;t a build yet, or software that is not an image, is listed
+        apart, to add in the Catalog first. When the chart&apos;s version changes, a build you picked asks for a check.
       </p>
       <p>
         Image platforms, images as their own kind in reports, and software sets that copied an image&apos;s contents

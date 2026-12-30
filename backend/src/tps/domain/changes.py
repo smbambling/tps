@@ -12,7 +12,7 @@ from typing import Any, Literal, assert_never, cast
 
 from tps.domain import (
     builds,
-    chart_builds,
+    chart_versions,
     environments,
     helm,
     image_contents,
@@ -31,7 +31,7 @@ from tps.schemas.changesets import (
     SharedProfileChoice,
     TargetType,
 )
-from tps.schemas.common import ImageSource, PackageType, VersionProvenance
+from tps.schemas.common import ImageSource, PackageType
 from tps.schemas.images import ContentInside
 from tps.schemas.inventory import (
     UNASSIGNED_TEAM_ID,
@@ -115,6 +115,16 @@ class ChangeContext:
     )
     # D-74: every Helm release other services run, on their instances' hosting platforms
     helm_releases: Sequence[helm.Release] = ()
+    # D-76: every Helm chart product's versions and source, as stored
+    chart_catalog: chart_versions.ChartCatalog = field(default_factory=chart_versions.ChartCatalog)
+    # D-76: (chart product, version) → the services that run it (other than the target)
+    chart_version_users: Mapping[tuple[str, str], Sequence[str]] = field(
+        default_factory=dict[tuple[str, str], Sequence[str]]
+    )
+    # D-76: each catalog build → the chart versions deploying it (`RRDP 1.0.3`)
+    chart_build_users: Mapping[builds.Key, Sequence[str]] = field(
+        default_factory=dict[builds.Key, Sequence[str]]
+    )
 
 
 @dataclass(frozen=True)
@@ -139,6 +149,15 @@ def _item_key(items: list[Any]) -> str | None:
     return None
 
 
+def _path_key(path: str) -> str | None:
+    """D-76: a chart product's versions read `chart_versions[1.0.3].images[nginx]`."""
+    if path.endswith("chart_versions"):
+        return "version"
+    if path.endswith("].images") and "chart_versions[" in path:
+        return "name"
+    return None
+
+
 def diff(old: Any, new: Any, path: str = "") -> list[FieldDiff]:
     """Recursive field diff of plain JSON values (dicts from `model_dump(mode="json")`)."""
     out: list[FieldDiff] = []
@@ -159,7 +178,7 @@ def diff(old: Any, new: Any, path: str = "") -> list[FieldDiff]:
     if isinstance(old, list) and isinstance(new, list):
         old = cast(list[dict[str, Any]], old)
         new = cast(list[dict[str, Any]], new)
-        key = _item_key([*old, *new])
+        key = _path_key(path) or _item_key([*old, *new])
         if key is not None:
             old_by = {i[key]: i for i in old}
             new_by = {i[key]: i for i in new}
@@ -468,28 +487,6 @@ def _reference_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
     return out
 
 
-def _stale_impacts(newly: Mapping[str, list[str]], draft: ServiceDraft) -> list[ImpactWarning]:
-    charts = helm.service_charts(draft)
-    out: list[ImpactWarning] = []
-    for chart_id, installation_ids in sorted(newly.items()):
-        chart = charts.get(chart_id)
-        what = f"{chart.release_name} {chart.chart_version}" if chart else chart_id
-        n = len(installation_ids)
-        derived = "1 derived component is" if n == 1 else f"{n} derived components are"
-        out.append(
-            ImpactWarning(
-                code="chart_context_stale",
-                severity="warning",
-                message=(
-                    f"Chart {what} changed: {derived} stale until rediscovered. "
-                    "Manual overrides are kept."
-                ),
-                affected_ids=list(installation_ids),
-            )
-        )
-    return out
-
-
 def _software_refs(draft: Draft) -> list[tuple[str, str, str]]:
     """(owner key, item ID, product ID) of every software installation and runtime
     dependency, so a stored entry can be told from a new one."""
@@ -608,93 +605,6 @@ def _chart_as_software_impacts(
     return out
 
 
-def _chart_component_impacts(
-    draft: ServiceDraft, current: ServiceDraft | None
-) -> list[ImpactWarning]:
-    """D-44 point 4: a chart owns each catalog product once. A new second entry blocks;
-    one already stored warns."""
-    stored: set[tuple[str | None, str]] = (
-        {
-            (i.owner_chart_installation_id, i.installation_id)
-            for p in current.component_profiles
-            for i in p.installations
-        }
-        if current is not None
-        else set()
-    )
-    out: list[ImpactWarning] = []
-    for p in draft.component_profiles:
-        by_key: dict[tuple[str, str], list[SoftwareInstallation]] = {}
-        for i in p.installations:
-            if i.owner_chart_installation_id is not None:
-                by_key.setdefault((i.owner_chart_installation_id, i.product_id), []).append(i)
-        for (chart_id, product_id), items in sorted(by_key.items()):
-            if len(items) < 2:
-                continue
-            ids = [i.installation_id for i in items]
-            is_new = any((chart_id, i) not in stored for i in ids)
-            out.append(
-                ImpactWarning(
-                    code="chart_component_twice",
-                    severity="blocking" if is_new else "warning",
-                    message=f"Chart {chart_id} already has {product_id} as a component.",
-                    affected_ids=ids,
-                )
-            )
-    return out
-
-
-def chart_manual_components(current: ServiceDraft, proposed: ServiceDraft) -> dict[str, list[str]]:
-    """D-44 point 3: chart ID → its components entered by hand, for each chart whose
-    version the proposal changes. Nothing is changed; the save preview asks for a check."""
-    old = helm.service_charts(current)
-    out: dict[str, list[str]] = {}
-    for p in proposed.component_profiles:
-        for c in p.chart_installations:
-            before = old.get(c.chart_installation_id)
-            if before is None or before.chart_version == c.chart_version:
-                continue
-            manual = [
-                i.installation_id
-                for i in p.installations
-                if i.owner_chart_installation_id == c.chart_installation_id
-                and i.provenance == VersionProvenance.MANUAL
-            ]
-            if manual:
-                out[c.chart_installation_id] = manual
-    return out
-
-
-def _manual_component_impacts(
-    current: ServiceDraft, proposed: ServiceDraft, ctx: ChangeContext
-) -> list[ImpactWarning]:
-    old = helm.service_charts(current)
-    new = helm.service_charts(proposed)
-    by_id = {i.installation_id: i for p in proposed.component_profiles for i in p.installations}
-    out: list[ImpactWarning] = []
-    for chart_id, ids in chart_manual_components(current, proposed).items():
-        chart = new[chart_id]
-        name = ctx.product_names.get(chart.product_id, chart.product_id)
-        before = old[chart_id].chart_version
-        for iid in ids:
-            inst = by_id[iid]
-            what = ctx.product_names.get(inst.product_id, inst.product_id)
-            # M56 (D-73): a build entered by hand under the chart: check which build it runs.
-            field_name = (
-                "build" if chart_builds.is_build_row(inst, ctx.image_products) else "version"
-            )
-            out.append(
-                ImpactWarning(
-                    code="chart_manual_components",
-                    severity="warning",
-                    message=f"{name} {chart.chart_version}: check the {field_name} of {what} "
-                    f"(entered for {before}).",
-                    affected_ids=[iid],
-                )
-            )
-    return out
-
-
 def _image_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
     """D-73: container images are catalog builds, run only by services. A platform never
     holds an image; a software set names the build it runs, never a typed image row."""
@@ -714,6 +624,12 @@ def _image_impacts(draft: Draft, ctx: ChangeContext) -> list[ImpactWarning]:
             _problem(p, "blocking" if p.blocking else "warning")
             for p in service_builds.problems(
                 draft, ctx.builds_catalog, _image_names(ctx), ctx.product_names
+            )
+        ]
+        out += [
+            _problem(p, "blocking")
+            for p in chart_versions.service_problems(
+                draft, ctx.chart_catalog, ctx.builds_catalog, _image_names(ctx), ctx.product_names
             )
         ]
         return _merge_by_code(out)
@@ -886,7 +802,9 @@ def _image_names(ctx: ChangeContext, extra: SoftwareProductDraft | None = None) 
     return out
 
 
-def _problem(p: builds.Problem | service_builds.Problem, severity: Severity) -> ImpactWarning:
+def _problem(
+    p: builds.Problem | service_builds.Problem | chart_versions.Problem, severity: Severity
+) -> ImpactWarning:
     return ImpactWarning(
         code=p.code, severity=severity, message=p.message, affected_ids=list(p.affected)
     )
@@ -960,15 +878,24 @@ def _run_by_services(
         if k[1] not in kept and users:
             gone.append(f"{builds.shown(k, names)} is run by {', '.join(users)}")
             who += [u for u in users if u not in who]
-    if not gone:
-        return []
-    return [
-        _blocking(
-            "build_run_by_service",
-            f"{'; '.join(gone)}. Move those services to another build first.",
-            who,
+    out: list[ImpactWarning] = []
+    if gone:
+        out.append(
+            _blocking(
+                "build_run_by_service",
+                f"{'; '.join(gone)}. Move those services to another build first.",
+                who,
+            )
         )
-    ]
+    # D-76: a build a catalog chart version deploys stays until that version changes.
+    named = chart_versions.build_named_by(
+        [(current.product_id, b.tag.strip()) for b in current.builds if b.tag.strip() not in kept],
+        ctx.chart_build_users,
+        names,
+    )
+    if named is not None:
+        out.append(_problem(named, "blocking"))
+    return out
 
 
 def _tag_contents_impacts(
@@ -1160,10 +1087,6 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
                     affected_ids=[proposed.product_id],
                 )
             )
-    if isinstance(proposed, ServiceDraft):
-        proposed, newly_stale = helm.apply_staleness(proposed, ctx.chart_sources)
-        impacts.extend(_stale_impacts(newly_stale, proposed))
-
     effective: Draft = proposed
     if isinstance(proposed, ServiceDraft) and isinstance(current, ServiceDraft):
         impacts.extend(
@@ -1188,15 +1111,12 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         )
     impacts.extend(_chart_as_software_impacts(effective, current, ctx))
     impacts.extend(_id_names_other_product_impacts(effective, ctx))
-    if isinstance(effective, ServiceDraft):
+    if isinstance(current, ServiceDraft) and isinstance(proposed, ServiceDraft):
+        # The proposal, not the effective draft: a fork renames its charts.
         impacts.extend(
-            _chart_component_impacts(
-                effective, current if isinstance(current, ServiceDraft) else None
-            )
+            _problem(p, "warning")
+            for p in chart_versions.override_checks(current, proposed, ctx.product_names)
         )
-        if isinstance(current, ServiceDraft) and isinstance(proposed, ServiceDraft):
-            # The proposal, not the effective draft: a fork renames its charts.
-            impacts.extend(_manual_component_impacts(current, proposed, ctx))
     impacts.extend(_image_impacts(effective, ctx))
     if isinstance(effective, ServiceDraft):
         impacts.extend(
@@ -1210,9 +1130,18 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
     if isinstance(current, SoftwareProductDraft) and isinstance(effective, SoftwareProductDraft):
         impacts.extend(_catalog_impacts(current, effective, ctx))
     if isinstance(effective, SoftwareProductDraft):
+        before = current if isinstance(current, SoftwareProductDraft) else None
+        impacts.extend(_build_impacts(before, effective, ctx))
+        # D-76: a chart product's versions and the images they deploy.
         impacts.extend(
-            _build_impacts(
-                current if isinstance(current, SoftwareProductDraft) else None, effective, ctx
+            _problem(p, "blocking" if p.blocking else "warning")
+            for p in chart_versions.product_problems(
+                before,
+                effective,
+                ctx.builds_catalog,
+                _image_names(ctx),
+                ctx.product_names,
+                ctx.chart_version_users,
             )
         )
 

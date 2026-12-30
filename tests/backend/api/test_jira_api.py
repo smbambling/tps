@@ -27,7 +27,9 @@ def test_preview_import_and_completed_work(client, seeded, service_payload, db):
     assert (preview["new_count"], preview["ticket_count"]) == (3, 3)
     assert [u["key"] for u in preview["unattributed"]] == ["OPS-3"]
     assert [d["value"] for d in preview["unknown_drivers"]] == ["Snacks"]
-    assert client.get("/api/v1/jira/status").json()["ticket_count"] == 0  # nothing written
+    assert (
+        client.get("/api/v1/jira/status").json()["ticket_count"] == 0
+    )  # nothing written
 
     done = client.post("/api/v1/jira/imports", json=upload)
     assert done.status_code == 200
@@ -39,7 +41,10 @@ def test_preview_import_and_completed_work(client, seeded, service_payload, db):
     assert status["last_import"]["report"]["files"][0]["filename"] == "q1.csv"
     assert len(client.get("/api/v1/jira/imports").json()) == 2
 
-    rows = {r["record_id"]: r for r in client.get("/api/v1/report/completed-work").json()["rows"]}
+    rows = {
+        r["record_id"]: r
+        for r in client.get("/api/v1/report/completed-work").json()["rows"]
+    }
     irrd = rows["irrd"]
     assert irrd["ticket_count"] == 2 and irrd["shared_ticket_count"] == 1
     sea = {i["record_id"]: i for i in irrd["instances"]}["irrd-sea-instance"]
@@ -58,8 +63,13 @@ def test_file_errors_block_import(client):
         ("x.csv", True),
     ]
     resp = client.post("/api/v1/jira/imports", json=batch)
-    assert resp.status_code == 422 and resp.json()["detail"]["report"]["files"][1]["file_errors"]
-    assert client.get("/api/v1/jira/status").json()["ticket_count"] == 0  # one import, or none
+    assert (
+        resp.status_code == 422
+        and resp.json()["detail"]["report"]["files"][1]["file_errors"]
+    )
+    assert (
+        client.get("/api/v1/jira/status").json()["ticket_count"] == 0
+    )  # one import, or none
 
 
 def test_drivers_edit_flow_and_conflict(client):
@@ -67,7 +77,9 @@ def test_drivers_edit_flow_and_conflict(client):
     assert current["revision"] == 0 and "Lifecycle/EOL" in current["values"]
     change = {"base_revision": 0, "values": [*current["values"], "Snacks"]}
     preview = client.post("/api/v1/jira/drivers/preview", json=change).json()
-    assert preview["diffs"] and not any(i["severity"] == "blocking" for i in preview["impacts"])
+    assert preview["diffs"] and not any(
+        i["severity"] == "blocking" for i in preview["impacts"]
+    )
     saved = client.post("/api/v1/jira/drivers/save", json=change).json()
     assert saved["revision"] == 1
     assert client.get("/api/v1/jira/drivers").json()["values"][-1] == "Snacks"
@@ -81,7 +93,9 @@ def test_projects_edit_flow_conflict_and_guide(client, seeded, service_payload):
     seeded("service", "irrd", {**service_payload, "jira_component": "irrd"}, base=1)
     current = client.get("/api/v1/jira/projects").json()
     assert current["revision"] == 0 and current["projects"] == []
-    assert client.get("/api/v1/jira/guide").json()["export_queries"] == []  # no project yet
+    assert (
+        client.get("/api/v1/jira/guide").json()["export_queries"] == []
+    )  # no project yet
 
     change = {
         "base_revision": 0,
@@ -102,7 +116,12 @@ def test_projects_edit_flow_conflict_and_guide(client, seeded, service_payload):
 
     guide = client.get("/api/v1/jira/guide").json()
     setup = {q["query_id"]: q["jql"] for q in guide["setup_queries"]}
-    assert setup["setup_components"] == 'project in ("OPS", "OPSI") AND component in ("irrd")'
+    assert (
+        setup["setup_components"]
+        == 'project in ("OPS", "OPSI") AND component in ("irrd")'
+    )
     assert "cf[10101] in" in setup["setup_work_types"]
     assert len(guide["export_queries"]) == 4
-    assert {c["record_id"]: c["jira_component"] for c in guide["components"]}["irrd"] == "irrd"
+    assert {c["record_id"]: c["jira_component"] for c in guide["components"]}[
+        "irrd"
+    ] == "irrd"

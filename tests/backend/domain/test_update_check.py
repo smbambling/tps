@@ -43,15 +43,26 @@ def _eval(product_id, version, evidence, **kw):
 
 def test_maintained_line_updates_in_line_with_the_newer_line_in_parentheses():
     i = _eval("irrd", "4.2.7", EvidenceIndex(releases={"irrd": LTS}))
-    assert (i.currency_band, i.update_to, i.newer_line_release) == ("amber", "4.2.9", "4.5.6")
+    assert (i.currency_band, i.update_to, i.newer_line_release) == (
+        "amber",
+        "4.2.9",
+        "4.5.6",
+    )
     assert (i.latest_in_line, i.newest_stable) == ("4.2.9", "4.5.6")  # both kept
     assert (i.line_maintained, i.update_step) == (True, LineDecisionStep.LINE_HISTORY)
-    assert i.update_reason and "4.2 got 2 releases after 4.3 first shipped" in i.update_reason
+    assert (
+        i.update_reason
+        and "4.2 got 2 releases after 4.3 first shipped" in i.update_reason
+    )
 
 
 def test_not_maintained_line_updates_to_the_newest_release_without_parentheses():
     i = _eval("app", "3.17.0", EvidenceIndex(releases={"app": NEWEST_ONLY}))
-    assert (i.currency_band, i.update_to, i.newer_line_release) == ("amber", "3.18.0", None)
+    assert (i.currency_band, i.update_to, i.newer_line_release) == (
+        "amber",
+        "3.18.0",
+        None,
+    )
     assert i.latest_in_line == "3.17.2" and i.line_maintained is False
 
 
@@ -59,10 +70,16 @@ def test_supported_lifecycle_line_newest_in_line_is_green_with_parentheses():
     # RHEL 8.10 on a supported 8 line: `8.10 (10.3)`, no arrow, no update.
     ev = EvidenceIndex(
         lifecycle={"rhel": [lifecycle("rhel", "8", D(2029, 5, 31))]},
-        releases={"rhel": [release("rhel", "8.10", D(2024, 5, 1)), release("rhel", "10.3")]},
+        releases={
+            "rhel": [release("rhel", "8.10", D(2024, 5, 1)), release("rhel", "10.3")]
+        },
     )
     i = _eval("rhel", "8.10", ev)
-    assert (i.currency_band, i.update_to, i.newer_line_release) == ("green", None, "10.3")
+    assert (i.currency_band, i.update_to, i.newer_line_release) == (
+        "green",
+        None,
+        "10.3",
+    )
     assert i.update_step == LineDecisionStep.LIFECYCLE
     assert i.update_reason == "Lifecycle: 8 is supported, so only 8.x updates count"
 
@@ -90,14 +107,20 @@ def test_decision_never_changes_support_lifecycle_or_line_activity():
         "gray",
         None,
     )
-    assert i.release_line_activity is not None and i.release_line_activity.line == "3.16"
+    assert (
+        i.release_line_activity is not None and i.release_line_activity.line == "3.16"
+    )
     assert i.release_line_activity.tier == "likely_unsupported"  # D-36 unchanged
 
 
 def test_gray_currency_shows_no_decision():
     i = _eval("app", "garbage", EvidenceIndex(releases={"app": NEWEST_ONLY}))
     assert i.currency_band == "gray"
-    assert (i.line_maintained, i.update_reason, i.newer_line_release) == (None, None, None)
+    assert (i.line_maintained, i.update_reason, i.newer_line_release) == (
+        None,
+        None,
+        None,
+    )
 
 
 # --- D-40: an ended or unmaintained line updates to the oldest supported/maintained line ---
@@ -118,33 +141,53 @@ OKD_RELEASES = [
 
 def test_ended_line_updates_to_the_oldest_supported_line_with_newest_in_parentheses():
     # `4.13.20 → 4.20.55 (5.0.3)`: 4.14 has ended too (extended support not purchased).
-    ev = EvidenceIndex(lifecycle={"openshift": OKD_LC}, releases={"openshift": OKD_RELEASES})
+    ev = EvidenceIndex(
+        lifecycle={"openshift": OKD_LC}, releases={"openshift": OKD_RELEASES}
+    )
     i = _eval("openshift", "4.13.20", ev)
-    assert (i.currency_band, i.update_to, i.newer_line_release) == ("amber", "4.20.55", "5.0.3")
+    assert (i.currency_band, i.update_to, i.newer_line_release) == (
+        "amber",
+        "4.20.55",
+        "5.0.3",
+    )
     assert (i.latest_in_line, i.line_maintained) == ("4.13.74", False)
     assert i.update_reason == (
         "Lifecycle: 4.13 support has ended; 4.20 is the oldest supported line, "
         "so 4.20.55 is the update"
     )
-    assert (i.lifecycle_status, i.support_end_date) == ("eol", D(2024, 11, 17))  # unchanged
+    assert (i.lifecycle_status, i.support_end_date) == (
+        "eol",
+        D(2024, 11, 17),
+    )  # unchanged
 
 
 def test_purchased_extended_support_keeps_that_line_supported():
     lc = [*OKD_LC]
-    lc[1] = lifecycle("openshift", "4.14", D(2025, 5, 1), extended_end_date=D(2026, 10, 31))
-    ev = EvidenceIndex(lifecycle={"openshift": lc}, releases={"openshift": OKD_RELEASES})
+    lc[1] = lifecycle(
+        "openshift", "4.14", D(2025, 5, 1), extended_end_date=D(2026, 10, 31)
+    )
+    ev = EvidenceIndex(
+        lifecycle={"openshift": lc}, releases={"openshift": OKD_RELEASES}
+    )
     bought = _eval(
-        "openshift", "4.13.20", ev, config=ProductConfig(extended_support_purchased=True)
+        "openshift",
+        "4.13.20",
+        ev,
+        config=ProductConfig(extended_support_purchased=True),
     )
     assert bought.update_to == "4.14.60"  # 4.14 is in purchased extended support
     assert _eval("openshift", "4.13.20", ev).update_to == "4.20.55"
 
 
 def test_no_supported_newer_line_falls_back_to_the_newest_release():
-    ev = EvidenceIndex(lifecycle={"openshift": OKD_LC[:2]}, releases={"openshift": OKD_RELEASES})
+    ev = EvidenceIndex(
+        lifecycle={"openshift": OKD_LC[:2]}, releases={"openshift": OKD_RELEASES}
+    )
     i = _eval("openshift", "4.13.20", ev)
     assert (i.update_to, i.newer_line_release) == ("5.0.3", None)
-    assert i.update_reason == "Lifecycle: 4.13 support has ended, so 5.0.3 is the update"
+    assert (
+        i.update_reason == "Lifecycle: 4.13 support has ended, so 5.0.3 is the update"
+    )
 
 
 def test_unmaintained_line_updates_to_the_oldest_maintained_newer_line():
@@ -159,7 +202,11 @@ def test_unmaintained_line_updates_to_the_oldest_maintained_newer_line():
         release("x", "1.4.1", D(2023, 7, 1)),
     ]
     i = _eval("x", "1.1.0", EvidenceIndex(releases={"x": r}))
-    assert (i.update_to, i.newer_line_release, i.line_maintained) == ("1.3.2", "1.4.1", False)
+    assert (i.update_to, i.newer_line_release, i.line_maintained) == (
+        "1.3.2",
+        "1.4.1",
+        False,
+    )
     assert i.update_reason == (
         "Only 1 of 3 older lines got a patch after its successor; "
         "1.3 is the oldest maintained line, so 1.3.2 is the update"

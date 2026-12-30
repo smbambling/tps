@@ -2,11 +2,20 @@
 
 from tps.domain.compose import read
 from tps.schemas.common import ImageSource, PackageType
-from tps.schemas.inventory import BuildRef, ImageBuild, SetContainer, SoftwareProductDraft
+from tps.schemas.inventory import (
+    BuildRef,
+    ImageBuild,
+    SetContainer,
+    SoftwareProductDraft,
+)
 
 
 def image(
-    pid: str, repo: str | None, *tags: str, source: ImageSource = ImageSource.EXTERNAL, name=None
+    pid: str,
+    repo: str | None,
+    *tags: str,
+    source: ImageSource = ImageSource.EXTERNAL,
+    name=None,
 ) -> SoftwareProductDraft:
     return SoftwareProductDraft(
         product_id=pid,
@@ -48,18 +57,26 @@ def by_name(text: str, draft: list[SetContainer] | None = None):
 
 def test_irrd_compose_matches_catalog_and_draft() -> None:
     draft = [
-        SetContainer(name="irrd", image=BuildRef(product_id="arin-irrd4", tag="2026.11.3")),
         SetContainer(
-            name="postgres", image=BuildRef(product_id="postgresql-image", tag="14.3-bullseye")
+            name="irrd", image=BuildRef(product_id="arin-irrd4", tag="2026.11.3")
         ),
         SetContainer(
-            name="redis", image=BuildRef(product_id="postgresql-image", tag="16.4-bookworm")
+            name="postgres",
+            image=BuildRef(product_id="postgresql-image", tag="14.3-bullseye"),
+        ),
+        SetContainer(
+            name="redis",
+            image=BuildRef(product_id="postgresql-image", tag="16.4-bookworm"),
         ),
     ]
     rows, notes = by_name(IRRD, draft)
     assert list(rows) == ["irrd", "postgres", "nginx"]
     irrd, pg, nginx = rows["irrd"], rows["postgres"], rows["nginx"]
-    assert (irrd.product_id, irrd.tag, irrd.state) == ("arin-irrd4", "2026.12.1", "differs")
+    assert (irrd.product_id, irrd.tag, irrd.state) == (
+        "arin-irrd4",
+        "2026.12.1",
+        "differs",
+    )
     assert irrd.existing == BuildRef(product_id="arin-irrd4", tag="2026.11.3")
     assert (pg.written, pg.image, pg.tag, pg.state) == (
         "postgres:${PG_TAG:-14.3-bullseye}",
@@ -85,7 +102,9 @@ def test_variable_without_default_leaves_the_service_unread() -> None:
 
 
 def test_nested_defaults_and_escapes() -> None:
-    rows, _ = by_name("services:\n  db:\n    image: ${R-postgres}:${A:-${B:-16.4-bookworm}}\n")
+    rows, _ = by_name(
+        "services:\n  db:\n    image: ${R-postgres}:${A:-${B:-16.4-bookworm}}\n"
+    )
     assert (rows["db"].image, rows["db"].state) == ("postgres:16.4-bookworm", "new")
     rows, _ = by_name("services:\n  db:\n    image: postgres:16.4-bookworm${X:+-dev}\n")
     assert rows["db"].tag == "16.4-bookworm"
@@ -104,9 +123,16 @@ def test_untagged_image_reads_latest_with_a_note() -> None:
 
 
 def test_not_in_catalog_and_tag_not_a_build() -> None:
-    rows, _ = by_name("services:\n  cache:\n    image: redis:7\n  db:\n    image: postgres:17.2\n")
-    assert rows["cache"].state == "not_in_catalog" and rows["cache"].pull_name == "redis"
-    assert (rows["db"].state, rows["db"].product_id) == ("tag_not_build", "postgresql-image")
+    rows, _ = by_name(
+        "services:\n  cache:\n    image: redis:7\n  db:\n    image: postgres:17.2\n"
+    )
+    assert (
+        rows["cache"].state == "not_in_catalog" and rows["cache"].pull_name == "redis"
+    )
+    assert (rows["db"].state, rows["db"].product_id) == (
+        "tag_not_build",
+        "postgresql-image",
+    )
 
 
 def test_profiles_extends_and_include_are_noted_not_followed() -> None:
@@ -123,7 +149,9 @@ services:
     extends: {file: common.yml, service: web}
 """
     rows, notes = by_name(text)
-    assert rows["debug"].state == "new" and "profile debug" in (rows["debug"].note or "")
+    assert rows["debug"].state == "new" and "profile debug" in (
+        rows["debug"].note or ""
+    )
     assert rows["child"].state == "unread" and "extends" in (rows["child"].note or "")
     assert any("includes" in n for n in notes)
 
@@ -144,7 +172,9 @@ def test_invalid_yaml_and_no_services() -> None:
     result = read("services:\n  db: [\n", CATALOG)
     assert result.services == [] and "not valid YAML" in result.notes[0]
     assert read("version: '3'\n", CATALOG).notes == ["No services found."]
-    assert "not valid YAML" in read("x: !!python/object:os.system ls\n", CATALOG).notes[0]
+    assert (
+        "not valid YAML" in read("x: !!python/object:os.system ls\n", CATALOG).notes[0]
+    )
 
 
 def test_bad_container_name_is_noted() -> None:

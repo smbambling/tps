@@ -3,7 +3,16 @@
 from datetime import date
 
 import pytest
-from report_fixtures import TODAY, inst, lifecycle, platform, product, release, service, snap
+from report_fixtures import (
+    TODAY,
+    inst,
+    lifecycle,
+    platform,
+    product,
+    release,
+    service,
+    snap,
+)
 
 from tps.domain import currency, focus, report
 from tps.domain.evaluate import EvidenceIndex, evaluate_installation
@@ -57,11 +66,18 @@ def test_likely_unsupported_wording():
 def test_note_drops_a_leading_v():
     rels = [r.model_copy(update={"version": f"v{r.version}"}) for r in IRRD]
     a = activity("v4.2.7", rels)
-    assert a.last_release == "v4.2.9" and "release 4.2.9 on" in a.note and "(4.5.6," in a.note
+    assert (
+        a.last_release == "v4.2.9"
+        and "release 4.2.9 on" in a.note
+        and "(4.5.6," in a.note
+    )
 
 
 def test_no_tier_without_a_newer_stable_line():
-    old = [release("x", "1.0.0", date(2020, 1, 1)), release("x", "1.1.0-rc1", date(2026, 1, 1))]
+    old = [
+        release("x", "1.0.0", date(2020, 1, 1)),
+        release("x", "1.1.0-rc1", date(2026, 1, 1)),
+    ]
     a = activity("1.0.0", old)
     assert a.tier is None and a.newest_line is None and a.chip is None
 
@@ -74,14 +90,20 @@ def test_undated_releases_do_not_count():
 
 
 def test_feed_history_and_bad_versions_give_nothing():
-    feed = [r.model_copy(update={"provider_name": currency.FEED_PROVIDER_NAME}) for r in IRRD]
+    feed = [
+        r.model_copy(update={"provider_name": currency.FEED_PROVIDER_NAME})
+        for r in IRRD
+    ]
     assert activity("4.2.7", feed) is None
     assert activity("garbage", IRRD) is None
     assert activity(None, IRRD) is None
 
 
 def test_lifecycle_line_sets_the_line():
-    rels = [release("k", "15.2", date(2024, 1, 1)), release("k", "16.1", date(2026, 5, 1))]
+    rels = [
+        release("k", "15.2", date(2024, 1, 1)),
+        release("k", "16.1", date(2026, 5, 1)),
+    ]
     assert activity("15.2.1", rels, line="15").line == "15"
 
 
@@ -162,35 +184,58 @@ def test_where_to_focus_rule(crit, rule):
     """D-58: Support unknown, release line likely unsupported is High+ only; below High the
     line is Other upgrade work."""
     s = snap(
-        [platform("a", [inst("i", "irrd", "4.2.7")], assessment={"business_criticality": crit})],
+        [
+            platform(
+                "a",
+                [inst("i", "irrd", "4.2.7")],
+                assessment={"business_criticality": crit},
+            )
+        ],
         products=PRODUCTS,
         evidence=EvidenceIndex(releases={"irrd": IRRD}),
     )
     items = focus.platform_focus(s.platforms, [])
     [sug] = items[0].suggestions
     assert sug.rule == rule
-    assert sug.facts[1].value == "IRRd 4.2.7: no 4.2 release in 14 months, newest line 4.5"
+    assert (
+        sug.facts[1].value == "IRRd 4.2.7: no 4.2 release in 14 months, newest line 4.5"
+    )
 
 
 def test_quiet_line_has_no_rule_and_services_count_shared_profiles_once():
     quiet = [release("irrd", "4.2.9", date(2025, 10, 1)), *IRRD[2:]]
     s = snap(
         services=[
-            service("svc", {"p": [inst("i", "irrd", "4.2.7")]}, [("a", "x", "p"), ("b", "y", "p")])
+            service(
+                "svc",
+                {"p": [inst("i", "irrd", "4.2.7")]},
+                [("a", "x", "p"), ("b", "y", "p")],
+            )
         ],
         products=PRODUCTS,
         evidence=EvidenceIndex(releases={"irrd": quiet}),
     )
-    assert s.services[0].instances[0].installations[0].release_line_activity.tier == "quiet"
+    assert (
+        s.services[0].instances[0].installations[0].release_line_activity.tier
+        == "quiet"
+    )
     assert focus.service_focus(s.services, []) == []
     s = snap(
         services=[
-            service("svc", {"p": [inst("i", "irrd", "4.2.7")]}, [("a", "x", "p"), ("b", "y", "p")])
+            service(
+                "svc",
+                {"p": [inst("i", "irrd", "4.2.7")]},
+                [("a", "x", "p"), ("b", "y", "p")],
+            )
         ],
         products=PRODUCTS,
         evidence=EvidenceIndex(releases={"irrd": IRRD}),
     )
     assert (
-        len(focus.likely_unsupported(i for x in s.services[0].instances for i in x.installations))
+        len(
+            focus.likely_unsupported(
+                i for x in s.services[0].instances for i in x.installations
+            )
+        )
         == 1
     )

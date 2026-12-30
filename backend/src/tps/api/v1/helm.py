@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
 from tps.schemas.helm import (
-    AddComponentRequest,
     ChartRead,
     ChartTarget,
     HelmAdoptRequest,
@@ -38,9 +37,3 @@ def kept_read(req: ChartTarget, session: SessionDep) -> ChartRead | None:
 def adopt(req: HelmAdoptRequest, session: SessionDep) -> HelmAdoptResult:
     """Read-only: returns an unsaved draft; saving goes through preview → save."""
     return helm.adopt(session, req)
-
-
-@router.post("/add-component", response_model=HelmAdoptResult)
-def add_component(req: AddComponentRequest, session: SessionDep) -> HelmAdoptResult:
-    """Read-only: an unsaved draft with one component entered by hand (D-44 point 4)."""
-    return helm.add_component(session, req)

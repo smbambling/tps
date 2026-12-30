@@ -43,7 +43,9 @@ def test_endoflife_latest_per_release(fetch):
 
 def test_kubernetes_fallback_is_labelled(fetch):
     evs = fetch(
-        lambda h: registry.fetch_lifecycle(h, "k3s", SourceRef(P.KUBERNETES_FALLBACK, None), NOW)
+        lambda h: registry.fetch_lifecycle(
+            h, "k3s", SourceRef(P.KUBERNETES_FALLBACK, None), NOW
+        )
     )
     assert evs and all(e.is_fallback for e in evs)
     assert evs[0].provider_name == "Kubernetes upstream (fallback)"
@@ -58,10 +60,14 @@ def test_rgs_tables_by_heading(fetch):
         date(2027, 7, 17),
     )
     rancher = fetch(lambda h: rgs.lifecycle(h, "rancher", "rancher", NOW))
-    assert next(e for e in rancher if e.version_line == "2.8").maintenance_from == date(2024, 9, 22)
+    assert next(e for e in rancher if e.version_line == "2.8").maintenance_from == date(
+        2024, 9, 22
+    )
     harvester = fetch(lambda h: rgs.lifecycle(h, "harvester", "harvester", NOW))
     stable = next(e for e in harvester if e.version_line == "1.3.2")
-    assert stable.maintenance_from is None and stable.support_end_date == date(2025, 6, 13)
+    assert stable.maintenance_from is None and stable.support_end_date == date(
+        2025, 6, 13
+    )
 
 
 def test_rgs_unknown_table_lists_known_ones(fetch):
@@ -85,7 +91,12 @@ def test_rgs_dates(text, out):
 def test_k3s_channels_plus_repository_dates(fetch):
     rels = fetch(lambda h: k3s_rke2.releases(h, "k3s", P.K3S_CHANNELS, NOW))
     channel = {r.version for r in rels if r.provider_name == "K3s release channels"}
-    assert channel == {"v1.28.15+k3s1", "v1.30.14+k3s2", "v1.31.14+k3s1", "v1.37.4+k3s1"}
+    assert channel == {
+        "v1.28.15+k3s1",
+        "v1.30.14+k3s2",
+        "v1.31.14+k3s1",
+        "v1.37.4+k3s1",
+    }
     repo = [r for r in rels if r.provider_name == "GitHub releases"]
     assert {r.version for r in repo} >= {"v1.31.0+k3s1"} and "v9.9.9-draft" not in {
         r.version for r in repo
@@ -112,12 +123,18 @@ def test_gitlab_marks_upcoming_as_prerelease(fetch):
 
 def test_helm_index(fetch):
     rels = fetch(
-        lambda h: helm.releases(h, "ing", "https://charts.example.test/", "ingress-nginx", NOW)
+        lambda h: helm.releases(
+            h, "ing", "https://charts.example.test/", "ingress-nginx", NOW
+        )
     )
     assert [r.version for r in rels] == ["4.11.2", "4.10.0", "4.12.0-beta.0"]
     assert rels[0].released_on == date(2024, 8, 15)
     with pytest.raises(ProviderError, match="not in"):
-        fetch(lambda h: helm.releases(h, "x", "https://charts.example.test", "missing", NOW))
+        fetch(
+            lambda h: helm.releases(
+                h, "x", "https://charts.example.test", "missing", NOW
+            )
+        )
     with pytest.raises(ProviderError, match="HTTP"):
         fetch(lambda h: helm.releases(h, "x", "oci://ghcr.io/x", "x", NOW))
 
@@ -140,27 +157,37 @@ def test_registry_helm_needs_chart_fields(fetch):
         product_id="c", display_name="C", purpose="", package_type="helm-chart"
     )
     with pytest.raises(ProviderError):
-        fetch(lambda h: registry.fetch_releases(h, product, SourceRef(P.HELM, None), NOW))
+        fetch(
+            lambda h: registry.fetch_releases(h, product, SourceRef(P.HELM, None), NOW)
+        )
 
 
 def _rate_limited(_request: httpx.Request) -> httpx.Response:
     headers = {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1798120800"}
-    return httpx.Response(403, headers=headers, json={"message": "API rate limit exceeded"})
+    return httpx.Response(
+        403, headers=headers, json={"message": "API rate limit exceeded"}
+    )
 
 
 def test_github_rate_limit_names_the_reset_and_the_token(monkeypatch):
     monkeypatch.setattr(github, "get_settings", lambda: Settings(github_token=None))
     transport = httpx.MockTransport(_rate_limited)
     with pytest.raises(ProviderError) as exc:
-        run_with(transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW))
+        run_with(
+            transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW)
+        )
     assert str(exc.value) == (
         "GitHub prometheus/prometheus: API rate limit reached until 2026-12-24 14:00 UTC; "
         "set GITHUB_TOKEN to raise the limit from 60 to 5,000 requests an hour."
     )
 
     monkeypatch.setattr(github, "get_settings", lambda: Settings(github_token="t"))
-    with pytest.raises(ProviderError, match="configured GITHUB_TOKEN has no requests left"):
-        run_with(transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW))
+    with pytest.raises(
+        ProviderError, match="configured GITHUB_TOKEN has no requests left"
+    ):
+        run_with(
+            transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW)
+        )
 
 
 def test_github_other_403_keeps_the_http_status():
@@ -168,14 +195,19 @@ def test_github_other_403_keeps_the_http_status():
         return httpx.Response(403, headers={"x-ratelimit-remaining": "42"})
 
     with pytest.raises(ProviderError, match="HTTP 403"):
-        run_with(httpx.MockTransport(forbidden), lambda h: github.releases(h, "p", "a/b", NOW))
+        run_with(
+            httpx.MockTransport(forbidden),
+            lambda h: github.releases(h, "p", "a/b", NOW),
+        )
 
 
 def _get(transport: httpx.MockTransport, urls, **kw):
     async def go():
         async with httpx.AsyncClient(transport=transport) as client:
             http = Http(client, retry_delay=0, **kw)
-            return await asyncio.gather(*(http.get(u) for u in urls), return_exceptions=True)
+            return await asyncio.gather(
+                *(http.get(u) for u in urls), return_exceptions=True
+            )
 
     return asyncio.run(go())
 
@@ -215,7 +247,9 @@ def test_http_errors_and_timeouts_are_not_retried():
             raise httpx.ReadTimeout("slow")
         return httpx.Response(503)
 
-    errs = _get(httpx.MockTransport(handler), ["https://a.test/503", "https://a.test/timeout"])
+    errs = _get(
+        httpx.MockTransport(handler), ["https://a.test/503", "https://a.test/timeout"]
+    )
     assert all(isinstance(e, ProviderError) for e in errs)
     assert sorted(calls) == ["/503", "/timeout"]
 
@@ -242,7 +276,13 @@ AH_KEY = "prometheus-community/kube-prometheus-stack"
 
 def test_artifacthub_versions_dates_prerelease_and_deprecated(fetch):
     rels = fetch(lambda h: artifacthub.releases(h, "kps", AH_KEY, NOW))
-    assert [r.version for r in rels] == ["96.10.0", "96.9.6", "96.9.5", "96.9.4", "97.0.0-rc.1"]
+    assert [r.version for r in rels] == [
+        "96.10.0",
+        "96.9.6",
+        "96.9.5",
+        "96.9.4",
+        "97.0.0-rc.1",
+    ]
     assert rels[0].released_on == date(2026, 12, 25)
     assert rels[-1].prerelease and not rels[0].prerelease
     assert rels[0].source_url == f"https://artifacthub.io/packages/helm/{AH_KEY}"
@@ -252,7 +292,10 @@ def test_artifacthub_versions_dates_prerelease_and_deprecated(fetch):
 
 
 def test_artifacthub_deprecated_chart_is_flagged():
-    body = {"deprecated": True, "available_versions": [{"version": "1.0.0", "ts": 1700000000}]}
+    body = {
+        "deprecated": True,
+        "available_versions": [{"version": "1.0.0", "ts": 1700000000}],
+    }
     transport = httpx.MockTransport(lambda _r: httpx.Response(200, json=body))
     [rel] = run_with(transport, lambda h: artifacthub.releases(h, "p", "a/b", NOW))
     assert rel.chart_deprecated and rel.released_on == date(2023, 11, 14)
@@ -268,7 +311,10 @@ def test_artifacthub_declared_images_and_lookup_by_repository(fetch):
     found = fetch(lambda h: artifacthub.find(h, oci, "kube-prometheus-stack"))
     assert found == "kube-prometheus-stack-oci/kube-prometheus-stack"
     assert (
-        fetch(lambda h: artifacthub.find(h, "https://other.test", "kube-prometheus-stack")) is None
+        fetch(
+            lambda h: artifacthub.find(h, "https://other.test", "kube-prometheus-stack")
+        )
+        is None
     )
 
 
@@ -284,14 +330,18 @@ def test_registry_reads_artifacthub_sources(fetch):
 def _limited_then_feed(request: httpx.Request) -> httpx.Response:
     if request.url.host == "api.github.com":
         return _rate_limited(request)
-    return httpx.Response(200, content=(FIXTURES / "github_prometheus_releases.atom").read_bytes())
+    return httpx.Response(
+        200, content=(FIXTURES / "github_prometheus_releases.atom").read_bytes()
+    )
 
 
 def test_github_falls_back_to_the_releases_feed_when_the_quota_runs_out(fetch):
     transport = httpx.MockTransport(_limited_then_feed)
     rels = run_with(
         transport,
-        lambda h: github.releases(h, "p", "prometheus/prometheus", NOW, feed_fallback=True),
+        lambda h: github.releases(
+            h, "p", "prometheus/prometheus", NOW, feed_fallback=True
+        ),
     )
     assert rels[0].version == "v3.17.0" and rels[0].released_on == date(2026, 12, 11)
     assert {r.provider_name for r in rels} == {github.FEED_PROVIDER_NAME}
@@ -299,7 +349,9 @@ def test_github_falls_back_to_the_releases_feed_when_the_quota_runs_out(fetch):
     assert rc.prerelease and not rels[0].prerelease
     # Channel sources (K3s/RKE2) keep the API: no fallback, the rate-limit error stands.
     with pytest.raises(ProviderError, match="rate limit"):
-        run_with(transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW))
+        run_with(
+            transport, lambda h: github.releases(h, "p", "prometheus/prometheus", NOW)
+        )
 
 
 def test_github_feed_failure_keeps_the_rate_limit_message():
@@ -327,7 +379,9 @@ def test_anitya_search_and_registry(fetch):
     assert by_id[6527].homepage == "https://github.com/prometheus/prometheus"
     assert by_id[6527].backend == "GitHub"
     product = SoftwareProductDraft(product_id="irrd", display_name="IRRd", purpose="")
-    rels = fetch(lambda h: registry.fetch_releases(h, product, SourceRef(P.ANITYA, "22896"), NOW))
+    rels = fetch(
+        lambda h: registry.fetch_releases(h, product, SourceRef(P.ANITYA, "22896"), NOW)
+    )
     assert len(rels) == 5
 
 
@@ -342,7 +396,9 @@ def test_artifacthub_search_fills_and_newest_chart_images(fetch):
         product_id="kps", display_name="KPS", purpose="", package_type="helm-chart"
     )
     found = fetch(
-        lambda h: registry.fetch_chart_images(h, kps, SourceRef(P.ARTIFACTHUB, AH_KEY), NOW)
+        lambda h: registry.fetch_chart_images(
+            h, kps, SourceRef(P.ARTIFACTHUB, AH_KEY), NOW
+        )
     )
     assert found.key == AH_KEY
     [ev] = found.items
@@ -354,7 +410,9 @@ def test_artifacthub_search_fills_and_newest_chart_images(fetch):
             "chart_name": "kube-prometheus-stack",
         }
     )
-    found = fetch(lambda h: registry.fetch_chart_images(h, unlisted, SourceRef(P.HELM, None), NOW))
+    found = fetch(
+        lambda h: registry.fetch_chart_images(h, unlisted, SourceRef(P.HELM, None), NOW)
+    )
     assert found.key is None and found.items == []
 
 
@@ -391,7 +449,9 @@ def test_artifacthub_search_fills_and_newest_chart_images(fetch):
         ),
         # A Helm repository index is not a page.
         (
-            lambda h: helm.releases(h, "ing", "https://charts.example.test/", "ingress-nginx", NOW),
+            lambda h: helm.releases(
+                h, "ing", "https://charts.example.test/", "ingress-nginx", NOW
+            ),
             "4.11.2",
             None,
         ),
@@ -405,10 +465,14 @@ def test_update_target_link_from_the_github_feed():
     transport = httpx.MockTransport(_limited_then_feed)
     rels = run_with(
         transport,
-        lambda h: github.releases(h, "p", "prometheus/prometheus", NOW, feed_fallback=True),
+        lambda h: github.releases(
+            h, "p", "prometheus/prometheus", NOW, feed_fallback=True
+        ),
     )
     assert (
         currency.release_page("v3.17.0", rels)
         == "https://github.com/prometheus/prometheus/releases/tag/v3.17.0"
     )
-    assert currency.release_page("3.17.0", rels) == currency.release_page("v3.17.0", rels)
+    assert currency.release_page("3.17.0", rels) == currency.release_page(
+        "v3.17.0", rels
+    )

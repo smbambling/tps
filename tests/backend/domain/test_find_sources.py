@@ -11,8 +11,12 @@ EOL = [
     EndoflifeProduct("rhel", "RHEL", ("redhat",)),
 ]
 ANITYA = [
-    AnityaProject(20556, "prometheus", "https://crates.io/crates/prometheus", "crates.io"),
-    AnityaProject(6527, "prometheus", "https://github.com/prometheus/prometheus", "GitHub"),
+    AnityaProject(
+        20556, "prometheus", "https://crates.io/crates/prometheus", "crates.io"
+    ),
+    AnityaProject(
+        6527, "prometheus", "https://github.com/prometheus/prometheus", "GitHub"
+    ),
     AnityaProject(1, "other", "https://github.com/x/other", "GitHub"),
 ]
 
@@ -54,7 +58,9 @@ def test_repository_from_anitya_homepage_when_none_is_known():
 
 def test_charts_rank_same_repository_first_then_index():
     packages = [
-        ArtifactHubPackage("bitnami/redis", "redis", "https://charts.bitnami.com/bitnami"),
+        ArtifactHubPackage(
+            "bitnami/redis", "redis", "https://charts.bitnami.com/bitnami"
+        ),
         ArtifactHubPackage("other/redis", "redis", "https://other.test"),
         ArtifactHubPackage("x/redis-ha", "redis-ha", "https://x.test"),
     ]
@@ -84,4 +90,6 @@ def test_anitya_for_repository_needs_a_clear_match():
         "Prometheus", P.GITHUB, "prometheus/prometheus", ANITYA
     )
     assert hit and hit.project_id == 6527
-    assert find_sources.anitya_for_repository("Other", P.GITHUB, "y/other", ANITYA) is None
+    assert (
+        find_sources.anitya_for_repository("Other", P.GITHUB, "y/other", ANITYA) is None
+    )

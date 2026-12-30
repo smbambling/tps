@@ -52,6 +52,7 @@ export function TextField({
   hint,
   placeholder,
   className,
+  list,
 }: {
   label: string
   value: string | null
@@ -62,6 +63,8 @@ export function TextField({
   hint?: ReactNode
   placeholder?: string
   className?: string
+  /** A `<datalist>` id offering values (D-76: a chart's catalog versions). */
+  list?: string
 }) {
   return (
     <Field label={label} path={path} marks={marks} hint={hint} className={className}>
@@ -69,6 +72,7 @@ export function TextField({
         <Input
           id={id}
           className="h-8"
+          list={list}
           value={value ?? ''}
           disabled={disabled}
           placeholder={placeholder}

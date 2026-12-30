@@ -19,7 +19,12 @@ from tps.schemas.common import WorkFilter
 
 def test_no_evidence_is_gray_and_unknown_with_recorded_phase_fallback():
     s = snap(
-        [platform("a-vm", [inst("os", "rhel", "9.4", recorded_lifecycle_phase="maintenance")])]
+        [
+            platform(
+                "a-vm",
+                [inst("os", "rhel", "9.4", recorded_lifecycle_phase="maintenance")],
+            )
+        ]
     )
     i = s.platforms[0].installations[0]
     assert (i.lifecycle_status, i.support_ends_band, i.currency_band) == (
@@ -40,10 +45,16 @@ def test_no_evidence_is_gray_and_unknown_with_recorded_phase_fallback():
     ],
 )
 def test_lifecycle_evidence_sets_bands(end, band, status):
-    ev = EvidenceIndex(lifecycle={"rhel": [lifecycle("rhel", "9", end, is_supported=True)]})
+    ev = EvidenceIndex(
+        lifecycle={"rhel": [lifecycle("rhel", "9", end, is_supported=True)]}
+    )
     s = snap([platform("a-vm", [inst("os", "rhel", "9.4")])], evidence=ev)
     i = s.platforms[0].installations[0]
-    assert (i.support_ends_band, i.lifecycle_status, i.support_end_rule) == (band, status, "vendor")
+    assert (i.support_ends_band, i.lifecycle_status, i.support_end_rule) == (
+        band,
+        status,
+        "vendor",
+    )
     assert i.lifecycle_provider == "endoflife.date"
 
 
@@ -67,14 +78,21 @@ def test_update_to_only_when_confirmed():
         },
     )
     s = snap(
-        [platform("a-vm", [inst("db", "postgresql", "15.2"), inst("w", "nginx", "1.27.0")])],
+        [
+            platform(
+                "a-vm", [inst("db", "postgresql", "15.2"), inst("w", "nginx", "1.27.0")]
+            )
+        ],
         evidence=ev,
     )
     by_id = {i.installation_id: i for i in s.platforms[0].installations}
     assert (by_id["db"].currency_band, by_id["db"].update_to) == ("amber", "15.20")
     assert (by_id["w"].currency_band, by_id["w"].update_to) == ("green", None)
     # D-49: the target's link from the stored evidence; none without an update.
-    assert (by_id["db"].update_to_url, by_id["w"].update_to_url) == ("https://gh/pg/15.20", None)
+    assert (by_id["db"].update_to_url, by_id["w"].update_to_url) == (
+        "https://gh/pg/15.20",
+        None,
+    )
     assert by_id["db"].release_provider == "GitHub releases"
     assert s.platforms[0].has_confirmed_update
 
@@ -96,9 +114,16 @@ def test_k3s_uses_earlier_n_minus_2_date_and_incomplete_version_is_gray_currency
 
 
 def test_stale_chart_context_drops_dates():
-    ev = EvidenceIndex(lifecycle={"nginx": [lifecycle("nginx", "1.24", date(2025, 1, 1))]})
+    ev = EvidenceIndex(
+        lifecycle={"nginx": [lifecycle("nginx", "1.24", date(2025, 1, 1))]}
+    )
     s = snap(
-        [platform("a", [inst("w", "nginx", "1.24", evidence_validity="stale-chart-context")])],
+        [
+            platform(
+                "a",
+                [inst("w", "nginx", "1.24", evidence_validity="stale-chart-context")],
+            )
+        ],
         evidence=ev,
     )
     i = s.platforms[0].installations[0]
@@ -124,7 +149,13 @@ def test_platform_ranking_and_os_layer_and_not_inherited_from_services():
             platform("ok-vm", [inst("os", "rhel", "9.4", is_os_layer=True)]),
             platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)]),
         ],
-        [service("irrd", {"p": [inst("db", "postgresql", "10.4")]}, [("irrd-sea", "ok-vm", "p")])],
+        [
+            service(
+                "irrd",
+                {"p": [inst("db", "postgresql", "10.4")]},
+                [("irrd-sea", "ok-vm", "p")],
+            )
+        ],
         evidence=ev,
     )
     assert [p.platform_id for p in s.platforms] == ["old-vm", "ok-vm"]
@@ -161,7 +192,9 @@ def test_instances_evaluate_shared_profile_deps_and_charts():
         ],
     )
     sea, iad = s.services[0].instances
-    assert [(i.installation_id, i.kind, i.parent_installation_id) for i in sea.installations] == [
+    assert [
+        (i.installation_id, i.kind, i.parent_installation_id) for i in sea.installations
+    ] == [
         ("app", "software", None),
         ("jre", "runtime_dependency", "app"),
         ("ing", "chart", None),
@@ -183,7 +216,10 @@ def test_work_summaries_per_filter_attribute_instance_and_platform():
         [platform("sea", jira="sea-vm"), platform("iad", jira="iad-vm")],
         [
             service(
-                "irrd", {"p": []}, [("irrd-sea", "sea", "p"), ("irrd-iad", "iad", "p")], jira="irrd"
+                "irrd",
+                {"p": []},
+                [("irrd-sea", "sea", "p"), ("irrd-iad", "iad", "p")],
+                jira="irrd",
             )
         ],
         tickets=[
@@ -228,7 +264,9 @@ def test_rhel_maintenance_is_green_and_extended_needs_opt_in():
                     maintenance_from=date(2024, 5, 31),
                     extended_end_date=date(2032, 5, 31),
                 ),
-                lifecycle("rhel", "7", date(2024, 6, 30), extended_end_date=date(2028, 6, 30)),
+                lifecycle(
+                    "rhel", "7", date(2024, 6, 30), extended_end_date=date(2028, 6, 30)
+                ),
             ]
         }
     )
@@ -239,7 +277,10 @@ def test_rhel_maintenance_is_green_and_extended_needs_opt_in():
         return {i.installation_id: i for i in s.platforms[0].installations}
 
     base = by_id(None)
-    assert (base["r8"].lifecycle_status, base["r8"].support_ends_band) == ("maintenance", "green")
+    assert (base["r8"].lifecycle_status, base["r8"].support_ends_band) == (
+        "maintenance",
+        "green",
+    )
     assert (base["r7"].lifecycle_status, base["r7"].support_ends_band) == ("eol", "red")
     bought = by_id([product("rhel", "RHEL", extended_support_purchased=True)])
     assert (bought["r7"].lifecycle_status, bought["r7"].support_end_date) == (
@@ -253,7 +294,9 @@ def test_manual_entry_overrides_provider_and_fallback_is_labelled():
     ev = EvidenceIndex(
         lifecycle={
             "k3s": [
-                lifecycle("k3s", "1.30", date(2027, 1, 1), provider_name="Rancher Government"),
+                lifecycle(
+                    "k3s", "1.30", date(2027, 1, 1), provider_name="Rancher Government"
+                ),
                 lifecycle(
                     "k3s",
                     "1.29",
@@ -270,7 +313,12 @@ def test_manual_entry_overrides_provider_and_fallback_is_labelled():
         manual_lifecycle=[{"version_line": "1.30", "support_end_date": "2026-07-01"}],
     )
     s = snap(
-        [platform("c", [inst("a", "k3s", "v1.30.2+k3s1"), inst("b", "k3s", "v1.29.9+k3s1")])],
+        [
+            platform(
+                "c",
+                [inst("a", "k3s", "v1.30.2+k3s1"), inst("b", "k3s", "v1.29.9+k3s1")],
+            )
+        ],
         evidence=ev,
         products=[manual],
     )
@@ -287,8 +335,13 @@ def test_n_minus_2_date_is_derived_from_dated_releases():
         lifecycle={"k3s": [lifecycle("k3s", "1.28", date(2026, 10, 1))]},
         releases={"k3s": [release("k3s", "v1.31.0+k3s1", date(2026, 3, 1))]},
     )
-    i = snap([platform("c", [inst("k", "k3s", "v1.28.5+k3s1")])], evidence=ev).platforms[0]
-    assert (i.installations[0].support_end_date, i.installations[0].support_end_rule) == (
+    i = snap(
+        [platform("c", [inst("k", "k3s", "v1.28.5+k3s1")])], evidence=ev
+    ).platforms[0]
+    assert (
+        i.installations[0].support_end_date,
+        i.installations[0].support_end_rule,
+    ) == (
         date(2026, 3, 1),
         "n-minus-2",
     )
@@ -300,14 +353,20 @@ def test_rollup_date_comes_from_the_band_setter_and_gray_has_no_date():
     ev = EvidenceIndex(
         lifecycle={
             "rhel": [lifecycle("rhel", "9", date(2026, 10, 1))],  # Ends soon
-            "postgresql": [lifecycle("postgresql", "15", date(2026, 9, 1))],  # earlier, Ends soon
-            "nginx": [lifecycle("nginx", "1.24", date(2026, 3, 1))],  # EOL sets the band
+            "postgresql": [
+                lifecycle("postgresql", "15", date(2026, 9, 1))
+            ],  # earlier, Ends soon
+            "nginx": [
+                lifecycle("nginx", "1.24", date(2026, 3, 1))
+            ],  # EOL sets the band
         },
         releases={"postgresql": [release("postgresql", "15.20")]},
     )
     s = snap(
         [
-            platform("a", [inst("os", "rhel", "9.4"), inst("pg", "postgresql", "15.2")]),
+            platform(
+                "a", [inst("os", "rhel", "9.4"), inst("pg", "postgresql", "15.2")]
+            ),
             platform("b", [inst("os2", "rhel", "9.4"), inst("ng", "nginx", "1.24.0")]),
             platform("c", [inst("k", "k3s", "v1.30.4+k3s1")]),
         ],
@@ -322,7 +381,10 @@ def test_rollup_date_comes_from_the_band_setter_and_gray_has_no_date():
         "red",
         date(2026, 3, 1),
     )
-    assert (by["c"].support_ends_band, by["c"].earliest_support_end_date) == ("gray", None)
+    assert (by["c"].support_ends_band, by["c"].earliest_support_end_date) == (
+        "gray",
+        None,
+    )
     assert by["a"].update_count == 1
     u = by["a"].updates[0]
     assert (u.product_display_name, u.recorded_version, u.update_to) == (

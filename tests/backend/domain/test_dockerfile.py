@@ -8,7 +8,9 @@ CATALOG = [
     CatalogImage("golang-image", "golang", "docker.io/library/golang"),
     CatalogImage("alpine-image", "alpine", "docker.io/library/alpine"),
     CatalogImage("python-image", "python", "docker.io/library/python"),
-    CatalogImage("node-exporter-image", "node-exporter", "quay.io/prometheus/node-exporter"),
+    CatalogImage(
+        "node-exporter-image", "node-exporter", "quay.io/prometheus/node-exporter"
+    ),
 ]
 
 MULTI = """\
@@ -36,7 +38,9 @@ def test_multi_stage_roles_args_and_stage_names() -> None:
         "builder",
         BaseImageRole.BUILD,
     )
-    assert build.line == 5 and build.product_id == "golang-image" and build.state == "new"
+    assert (
+        build.line == 5 and build.product_id == "golang-image" and build.state == "new"
+    )
     assert (final.tag, final.role, final.stage_name, final.product_id) == (
         "3.20",
         BaseImageRole.FINAL,

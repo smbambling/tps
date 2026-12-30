@@ -105,12 +105,18 @@ def test_irrd_debian_and_postgresql_name_the_image_and_its_target():
     debian, pg = fs["debian"], fs["postgresql"]
     assert debian.image_reference == pg.image_reference == "postgres:14.3-bullseye"
     # No -bullseye tag moves Debian off 11: the distro is never changed for the user.
-    assert debian.image_target == "no -bullseye tag fixes it; the image needs a newer distro"
+    assert (
+        debian.image_target
+        == "no -bullseye tag fixes it; the image needs a newer distro"
+    )
     assert focus.finding_sentence(debian) == (
         "Debian 11 in postgres:14.3-bullseye: Support ended (2024-08-14) on IRRD-A"
     )
     # 14.18 is still PostgreSQL 14; the newest line's tag clears it.
-    assert pg.image_target == "no tag in its line fixes it; postgres 17.6-bullseye brings 17.6"
+    assert (
+        pg.image_target
+        == "no tag in its line fixes it; postgres 17.6-bullseye brings 17.6"
+    )
     assert focus.upgrade_target(pg) == pg.image_target
     (why_debian, why_pg) = focus.why(fs.values())
     assert why_debian.versions == [
@@ -123,7 +129,9 @@ def test_irrd_debian_and_postgresql_name_the_image_and_its_target():
 def test_no_tag_of_the_variant_clears_it():
     only_14 = tags_ev("14.3-bullseye", "14.18-bullseye")
     pg = findings(irrd_snap(irrd_image(), {"postgres-image": only_14}))["postgresql"]
-    assert pg.image_target == ("no -bullseye tag fixes it; the image needs a newer line or distro")
+    assert pg.image_target == (
+        "no -bullseye tag fixes it; the image needs a newer line or distro"
+    )
 
 
 def test_a_fixing_tag_in_the_line():
@@ -135,7 +143,9 @@ def test_a_fixing_tag_in_the_line():
             lifecycle("postgresql", "14", date(2029, 1, 1)),
         ],
     }
-    pg = findings(irrd_snap(irrd_image(), {"postgres-image": BULLSEYE}, lc))["postgresql"]
+    pg = findings(irrd_snap(irrd_image(), {"postgres-image": BULLSEYE}, lc))[
+        "postgresql"
+    ]
     assert pg.image_target == "postgres 14.18-bullseye brings 14.18"
 
 
@@ -159,10 +169,14 @@ def test_tags_not_checked():
 
 def test_plain_software_is_unchanged_and_the_software_page_names_no_image():
     s = irrd_snap(
-        irrd_image(), {"postgres-image": BULLSEYE}, items=[inst("own-pg", "postgresql", "14.3")]
+        irrd_image(),
+        {"postgres-image": BULLSEYE},
+        items=[inst("own-pg", "postgresql", "14.3")],
     )
     plain = next(
-        f for f in report.service_attention(s.services)[0].findings if f.installation_id == "own-pg"
+        f
+        for f in report.service_attention(s.services)[0].findings
+        if f.installation_id == "own-pg"
     )
     assert plain.image_reference is None and plain.image_target is None
     assert focus.finding_sentence(plain).startswith("PostgreSQL 14.3: ")

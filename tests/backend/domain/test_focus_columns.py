@@ -57,11 +57,16 @@ def test_a_high_record_fills_support_documentation_and_observability():
         1,
         "1 likely unsupported version",
     )
-    assert r.likely_unsupported.versions == ["IRRd 4.2.7: no 4.2 release in 14 months, newest 4.5"]
+    assert r.likely_unsupported.versions == [
+        "IRRd 4.2.7: no 4.2 release in 14 months, newest 4.5"
+    ]
     # D-63: SPOF is no column and no rule; Documentation shows on every row.
     assert not hasattr(r, "spof")
     assert (r.documentation, r.documentation_thin) == ("Basic", True)
-    assert (r.observability, r.assessment_short) == ("Basic (up/down)", "Basic obs., Basic docs")
+    assert (r.observability, r.assessment_short) == (
+        "Basic (up/down)",
+        "Basic obs., Basic docs",
+    )
 
 
 def test_no_observability_reads_no_obs_in_the_narrow_cell():
@@ -79,9 +84,15 @@ def test_no_observability_reads_no_obs_in_the_narrow_cell():
 def test_below_high_observability_is_not_cited_documentation_always_shows():
     """A Low record with thin observability: no rule uses it, so the column shows "—"
     (None); Documentation is the record's level whatever the rule (D-63)."""
-    r = _row(_input([FINDING], business_criticality="low", observability_coverage="none"))
+    r = _row(
+        _input([FINDING], business_criticality="low", observability_coverage="none")
+    )
     assert r.rule == R.UPGRADE_WORK
-    assert (r.observability, r.documentation, r.documentation_thin) == (None, "Not assessed", False)
+    assert (r.observability, r.documentation, r.documentation_thin) == (
+        None,
+        "Not assessed",
+        False,
+    )
     assert r.assessment_short == "Docs not assessed"
     # Below High with due findings, the line is not cited (D-56).
     assert r.likely_unsupported is None
@@ -98,7 +109,11 @@ def test_a_spof_alone_is_no_rule_and_an_observability_first_row_has_an_empty_sup
     spof = snap(
         [
             platform(
-                "a", assessment={"business_criticality": "high", "single_point_of_failure": "yes"}
+                "a",
+                assessment={
+                    "business_criticality": "high",
+                    "single_point_of_failure": "yes",
+                },
             )
         ]
     )
@@ -106,7 +121,11 @@ def test_a_spof_alone_is_no_rule_and_an_observability_first_row_has_an_empty_sup
     s = snap(
         [
             platform(
-                "a", assessment={"business_criticality": "high", "observability_coverage": "basic"}
+                "a",
+                assessment={
+                    "business_criticality": "high",
+                    "observability_coverage": "basic",
+                },
             )
         ]
     )

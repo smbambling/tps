@@ -44,11 +44,16 @@ def draft(**kw) -> SoftwareProductDraft:
 
 
 def test_problems():
-    assert s.problems(draft(lifecycle_source="endoflife:rhel", release_source="")) == ([], [])
+    assert s.problems(draft(lifecycle_source="endoflife:rhel", release_source="")) == (
+        [],
+        [],
+    )
     blocking, _ = s.problems(draft(lifecycle_source="bogus"))
     assert blocking and "Unknown evidence provider" in blocking[0]
     _, advisory = s.problems(draft(lifecycle_source="manual"))
-    assert advisory == ["Lifecycle source is Manual but no manual entries are recorded."]
+    assert advisory == [
+        "Lifecycle source is Manual but no manual entries are recorded."
+    ]
     blocking, _ = s.problems(draft(release_source="helm"))
     assert blocking == ["Helm repository index needs package type Helm chart."]
     _, advisory = s.problems(
@@ -64,7 +69,9 @@ def test_problems():
     assert blocking == [
         "Release source: release-monitoring.org needs a key (project ID, e.g. 22896)."
     ]
-    blocking, _ = s.problems(draft(package_type="helm-chart", release_source="github:o/r"))
+    blocking, _ = s.problems(
+        draft(package_type="helm-chart", release_source="github:o/r")
+    )
     assert blocking == ["GitHub releases needs package type Software."]
     entry = ManualLifecycleEntry(version_line="1")
     blocking, _ = s.problems(draft(manual_lifecycle=[entry, entry]))
@@ -82,7 +89,12 @@ NAMES = {"prometheus": "prometheus", "rhel": "rhel", "redhat": "rhel"}
 @pytest.mark.parametrize(
     ("product_id", "display_name", "source", "expected"),
     [
-        ("prom", "Prom", "github:prometheus/prometheus", "prometheus"),  # repository name
+        (
+            "prom",
+            "Prom",
+            "github:prometheus/prometheus",
+            "prometheus",
+        ),  # repository name
         ("prometheus", "X", "gitlab:group/prom", "prometheus"),  # product ID
         ("x", "RedHat", "github:a/b", "rhel"),  # display name via alias
         ("alertmanager", "Alertmanager", "github:prometheus/alertmanager", None),
@@ -91,7 +103,10 @@ NAMES = {"prometheus": "prometheus", "rhel": "rhel", "redhat": "rhel"}
 )
 def test_endoflife_alternative(product_id, display_name, source, expected):
     product = SoftwareProductDraft(
-        product_id=product_id, display_name=display_name, purpose="", release_source=source
+        product_id=product_id,
+        display_name=display_name,
+        purpose="",
+        release_source=source,
     )
     ref = s.parse(source, "release")
     assert s.endoflife_alternative(product, ref, NAMES) == expected
@@ -170,7 +185,11 @@ def test_check_summary():
             retrieved_at=now,
         )
 
-    rels = [rel("1.0", date(2025, 1, 1)), rel("2.0-rc1", date(2025, 6, 1), True), rel("1.1", None)]
+    rels = [
+        rel("1.0", date(2025, 1, 1)),
+        rel("2.0-rc1", date(2025, 6, 1), True),
+        rel("1.1", None),
+    ]
     rels.append(rel("1.2", date(2025, 3, 1)))
     out = s.check_summary("release", "github:a/b", release_items=rels)
     assert out.release_count == 4 and out.newest_releases == ["1.2", "1.0", "1.1"]
@@ -185,7 +204,9 @@ def test_artifacthub_source_needs_a_helm_chart():
         s.parse("artifacthub:a/b", "lifecycle")
     blocking, _ = s.problems(draft(release_source="artifacthub:a/b"))
     assert blocking == ["Artifact Hub needs package type Helm chart."]
-    assert s.problems(draft(release_source="artifacthub:a/b", package_type="helm-chart")) == (
+    assert s.problems(
+        draft(release_source="artifacthub:a/b", package_type="helm-chart")
+    ) == (
         [],
         [],
     )
@@ -211,7 +232,9 @@ def test_normalize_drops_values_that_no_longer_apply():
     ]
     assert chart.lifecycle_source is None and chart.chart_name == "c"
     soft, removed = s.normalize(
-        draft(chart_repo_url="https://c", chart_name="c", comparison_scope="latest-stable")
+        draft(
+            chart_repo_url="https://c", chart_name="c", comparison_scope="latest-stable"
+        )
     )
     assert removed == ["chart_repo_url", "chart_name", "comparison_scope"]
     assert "Update check" in s.removed_message(removed)
@@ -221,7 +244,9 @@ def test_normalize_drops_values_that_no_longer_apply():
     assert "comparison_scope" not in default.model_dump()
     kept = draft(lifecycle_source="endoflife:rhel", extended_support_purchased=True)
     assert s.normalize(kept) == (kept, [])
-    _, removed = s.normalize(draft(lifecycle_source="rgs:x", extended_support_purchased=True))
+    _, removed = s.normalize(
+        draft(lifecycle_source="rgs:x", extended_support_purchased=True)
+    )
     assert removed == ["extended_support_purchased"]
 
 

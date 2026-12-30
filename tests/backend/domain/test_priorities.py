@@ -36,13 +36,19 @@ def test_first_five_records_then_show_all_pages_at_ten():
     assert first.focus_count == first.focus_page.total == 14
     assert len(_ids(first)) == 5
     # focus_page is ignored until Show all: the first five, always.
-    assert _ids(priorities.priorities_view(s, team_id=None, focus_page=3)) == _ids(first)
+    assert _ids(priorities.priorities_view(s, team_id=None, focus_page=3)) == _ids(
+        first
+    )
     every = priorities.priorities_view(s, team_id=None, focus_expanded=True)
     assert every.focus_page.page_size == priorities.FOCUS_PAGE_SIZE == 10
     assert _ids(every)[:5] == _ids(first) and len(_ids(every)) == 10
-    second = priorities.priorities_view(s, team_id=None, focus_expanded=True, focus_page=2)
+    second = priorities.priorities_view(
+        s, team_id=None, focus_expanded=True, focus_page=2
+    )
     assert len(_ids(second)) == 4 and set(_ids(second)).isdisjoint(_ids(every))
-    clamped = priorities.priorities_view(s, team_id=None, focus_expanded=True, focus_page=99)
+    clamped = priorities.priorities_view(
+        s, team_id=None, focus_expanded=True, focus_page=99
+    )
     assert clamped.focus_page.page == 2
     # Group totals count every page.
     assert first.focus_groups[0].record_count == 14
@@ -105,7 +111,9 @@ def _fold_snap():
             platform("web-a", rhel79, assessment=CRIT),
             platform("web-b", rhel79, assessment=CRIT),
             platform("web-c", rhel79, assessment=CRIT),
-            platform("soon", [inst("os", "rhel", "8.10", is_os_layer=True)], assessment=CRIT),
+            platform(
+                "soon", [inst("os", "rhel", "8.10", is_os_layer=True)], assessment=CRIT
+            ),
             platform(
                 "db",
                 [inst("db", "postgresql", "10.4")],
@@ -119,7 +127,9 @@ def _fold_snap():
 
 def _members(view):
     return [
-        [m.item_id for m in r.members] or [r.item_id] for g in view.focus_groups for r in g.rows
+        [m.item_id for m in r.members] or [r.item_id]
+        for g in view.focus_groups
+        for r in g.rows
     ]
 
 
@@ -131,7 +141,10 @@ def test_a_version_search_keeps_a_whole_fold():
     assert v.focus_groups[0].record_count == 3
     # The product name alone matches every RHEL row, case-insensitive.
     assert (
-        priorities.priorities_view(_fold_snap(), team_id="ops", focus_q="  RHEL ").focus_count == 4
+        priorities.priorities_view(
+            _fold_snap(), team_id="ops", focus_q="  RHEL "
+        ).focus_count
+        == 4
     )
 
 
@@ -149,7 +162,9 @@ def test_a_rule_narrows_to_its_group_with_its_counts():
     assert [g.rule for g in up.focus_groups] == [FocusRule.UPGRADE_WORK]
     assert _ids(up) == ["db"] and up.focus_count == 1
     assert every.focus_count == 5
-    life = priorities.priorities_view(s, team_id="ops", focus_rule=FocusRule.CRITICAL_LIFECYCLE)
+    life = priorities.priorities_view(
+        s, team_id="ops", focus_rule=FocusRule.CRITICAL_LIFECYCLE
+    )
     assert life.focus_count == 4 and life.focus_groups[0].record_count == 4
 
 
@@ -160,8 +175,12 @@ def test_search_and_rule_combine_with_kind_and_team_and_leave_the_rest():
         s, team_id="net", focus_q="7.9", focus_rule=FocusRule.CRITICAL_LIFECYCLE
     )
     assert _ids(both) == ["net-a"]
-    none = priorities.priorities_view(s, team_id=None, focus_q="7.9", focus_kind="service")
-    assert none.focus_groups == [] and none.focus_count == 0 and none.focus_row_count == 0
+    none = priorities.priorities_view(
+        s, team_id=None, focus_q="7.9", focus_kind="service"
+    )
+    assert (
+        none.focus_groups == [] and none.focus_count == 0 and none.focus_row_count == 0
+    )
     v = priorities.priorities_view(
         s, team_id=None, focus_q="nothing", focus_rule=FocusRule.UPGRADE_WORK
     )

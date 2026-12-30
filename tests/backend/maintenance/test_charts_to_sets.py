@@ -15,7 +15,9 @@ def test_charts_move_onto_their_set():
 
 
 def test_equal_charts_on_sharing_instances_keep_one_copy():
-    p = plan(INST, [chart("c1", "sea"), chart("c2", "iad")], {"shared": "S"}, {"shared"})
+    p = plan(
+        INST, [chart("c1", "sea"), chart("c2", "iad")], {"shared": "S"}, {"shared"}
+    )
     assert p.chart_profile == {"c1": "shared"}
     assert p.drop_charts == ["c2"]
     assert p.owner_remap == {("shared", "c2"): "c1"}

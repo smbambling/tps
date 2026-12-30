@@ -41,7 +41,8 @@ def test_padding_makes_short_and_long_forms_equal():
 
 
 @pytest.mark.parametrize(
-    ("line", "prefix"), [("15", (15,)), ("1.30", (1, 30)), ("2.9.x", (2, 9)), ("x", None)]
+    ("line", "prefix"),
+    [("15", (15,)), ("1.30", (1, 30)), ("2.9.x", (2, 9)), ("x", None)],
 )
 def test_line_prefix(line, prefix):
     assert v.line_prefix(line) == prefix

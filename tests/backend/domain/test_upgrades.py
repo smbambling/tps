@@ -30,8 +30,12 @@ def _snap():
     4.2 line is Likely unsupported; RHEL 9.4 needs nothing."""
     return snap(
         [
-            platform("old", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT),
-            platform("old2", [inst("os", "rhel", "7.6", is_os_layer=True)], assessment=LOW),
+            platform(
+                "old", [inst("os", "rhel", "7.9", is_os_layer=True)], assessment=CRIT
+            ),
+            platform(
+                "old2", [inst("os", "rhel", "7.6", is_os_layer=True)], assessment=LOW
+            ),
             platform(
                 "old3",
                 [inst("os", "rhel", "v7.9", is_os_layer=True)],
@@ -50,7 +54,9 @@ def _snap():
                 [("billing-1", "old", "p"), ("billing-2", "soon", "p")],
                 assessment=HIGH,
             ),
-            service("irrd", {"q": [inst("irrd", "irrd", "4.2.7")]}, [("irrd-1", "ok", "q")]),
+            service(
+                "irrd", {"q": [inst("irrd", "irrd", "4.2.7")]}, [("irrd-1", "ok", "q")]
+            ),
         ],
         evidence=EVD,
         products=[*PRODUCTS, product("irrd", "IRRd", release_source="anitya:22896")],
@@ -91,7 +97,9 @@ def test_where_to_focus_why_names_the_upgrade_targets():
         evidence=EVD,
     )
     [why] = priorities.priorities_view(s, team_id=None).focus_groups[0].rows[0].why
-    assert why.versions == ["PostgreSQL 10.4: Support ended (2022-11-10), upgrade to 15.20"]
+    assert why.versions == [
+        "PostgreSQL 10.4: Support ended (2022-11-10), upgrade to 15.20"
+    ]
 
 
 def test_list_filter_on_platforms_and_services():
@@ -122,8 +130,16 @@ def test_software_page_filter_lists_the_same_installations():
     by = {r.product_id: r for r in v.rows}
     assert set(by) == {"rhel", "postgresql", "nginx", "irrd"}
     # RHEL 9.4 on ok needs nothing: left out of the row; the row's worst is a due version.
-    assert sorted(u.owner_id for u in by["rhel"].installations) == ["old", "old2", "old3", "soon"]
-    assert by["rhel"].installation_count == 4 and by["rhel"].most_at_risk.recorded_version != "9.4"
+    assert sorted(u.owner_id for u in by["rhel"].installations) == [
+        "old",
+        "old2",
+        "old3",
+        "soon",
+    ]
+    assert (
+        by["rhel"].installation_count == 4
+        and by["rhel"].most_at_risk.recorded_version != "9.4"
+    )
 
     # Every band per version, the update band too (PostgreSQL 15.2 on billing).
     assert all(upgrades.is_due(u.installation) for r in v.rows for u in r.installations)

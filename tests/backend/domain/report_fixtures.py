@@ -9,21 +9,37 @@ from tps.schemas.inventory import Platform, Service, SoftwareProduct, Team
 
 TODAY = date(2026, 6, 1)
 NOW = datetime(2026, 6, 1, 12, tzinfo=UTC)
-META = AuditMeta(revision=1, created_by="u", created_at=NOW, updated_by="u", updated_at=NOW)
+META = AuditMeta(
+    revision=1, created_by="u", created_at=NOW, updated_by="u", updated_at=NOW
+)
 
 
 def team(tid: str, name: str) -> Team:
     return Team(team_id=tid, display_name=name, meta=META)
 
 
-def product(pid: str, name: str, package_type: str = "software", **kw) -> SoftwareProduct:
+def product(
+    pid: str, name: str, package_type: str = "software", **kw
+) -> SoftwareProduct:
     return SoftwareProduct(
-        product_id=pid, display_name=name, purpose="x", package_type=package_type, meta=META, **kw
+        product_id=pid,
+        display_name=name,
+        purpose="x",
+        package_type=package_type,
+        meta=META,
+        **kw,
     )
 
 
 def platform(
-    pid: str, installations=(), *, model="layered", team_id="ops", jira=None, category="vm", **kw
+    pid: str,
+    installations=(),
+    *,
+    model="layered",
+    team_id="ops",
+    jira=None,
+    category="vm",
+    **kw,
 ) -> Platform:
     return Platform(
         platform_id=pid,
@@ -39,7 +55,12 @@ def platform(
 
 
 def inst(iid: str, pid: str, version: str | None, **kw) -> dict:
-    return {"installation_id": iid, "product_id": pid, "recorded_version": version, **kw}
+    return {
+        "installation_id": iid,
+        "product_id": pid,
+        "recorded_version": version,
+        **kw,
+    }
 
 
 def service(
@@ -93,18 +114,28 @@ def _containers(spec) -> list[dict]:
         return []
     if isinstance(spec, tuple):
         spec = [("app", *spec)]
-    return [{"name": n, "image": {"product_id": pid, "tag": tag}} for n, pid, tag in spec]
+    return [
+        {"name": n, "image": {"product_id": pid, "tag": tag}} for n, pid, tag in spec
+    ]
 
 
 def lifecycle(pid: str, line: str, end: date | None = None, **kw) -> LifecycleEvidence:
     fields = {"support_end_date": end, "provider_name": "endoflife.date", **kw}
-    return LifecycleEvidence(product_id=pid, version_line=line, retrieved_at=NOW, **fields)
+    return LifecycleEvidence(
+        product_id=pid, version_line=line, retrieved_at=NOW, **fields
+    )
 
 
-def release(pid: str, version: str, released_on: date | None = None, **kw) -> ReleaseEvidence:
+def release(
+    pid: str, version: str, released_on: date | None = None, **kw
+) -> ReleaseEvidence:
     fields = {"provider_name": "GitHub releases", **kw}
     return ReleaseEvidence(
-        product_id=pid, version=version, released_on=released_on, retrieved_at=NOW, **fields
+        product_id=pid,
+        version=version,
+        released_on=released_on,
+        retrieved_at=NOW,
+        **fields,
     )
 
 
@@ -133,12 +164,16 @@ PRODUCTS = [
 ]
 
 
-def snap(platforms=(), services=(), evidence=None, tickets=(), teams=None, products=None):
+def snap(
+    platforms=(), services=(), evidence=None, tickets=(), teams=None, products=None
+):
     return build_snapshot(
         snapshot_id="s1",
         assessment_date=TODAY,
         generated_at=NOW,
-        teams=teams if teams is not None else [team("ops", "Ops"), team("net", "Network")],
+        teams=teams
+        if teams is not None
+        else [team("ops", "Ops"), team("net", "Network")],
         products=products if products is not None else PRODUCTS,
         platforms=list(platforms),
         services=list(services),

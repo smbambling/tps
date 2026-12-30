@@ -61,7 +61,11 @@ def catalog(save):
                     "recorded_version": "8.4",
                     "is_os_layer": True,
                 },
-                {"installation_id": "k3s", "product_id": "k3s", "recorded_version": "v1.30.4+k3s1"},
+                {
+                    "installation_id": "k3s",
+                    "product_id": "k3s",
+                    "recorded_version": "v1.30.4+k3s1",
+                },
             ],
         },
     )
@@ -89,7 +93,10 @@ def test_refresh_stores_evidence_and_rebuilds_snapshot(db, catalog, upstream):
     assert snap.evidence_refreshed_at == run.finished_at
     by_id = {i.installation_id: i for i in snap.platforms[0].installations}
     assert by_id["os"].lifecycle_provider == "endoflife.date"
-    assert (by_id["os"].update_to, by_id["os"].release_provider) == ("8.10", "endoflife.date")
+    assert (by_id["os"].update_to, by_id["os"].release_provider) == (
+        "8.10",
+        "endoflife.date",
+    )
     assert by_id["k3s"].lifecycle_provider == "Rancher Government"
     # D-40: 1.30 support has ended (RGS / N−2), so the oldest supported line's newest counts.
     k3s = by_id["k3s"]
@@ -138,7 +145,9 @@ def test_concurrent_refresh_is_409(db, db_engine, catalog, upstream):
             with pytest.raises(RefreshInProgress):
                 evidence.refresh(db, get_current_user())
         finally:
-            other.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": evidence._LOCK_KEY})
+            other.execute(
+                text("SELECT pg_advisory_unlock(:k)"), {"k": evidence._LOCK_KEY}
+            )
 
 
 def test_repository_source_listed_on_endoflife_gets_an_advisory(db, catalog, upstream):
@@ -152,9 +161,9 @@ def test_repository_source_listed_on_endoflife_gets_an_advisory(db, catalog, ups
             "release_source": "github:prometheus/prometheus",
         },
     )
-    upstream["https://api.github.com/repos/prometheus/prometheus/releases?per_page=100&page=1"] = (
-        "github_k3s_releases.json"
-    )
+    upstream[
+        "https://api.github.com/repos/prometheus/prometheus/releases?per_page=100&page=1"
+    ] = "github_k3s_releases.json"
     run = evidence.refresh(db, get_current_user())
     advised = [(r.source, r.advisory) for r in run.results if r.advisory]
     assert len(advised) == 1 and advised[0][0] == "github:prometheus/prometheus"
@@ -188,7 +197,9 @@ def test_github_quota_out_reads_the_feed_and_notes_it(db, catalog, monkeypatch):
         return inner.handle_request(request)
 
     transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=transport))
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=transport)
+    )
     run = evidence.refresh(db, get_current_user())
     [res] = [r for r in run.results if r.source == "github:prometheus/prometheus"]
     assert res.ok and res.item_count > 0
@@ -214,12 +225,17 @@ def test_deprecated_artifacthub_chart_is_a_catalog_fact(db, catalog, monkeypatch
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "artifacthub.io":
-            body = {"deprecated": True, "available_versions": [{"version": "1.0.0", "ts": 1}]}
+            body = {
+                "deprecated": True,
+                "available_versions": [{"version": "1.0.0", "ts": 1}],
+            }
             return httpx.Response(200, json=body)
         return inner.handle_request(request)
 
     transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=transport))
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=transport)
+    )
     run = evidence.refresh(db, get_current_user())
     products = evidence.inventory.list_records(db, "software_product")
     rows = catalog_domain.summary(products, snapshot_builder.load(db), run)
@@ -247,6 +263,23 @@ def _monitoring(save, release_source: str, **chart_fields):
     )
     save(
         "software_product",
+        "prometheus-image",
+        {
+            "product_id": "prometheus-image",
+            "display_name": "prometheus",
+            "purpose": "metrics",
+            "package_type": "image",
+            "image_repository": "quay.io/prometheus/prometheus",
+            "builds": [
+                {
+                    "tag": "v3.17.0-distroless",
+                    "contents": [{"product_id": "prometheus", "version": "3.17.0"}],
+                }
+            ],
+        },
+    )
+    save(
+        "software_product",
         "kps",
         {
             "product_id": "kps",
@@ -254,11 +287,24 @@ def _monitoring(save, release_source: str, **chart_fields):
             "purpose": "monitoring",
             "package_type": "helm-chart",
             "release_source": release_source,
+            # D-76: the version's images are recorded once, in the catalog.
+            "chart_versions": [
+                {
+                    "version": "96.9.5",
+                    "images": [
+                        {
+                            "name": "prometheus",
+                            "build": {
+                                "product_id": "prometheus-image",
+                                "tag": "v3.17.0-distroless",
+                            },
+                        }
+                    ],
+                }
+            ],
             **chart_fields,
         },
     )
-    repo = chart_fields.get("chart_repo_url", "")
-    name = chart_fields.get("chart_name", "kps")
     save(
         "service",
         "mon",
@@ -270,17 +316,7 @@ def _monitoring(save, release_source: str, **chart_fields):
                 {
                     "profile_id": "p",
                     "display_name": "p",
-                    "installations": [
-                        {
-                            "installation_id": "prom",
-                            "product_id": "prometheus",
-                            "recorded_version": "v3.17.0-distroless",
-                            "provenance": "chart-default",
-                            "evidence_validity": "valid",
-                            "owner_chart_installation_id": "mon",
-                            "chart_context": f"{repo}|{name}|96.9.5",
-                        }
-                    ],
+                    "installations": [],
                     "chart_installations": [
                         {
                             "chart_installation_id": "mon",
@@ -305,9 +341,12 @@ def _monitoring(save, release_source: str, **chart_fields):
 
 
 def _prom(db):
+    """The prometheus image the chart deploys (its version's default build, D-76)."""
     snap = snapshot_builder.load(db)
     return next(
-        i for i in snap.services[0].instances[0].installations if i.installation_id == "prom"
+        b
+        for b in snap.services[0].instances[0].base_images
+        if b.chart_image == "prometheus"
     )
 
 
@@ -315,10 +354,16 @@ def test_refresh_reads_the_newest_chart_and_components_follow_it(db, catalog, up
     _monitoring(catalog, f"artifacthub:{KPS_KEY}")
     run = evidence.refresh(db, get_current_user())
     chart = next(r for r in run.results if r.kind == "chart")
-    assert chart.ok and chart.item_count == 1 and chart.source == f"artifacthub:{KPS_KEY}"
+    assert (
+        chart.ok and chart.item_count == 1 and chart.source == f"artifacthub:{KPS_KEY}"
+    )
     prom = _prom(db)
     assert prom.update_basis == "chart" and prom.update_to == "v3.18.0-distroless"
     assert prom.chart_version == "96.10.0" and prom.currency_band == "amber"
+    assert (
+        prom.installation_id
+        == "chart:mon:prometheus:prometheus-image:v3.17.0-distroless"
+    )
     repo = next(r for r in run.results if r.source == "github:prometheus/prometheus")
     assert "release-monitoring.org also tracks this (prometheus, anitya:6527)" in (
         repo.advisory or ""
@@ -327,7 +372,9 @@ def test_refresh_reads_the_newest_chart_and_components_follow_it(db, catalog, up
 
 def test_helm_source_listed_on_artifacthub_gets_an_advisory(db, catalog, upstream):
     repo = "https://prometheus-community.github.io/helm-charts"
-    _monitoring(catalog, "helm", chart_repo_url=repo, chart_name="kube-prometheus-stack")
+    _monitoring(
+        catalog, "helm", chart_repo_url=repo, chart_name="kube-prometheus-stack"
+    )
     upstream[f"{repo}/index.yaml"] = "helm_index.yaml"
     run = evidence.refresh(db, get_current_user())
     chart = next(r for r in run.results if r.kind == "chart")
@@ -335,7 +382,9 @@ def test_helm_source_listed_on_artifacthub_gets_an_advisory(db, catalog, upstrea
     assert _prom(db).chart_version == "96.10.0"
 
 
-def test_unlisted_chart_is_noted_and_components_get_no_chart_comparison(db, catalog, upstream):
+def test_unlisted_chart_is_noted_and_its_images_keep_their_own_tags(
+    db, catalog, upstream
+):
     _monitoring(
         catalog,
         "helm",
@@ -348,7 +397,6 @@ def test_unlisted_chart_is_noted_and_components_get_no_chart_comparison(db, cata
     assert chart.ok and chart.item_count == 0 and "doesn't list" in (chart.note or "")
     prom = _prom(db)
     assert prom.currency_band == "gray" and prom.update_to is None
-    assert prom.releases_url == "https://github.com/prometheus/prometheus/releases"
 
 
 def test_find_sources_ranks_and_names_unreachable_providers(monkeypatch):
@@ -359,7 +407,9 @@ def test_find_sources_ranks_and_names_unreachable_providers(monkeypatch):
         evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded(routes))
     )
     evidence.clear_product_list_cache()
-    draft = SoftwareProductDraft(product_id="prometheus", display_name="Prometheus", purpose="")
+    draft = SoftwareProductDraft(
+        product_id="prometheus", display_name="Prometheus", purpose=""
+    )
     got = evidence.find_source_candidates(draft)
     assert got.unavailable == []
     assert [c.provider for c in got.candidates][:3] == ["endoflife", "anitya", "anitya"]
@@ -426,7 +476,10 @@ def image_service(catalog):
                     "containers": [
                         {
                             "name": "app",
-                            "image": {"product_id": "postgres-image", "tag": "15.20-trixie"},
+                            "image": {
+                                "product_id": "postgres-image",
+                                "tag": "15.20-trixie",
+                            },
                         }
                     ],
                 },
@@ -465,7 +518,9 @@ def _rows(db):
     return {i.instance_id: i.base_images[0] for i in svc.instances}
 
 
-def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_service, upstream):
+def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(
+    db, image_service, upstream
+):
     run = evidence.refresh(db, get_current_user())
     tags = [r for r in run.results if r.kind == "tags"]
     # M51b: ghcr.io is asked through the registry API; it wants a login, which is stored
@@ -479,16 +534,25 @@ def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_ser
     rows = _rows(db)
     pg, app = rows["pg-db"], rows["pg-app"]
     # 15.20 is the newest -trixie tag in the 15 line; 19.0-trixie is the newest line.
-    assert (pg.currency_band, pg.update_to, pg.newer_line_tag) == ("green", None, "19.0-trixie")
+    assert (pg.currency_band, pg.update_to, pg.newer_line_tag) == (
+        "green",
+        None,
+        "19.0-trixie",
+    )
     assert (
-        pg.tag_provider == "Docker Hub" and pg.tags_url == "https://hub.docker.com/_/postgres/tags"
+        pg.tag_provider == "Docker Hub"
+        and pg.tags_url == "https://hub.docker.com/_/postgres/tags"
     )
     assert pg.rebuilt  # the recorded digest is not the tag's current one
-    assert not pg.no_longer_rebuilt  # the official-images list still builds 15.20-trixie
+    assert (
+        not pg.no_longer_rebuilt
+    )  # the official-images list still builds 15.20-trixie
     assert app.tags_not_checked == "ghcr.io needs a login to list owner/app's tags"
 
 
-def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_service, upstream):
+def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(
+    db, image_service, upstream
+):
     evidence.refresh(db, get_current_user())
     assert _rows(db)["pg-db"].tags_not_checked is None
     from tps.services import inventory
@@ -496,7 +560,10 @@ def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_serv
     prod = inventory.get_record(db, "software_product", "postgres-image")
     body = prod.model_dump(mode="json", exclude={"meta"})
     body["builds"].append(
-        {"tag": "14.3-bullseye", "contents": [{"product_id": "debian", "version": "11"}]}
+        {
+            "tag": "14.3-bullseye",
+            "contents": [{"product_id": "debian", "version": "11"}],
+        }
     )
     image_service("software_product", "postgres-image", body, base=prod.meta.revision)
     svc = inventory.get_record(db, "service", "pg")
@@ -508,7 +575,9 @@ def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_serv
     )
 
 
-def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(db, image_service, upstream):
+def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(
+    db, image_service, upstream
+):
     evidence.refresh(db, get_current_user())
     before = _count(db, kind="tags")
     del upstream[_HUB_P1]  # unrecorded → 404; a 429 is checked below
@@ -526,7 +595,9 @@ def test_a_429_names_docker_hub(db, image_service, monkeypatch):
         return httpx.Response(404)
 
     monkeypatch.setattr(
-        evidence, "make_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(limited))
+        evidence,
+        "make_client",
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(limited)),
     )
     run = evidence.refresh(db, get_current_user())
     (failed,) = [r for r in run.results if r.source == "dockerhub:library/postgres"]

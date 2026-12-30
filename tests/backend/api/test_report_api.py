@@ -3,11 +3,15 @@ def test_labels_include_focus_rules(client):
     assert labels["FocusRule"]["critical_lifecycle"] == "Critical with lifecycle risk"
     # D-60: users read versions, not lines.
     assert (
-        labels["FocusRule"]["likely_unsupported"] == "Support unknown, version likely unsupported"
+        labels["FocusRule"]["likely_unsupported"]
+        == "Support unknown, version likely unsupported"
     )
     assert "jira_strain" not in labels["FocusRule"]  # D-59
     # D-63: a single point of failure is no longer a rule.
-    assert labels["FocusRule"]["critical_observability"] == "Critical with thin observability"
+    assert (
+        labels["FocusRule"]["critical_observability"]
+        == "Critical with thin observability"
+    )
     assert set(labels["FocusFactCode"]) == {
         "business_criticality",
         "observability_coverage",
@@ -15,9 +19,7 @@ def test_labels_include_focus_rules(client):
     }
 
 
-HEAD = (
-    "Issue key,Status,Resolved,Component/s,Assignee,Custom field (Operations Portfolio Work Type)\n"
-)
+HEAD = "Issue key,Status,Resolved,Component/s,Assignee,Custom field (Operations Portfolio Work Type)\n"
 
 
 def test_where_to_focus_cites_no_jira(client, seeded, service_payload):
@@ -29,14 +31,21 @@ def test_where_to_focus_cites_no_jira(client, seeded, service_payload):
         {
             **service_payload,
             "jira_component": "irrd",
-            "assessment": {"business_criticality": "low", "documentation_coverage": "none"},
+            "assessment": {
+                "business_criticality": "low",
+                "documentation_coverage": "none",
+            },
         },
         base=1,
     )
-    csv = HEAD + "".join(f"OPS-{n},Done,24/Mar/26 3:15 PM,irrd,Ana,Unplanned\n" for n in range(8))
+    csv = HEAD + "".join(
+        f"OPS-{n},Done,24/Mar/26 3:15 PM,irrd,Ana,Unplanned\n" for n in range(8)
+    )
     upload = {"files": [{"filename": "q1.csv", "content": csv}]}
     assert client.post("/api/v1/jira/imports", json=upload).status_code == 200
-    p = client.get("/api/v1/report/priorities", params={"focus_expanded": "true"}).json()
+    p = client.get(
+        "/api/v1/report/priorities", params={"focus_expanded": "true"}
+    ).json()
     rows = [r for g in p["focus_groups"] for r in g["rows"]]
     assert "irrd" not in {r["item_id"] for r in rows}
     assert all("tags" not in r for r in rows)  # D-60: columns, no tags
@@ -49,7 +58,9 @@ def test_overview_tabs_and_completed_work(client, seeded):
     assert status["build_warnings"] == []
     assert [t["team_id"] for t in status["teams"]] == ["ops", "unassigned"]
 
-    platforms = client.get("/api/v1/report/overview/platforms", params={"team_id": "ops"}).json()
+    platforms = client.get(
+        "/api/v1/report/overview/platforms", params={"team_id": "ops"}
+    ).json()
     assert platforms["page"] == {"page": 1, "page_size": 50, "total": 2}
     assert platforms["focus_count"] == 0 and "needs_attention_count" not in platforms
     assert "needs_attention" not in platforms and "where_to_focus" not in platforms
@@ -64,7 +75,9 @@ def test_overview_tabs_and_completed_work(client, seeded):
         "/api/v1/report/overview/platforms", params={"team_id": "ops", "status": "gray"}
     ).json()
     assert gray["status"] == "gray" and gray["page"]["total"] == 2
-    red = client.get("/api/v1/report/overview/platforms", params={"status": "red"}).json()
+    red = client.get(
+        "/api/v1/report/overview/platforms", params={"status": "red"}
+    ).json()
     assert red["rows"] == [] and red["page"]["total"] == 0
 
     services = client.get("/api/v1/report/overview/services").json()
@@ -76,7 +89,9 @@ def test_overview_tabs_and_completed_work(client, seeded):
     none = client.get("/api/v1/report/overview/services", params={"q": "zzz"}).json()
     assert none["rows"] == [] and len(none["summary"]) == 4
 
-    software = client.get("/api/v1/report/overview/software", params={"page_size": 1}).json()
+    software = client.get(
+        "/api/v1/report/overview/software", params={"page_size": 1}
+    ).json()
     assert software["page"]["total"] == 2 and len(software["rows"]) == 1
     assert software["rows"][0]["installation_count"] == 2
 
@@ -109,13 +124,32 @@ def test_rebuild_returns_new_snapshot(client, seeded):
 
 
 def test_bad_params_are_422(client):
-    assert client.get("/api/v1/report/overview/platforms", params={"page": 0}).status_code == 422
     assert (
-        client.get("/api/v1/report/overview/software", params={"page_size": 500}).status_code == 422
+        client.get("/api/v1/report/overview/platforms", params={"page": 0}).status_code
+        == 422
     )
-    assert client.get("/api/v1/report/completed-work", params={"sort": "x"}).status_code == 422
-    assert client.get("/api/v1/report/overview/services", params={"status": "x"}).status_code == 422
-    assert client.get("/api/v1/report/completed-work", params={"work_type": "x"}).status_code == 422
+    assert (
+        client.get(
+            "/api/v1/report/overview/software", params={"page_size": 500}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get("/api/v1/report/completed-work", params={"sort": "x"}).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/v1/report/overview/services", params={"status": "x"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/v1/report/completed-work", params={"work_type": "x"}
+        ).status_code
+        == 422
+    )
 
 
 def test_labels_grouped_by_enum(client):
@@ -163,7 +197,10 @@ def test_home(client, seeded):
     assert risk[-1]["business_criticality"] == "not_assessed"
     assert risk[-1]["count"] == h["summary"]["record_count"]
     # The record-kind filter left Home (D-46): the parameter is ignored.
-    assert client.get("/api/v1/report/home", params={"kind": "software"}).status_code == 200
+    assert (
+        client.get("/api/v1/report/home", params={"kind": "software"}).status_code
+        == 200
+    )
 
 
 def test_priorities_and_the_chart_on_completed_work(client, seeded):
@@ -190,7 +227,13 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     assert all("members" in r for g in p["focus_groups"] for r in g["rows"])
     # D-60: every row carries the columns, no tags or facts text.
     for r in (r for g in p["focus_groups"] for r in g["rows"]):
-        assert {"why", "likely_unsupported", "spof", "observability", "resilience"} <= set(r)
+        assert {
+            "why",
+            "likely_unsupported",
+            "spof",
+            "observability",
+            "resilience",
+        } <= set(r)
         assert not {"tags", "facts_text"} & set(r)
     assert p["focus_page"]["page_size"] == 5 and p["focus_expanded"] is False
     assert p["gaps"]["criticality"] == 3 and p["gaps"]["total"] >= 3
@@ -200,16 +243,24 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     ).json()
     # D-58: an old URL's focus_all is ignored.
     assert "focus_all" not in k and k["focus_page"]["page_size"] == 10
-    svc = client.get("/api/v1/report/priorities", params={"focus_kind": "service"}).json()
+    svc = client.get(
+        "/api/v1/report/priorities", params={"focus_kind": "service"}
+    ).json()
     assert svc["focus_kind"] == "service"
-    assert {r["item_type"] for g in svc["focus_groups"] for r in g["rows"]} <= {"service"}
+    assert {r["item_type"] for g in svc["focus_groups"] for r in g["rows"]} <= {
+        "service"
+    }
     bad = client.get("/api/v1/report/priorities", params={"focus_kind": "software"})
     assert bad.status_code == 422
     # D-61: search and a rule chip narrow Where to focus, echoed; a bad rule is 422.
     assert (p["focus_q"], p["focus_rule"]) == ("", None)
     f = client.get(
         "/api/v1/report/priorities",
-        params={"team_id": "ops", "focus_q": " RHEL ", "focus_rule": "critical_lifecycle"},
+        params={
+            "team_id": "ops",
+            "focus_q": " RHEL ",
+            "focus_rule": "critical_lifecycle",
+        },
     ).json()
     assert (f["focus_q"], f["focus_rule"]) == ("RHEL", "critical_lifecycle")
     assert {g["rule"] for g in f["focus_groups"]} <= {"critical_lifecycle"}
@@ -223,7 +274,11 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     first = chips[0]["key"]
     r = client.get(
         "/api/v1/report/priorities",
-        params={"team_id": "ops", "roadmap_quarters": f"{first},nope", "roadmap_sort": "soonest"},
+        params={
+            "team_id": "ops",
+            "roadmap_quarters": f"{first},nope",
+            "roadmap_sort": "soonest",
+        },
     ).json()
     assert [q["key"] for q in r["roadmap"]["quarters"]] == [first]
     assert r["roadmap"]["later_shown"] is False and r["roadmap"]["sort"] == "soonest"
@@ -254,7 +309,9 @@ def test_software_filter_on_platforms_and_services(client, seeded):
     other = client.get(url, params={"software": "postgresql", "version": "9.6"}).json()
     assert other["rows"] == []
     # The hosts run none of it: a service's software never counts for its platforms.
-    plats = client.get("/api/v1/report/overview/platforms", params={"software": "postgresql"})
+    plats = client.get(
+        "/api/v1/report/overview/platforms", params={"software": "postgresql"}
+    )
     assert plats.json()["rows"] == [] and plats.json()["software"]["version"] is None
     assert client.get(url).json()["software"] is None
 
@@ -264,7 +321,9 @@ def test_upgrades_due_filter_on_software(client, seeded):
     full = client.get(url, params={"team_id": "ops"}).json()
     due = client.get(url, params={"team_id": "ops", "upgrades": "true"}).json()
     assert due["upgrades"] is True and full["upgrades"] is False
-    assert {r["product_id"] for r in due["rows"]} <= {r["product_id"] for r in full["rows"]}
+    assert {r["product_id"] for r in due["rows"]} <= {
+        r["product_id"] for r in full["rows"]
+    }
 
 
 def test_upgrades_due_filter_on_platforms_and_services(client, seeded):
@@ -296,4 +355,7 @@ def test_missing_data(client, seeded):
     found = client.get("/api/v1/report/missing-data", params={"q": "sea"}).json()
     assert [r["record_id"] for r in found["criticality"]["records"]] == ["sea-vm"]
     assert found["criticality"]["total"] == 3
-    assert client.get("/api/v1/report/missing-data", params={"q": "x" * 201}).status_code == 422
+    assert (
+        client.get("/api/v1/report/missing-data", params={"q": "x" * 201}).status_code
+        == 422
+    )

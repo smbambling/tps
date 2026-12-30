@@ -68,7 +68,12 @@ def test_display_name_from_the_image(raw, name):
             ["https://github.com/prometheus/node_exporter.git"],
             ("prometheus/node_exporter", "chart-links"),
         ),
-        ("kube-state-metrics", "registry.k8s.io/kube-state-metrics/kube-state-metrics", [], None),
+        (
+            "kube-state-metrics",
+            "registry.k8s.io/kube-state-metrics/kube-state-metrics",
+            [],
+            None,
+        ),
         ("redis", "redis", [], None),
     ],
 )
@@ -79,11 +84,19 @@ def test_github_guess(name, repo, links, out):
 def test_suggestions_prefer_endoflife_and_tick_only_declared_tracked_images():
     candidates = [
         cand("prometheus", repo="quay.io/prometheus/prometheus"),
-        cand("prometheus", repo="quay.io/prometheus/prometheus", source="manifest", path="x"),
+        cand(
+            "prometheus",
+            repo="quay.io/prometheus/prometheus",
+            source="manifest",
+            path="x",
+        ),
         cand("node-exporter", repo="quay.io/prometheus/node-exporter"),
         cand("k8s-sidecar", repo="quay.io/kiwigrid/k8s-sidecar"),
         cand("exporter", repo="ghcr.io/acme/exporter"),
-        cand("kube-state-metrics", repo="registry.k8s.io/kube-state-metrics/kube-state-metrics"),
+        cand(
+            "kube-state-metrics",
+            repo="registry.k8s.io/kube-state-metrics/kube-state-metrics",
+        ),
         cand("busybox", repo="busybox", path="initContainers[0].image"),
         cand("grafana", repo="grafana/grafana", status="matched"),
         cand("kube-prometheus-stack", source="chart"),
@@ -107,8 +120,15 @@ def test_suggestions_prefer_endoflife_and_tick_only_declared_tracked_images():
     ]
     prom = by["prometheus"]
     assert prom.candidate_ids == ["image:prometheus", "manifest:x"]
-    assert prom.draft.product_id == "prometheus" and prom.draft.display_name == "Prometheus"
-    assert prom.draft.lifecycle_source == prom.draft.release_source == "endoflife:prometheus"
+    assert (
+        prom.draft.product_id == "prometheus"
+        and prom.draft.display_name == "Prometheus"
+    )
+    assert (
+        prom.draft.lifecycle_source
+        == prom.draft.release_source
+        == "endoflife:prometheus"
+    )
     assert prom.source == "endoflife" and prom.declared and prom.selected
 
     node = by["nodeexporter"]
@@ -137,10 +157,16 @@ def test_without_artifacthub_nothing_starts_ticked():
 
 
 def test_name_check_flags_lookalikes_and_ids_stay_unique():
-    products = [product("prometheus-operator", "Prometheus Operator"), product("loki", "Loki")]
+    products = [
+        product("prometheus-operator", "Prometheus Operator"),
+        product("loki", "Loki"),
+    ]
     [op, loki] = hc.suggestions(
         candidates=[
-            cand("prometheus-operatr", repo="quay.io/prometheus-operator/prometheus-operatr"),
+            cand(
+                "prometheus-operatr",
+                repo="quay.io/prometheus-operator/prometheus-operatr",
+            ),
             cand("loki", repo="grafana/loki", path="a"),
         ],
         chart_name="c",
@@ -166,6 +192,9 @@ def test_anitya_is_offered_unticked_only_on_a_clear_repository_match():
     hit = AnityaProject(42, "exporter", "https://github.com/acme/exporter", "GitHub")
     miss = AnityaProject(43, "exporter", "https://pypi.org/project/exporter", "PyPI")
     [got] = hc.with_anitya([s], {s.suggestion_id: [miss, hit]})
-    assert got.anitya_source == "anitya:42" and got.draft.release_source == "github:acme/exporter"
+    assert (
+        got.anitya_source == "anitya:42"
+        and got.draft.release_source == "github:acme/exporter"
+    )
     [got] = hc.with_anitya([s], {s.suggestion_id: [miss]})
     assert got.anitya_source is None

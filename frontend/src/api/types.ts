@@ -122,13 +122,36 @@ export interface SoftwareInstallation {
   assessment: OperationalAssessment
 }
 
+/** D-76: a service's own build of one image its chart version deploys. */
+export interface ChartImageOverride {
+  tag: string
+  provenance: string
+}
+
 export interface ChartInstallation {
   chart_installation_id: string
   product_id: string
+  /** D-76: a catalog version of the chart. */
   chart_version: string
   release_name: string
   namespace: string
   repo_url_override: string | null
+  /** D-76: image name in the chart → the service's own build; others run the default. */
+  image_builds?: Record<string, ChartImageOverride>
+}
+
+/** D-76: an image a chart version deploys by default: its name in the chart, a catalog build. */
+export interface ChartVersionImage {
+  name: string
+  build: BuildRef
+  subchart: string | null
+}
+
+/** D-76: one version of a Helm chart product in the catalog, with the builds it deploys. */
+export interface ChartVersion {
+  version: string
+  images: ChartVersionImage[]
+  release_date: string | null
 }
 
 export interface TeamDraft {
@@ -174,6 +197,8 @@ export interface SoftwareProductDraft {
   /** D-73: external or custom, and the image's builds (images only). */
   image_source?: ImageSource
   builds?: ImageBuild[]
+  /** D-76: a Helm chart's versions (charts only). */
+  chart_versions?: ChartVersion[]
   candidate_product_ids: string[]
 }
 export interface SoftwareProduct extends SoftwareProductDraft {
@@ -487,6 +512,9 @@ export interface EvaluatedBaseImage {
   update_basis?: 'upstream' | 'chart'
   chart_version?: string | null
   chart_pin?: 'values' | 'manual' | null
+  /** D-76: the image's name in the chart version, and whether the service runs its own build. */
+  chart_image?: string | null
+  chart_override?: boolean
 }
 
 /** M55 (D-73): the base under a custom build an instance runs. Counted once on its own
@@ -1108,7 +1136,13 @@ export interface JiraGuide {
 
 // --- Helm (schemas/helm.py) ---
 
-export type CandidateStatus = 'matched' | 'ambiguous' | 'unmatched' | 'manual-override' | 'build-not-in-catalog'
+export type CandidateStatus =
+  | 'matched'
+  | 'ambiguous'
+  | 'unmatched'
+  | 'manual-override'
+  | 'build-not-in-catalog'
+  | 'not-image'
 
 export interface HelmCandidate {
   candidate_id: string
@@ -1121,7 +1155,7 @@ export interface HelmCandidate {
   product_ids: string[]
   status: CandidateStatus
   note: string | null
-  existing_installation_id: string | null
+  /** D-76: the build the chart runs for this image now (the service's own, else the default). */
   existing_version: string | null
   repository: string | null
   /** M56 (D-73): the candidate names a catalog image; false: its tag is not a build yet. */
@@ -1195,15 +1229,18 @@ export interface HelmAdoptRequest {
   draft: ServiceDraft
   profile_id: string
   chart_installation_id: string
-  chart_context?: string | null
   selections: AdoptSelection[]
-  link_installation_ids: string[]
 }
 
+/** D-76: the service draft and, when the chart's catalog version gains or changes images, the
+ * chart product's draft, each saved through its own preview → save. */
 export interface HelmAdoptResult {
   draft: ServiceDraft
   review_paths: string[]
   skipped: string[]
+  product?: SoftwareProductDraft | null
+  product_base_revision?: number | null
+  product_review_paths?: string[]
 }
 
 /** D-73: platforms and services; a container image is never a record. */

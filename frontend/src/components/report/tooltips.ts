@@ -40,7 +40,7 @@ export const TOOLTIPS = {
     help: 'base-images',
   },
   chartBuild: {
-    text: "A build the chart deploys: its tag compares with the tag the chart's newest version declares (\"chart 96.10.0 brings prometheus:v3.18.0\"), so upgrade the chart. Its contents' newer versions come with it and count once.",
+    text: "A build the chart's version deploys: its tag compares with the newest chart version in the catalog first (\"RRDP 1.0.4 brings nginx:1.30.9.\"), so upgrade the chart. Its contents' newer versions come with it and count once.",
     help: 'base-images',
   },
   tagsNotChecked: {

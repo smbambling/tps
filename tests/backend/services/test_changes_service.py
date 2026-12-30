@@ -26,9 +26,13 @@ def test_update_bumps_revision_then_stale_is_409(db, seeded):
 
 
 def test_preview_does_not_write(db, seeded):
-    payload = inventory.get_record(db, "team", "ops").model_dump(mode="json", exclude={"meta"})
+    payload = inventory.get_record(db, "team", "ops").model_dump(
+        mode="json", exclude={"meta"}
+    )
     payload["display_name"] = "Operations"
-    req = ChangeRequest(target_type="team", target_id="ops", base_revision=1, payload=payload)
+    req = ChangeRequest(
+        target_type="team", target_id="ops", base_revision=1, payload=payload
+    )
     preview = changes.preview(db, req)
     assert preview.diffs[0].new_value == "Operations"
     assert inventory.get_record(db, "team", "ops").display_name == "Ops"
@@ -88,14 +92,20 @@ def test_catalog_rename_shows_everywhere(db, seeded):
 
 
 def test_shared_profile_requires_choice(seeded, service_payload):
-    service_payload["component_profiles"][0]["installations"][0]["recorded_version"] = "15.20"
+    service_payload["component_profiles"][0]["installations"][0]["recorded_version"] = (
+        "15.20"
+    )
     with pytest.raises(Blocked) as exc:
         seeded("service", "irrd", service_payload, base=1)
-    assert "shared_profile_choice_required" in {i.code for i in exc.value.preview.impacts}
+    assert "shared_profile_choice_required" in {
+        i.code for i in exc.value.preview.impacts
+    }
 
 
 def test_shared_profile_all_instances(db, seeded, service_payload):
-    service_payload["component_profiles"][0]["installations"][0]["recorded_version"] = "15.20"
+    service_payload["component_profiles"][0]["installations"][0]["recorded_version"] = (
+        "15.20"
+    )
     choice = SharedProfileChoice(profile_id="shared", scope="all_instances")
     seeded("service", "irrd", service_payload, base=1, choices=[choice])
     svc = inventory.get_record(db, "service", "irrd")
@@ -104,20 +114,28 @@ def test_shared_profile_all_instances(db, seeded, service_payload):
 
 
 def test_shared_profile_this_instance_forks(db, seeded, service_payload):
-    service_payload["component_profiles"][0]["installations"][0]["recorded_version"] = "10.4"
+    service_payload["component_profiles"][0]["installations"][0]["recorded_version"] = (
+        "10.4"
+    )
     choice = SharedProfileChoice(
         profile_id="shared", scope="this_instance", instance_id="irrd-sea-instance"
     )
     seeded("service", "irrd", service_payload, base=1, choices=[choice])
     svc = inventory.get_record(db, "service", "irrd")
-    versions = {p.profile_id: p.installations[0].recorded_version for p in svc.component_profiles}
+    versions = {
+        p.profile_id: p.installations[0].recorded_version
+        for p in svc.component_profiles
+    }
     assert versions == {"shared": "15.2", "shared-irrd-sea-instance": "10.4"}
     assert {i.instance_id: i.component_profile_id for i in svc.instances} == {
         "irrd-sea-instance": "shared-irrd-sea-instance",
         "irrd-iad-instance": "shared",
     }
     # the fork keeps installation order and IDs (unique per owner)
-    assert [i.installation_id for i in svc.component_profiles[1].installations] == ["db", "web"]
+    assert [i.installation_id for i in svc.component_profiles[1].installations] == [
+        "db",
+        "web",
+    ]
 
 
 def test_child_removal_and_reorder(db, seeded, service_payload):
@@ -135,6 +153,8 @@ def test_child_removal_and_reorder(db, seeded, service_payload):
 def test_suggest_id(db, seeded):
     from tps.schemas.common import PlatformCategory
 
-    assert inventory.suggest_id(db, "platform", "SEA", PlatformCategory.VM) == "sea-vm-2"
+    assert (
+        inventory.suggest_id(db, "platform", "SEA", PlatformCategory.VM) == "sea-vm-2"
+    )
     assert inventory.suggest_id(db, "instance", "IRRD SEA") == "irrd-sea-instance-2"
     assert inventory.suggest_id(db, "service", "Routing") == "routing"

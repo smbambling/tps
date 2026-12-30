@@ -18,9 +18,24 @@ RHEL8 = dict(
     ("on", "extended", "phase", "end"),
     [
         (D(2023, 1, 1), False, "supported", D(2029, 5, 31)),
-        (D(2026, 6, 1), False, "maintenance", D(2029, 5, 31)),  # SPEC: Maintenance, Green
-        (D(2030, 1, 1), False, "maintenance", D(2029, 5, 31)),  # policy turns this into EOL
-        (D(2026, 6, 1), True, "maintenance", D(2032, 5, 31)),  # purchased: real end is eoes
+        (
+            D(2026, 6, 1),
+            False,
+            "maintenance",
+            D(2029, 5, 31),
+        ),  # SPEC: Maintenance, Green
+        (
+            D(2030, 1, 1),
+            False,
+            "maintenance",
+            D(2029, 5, 31),
+        ),  # policy turns this into EOL
+        (
+            D(2026, 6, 1),
+            True,
+            "maintenance",
+            D(2032, 5, 31),
+        ),  # purchased: real end is eoes
         (D(2030, 1, 1), True, "extended", D(2032, 5, 31)),
     ],
 )
@@ -56,7 +71,9 @@ def test_match_precedence_manual_then_provider_then_fallback():
     fallback = lifecycle("k3s", "1.30", is_fallback=True, provider_name="K8s")
     fallback_only = lifecycle("k3s", "1.29", is_fallback=True, provider_name="K8s")
     manual = lc.manual_evidence(
-        "k3s", [ManualLifecycleEntry(version_line="1.30", support_end_date=D(2026, 1, 1))], NOW
+        "k3s",
+        [ManualLifecycleEntry(version_line="1.30", support_end_date=D(2026, 1, 1))],
+        NOW,
     )
     evs = [fallback, provider, fallback_only]
     assert lc.match(evs, "v1.30.4+k3s1") is provider

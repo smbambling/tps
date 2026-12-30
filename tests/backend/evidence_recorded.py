@@ -34,18 +34,14 @@ class Recorded:
 
 
 _GHCR = "https://ghcr.io/v2/dexidp/dex"
-_GHCR_CHALLENGE = (
-    'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:dexidp/dex:pull"'
-)
+_GHCR_CHALLENGE = 'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:dexidp/dex:pull"'
 _DEX_PAGES = [
     "n=1000",
     "last=sha256-a1a6ef1799dac316809ff9601815430631433e18b5aa9aa237ae9fb8518e476a.sig&n=1000",
     "last=sha256-d54e978dece4343a3854493d2ea353f51ec92f2a048e35202ca1de2137837934&n=1000",
     "last=sha256-a677c7f1a8d741aa8abc860f72c2aba4b65cbf7968a9a5567c52ac351f18bc5a&n=1000",
 ]
-_APP_CHALLENGE = (
-    'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:owner/app:pull"'
-)
+_APP_CHALLENGE = 'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:owner/app:pull"'
 # Recorded 2026-12-29 (M51b). The ghcr.io dex pages keep the Link chain as served; their
 # cosign signature tags (`sha256-….sig`, about 3,300) were trimmed, and pause's manifest map
 # keeps the tagged manifests only.
@@ -121,7 +117,11 @@ ROUTES: dict[str, str | Recorded] = {
 }
 
 
-def recorded(routes: Mapping[str, str | Recorded] | None = None, *, calls: list[str] | None = None):
+def recorded(
+    routes: Mapping[str, str | Recorded] | None = None,
+    *,
+    calls: list[str] | None = None,
+):
     """Routes are keyed by URL (`GET`) or `HEAD <url>`."""
     table = ROUTES if routes is None else routes
 
@@ -134,7 +134,9 @@ def recorded(routes: Mapping[str, str | Recorded] | None = None, *, calls: list[
         if entry is None:
             return httpx.Response(404, text="not recorded")
         rec = Recorded(entry) if isinstance(entry, str) else entry
-        if rec.bearer and not request.headers.get("authorization", "").startswith("Bearer "):
+        if rec.bearer and not request.headers.get("authorization", "").startswith(
+            "Bearer "
+        ):
             return httpx.Response(401, headers={"www-authenticate": rec.bearer})
         body = (FIXTURES / rec.file).read_bytes() if rec.file else b""
         return httpx.Response(rec.status, content=body, headers=dict(rec.headers))

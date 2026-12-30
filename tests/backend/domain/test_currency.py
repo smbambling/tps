@@ -30,7 +30,9 @@ def test_compare(recorded, scope, line, update, latest):
 
 
 def test_line_not_matching_the_version_falls_back_to_major_minor():
-    out = currency.compare("1.24.3", [release("n", "1.24.9"), release("n", "1.26.0")], "2")
+    out = currency.compare(
+        "1.24.3", [release("n", "1.24.9"), release("n", "1.26.0")], "2"
+    )
     assert (out.update_available, out.latest.version) == (True, "1.24.9")
 
 
@@ -70,7 +72,11 @@ RHEL = [release("rhel", "7.9"), release("rhel", "8.10"), release("rhel", "10.3")
 def test_other_releases_show_both_scopes(recorded, line, label, in_line, newest):
     rels = [*RHEL, release("rhel", "7.10-beta", prerelease=True)]
     out = currency.other_releases(recorded, rels, line)
-    assert (out.line_label, out.latest_in_line, out.newest_stable) == (label, in_line, newest)
+    assert (out.line_label, out.latest_in_line, out.newest_stable) == (
+        label,
+        in_line,
+        newest,
+    )
 
 
 # --- D-39: automatic update check per release line ---
@@ -106,7 +112,10 @@ def test_lts_line_with_its_own_history_is_maintained():
     )
     out = currency.line_decision("4.2.7", r)
     assert (out.maintained, out.step) == (True, LineDecisionStep.LINE_HISTORY)
-    assert out.reason == "4.2 got 2 releases after 4.4 first shipped, so only 4.2.x updates count"
+    assert (
+        out.reason
+        == "4.2 got 2 releases after 4.4 first shipped, so only 4.2.x updates count"
+    )
     assert policy.LINE_MAINTAINED_MIN_RELEASES == 2
 
 
@@ -167,7 +176,9 @@ def test_newest_line_only_project_moves_to_the_newest_release():
 
 
 def test_newest_line_needs_no_decision():
-    out = currency.line_decision("2.4.0", rels("app", ("2.3.0", D(2023, 1, 1)), ("2.4.1", None)))
+    out = currency.line_decision(
+        "2.4.0", rels("app", ("2.3.0", D(2023, 1, 1)), ("2.4.1", None))
+    )
     assert (out.maintained, out.step) == (True, LineDecisionStep.NEWEST_LINE)
 
 
@@ -176,8 +187,12 @@ def test_newest_line_needs_no_decision():
     [
         rels("x", ("1.0.0", None), ("1.1.0", None)),  # undated
         [
-            release("x", "1.0.0", D(2020, 1, 1), provider_name=currency.FEED_PROVIDER_NAME),
-            release("x", "1.1.0", D(2021, 1, 1), provider_name=currency.FEED_PROVIDER_NAME),
+            release(
+                "x", "1.0.0", D(2020, 1, 1), provider_name=currency.FEED_PROVIDER_NAME
+            ),
+            release(
+                "x", "1.1.0", D(2021, 1, 1), provider_name=currency.FEED_PROVIDER_NAME
+            ),
         ],
     ],
 )
@@ -202,7 +217,9 @@ def test_release_page_prefers_the_same_tag_and_skips_indexes():
         release("k3s", "v1.31.0+k3s1", source_url="https://gh/tag"),
     ]
     assert currency.release_page("v1.31.0+k3s1", rels) == "https://gh/tag"
-    assert currency.release_page("1.31.0+k3s1", rels) == "https://gh/written-differently"
+    assert (
+        currency.release_page("1.31.0+k3s1", rels) == "https://gh/written-differently"
+    )
     assert currency.release_page("v1.32.0", rels) is None
     assert currency.release_page(None, rels) is None
     assert currency.release_page("v1.31.0+k3s1", [rels[0]]) is None

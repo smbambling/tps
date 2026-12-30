@@ -21,13 +21,16 @@ def test_quoting_names_with_spaces_quotes_and_hyphens():
 def test_field_ids_win_over_names():
     names = JiraFieldIds()
     assert q.field_ref("work_type", names) == '"Operations Portfolio Work Type"'
-    ids = JiraFieldIds(work_type="cf[10101]", drivers="customfield_10102", implementors="10103")
+    ids = JiraFieldIds(
+        work_type="cf[10101]", drivers="customfield_10102", implementors="10103"
+    )
     assert q.field_ref("work_type", ids) == "cf[10101]"
     assert q.field_ref("drivers", ids) == "cf[10102]"
     assert q.field_ref("implementors", ids) == "cf[10103]"
     # An invalid ID never reaches a query: the field's name is written instead.
     assert (
-        q.field_ref("drivers", JiraFieldIds(drivers="Drivers")) == '"Operations Portfolio Drivers"'
+        q.field_ref("drivers", JiraFieldIds(drivers="Drivers"))
+        == '"Operations Portfolio Drivers"'
     )
 
 
@@ -39,7 +42,8 @@ def test_setup_queries_two_projects_every_component_and_value():
         )
     }
     assert (
-        qs["setup_components"] == 'project in ("OPS", "OPSI") AND component in ("irrd", "Sea OKD")'
+        qs["setup_components"]
+        == 'project in ("OPS", "OPSI") AND component in ("irrd", "Sea OKD")'
     )
     assert qs["setup_work_types"].endswith(
         '"Operations Portfolio Work Type" in ("Feature", "Maintenance", "Unplanned")'
@@ -47,7 +51,10 @@ def test_setup_queries_two_projects_every_component_and_value():
     assert qs["setup_drivers"].endswith(
         '"Operations Portfolio Drivers" in ("Security", "Tech debt")'
     )
-    assert qs["setup_implementors"] == 'project in ("OPS", "OPSI") AND "Implementors" is not EMPTY'
+    assert (
+        qs["setup_implementors"]
+        == 'project in ("OPS", "OPSI") AND "Implementors" is not EMPTY'
+    )
     assert q.setup_queries([], JiraFieldIds(), ["irrd"], ["Security"]) == []
 
 
@@ -81,15 +88,22 @@ def test_quality_queries_include_unknown_components():
     )
     assert qs["quality_no_work_type"] == f"{base} AND cf[1] is EMPTY"
     assert qs["quality_no_component"] == f"{base} AND component is EMPTY"
-    assert qs["quality_no_participant"] == f"{base} AND assignee is EMPTY AND cf[3] is EMPTY"
+    assert (
+        qs["quality_no_participant"]
+        == f"{base} AND assignee is EMPTY AND cf[3] is EMPTY"
+    )
     assert qs["quality_unknown_components"] == (
         f'{base} AND component is not EMPTY AND component not in ("dns", "irrd")'
     )
 
 
-def _t(key: str, comps: list[str], drivers: list[str] = (), on: date | None = None) -> JiraTicket:
+def _t(
+    key: str, comps: list[str], drivers: list[str] = (), on: date | None = None
+) -> JiraTicket:
     when = datetime(on.year, on.month, on.day, tzinfo=UTC) if on else None
-    return JiraTicket(key=key, components=comps, drivers=list(drivers), resolved_at=when)
+    return JiraTicket(
+        key=key, components=comps, drivers=list(drivers), resolved_at=when
+    )
 
 
 def test_setup_facts_last_seen_per_project():
@@ -119,13 +133,17 @@ def test_setup_facts_last_seen_per_project():
     assert by["irrd"].not_seen_in == []
     assert by["iad-vm"].not_seen_in == ["OPS", "OPSI"]
     assert by["sea-vm"].jira_component is None and by["sea-vm"].seen == []
-    drivers = {v.value: v for v in next(f for f in g.fields if f.field == "drivers").values}
+    drivers = {
+        v.value: v for v in next(f for f in g.fields if f.field == "drivers").values
+    }
     assert [s.project for s in drivers["Security"].seen] == ["OPS", "OPSI"]
     assert drivers["Incident"].not_seen_in == ["OPS", "OPSI"]
     setup = {x.query_id: x.jql for x in g.setup_queries}
     assert 'component in ("iad-vm", "irrd")' in setup["setup_components"]
     assert len(g.export_queries) == 4 and len(g.quality_queries) == 4
-    empty = q.guide(on=ON, projects=[], ids=JiraFieldIds(), records=records, drivers=[], tickets=[])
+    empty = q.guide(
+        on=ON, projects=[], ids=JiraFieldIds(), records=records, drivers=[], tickets=[]
+    )
     assert empty.setup_queries == empty.export_queries == empty.quality_queries == []
 
 
@@ -138,7 +156,11 @@ def test_projects_preview_blocks_bad_keys_and_ids_and_notes_tickets():
     p = q.projects_preview(
         current=[JiraProject(key="OLD")],
         current_ids=JiraFieldIds(),
-        proposed=[JiraProject(key=" ops "), JiraProject(key="OPS"), JiraProject(key="9X")],
+        proposed=[
+            JiraProject(key=" ops "),
+            JiraProject(key="OPS"),
+            JiraProject(key="9X"),
+        ],
         proposed_ids=JiraFieldIds(work_type="Work Type"),
         base_revision=0,
         ticket_counts={"OLD": 4},

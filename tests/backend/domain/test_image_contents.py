@@ -10,7 +10,9 @@ CATALOG = [
     CatalogProduct("python", "Python", ("endoflife:python",)),
     CatalogProduct("debian", "Debian", ("endoflife:debian",), operating_system=True),
     CatalogProduct("alpine", "Alpine Linux", ()),  # matched by name
-    CatalogProduct("ubuntu-lts", "Ubuntu LTS", ("endoflife:ubuntu",), operating_system=True),
+    CatalogProduct(
+        "ubuntu-lts", "Ubuntu LTS", ("endoflife:ubuntu",), operating_system=True
+    ),
 ]
 HUB = "docker.io/library"
 
@@ -28,7 +30,10 @@ def said(repo: str, tag: str) -> list[tuple[str, str, bool, str | None]]:
         (
             "postgres",
             "15.20-trixie",
-            [("PostgreSQL", "15.20", False, "postgresql"), ("Debian", "13", True, "debian")],
+            [
+                ("PostgreSQL", "15.20", False, "postgresql"),
+                ("Debian", "13", True, "debian"),
+            ],
         ),
         (
             "python",
@@ -56,7 +61,10 @@ def said(repo: str, tag: str) -> list[tuple[str, str, bool, str | None]]:
         (
             "nginx",
             "1.30.9-alpine3.22",
-            [("nginx", "1.30.9", False, None), ("Alpine Linux", "3.22", True, "alpine")],
+            [
+                ("nginx", "1.30.9", False, None),
+                ("Alpine Linux", "3.22", True, "alpine"),
+            ],
         ),
     ],
 )
@@ -70,7 +78,9 @@ def test_notes_for_what_the_tag_leaves_out():
     assert [p.name for p in floating.proposals] == ["Python"] and floating.notes == []
     assert propose(f"{HUB}/python", "3.12.16-slim", CATALOG).notes == []
     latest = propose(f"{HUB}/postgres", "latest", CATALOG)
-    assert latest.proposals == [] and any("PostgreSQL version" in n for n in latest.notes)
+    assert latest.proposals == [] and any(
+        "PostgreSQL version" in n for n in latest.notes
+    )
 
 
 def test_unknown_repositories_and_empty_tags_propose_nothing():
@@ -90,12 +100,20 @@ def test_repository_as_typed_and_whole_name_in_the_tag():
 
 def test_states_against_what_is_inside():
     inside = [
-        ContentInside(installation_id="pg", product_id="postgresql", recorded_version="15.4"),
-        ContentInside(installation_id="deb", product_id="debian", recorded_version="13.2"),
+        ContentInside(
+            installation_id="pg", product_id="postgresql", recorded_version="15.4"
+        ),
+        ContentInside(
+            installation_id="deb", product_id="debian", recorded_version="13.2"
+        ),
     ]
     out = propose(f"{HUB}/postgres", "15.20-trixie", CATALOG, inside)
     pg, deb = out.proposals
-    assert (pg.state, pg.existing_installation_id, pg.existing_version) == ("differs", "pg", "15.4")
+    assert (pg.state, pg.existing_installation_id, pg.existing_version) == (
+        "differs",
+        "pg",
+        "15.4",
+    )
     assert (deb.state, deb.existing_installation_id) == ("inside", "deb")
     go = propose(f"{HUB}/golang", "1.23-bookworm", CATALOG).proposals[0]
     assert go.state == "not_in_catalog" and go.lifecycle_source == "endoflife:go"

@@ -35,9 +35,21 @@ def t(key, comps, work=W.MAINTENANCE, assignee=None, impl=(), drivers=()):
 @pytest.mark.parametrize(
     ("comps", "services", "platforms", "instances", "shared"),
     [
-        (["irrd", "irrd-sea-vm"], {"irrd"}, {"irrd-sea-vm"}, {"irrd-sea-instance"}, set()),
+        (
+            ["irrd", "irrd-sea-vm"],
+            {"irrd"},
+            {"irrd-sea-vm"},
+            {"irrd-sea-instance"},
+            set(),
+        ),
         (["irrd"], {"irrd"}, set(), set(), {"irrd"}),
-        (["IRRD ", "Irrd-Iad-VM"], {"irrd"}, {"irrd-iad-vm"}, {"irrd-iad-instance"}, set()),
+        (
+            ["IRRD ", "Irrd-Iad-VM"],
+            {"irrd"},
+            {"irrd-iad-vm"},
+            {"irrd-iad-instance"},
+            set(),
+        ),
         (["irrd-sea-vm"], set(), {"irrd-sea-vm"}, set(), set()),
         # Two dns instances on the same platform: ambiguous, stays shared.
         (["dns", "shared-k8s"], {"dns"}, {"shared-k8s"}, set(), {"dns"}),
@@ -66,7 +78,9 @@ def test_dedupe_last_import_wins():
 
 
 def test_unattributable_keys():
-    assert jira.unattributable_keys([t("OPS-1", ["nope"]), t("OPS-2", ["irrd"])], CMAP) == ["OPS-1"]
+    assert jira.unattributable_keys(
+        [t("OPS-1", ["nope"]), t("OPS-2", ["irrd"])], CMAP
+    ) == ["OPS-1"]
 
 
 def test_summarize_no_double_counting():
@@ -74,7 +88,9 @@ def test_summarize_no_double_counting():
         t("OPS-1", ["irrd", "irrd-sea-vm"], W.MAINTENANCE, "Ana", ["Bo"], ["Upgrade"]),
         t("OPS-2", ["irrd"], W.UNPLANNED, "Ana", drivers=["Incident", "Incident"]),
         t("OPS-3", ["irrd", "irrd-iad-vm"], W.FEATURE, "Cy"),
-        t("OPS-1", ["irrd", "irrd-sea-vm"], W.MAINTENANCE, "Ana", ["Bo"], ["Upgrade"]),  # re-import
+        t(
+            "OPS-1", ["irrd", "irrd-sea-vm"], W.MAINTENANCE, "Ana", ["Bo"], ["Upgrade"]
+        ),  # re-import
         t("OPS-4", ["irrd-sea-vm"], None, impl=["Bo"]),
     ]
     s = jira.summarize(tickets, CMAP)
@@ -92,7 +108,10 @@ def test_summarize_no_double_counting():
     iad = s[("instance", "irrd-iad-instance")]
     assert iad.ticket_count == 1
     # Shared ticket OPS-2 is not handed to every instance.
-    assert sea.ticket_count + iad.ticket_count + svc.shared_ticket_count == svc.ticket_count
+    assert (
+        sea.ticket_count + iad.ticket_count + svc.shared_ticket_count
+        == svc.ticket_count
+    )
 
     plat = s[("platform", "irrd-sea-vm")]
     assert plat.ticket_count == 2 and plat.unspecified_count == 1
@@ -125,7 +144,9 @@ def test_import_report_counts_new_updated_unchanged_and_unattributed():
         ("OPS-3", "no_matching_component"),
         ("OPS-4", "no_components"),
     ]
-    assert [(d.value, d.ticket_count) for d in report.unknown_drivers] == [("Snacks", 1)]
+    assert [(d.value, d.ticket_count) for d in report.unknown_drivers] == [
+        ("Snacks", 1)
+    ]
     assert report.can_import
 
 
@@ -141,12 +162,18 @@ def test_import_report_combines_files_and_names_errors_per_file():
         drivers=jira.DEFAULT_DRIVERS,
     )
     assert (report.row_count, report.ticket_count, report.new_count) == (3, 2, 2)
-    assert [(f.filename, f.ticket_count) for f in report.files] == [("q1.csv", 2), ("q2.csv", 1)]
+    assert [(f.filename, f.ticket_count) for f in report.files] == [
+        ("q1.csv", 2),
+        ("q2.csv", 1),
+    ]
     assert report.can_import
     blocked = jira.import_report(
         files=[("q1.csv", q1), ("x.csv", bad)], existing={}, cmap=CMAP, drivers=()
     )
-    assert [f.file_errors for f in blocked.files] == [[], ["Missing column: Component/s."]]
+    assert [f.file_errors for f in blocked.files] == [
+        [],
+        ["Missing column: Component/s."],
+    ]
     assert not blocked.can_import
 
 
@@ -169,7 +196,10 @@ def test_stored_single_file_report_still_reads():
 
 
 def test_drivers_preview_warns_and_blocks_duplicates():
-    tickets = [t("OPS-1", ["irrd"], drivers=["Security"]), t("OPS-2", ["irrd"], drivers=["Odd"])]
+    tickets = [
+        t("OPS-1", ["irrd"], drivers=["Security"]),
+        t("OPS-2", ["irrd"], drivers=["Odd"]),
+    ]
     p = jira.drivers_preview(
         current=["Security", "Incident"],
         proposed=["Incident", " New  value ", "", "incident"],

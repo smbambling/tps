@@ -31,7 +31,10 @@ def _service(sea_tag: str | None = "2026.11.3") -> dict:
                 "profile_id": "irrd-software",
                 "display_name": "Default",
                 "containers": [
-                    {"name": "irrd", "image": {"product_id": "arin-irrd4", "tag": "2026.12.1"}}
+                    {
+                        "name": "irrd",
+                        "image": {"product_id": "arin-irrd4", "tag": "2026.12.1"},
+                    }
                 ],
                 "installations": [],
             }
@@ -72,7 +75,9 @@ def _setup(save):
 
 def _codes(resp) -> set[tuple[str, str]]:
     body = resp.json()
-    impacts = body["impacts"] if "impacts" in body else body["detail"]["preview"]["impacts"]
+    impacts = (
+        body["impacts"] if "impacts" in body else body["detail"]["preview"]["impacts"]
+    )
     return {(i["code"], i["severity"]) for i in impacts}
 
 
@@ -86,7 +91,9 @@ def test_service_builds_save_409_and_the_report(client, save, db):
     assert db.scalar(select(ComponentProfileRow.containers)) == [
         {"name": "irrd", "image": {"product_id": "arin-irrd4", "tag": "2026.12.1"}}
     ]
-    rows = db.execute(select(ServiceInstanceRow.instance_id, ServiceInstanceRow.container_builds))
+    rows = db.execute(
+        select(ServiceInstanceRow.instance_id, ServiceInstanceRow.container_builds)
+    )
     tags = {r[0]: r[1] for r in rows}
     assert tags == {"irrd-iad-instance": {}, "irrd-sea-instance": {"irrd": "2026.11.3"}}
     stored = client.get("/api/v1/services/irrd").json()
@@ -108,7 +115,10 @@ def test_service_builds_save_409_and_the_report(client, save, db):
     versions = {i["product_id"]: i["recorded_version"] for i in sea["installations"]}
     assert versions == {"python": "3.12.15", "debian": "12", "irrd": "4.2.8"}
     irrd = next(i for i in sea["installations"] if i["product_id"] == "irrd")
-    assert (irrd["build_origin"], irrd["image_reference"]) == ("added", "arin-irrd4:2026.11.3")
+    assert (irrd["build_origin"], irrd["image_reference"]) == (
+        "added",
+        "arin-irrd4:2026.11.3",
+    )
     (ref,) = sea["base_images"]
     assert (ref["build"], ref["image_source"]) == (True, "custom")
 
@@ -125,10 +135,14 @@ def test_build_not_in_catalog_blocks(client, save):
 
 def test_a_build_a_service_runs_cannot_be_removed(client, save):
     _setup(save)
-    assert client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
+    assert (
+        client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
+    )
     rev = client.get("/api/v1/products/arin-irrd4").json()["meta"]["revision"]
     fewer = _irrd(_custom("2026.12.1", "3.12.16-slim", "4.2.9", "2026-12-01"))
-    blocked = client.post(SAVE, json=change("software_product", "arin-irrd4", fewer, base=rev))
+    blocked = client.post(
+        SAVE, json=change("software_product", "arin-irrd4", fewer, base=rev)
+    )
     assert blocked.status_code == 422
     assert ("build_run_by_service", "blocking") in _codes(blocked)
     removal = client.post(
@@ -151,14 +165,19 @@ def test_local_host_platform(client):
     }
     saved = client.post(SAVE, json=change("platform", "ci-runner-local", payload))
     assert saved.status_code == 200, saved.text
-    assert client.get("/api/v1/platforms/ci-runner-local").json()["category"] == "local_host"
+    assert (
+        client.get("/api/v1/platforms/ci-runner-local").json()["category"]
+        == "local_host"
+    )
 
 
 def test_upgrade_rules_for_builds(client, save):
     """M55: SEA's newer build is the image row's update, IRRd 4.2.9 comes with it (counted
     once), and the base under the build carries its own currency."""
     _setup(save)
-    assert client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
+    assert (
+        client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
+    )
     detail = client.get("/api/v1/report/services/irrd").json()["service"]
     iad, sea = detail["instances"]
     (ref,) = sea["base_images"]
@@ -176,7 +195,9 @@ def test_upgrade_rules_for_builds(client, save):
     rows = client.get("/api/v1/report/overview/services").json()["rows"]
     (row,) = [r for r in rows if r["service_id"] == "irrd"]
     assert row["update_count"] == 1
-    sw = client.get("/api/v1/report/overview/software", params={"upgrades": True}).json()
+    sw = client.get(
+        "/api/v1/report/overview/software", params={"upgrades": True}
+    ).json()
     assert "arin-irrd4" in {r["product_id"] for r in sw["rows"]}
 
 
@@ -214,7 +235,16 @@ def test_a_release_name_and_namespace_twice_on_one_cluster_blocks(client, save):
     """D-74: Helm keeps one release per name in a namespace, so a second service on the
     cluster with the same release blocks; on another cluster it saves."""
     chart = {"product_id": "rrdp-chart", "display_name": "rrdp", "purpose": "x"}
-    save("software_product", "rrdp-chart", chart | {"package_type": "helm-chart"})
+    save(
+        "software_product",
+        "rrdp-chart",
+        chart
+        | {
+            "package_type": "helm-chart",
+            "image_source": "custom",
+            "chart_versions": [{"version": "1.0.0"}],
+        },
+    )
     for pid in ("iad-okd-primary-cluster", "sea-okd-primary-cluster"):
         save(
             "platform",
@@ -226,7 +256,10 @@ def test_a_release_name_and_namespace_twice_on_one_cluster_blocks(client, save):
                 "platform_model": "layered",
             },
         )
-    assert client.post(SAVE, json=change("service", "rrdp", _charted("rrdp"))).status_code == 200
+    assert (
+        client.post(SAVE, json=change("service", "rrdp", _charted("rrdp"))).status_code
+        == 200
+    )
     blocked = client.post(SAVE, json=change("service", "rrdp-2", _charted("rrdp-2")))
     assert blocked.status_code == 422
     assert ("helm_release_twice", "blocking") in _codes(blocked)
@@ -240,7 +273,11 @@ def test_removing_a_set_and_its_instances_in_one_save(client, save):
     _setup(save)
     two = _service()
     two["component_profiles"].append(
-        {"profile_id": "irrd-database", "display_name": "IRRd database", "installations": []}
+        {
+            "profile_id": "irrd-database",
+            "display_name": "IRRd database",
+            "installations": [],
+        }
     )
     two["instances"].append(
         {

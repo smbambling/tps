@@ -81,6 +81,25 @@ class ImageBuild(StrictModel):
     digest: str | None = None  # `sha256:…`
 
 
+class ChartVersionImage(StrictModel):
+    """D-76: an image a chart version deploys by default: its key in the chart (`prometheus`,
+    `nginx`; unique within the version), a catalog image build (D-75: nothing else) and the
+    packaged subchart it comes from, if any (shown as "from subchart X", never a record)."""
+
+    name: str = Field(min_length=1)
+    build: BuildRef
+    subchart: str | None = None
+
+
+class ChartVersion(StrictModel):
+    """D-76: one version of a Helm chart product and the image builds it deploys by default,
+    recorded once and shared by every service running it. Never a report record."""
+
+    version: str = Field(min_length=1)
+    images: list[ChartVersionImage] = Field(default_factory=list[ChartVersionImage])
+    release_date: date | None = None  # custom charts: orders versions with no version number
+
+
 class SoftwareProductDraft(StrictModel):
     """Catalog definition: identity and tracking defaults, never an installed version."""
 
@@ -113,8 +132,11 @@ class SoftwareProductDraft(StrictModel):
     image_repository: str | None = None
     # D-73: an image product is external (pulled) or custom (built by the team), and holds
     # its builds, one per tag. Other package types keep the default and no builds.
+    # D-76: a Helm chart product is external (published) or custom too, and holds its
+    # versions, each naming the image builds it deploys.
     image_source: ImageSource = ImageSource.EXTERNAL
     builds: list[ImageBuild] = Field(default_factory=list[ImageBuild])
+    chart_versions: list[ChartVersion] = Field(default_factory=list[ChartVersion])
     candidate_product_ids: list[str] = Field(default_factory=list)
 
 
@@ -172,13 +194,28 @@ class SoftwareInstallation(StrictModel):
     assessment: OperationalAssessment = Field(default_factory=OperationalAssessment)
 
 
+class ChartImageOverride(StrictModel):
+    """D-76: a service's own build of one image its chart version deploys (the chart's values
+    overriding `image.tag`), a tag of that image; its provenance says where it came from."""
+
+    tag: str = Field(min_length=1)
+    provenance: VersionProvenance = VersionProvenance.MANUAL
+
+
 class ChartInstallation(StrictModel):
+    """D-76: a chart a software set runs: a catalog chart version, its release name and
+    namespace, and its own builds (`image_builds`, image name in the chart → override); an
+    image not named runs the version's default build."""
+
     chart_installation_id: str
     product_id: str
     chart_version: str
     release_name: str
     namespace: str
     repo_url_override: str | None = None
+    image_builds: dict[str, ChartImageOverride] = Field(
+        default_factory=dict[str, ChartImageOverride]
+    )
 
 
 class PlatformDraft(StrictModel):

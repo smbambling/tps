@@ -2,7 +2,6 @@ from dataclasses import replace
 
 import pytest
 from pydantic import ValidationError
-
 from tps.domain.changes import ChangeContext, apply_profile_choices, diff, evaluate
 from tps.schemas.changesets import ChangeRequest, SharedProfileChoice
 from tps.schemas.inventory import (
@@ -33,7 +32,9 @@ def service(sea_profile: str = "shared", pg_version: str = "15.2") -> ServiceDra
         display_name="IRRD",
         component_profiles=[
             ComponentProfile(
-                profile_id="shared", display_name="Shared", installations=[pg(pg_version)]
+                profile_id="shared",
+                display_name="Shared",
+                installations=[pg(pg_version)],
             )
         ],
         instances=[
@@ -63,7 +64,9 @@ def platform(**kw) -> PlatformDraft:
     return PlatformDraft.model_validate(data)
 
 
-def req(target_type, target_id, payload=None, *, base=1, op="upsert", choices=()) -> ChangeRequest:
+def req(
+    target_type, target_id, payload=None, *, base=1, op="upsert", choices=()
+) -> ChangeRequest:
     return ChangeRequest(
         target_type=target_type,
         target_id=target_id,
@@ -87,7 +90,10 @@ def test_diff_keys_list_items_by_id():
     new["instances"][0]["display_name"] = "IRRD Seattle"
     paths = {d.path: (d.old_value, d.new_value) for d in diff(old, new)}
     assert paths == {
-        "component_profiles[shared].installations[db].recorded_version": ("15.2", "15.20"),
+        "component_profiles[shared].installations[db].recorded_version": (
+            "15.2",
+            "15.20",
+        ),
         "instances[irrd-sea-instance].display_name": ("IRRD SEA", "IRRD Seattle"),
     }
 
@@ -102,7 +108,11 @@ def test_diff_added_and_removed_items():
 def test_create_diff_skips_empty_values():
     preview = evaluate(req("platform", "sea-vm", platform(), base=0), None, CTX).preview
     paths = {d.path for d in preview.diffs}
-    assert "platform_id" in paths and "installations" not in paths and "jira_component" not in paths
+    assert (
+        "platform_id" in paths
+        and "installations" not in paths
+        and "jira_component" not in paths
+    )
     assert all(d.change_type == "added" for d in preview.diffs)
 
 
@@ -126,7 +136,9 @@ def test_create_with_taken_id_is_blocked():
 def test_invalid_payload_raises():
     with pytest.raises(ValidationError):
         evaluate(
-            ChangeRequest(target_type="team", target_id="t", base_revision=0, payload={"x": 1}),
+            ChangeRequest(
+                target_type="team", target_id="t", base_revision=0, payload={"x": 1}
+            ),
             None,
             CTX,
         )
@@ -159,7 +171,9 @@ def test_service_unknown_platform_and_profile():
 
 def test_a_row_without_a_product_is_blocked_by_name():
     row = SoftwareInstallation(installation_id="", product_id="")
-    p = evaluate(req("platform", "sea-vm", platform(installations=[row]), base=0), None, CTX)
+    p = evaluate(
+        req("platform", "sea-vm", platform(installations=[row]), base=0), None, CTX
+    )
     [i] = [i for i in p.preview.impacts if i.code == "no_product"]
     assert i.severity == "blocking" and "no product chosen" in i.message
     assert "unknown_product" not in codes(p.preview)
@@ -177,7 +191,9 @@ def test_duplicate_and_foreign_child_ids():
 
     ctx = replace(CTX, foreign_child_ids={"instance": frozenset({"irrd-sea-instance"})})
     p = evaluate(req("service", "irrd", service(), base=0), None, ctx).preview
-    assert {i.code: i.affected_ids for i in p.impacts}["id_taken"] == ["irrd-sea-instance"]
+    assert {i.code: i.affected_ids for i in p.impacts}["id_taken"] == [
+        "irrd-sea-instance"
+    ]
 
 
 # --- advisory ---
@@ -185,7 +201,9 @@ def test_duplicate_and_foreign_child_ids():
 
 def test_incomplete_k3s_version_warns_but_does_not_block():
     draft = platform(
-        installations=[{"installation_id": "k", "product_id": "k3s", "recorded_version": "v1.30.4"}]
+        installations=[
+            {"installation_id": "k", "product_id": "k3s", "recorded_version": "v1.30.4"}
+        ]
     )
     p = evaluate(req("platform", "sea-vm", draft, base=0), None, CTX).preview
     assert codes(p) == {"incomplete_distro_version": "warning"}
@@ -196,7 +214,9 @@ def test_incomplete_k3s_version_warns_but_does_not_block():
 
 
 def test_catalog_rename_lists_every_user():
-    old = SoftwareProductDraft(product_id="nginx", display_name="nginx", purpose="proxy")
+    old = SoftwareProductDraft(
+        product_id="nginx", display_name="nginx", purpose="proxy"
+    )
     new = old.model_copy(update={"display_name": "Nginx"})
     ctx = replace(CTX, product_usage={"nginx": ["irrd", "sea-vm"]})
     p = evaluate(req("software_product", "nginx", new), old, ctx).preview
@@ -223,7 +243,9 @@ def test_remove_unused_platform_keeps_history():
 
 def test_remove_installed_product_is_blocked():
     ctx = replace(CTX, product_usage={"postgresql": ["irrd"]})
-    old = SoftwareProductDraft(product_id="postgresql", display_name="PostgreSQL", purpose="db")
+    old = SoftwareProductDraft(
+        product_id="postgresql", display_name="PostgreSQL", purpose="db"
+    )
     p = evaluate(req("software_product", "postgresql", op="remove"), old, ctx).preview
     assert codes(p) == {"product_in_use": "blocking"}
 
@@ -232,7 +254,11 @@ def test_remove_team_lists_records_that_become_unassigned():
     from tps.schemas.inventory import TeamDraft
 
     ctx = replace(CTX, team_usage={"ops": ["irrd", "sea-vm"]})
-    p = evaluate(req("team", "ops", op="remove"), TeamDraft(team_id="ops", display_name="Ops"), ctx)
+    p = evaluate(
+        req("team", "ops", op="remove"),
+        TeamDraft(team_id="ops", display_name="Ops"),
+        ctx,
+    )
     (impact,) = p.preview.impacts
     assert impact.code == "team_assignments_unassigned"
     assert impact.affected_ids == ["irrd", "sea-vm"]
@@ -242,7 +268,9 @@ def test_remove_team_lists_records_that_become_unassigned():
 
 
 def test_shared_profile_edit_requires_choice():
-    p = evaluate(req("service", "irrd", service(pg_version="15.20")), service(), CTX).preview
+    p = evaluate(
+        req("service", "irrd", service(pg_version="15.20")), service(), CTX
+    ).preview
     impact = next(i for i in p.impacts if i.code == "shared_profile_choice_required")
     assert impact.severity == "blocking"
     assert impact.affected_ids == ["irrd-sea-instance", "irrd-iad-instance"]
@@ -272,11 +300,17 @@ def test_edit_then_split_leaves_one_instance_on_the_set_and_needs_no_choice():
 def test_all_instances_choice_updates_shared_profile():
     choice = SharedProfileChoice(profile_id="shared", scope="all_instances")
     ev = evaluate(
-        req("service", "irrd", service(pg_version="15.20"), choices=[choice]), service(), CTX
+        req("service", "irrd", service(pg_version="15.20"), choices=[choice]),
+        service(),
+        CTX,
     )
-    impact = next(i for i in ev.preview.impacts if i.code == "shared_profile_all_instances")
+    impact = next(
+        i for i in ev.preview.impacts if i.code == "shared_profile_all_instances"
+    )
     assert impact.affected_ids == ["irrd-sea-instance", "irrd-iad-instance"]
-    assert ev.effective.component_profiles[0].installations[0].recorded_version == "15.20"
+    assert (
+        ev.effective.component_profiles[0].installations[0].recorded_version == "15.20"
+    )
     assert not ev.preview.is_blocked
 
 
@@ -285,7 +319,9 @@ def test_this_instance_choice_forks_profile():
         profile_id="shared", scope="this_instance", instance_id="irrd-sea-instance"
     )
     ev = evaluate(
-        req("service", "irrd", service(pg_version="15.20"), choices=[choice]), service(), CTX
+        req("service", "irrd", service(pg_version="15.20"), choices=[choice]),
+        service(),
+        CTX,
     )
     assert not ev.preview.is_blocked
     profiles = {p.profile_id: p for p in ev.effective.component_profiles}
@@ -294,7 +330,10 @@ def test_this_instance_choice_forks_profile():
     assert fork.installations[0].recorded_version == "15.20"
     assert fork.display_name == "Shared (IRRD SEA)"
     by_inst = {i.instance_id: i.component_profile_id for i in ev.effective.instances}
-    assert by_inst == {"irrd-sea-instance": fork.profile_id, "irrd-iad-instance": "shared"}
+    assert by_inst == {
+        "irrd-sea-instance": fork.profile_id,
+        "irrd-iad-instance": "shared",
+    }
     paths = {d.path for d in ev.preview.diffs}
     assert "component_profiles[shared-irrd-sea-instance]" in paths
     assert "instances[irrd-sea-instance].component_profile_id" in paths
@@ -307,13 +346,19 @@ def test_fork_id_avoids_taken_profile_ids():
     out = apply_profile_choices(
         service(pg_version="15.20"), service(), [choice], {"shared-irrd-sea-instance"}
     )
-    assert "shared-irrd-sea-instance-2" in {p.profile_id for p in out.component_profiles}
+    assert "shared-irrd-sea-instance-2" in {
+        p.profile_id for p in out.component_profiles
+    }
 
 
 def test_this_instance_choice_for_wrong_instance_blocks():
-    choice = SharedProfileChoice(profile_id="shared", scope="this_instance", instance_id="other")
+    choice = SharedProfileChoice(
+        profile_id="shared", scope="this_instance", instance_id="other"
+    )
     p = evaluate(
-        req("service", "irrd", service(pg_version="15.20"), choices=[choice]), service(), CTX
+        req("service", "irrd", service(pg_version="15.20"), choices=[choice]),
+        service(),
+        CTX,
     )
     assert codes(p.preview)["invalid_profile_choice"] == "blocking"
 
@@ -322,7 +367,9 @@ def test_new_team_is_not_an_unknown_team_reference():
     from tps.schemas.inventory import TeamDraft
 
     p = evaluate(
-        req("team", "new", TeamDraft(team_id="new", display_name="New"), base=0), None, CTX
+        req("team", "new", TeamDraft(team_id="new", display_name="New"), base=0),
+        None,
+        CTX,
     )
     assert not p.preview.impacts
 
@@ -330,7 +377,7 @@ def test_new_team_is_not_an_unknown_team_reference():
 # --- Helm chart context (D-27) ---
 
 
-def _chart_service(chart_version: str) -> dict:
+def _chart_service(chart_version: str, owned: bool = True) -> dict:
     s = service().model_dump(mode="json")
     s["component_profiles"][0]["chart_installations"] = [
         {
@@ -341,6 +388,11 @@ def _chart_service(chart_version: str) -> dict:
             "namespace": "db",
         }
     ]
+    if not owned:
+        s["component_profiles"][0]["chart_installations"][0]["image_builds"] = {
+            "postgres": {"tag": "15.5"}
+        }
+        return s
     s["component_profiles"][0]["installations"][0].update(
         owner_chart_installation_id="pg-release",
         provenance="chart-default",
@@ -348,31 +400,6 @@ def _chart_service(chart_version: str) -> dict:
         chart_context="https://charts.test|postgresql|15.5.0",
     )
     return s
-
-
-def test_chart_version_change_marks_derived_components_stale():
-    from tps.domain.helm import ChartSource
-
-    ctx = replace(
-        CTX,
-        product_ids=CTX.product_ids | {"pg-chart"},
-        chart_sources={"pg-chart": ChartSource("https://charts.test", "postgresql")},
-    )
-    current = ServiceDraft.model_validate(_chart_service("15.5.0"))
-    req = ChangeRequest(
-        target_type="service",
-        target_id="irrd",
-        base_revision=1,
-        payload=_chart_service("15.6.0"),
-        shared_profile_choices=[SharedProfileChoice(profile_id="shared", scope="all_instances")],
-    )
-    ev = evaluate(req, current, ctx)
-    stale = [i for i in ev.preview.impacts if i.code == "chart_context_stale"]
-    assert stale and stale[0].affected_ids == ["db"]
-    assert "1 derived component is stale" in stale[0].message
-    assert not ev.preview.is_blocked
-    inst = ev.effective.component_profiles[0].installations[0]
-    assert inst.evidence_validity == "stale-chart-context"
 
 
 def test_owner_chart_in_another_set_is_blocked():
@@ -391,15 +418,17 @@ def test_owner_chart_in_another_set_is_blocked():
         }
     )
     payload["instances"][1]["component_profile_id"] = "iad"
-    req = ChangeRequest(target_type="service", target_id="irrd", base_revision=0, payload=payload)
+    req = ChangeRequest(
+        target_type="service", target_id="irrd", base_revision=0, payload=payload
+    )
     ev = evaluate(req, None, replace(CTX, product_ids=CTX.product_ids | {"pg-chart"}))
     codes = {i.code: i for i in ev.preview.impacts}
     assert codes["unknown_chart_installation"].affected_ids == ["x"]
 
 
 def test_a_shared_sets_chart_change_needs_the_choice_and_only_this_instance_forks_the_chart():
-    current = ServiceDraft.model_validate(_chart_service("15.5.0"))
-    proposed = ServiceDraft.model_validate(_chart_service("15.6.0"))
+    current = ServiceDraft.model_validate(_chart_service("15.5.0", owned=False))
+    proposed = ServiceDraft.model_validate(_chart_service("15.6.0", owned=False))
     ctx = replace(CTX, product_ids=CTX.product_ids | {"pg-chart"})
     blocked = evaluate(req("service", "irrd", proposed), current, ctx)
     assert "shared_profile_choice_required" in codes(blocked.preview)
@@ -407,7 +436,9 @@ def test_a_shared_sets_chart_change_needs_the_choice_and_only_this_instance_fork
     choice = SharedProfileChoice(
         profile_id="shared", scope="this_instance", instance_id="irrd-sea-instance"
     )
-    out = apply_profile_choices(proposed, current, [choice], (), {"pg-release-irrd-sea-instance"})
+    out = apply_profile_choices(
+        proposed, current, [choice], (), {"pg-release-irrd-sea-instance"}
+    )
     profiles = {p.profile_id: p for p in out.component_profiles}
     assert profiles["shared"].chart_installations[0].chart_version == "15.5.0"
     fork = profiles["shared-irrd-sea-instance"]
@@ -416,7 +447,9 @@ def test_a_shared_sets_chart_change_needs_the_choice_and_only_this_instance_fork
         "pg-release-irrd-sea-instance-2",
         "15.6.0",
     )
-    assert fork.installations[0].owner_chart_installation_id == chart.chart_installation_id
+    assert (
+        chart.image_builds["postgres"].tag == "15.5"
+    )  # D-76: its own builds go with it
     ev = evaluate(req("service", "irrd", proposed, choices=[choice]), current, ctx)
     assert not ev.preview.is_blocked
 
@@ -430,7 +463,9 @@ def test_values_that_no_longer_apply_are_removed_in_the_preview():
         lifecycle_source="endoflife:kps",
         extended_support_purchased=True,
     )
-    new = old.model_copy(update={"package_type": "helm-chart", "release_source": "artifacthub:a/b"})
+    new = old.model_copy(
+        update={"package_type": "helm-chart", "release_source": "artifacthub:a/b"}
+    )
     ev = evaluate(req("software_product", "kps", new), old, ChangeContext())
     assert codes(ev.preview)["fields_no_longer_apply"] == "warning"
     removed = {d.path for d in ev.preview.diffs if d.new_value in (None, False)}
@@ -448,7 +483,11 @@ def _chart_ctx():
         CTX,
         product_ids=CTX.product_ids | {"pg-chart", "nginx"},
         chart_sources={"pg-chart": ChartSource("https://charts.test", "postgresql")},
-        product_names={"pg-chart": "PG chart", "nginx": "nginx", "postgresql": "PostgreSQL"},
+        product_names={
+            "pg-chart": "PG chart",
+            "nginx": "nginx",
+            "postgresql": "PostgreSQL",
+        },
     )
 
 
@@ -458,7 +497,9 @@ def _all_instances(payload) -> ChangeRequest:
         target_id="irrd",
         base_revision=1,
         payload=payload,
-        shared_profile_choices=[SharedProfileChoice(profile_id="shared", scope="all_instances")],
+        shared_profile_choices=[
+            SharedProfileChoice(profile_id="shared", scope="all_instances")
+        ],
     )
 
 
@@ -469,12 +510,17 @@ def test_a_new_chart_product_as_software_or_runtime_dependency_blocks():
         {
             "installation_id": "app",
             "product_id": "postgresql",
-            "runtime_dependencies": [{"dependency_id": "dep", "product_id": "pg-chart"}],
+            "runtime_dependencies": [
+                {"dependency_id": "dep", "product_id": "pg-chart"}
+            ],
         },
     ]
     ev = evaluate(_all_instances(payload), service(), _chart_ctx())
     [hit] = [i for i in ev.preview.impacts if i.code == "chart_as_software"]
-    assert hit.severity == "blocking" and sorted(hit.affected_ids) == ["chart-sw", "dep"]
+    assert hit.severity == "blocking" and sorted(hit.affected_ids) == [
+        "chart-sw",
+        "dep",
+    ]
     assert hit.message.startswith("Add PG chart under Helm charts")
 
 
@@ -490,55 +536,26 @@ def test_a_stored_chart_product_as_software_only_warns():
     assert hit.severity == "warning" and not ev.preview.is_blocked
 
 
-def test_a_chart_owns_each_product_once():
-    payload = _chart_service("15.5.0")
-    payload["component_profiles"][0]["installations"].append(
-        {
-            "installation_id": "db-2",
-            "product_id": "postgresql",
-            "owner_chart_installation_id": "pg-release",
-        }
-    )
-    current = ServiceDraft.model_validate(_chart_service("15.5.0"))
-    ev = evaluate(_all_instances(payload), current, _chart_ctx())
-    assert codes(ev.preview)["chart_component_twice"] == "blocking"
-
-
-def test_chart_version_change_names_each_component_entered_by_hand():
-    def with_nginx(version: str) -> dict:
-        s = _chart_service(version)
-        s["component_profiles"][0]["installations"].append(
-            {
-                "installation_id": "nginx",
-                "product_id": "nginx",
-                "recorded_version": "1.27.3",
-                "provenance": "manual",
-                "owner_chart_installation_id": "pg-release",
-            }
-        )
-        return s
-
-    current = ServiceDraft.model_validate(with_nginx("15.5.0"))
-    ev = evaluate(_all_instances(with_nginx("15.6.0")), current, _chart_ctx())
-    [hit] = [i for i in ev.preview.impacts if i.code == "chart_manual_components"]
-    assert hit.severity == "warning" and hit.affected_ids == ["nginx"]
-    assert hit.message == "PG chart 15.6.0: check the version of nginx (entered for 15.5.0)."
-    # Values are never changed.
-    owned = {i.installation_id: i for i in ev.effective.component_profiles[0].installations}
-    assert owned["nginx"].recorded_version == "1.27.3"
-    # An unchanged chart version asks for nothing.
-    same = evaluate(_all_instances(with_nginx("15.5.0")), current, _chart_ctx())
-    assert "chart_manual_components" not in codes(same.preview)
-
-
 # --- D-52: an ID that names another product ---
 
 ID_CTX = replace(
     CTX,
     product_ids=frozenset(
-        {"postgresql", "docker", "openshift", "alertmanager", "python", "rhel", "centos"}
+        {
+            "postgresql",
+            "docker",
+            "openshift",
+            "alertmanager",
+            "python",
+            "rhel",
+            "centos",
+        }
     ),
-    product_names={"docker": "Docker", "openshift": "OpenShift", "alertmanager": "Alertmanager"},
+    product_names={
+        "docker": "Docker",
+        "openshift": "OpenShift",
+        "alertmanager": "Alertmanager",
+    },
 )
 
 
@@ -571,7 +588,9 @@ def test_stored_mismatches_and_runtime_dependencies_warn_on_any_edit():
         {
             "installation_id": "app",
             "product_id": "postgresql",
-            "runtime_dependencies": [{"dependency_id": "alertmanager", "product_id": "python"}],
+            "runtime_dependencies": [
+                {"dependency_id": "alertmanager", "product_id": "python"}
+            ],
         }
     )
     current = ServiceDraft.model_validate(payload)

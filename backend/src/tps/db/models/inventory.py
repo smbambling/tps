@@ -63,6 +63,11 @@ class SoftwareProductRow(AuditMixin, Base):
         String(20), default="external", server_default="external"
     )
     candidate_product_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # D-76: a Helm chart product's versions, `[{version, images: [{name, build, subchart}],
+    # release_date}]`; a value object read and written whole with the product.
+    chart_versions: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
 
     builds: Mapped[list[ImageBuildRow]] = relationship(
         back_populates="product",
@@ -218,6 +223,9 @@ class ChartInstallationRow(Base):
     release_name: Mapped[str] = mapped_column(String(200))
     namespace: Mapped[str] = mapped_column(String(200))
     repo_url_override: Mapped[str | None] = mapped_column(Text)
+    # D-76: its own builds, image name in the chart → `{tag, provenance}`; an image not
+    # named runs the chart version's default build.
+    image_builds: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     profile: Mapped[ComponentProfileRow] = relationship(back_populates="chart_installations")

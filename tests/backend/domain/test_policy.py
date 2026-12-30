@@ -51,7 +51,9 @@ def test_add_calendar_months(start, months, expected):
 )
 def test_support_ends_band(end, validity, expected):
     assert (
-        p.support_ends_band(assessment_date=TODAY, support_end_date=end, evidence_validity=validity)
+        p.support_ends_band(
+            assessment_date=TODAY, support_end_date=end, evidence_validity=validity
+        )
         == expected
     )
 
@@ -59,7 +61,9 @@ def test_support_ends_band(end, validity, expected):
 def test_support_ends_band_ignores_supported_flag():
     # Dates only: no date means gray even if upstream says unsupported.
     assert (
-        p.support_ends_band(assessment_date=TODAY, support_end_date=None, evidence_validity=V.VALID)
+        p.support_ends_band(
+            assessment_date=TODAY, support_end_date=None, evidence_validity=V.VALID
+        )
         == B.GRAY
     )
 
@@ -74,7 +78,14 @@ def test_support_ends_band_ignores_supported_flag():
         (None, None, False, None, V.VALID, L.EOL),
         (None, None, True, None, V.VALID, L.SUPPORTED),
         (None, None, None, L.MAINTENANCE, V.VALID, L.MAINTENANCE),  # recorded fallback
-        (None, L.SUPPORTED, None, L.EOL, V.VALID, L.SUPPORTED),  # upstream beats recorded
+        (
+            None,
+            L.SUPPORTED,
+            None,
+            L.EOL,
+            V.VALID,
+            L.SUPPORTED,
+        ),  # upstream beats recorded
         (None, None, None, None, V.VALID, L.UNKNOWN),
         (date(2030, 1, 1), L.SUPPORTED, True, None, V.STALE_CHART_CONTEXT, L.UNKNOWN),
     ],
@@ -107,7 +118,9 @@ def test_lifecycle_status(end, phase, supported, recorded, validity, expected):
 def test_currency_band(update, validity, complete, expected):
     assert (
         p.currency_band(
-            update_available=update, evidence_validity=validity, version_complete=complete
+            update_available=update,
+            evidence_validity=validity,
+            version_complete=complete,
         )
         == expected
     )
@@ -156,7 +169,9 @@ RELEASES = {
 )
 def test_k3s_rke2_support_end(vendor, line, expected):
     assert (
-        p.k3s_rke2_support_end(vendor_date=vendor, version=line, minor_release_dates=RELEASES)
+        p.k3s_rke2_support_end(
+            vendor_date=vendor, version=line, minor_release_dates=RELEASES
+        )
         == expected
     )
 
@@ -164,7 +179,11 @@ def test_k3s_rke2_support_end(vendor, line, expected):
 # --- Sort keys (SPEC §5 ranking; urgency EOL→Extended→Maintenance→Unknown→Supported) ---
 def _key(status, os=False, end=None, band=C.GREEN, name="x"):
     return p.installation_sort_key(
-        lifecycle_status=status, is_os_layer=os, support_end_date=end, currency_band=band, name=name
+        lifecycle_status=status,
+        is_os_layer=os,
+        support_end_date=end,
+        currency_band=band,
+        name=name,
     )
 
 
@@ -187,7 +206,13 @@ def test_sort_tie_breakers():
         "late": _key(L.MAINTENANCE, end=date(2028, 1, 1)),
         "no_date": _key(L.MAINTENANCE),
     }
-    assert sorted(keys, key=keys.get) == ["os", "early", "late_update", "late", "no_date"]
+    assert sorted(keys, key=keys.get) == [
+        "os",
+        "early",
+        "late_update",
+        "late",
+        "no_date",
+    ]
 
 
 def test_sort_name_is_final_and_case_insensitive():
@@ -195,7 +220,10 @@ def test_sort_name_is_final_and_case_insensitive():
 
 
 def test_platform_sort_key_uses_most_urgent_installation():
-    inst = [_key(L.SUPPORTED, end=date(2030, 1, 1)), _key(L.EXTENDED, end=date(2031, 1, 1))]
+    inst = [
+        _key(L.SUPPORTED, end=date(2030, 1, 1)),
+        _key(L.EXTENDED, end=date(2031, 1, 1)),
+    ]
     a = p.platform_sort_key(inst, name="a")
     assert a[:4] == _key(L.EXTENDED, end=date(2031, 1, 1))[:4]
     assert a[4] == "a"
@@ -206,7 +234,10 @@ def test_platform_sort_key_uses_most_urgent_installation():
 
 # --- Rollups ---
 def test_most_urgent_lifecycle():
-    assert p.most_urgent_lifecycle([L.SUPPORTED, L.MAINTENANCE, L.UNKNOWN]) == L.MAINTENANCE
+    assert (
+        p.most_urgent_lifecycle([L.SUPPORTED, L.MAINTENANCE, L.UNKNOWN])
+        == L.MAINTENANCE
+    )
     assert p.most_urgent_lifecycle([]) == L.UNKNOWN
 
 

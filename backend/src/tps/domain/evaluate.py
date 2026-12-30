@@ -14,7 +14,7 @@ from tps.domain import (
     build_upgrades,
     builds,
     chart_builds,
-    chart_upgrade,
+    chart_versions,
     currency,
     helm,
     image_contents,
@@ -33,6 +33,7 @@ from tps.schemas.common import (
     PackageType,
     SupportEndRule,
     SupportEndsBand,
+    VersionProvenance,
     WorkFilter,
 )
 from tps.schemas.evidence import (
@@ -194,17 +195,11 @@ def evaluate_installation(
     kind: InstallationKind = "software",
     parent_installation_id: str | None = None,
     owner_chart_installation_id: str | None = None,
-    chart_cmp: chart_upgrade.ChartComparison | None = None,
     currency_note: str | None = None,
 ) -> EvaluatedInstallation:
-    """`chart_cmp` set: a chart-owned component whose band follows its chart (D-34), or,
-    with basis `upstream` (custom or unlisted chart, D-44 point 2), compares with upstream
-    as independent software does and carries the reason as its note."""
+    """D-76: a chart owns no plain software (its images are builds, evaluated as build
+    rows), so every installation compares with its own upstream releases."""
     config = config or ProductConfig()
-    upstream_note = chart_cmp.note if chart_cmp and chart_cmp.basis == "upstream" else None
-    if upstream_note is not None:
-        chart_cmp = None
-    chart_note = upstream_note or currency_note
     stale = validity == EvidenceValidity.STALE_CHART_CONTEXT
     lc = lifecycle.match(
         evidence.lifecycle.get(product_id, ()), version, config.manual, config.newest_line
@@ -254,20 +249,16 @@ def evaluate_installation(
         if not has_lifecycle or status == LifecycleStatus.UNKNOWN
         else status != LifecycleStatus.EOL
     )
-    decision = (
-        currency.line_decision(
-            version,
-            releases,
-            line,
-            lifecycle_supported=lifecycle_supported,
-            supported_lines=(
-                supported_lines(product_id, evidence, config, assessment_date)
-                if lifecycle_supported is False
-                else ()
-            ),
-        )
-        if chart_cmp is None
-        else None
+    decision = currency.line_decision(
+        version,
+        releases,
+        line,
+        lifecycle_supported=lifecycle_supported,
+        supported_lines=(
+            supported_lines(product_id, evidence, config, assessment_date)
+            if lifecycle_supported is False
+            else ()
+        ),
     )
     cmp = currency.compare(
         version,
@@ -277,22 +268,14 @@ def evaluate_installation(
         within=decision.target_line if decision else None,
     )
     currency_band = policy.currency_band(
-        update_available=chart_cmp.update_available if chart_cmp else cmp.update_available,
+        update_available=cmp.update_available,
         evidence_validity=validity,
         version_complete=complete,
     )
     amber = currency_band == CurrencyBand.AMBER
     gray = currency_band == CurrencyBand.GRAY
-    if chart_cmp is not None:
-        update_to = chart_cmp.default_version if amber else None
-        release_provider = (
-            f"{chart_cmp.chart_name} chart {chart_cmp.chart_version} (Artifact Hub)"
-            if not gray
-            else None
-        )
-    else:
-        update_to = cmp.latest.version if cmp.latest and amber else None
-        release_provider = cmp.latest.provider_name if cmp.latest and not gray else None
+    update_to = cmp.latest.version if cmp.latest and amber else None
+    release_provider = cmp.latest.provider_name if cmp.latest and not gray else None
     others = (
         currency.other_releases(version, releases, line)
         if not gray
@@ -344,11 +327,7 @@ def evaluate_installation(
         line_maintained=decision.maintained if decision and not gray else None,
         update_step=decision.step if decision and not gray else None,
         update_reason=decision.reason if decision and not gray else None,
-        update_basis="chart" if chart_cmp else "upstream",
-        chart_version=chart_cmp.chart_version if chart_cmp else None,
-        chart_pin=chart_cmp.pin if chart_cmp else None,
-        currency_note=(chart_cmp.note if chart_cmp else chart_note) if not stale else None,
-        releases_url=chart_cmp.releases_url if chart_cmp and not stale else None,
+        currency_note=currency_note if not stale else None,
         release_line_activity=activity,
         sort_key=policy.installation_sort_key(
             lifecycle_status=status,
@@ -453,6 +432,8 @@ class _Ctx:
         ]
         # D-73: the catalog's image builds, and each image's short name (`arin-irrd4`).
         self.builds = builds.catalog(products)
+        # D-76: each Helm chart's catalog versions and source.
+        self.charts = chart_versions.catalog(products)
         self.image_names = {
             p.product_id: builds.image_name(p)
             for p in products
@@ -622,7 +603,7 @@ class _Ctx:
         """M56 (D-73): a chart's build row as a reference row (its own ID, in the chart) and
         the build's contents; a stale chart context makes every content Gray (D-27). None
         when the catalog doesn't hold the build (the row is then evaluated as it stands)."""
-        k = chart_builds.key(inst)
+        k = (inst.product_id, (inst.recorded_version or "").strip())
         if k not in self.builds.builds:
             return None
         validity = helm.effective_validity(inst, charts, self.chart_sources)
@@ -647,48 +628,62 @@ class _Ctx:
     def chart_build_row(
         self,
         b: EvaluatedBaseImage,
-        ref: SoftwareInstallation,
+        run: chart_versions.ChartImageRun,
+        chart: ChartInstallation,
         evaluated: Sequence[EvaluatedInstallation],
-        charts: Sequence[ChartInstallation],
     ) -> EvaluatedBaseImage:
-        """M56: a chart's build row. An external image under a chart that is the reference
-        (D-34) takes the chart's declared tag as its update; a custom image keeps the team's
-        builds, a custom or unlisted chart's external image its registry tags (D-44 point 2)."""
-        chart = next(
-            (c for c in charts if c.chart_installation_id == ref.owner_chart_installation_id),
-            None,
-        )
+        """D-76: an image a chart deploys. Its update is the same-named image of the chart's
+        newest version: a custom chart's newest catalog version, an external chart's newest
+        stable version (D-34), read from the catalog when it holds that version, else from
+        Artifact Hub's declaration. A custom image keeps the team's builds; an image the
+        newest version can't speak for keeps its own registry tags."""
         update: dict[str, Any] = {
             "build": True,
-            "owner_chart_installation_id": ref.owner_chart_installation_id,
-            "provenance": ref.provenance,
+            "owner_chart_installation_id": chart.chart_installation_id,
+            "provenance": run.provenance,
+            "chart_image": run.name,
+            "chart_override": run.own,
         }
-        if ref.evidence_validity == EvidenceValidity.STALE_CHART_CONTEXT:
-            return b.model_copy(
-                update={
-                    **update,
-                    "stale": True,
-                    **_currency_fields(
-                        currency.ImageCurrency(note=chart_builds.STALE_NOTE), rebuilt=False
-                    ),
-                    "update_unconfirmed": False,
-                }
-            )
-        if chart is None or b.image_source == ImageSource.CUSTOM:
+        if b.image_source == ImageSource.CUSTOM:
             return b.model_copy(update=update)
-        product = self.by_id.get(chart.product_id)
-        evidence = self.evidence.charts.get(chart.product_id)
-        refreshed = bool(self.evidence.releases.get(chart.product_id))
-        if not chart_builds.uses_chart(product, evidence, chart_refreshed=refreshed):
-            return b.model_copy(update=update)
-        cmp = chart_builds.compare(
-            k=(b.product_id, b.tag),
-            image_name=self.image_names.get(b.product_id, b.product_id),
-            repository=b.repository,
-            provenance=ref.provenance,
-            chart_product=product,
-            chart_evidence=evidence,
+        pid = chart.product_id
+        product = self.by_id.get(pid)
+        chart_name = product.display_name if product else pid
+        evidence = self.evidence.charts.get(pid)
+        custom = self.charts.is_custom(pid)
+        target = (
+            chart_versions.newest(self.charts.versions.get(pid, {}).values())
+            if custom
+            else self.charts.version(pid, evidence.chart_version)
+            if evidence is not None
+            else None
         )
+        cur = (
+            chart_versions.image_currency(
+                run=run,
+                target=target,
+                chart_name=chart_name,
+                names=self.image_names,
+                tags_url=None if custom or evidence is None else evidence.source_url,
+            )
+            if target is not None
+            else None
+        )
+        chart_version = target.version if target is not None else None
+        pin = chart_builds.pin_of(run.provenance) if run.own else None
+        if cur is None:
+            refreshed = bool(self.evidence.releases.get(pid))
+            if custom or not chart_builds.uses_chart(product, evidence, chart_refreshed=refreshed):
+                return b.model_copy(update=update)
+            cmp = chart_builds.compare(
+                k=(b.product_id, b.tag),
+                image_name=self.image_names.get(b.product_id, b.product_id),
+                repository=b.repository,
+                provenance=run.provenance if run.own else VersionProvenance.CHART_DEFAULT,
+                chart_product=product,
+                chart_evidence=evidence,
+            )
+            cur, chart_version, pin = cmp.currency, cmp.chart_version, cmp.pin
         inside_newer = any(
             e.currency_band == CurrencyBand.AMBER
             for e in evaluated
@@ -697,13 +692,59 @@ class _Ctx:
         return b.model_copy(
             update={
                 **update,
-                **_currency_fields(cmp.currency, rebuilt=b.rebuilt),
+                **_currency_fields(cur, rebuilt=b.rebuilt),
                 # No chart comparison while a content has a newer version: the image
                 # counts once, unconfirmed, so no update is lost (as D-72's tags).
-                "update_unconfirmed": cmp.currency.band == CurrencyBand.GRAY and inside_newer,
+                "update_unconfirmed": cur.band == CurrencyBand.GRAY and inside_newer,
                 "update_basis": "chart",
-                "chart_version": cmp.chart_version,
-                "chart_pin": cmp.pin,
+                "chart_version": chart_version,
+                "chart_pin": pin,
+            }
+        )
+
+    def chart_row(
+        self, row: EvaluatedInstallation, chart: ChartInstallation
+    ) -> EvaluatedInstallation:
+        """D-76: a custom chart's update is the newest version the catalog holds; an
+        external chart's (D-34) says what its newer version brings when the catalog holds
+        that version."""
+        pid = chart.product_id
+        versions = self.charts.versions.get(pid, {})
+        name = self.name(pid)
+        if not self.charts.is_custom(pid):
+            newer = row.update_to or row.newer_line_release
+            target = versions.get(newer.strip()) if newer else None
+            if target is None:
+                return row
+            note = chart_versions.brings_note(
+                name, versions.get(chart.chart_version.strip()), target, self.image_names
+            )
+            return row.model_copy(update={"currency_note": note})
+        upd = chart_versions.custom_update(name, chart.chart_version, versions, self.image_names)
+        band = policy.currency_band(
+            update_available=upd.update_available,
+            evidence_validity=EvidenceValidity(row.evidence_validity),
+            version_complete=row.version_complete,
+        )
+        return row.model_copy(
+            update={
+                "currency_band": band,
+                "release_provider": f"{name} versions (catalog)"
+                if band != CurrencyBand.GRAY
+                else None,
+                "update_to": upd.target if band == CurrencyBand.AMBER else None,
+                "update_to_url": None,
+                "newer_line_release": None,
+                "latest_in_line": None,
+                "newest_stable": None,
+                "currency_note": upd.note,
+                "sort_key": policy.installation_sort_key(
+                    lifecycle_status=row.lifecycle_status,
+                    is_os_layer=False,
+                    support_end_date=row.support_end_date,
+                    currency_band=band,
+                    name=f"{name} {row.recorded_version or ''}",
+                ),
             }
         )
 
@@ -711,27 +752,8 @@ class _Ctx:
         return self.configs.get(product_id)
 
     def chart_note(self, product_id: str) -> str | None:
-        """D-44 (O-8): the custom-chart sentence on a chart row's hover."""
-        p = self.by_id.get(product_id)
-        return chart_upgrade.CUSTOM_CHART_NOTE if p and chart_upgrade.is_custom(p) else None
-
-    def chart_comparison(
-        self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation] | None
-    ) -> chart_upgrade.ChartComparison | None:
-        """D-34: a component owned by a chart compares with that chart's newest version."""
-        chart = (charts or {}).get(inst.owner_chart_installation_id or "")
-        if chart is None:
-            return None
-        return chart_upgrade.compare(
-            product_id=inst.product_id,
-            product_name=self.name(inst.product_id),
-            recorded=inst.recorded_version,
-            provenance=inst.provenance,
-            chart_product=self.by_id.get(chart.product_id),
-            chart_evidence=self.evidence.charts.get(chart.product_id),
-            products=self.products,
-            chart_refreshed=bool(self.evidence.releases.get(chart.product_id)),
-        )
+        """D-76: the custom-chart sentence on a chart row's hover."""
+        return chart_versions.CUSTOM_CHART_NOTE if self.charts.is_custom(product_id) else None
 
     def installation(
         self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation] | None = None
@@ -759,7 +781,6 @@ class _Ctx:
                 assessment_date=self.assessment_date,
                 config=self.config(inst.product_id),
                 owner_chart_installation_id=inst.owner_chart_installation_id,
-                chart_cmp=self.chart_comparison(inst, charts),
             )
         ]
         for dep in inst.runtime_dependencies:
@@ -885,57 +906,50 @@ def evaluate_service(
                 helm.service_charts(s),
             )
         )
+        chart_runs: dict[str, tuple[chart_versions.ChartImageRun, ChartInstallation]] = {}
         for chart in charts:
-            installations.append(
-                evaluate_installation(
-                    installation_id=chart.chart_installation_id,
-                    product_id=chart.product_id,
-                    product_name=ctx.name(chart.product_id),
-                    version=chart.chart_version,
-                    provenance="manual",
-                    validity=EvidenceValidity.UNVERIFIED,
-                    is_os_layer=False,
-                    recorded_phase=None,
-                    evidence=ctx.evidence,
-                    assessment_date=ctx.assessment_date,
-                    config=ctx.config(chart.product_id),
-                    kind="chart",
-                    currency_note=ctx.chart_note(chart.product_id),
-                )
+            cv = ctx.charts.version(chart.product_id, chart.chart_version)
+            row = evaluate_installation(
+                installation_id=chart.chart_installation_id,
+                product_id=chart.product_id,
+                product_name=ctx.name(chart.product_id),
+                version=chart.chart_version,
+                provenance="manual",
+                validity=EvidenceValidity.UNVERIFIED,
+                is_os_layer=False,
+                recorded_phase=None,
+                evidence=ctx.evidence,
+                assessment_date=ctx.assessment_date,
+                config=ctx.config(chart.product_id),
+                kind="chart",
+                currency_note=ctx.chart_note(chart.product_id),
             )
-            owned = [
-                x for x in items if x.owner_chart_installation_id == chart.chart_installation_id
-            ]
-            # M56 (D-73): a chart's builds sit in the chart, each over its contents; the
-            # chart's plain software rows (until M57) as before.
-            plain: list[SoftwareInstallation] = []
-            for x in owned:
-                deployed = (
-                    ctx.chart_build(x, helm.service_charts(s))
-                    if chart_builds.is_build_row(x, ctx.builds.sources)
-                    else None
-                )
+            installations.append(ctx.chart_row(row, chart))
+            # D-76: the chart's images come from its catalog version (or the service's own
+            # builds), each a build row in the chart over its contents.
+            runs = chart_versions.chart_images(chart, cv)
+            context = helm.chart_context(chart, ctx.chart_sources)
+            for run, x in zip(runs, chart_versions.rows(chart, runs, context), strict=True):
+                deployed = ctx.chart_build(x, {chart.chart_installation_id: chart})
                 if deployed is None:
-                    plain.append(x)
-                    continue
+                    continue  # not a catalog build: the preview blocks it
                 ref, ex = deployed
                 chart_refs.append(ref)
+                chart_runs[ref.installation_id] = (run, chart)
                 origins.update(ex.origins)
                 installations.extend(
                     e.model_copy(update={"image_installation_id": ref.installation_id})
                     for e in ctx.installations(ex.items[1:])
                 )
-            installations.extend(ctx.installations(plain, helm.service_charts(s)))
         installations = ctx.build_origins(
             installations,
             service_builds.Expanded(
                 origins={k: v for b in built for k, v in b.origins.items()} | origins
             ),
         )
-        chart_ids_of = {r.installation_id: r for r in chart_refs}
         base_images = [
-            ctx.chart_build_row(b, chart_ids_of[b.installation_id], installations, charts)
-            if b.installation_id in chart_ids_of
+            ctx.chart_build_row(b, *chart_runs[b.installation_id], installations)
+            if b.installation_id in chart_runs
             else b.model_copy(
                 update={"build": True, "container": container_of.get(b.installation_id)}
             )

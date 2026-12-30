@@ -7,7 +7,7 @@ from typing import Literal
 
 from tps.domain.ids import slugify
 from tps.schemas.common import EvidenceProvider as P
-from tps.schemas.common import PackageType, label
+from tps.schemas.common import ImageSource, PackageType, label
 from tps.schemas.evidence import (
     CheckedLine,
     LifecycleEvidence,
@@ -256,6 +256,10 @@ def normalize(product: SoftwareProductDraft) -> tuple[SoftwareProductDraft, list
         if product.lifecycle_source:
             drop["lifecycle_source"] = None
             lc = None
+        # D-76: a custom chart's newest version is the newest the catalog holds.
+        if product.image_source == ImageSource.CUSTOM and product.release_source:
+            drop["release_source"] = None
+            rel = None
     if product.package_type != PackageType.SOFTWARE:
         # D-53, D-67: Orchestration and Operating system describe software only.
         for name in ("orchestration", "operating_system"):

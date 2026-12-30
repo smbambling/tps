@@ -207,6 +207,10 @@ class EvaluatedBaseImage(StrictModel):
     # D-74: the container of the instance's software set that runs this build (`irrd`);
     # None for a build a chart deploys.
     container: str | None = None
+    # D-76: the image's name in the chart version (`nginx`), and whether the service runs
+    # its own build of it (an override) rather than the version's default.
+    chart_image: str | None = None
+    chart_override: bool = False
     update_basis: Literal["upstream", "chart"] = "upstream"
     chart_version: str | None = None
     chart_pin: Literal["values", "manual"] | None = None

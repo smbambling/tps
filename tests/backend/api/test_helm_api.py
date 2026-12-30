@@ -1,6 +1,5 @@
 import httpx
 import yaml
-
 from helm_archive import sample_chart
 from tps.services import evidence
 
@@ -10,8 +9,16 @@ INDEX = yaml.safe_dump(
         "apiVersion": "v1",
         "entries": {
             "irrd": [
-                {"name": "irrd", "version": "2.1.0", "urls": ["archives/irrd-2.1.0.tgz"]},
-                {"name": "irrd", "version": "2.0.0", "urls": ["archives/irrd-2.0.0.tgz"]},
+                {
+                    "name": "irrd",
+                    "version": "2.1.0",
+                    "urls": ["archives/irrd-2.1.0.tgz"],
+                },
+                {
+                    "name": "irrd",
+                    "version": "2.0.0",
+                    "urls": ["archives/irrd-2.0.0.tgz"],
+                },
             ]
         },
     }
@@ -69,7 +76,7 @@ def _setup(save, service_payload, repo: str | None = REPO):
     return draft
 
 
-def test_discover_adopt_save_then_version_change_goes_stale(
+def test_discover_lists_software_apart_and_adopt_refuses_it(
     client, seeded, service_payload, monkeypatch
 ):
     calls: list[str] = []
@@ -89,10 +96,14 @@ def test_discover_adopt_save_then_version_change_goes_stale(
     assert found["archive_url"] == f"{REPO}/archives/irrd-2.1.0.tgz"
     assert found["chart_context"] == f"{REPO}|irrd|2.1.0"
     cands = {(c["source"], c["name"]): c for c in found["candidates"]}
-    assert cands[("chart", "irrd")]["product_ids"] == ["irrd-app"]
+    # D-75: irrd matches software, not a container image: listed apart.
+    root = cands[("chart", "irrd")]
+    assert root["product_ids"] == ["irrd-app"] and root["status"] == "not-image"
     pg_image = cands[("image", "postgresql")]
     assert pg_image["provenance"] == "helm-values"
-    assert pg_image["status"] == "ambiguous"  # subchart appVersion 16.2.0 vs values 16.3.0
+    assert (
+        pg_image["status"] == "ambiguous"
+    )  # subchart appVersion 16.2.0 vs values 16.3.0
     assert any("do not prove" in w for w in found["warnings"])
 
     adopt = client.post(
@@ -101,38 +112,11 @@ def test_discover_adopt_save_then_version_change_goes_stale(
             "draft": draft,
             "profile_id": "sea",
             "chart_installation_id": "irrd-release",
-            "chart_context": found["chart_context"],
-            "selections": [
-                {"candidate": cands[("chart", "irrd")], "product_id": "irrd-app"},
-                {"candidate": pg_image, "product_id": "postgresql", "version_override": "16.3.0"},
-            ],
+            "selections": [{"candidate": root, "product_id": "irrd-app"}],
         },
-    ).json()
-    new = adopt["draft"]
-    owned = {i["installation_id"]: i for i in new["component_profiles"][1]["installations"]}
-    assert owned["irrd-app"]["provenance"] == "chart-default"
-    assert owned["postgresql"]["provenance"] == "manual"
-    assert adopt["review_paths"]
-
-    saved = seeded("service", "irrd", new, base=1)
-    assert not saved.preview.is_blocked
-
-    new["component_profiles"][1]["chart_installations"][0]["chart_version"] = "2.0.0"
-    body = {"target_type": "service", "target_id": "irrd", "base_revision": 2, "payload": new}
-    preview = client.post("/api/v1/changes/preview", json=body).json()
-    stale = [i for i in preview["impacts"] if i["code"] == "chart_context_stale"]
-    assert stale and stale[0]["affected_ids"] == ["irrd-app"]  # the manual override persists
-    client.post("/api/v1/changes/save", json=body).raise_for_status()
-    svc = client.get("/api/v1/report/overview/services").json()
-    rows = [
-        i
-        for s in svc["rows"]
-        for inst in s["instances"]
-        for i in inst["installations"]
-        if i["installation_id"] == "irrd-app"
-    ]
-    assert rows[0]["evidence_validity"] == "stale-chart-context"
-    assert rows[0]["support_ends_band"] == "gray"
+    )
+    assert adopt.status_code == 422
+    assert "not a container image" in adopt.json()["detail"]
 
 
 def test_discover_errors(client, seeded, service_payload, monkeypatch):
@@ -146,7 +130,10 @@ def test_discover_errors(client, seeded, service_payload, monkeypatch):
         "chart_installation_id": "irrd-release",
     }
     assert (
-        client.post("/api/v1/helm/discover", json={**base, "values_yaml": "- x"}).status_code == 422
+        client.post(
+            "/api/v1/helm/discover", json={**base, "values_yaml": "- x"}
+        ).status_code
+        == 422
     )
     draft["component_profiles"][1]["chart_installations"][0]["chart_version"] = "9.9.9"
     resp = client.post("/api/v1/helm/discover", json=base)
@@ -157,7 +144,11 @@ def test_discover_errors(client, seeded, service_payload, monkeypatch):
 
 MON = "https://charts.example.test/mon"
 MON_INDEX = yaml.safe_dump(
-    {"entries": {"mon": [{"name": "mon", "version": "1.0.0", "urls": ["mon-1.0.0.tgz"]}]}}
+    {
+        "entries": {
+            "mon": [{"name": "mon", "version": "1.0.0", "urls": ["mon-1.0.0.tgz"]}]
+        }
+    }
 )
 AH = "https://artifacthub.io/api/v1/packages"
 
@@ -170,9 +161,17 @@ def _mon_transport():
         "1.0.0",
         "1.0.0",
         {
-            "server": {"image": {"repository": "quay.io/prometheus/prometheus", "tag": "v3.1.0"}},
+            "server": {
+                "image": {
+                    "repository": "quay.io/prometheus/prometheus",
+                    "tag": "v3.1.0",
+                }
+            },
             "reloader": {
-                "image": {"repository": "quay.io/prometheus-operator/config-reloader", "tag": "1"}
+                "image": {
+                    "repository": "quay.io/prometheus-operator/config-reloader",
+                    "tag": "1",
+                }
             },
             "extra": {"image": {"repository": "ghcr.io/acme/exporter", "tag": "0.4.0"}},
         },
@@ -259,11 +258,14 @@ def test_discover_suggests_catalog_products_then_rematches(
 
     again = client.post("/api/v1/helm/discover", json=req).json()
     server = next(c for c in again["candidates"] if c["name"] == "prometheus")
-    assert server["status"] == "matched" and server["product_ids"] == ["prometheus"]
+    # D-75: a software match is listed apart; a chart deploys image builds.
+    assert server["status"] == "not-image" and server["product_ids"] == ["prometheus"]
     assert "prometheus" not in {s["suggestion_id"] for s in again["suggestions"]}
 
 
-def test_discover_without_artifacthub_says_so(client, seeded, service_payload, monkeypatch):
+def test_discover_without_artifacthub_says_so(
+    client, seeded, service_payload, monkeypatch
+):
     monkeypatch.setattr(
         evidence, "make_client", lambda: httpx.AsyncClient(transport=_transport([]))
     )
@@ -283,7 +285,12 @@ def test_discover_without_artifacthub_says_so(client, seeded, service_payload, m
 
 def _irrd_req(seeded, service_payload, **kw):
     draft = _setup(seeded, service_payload)
-    return {"draft": draft, "profile_id": "sea", "chart_installation_id": "irrd-release", **kw}
+    return {
+        "draft": draft,
+        "profile_id": "sea",
+        "chart_installation_id": "irrd-release",
+        **kw,
+    }
 
 
 def _index(digest: str | None) -> str:
@@ -315,7 +322,9 @@ def test_a_kept_read_is_used_until_the_index_digest_differs(
     real = hashlib.sha256(sample_chart()).hexdigest()
     box = [real]
     monkeypatch.setattr(
-        evidence, "make_client", lambda: httpx.AsyncClient(transport=_digest_transport(calls, box))
+        evidence,
+        "make_client",
+        lambda: httpx.AsyncClient(transport=_digest_transport(calls, box)),
     )
     req = _irrd_req(seeded, service_payload)
     assert client.post("/api/v1/helm/kept-read", json=req).json() is None
@@ -330,10 +339,14 @@ def test_a_kept_read_is_used_until_the_index_digest_differs(
     calls.clear()
     second = client.post("/api/v1/helm/discover", json=req).json()
     assert second["read"]["kept"] is True and archive not in calls
-    assert second["candidates"] == first["candidates"]  # matching runs again on the kept read
+    assert (
+        second["candidates"] == first["candidates"]
+    )  # matching runs again on the kept read
 
     calls.clear()
-    again = client.post("/api/v1/helm/discover", json={**req, "read_again": True}).json()
+    again = client.post(
+        "/api/v1/helm/discover", json={**req, "read_again": True}
+    ).json()
     assert again["read"]["kept"] is False and archive in calls
 
     box[0] = "0" * 64  # the repository now names a different archive
@@ -354,7 +367,9 @@ def test_uploaded_archive_is_read_kept_and_used_for_a_chart_it_cannot_download(
     req = _irrd_req(seeded, service_payload)
     chart = req["draft"]["component_profiles"][1]["chart_installations"][0]
     chart["repo_url_override"] = "oci://harbor.internal/irrd"
-    assert client.post("/api/v1/helm/discover", json=req).status_code == 422  # no upload yet
+    assert (
+        client.post("/api/v1/helm/discover", json=req).status_code == 422
+    )  # no upload yet
 
     data = base64.b64encode(sample_chart()).decode()
     up = client.post(
@@ -363,7 +378,11 @@ def test_uploaded_archive_is_read_kept_and_used_for_a_chart_it_cannot_download(
     )
     assert up.status_code == 200, up.text
     read = up.json()["read"]
-    assert (read["origin"], read["source"], read["kept"]) == ("upload", "irrd-2.1.0.tgz", False)
+    assert (read["origin"], read["source"], read["kept"]) == (
+        "upload",
+        "irrd-2.1.0.tgz",
+        False,
+    )
     assert not [c for c in calls if c.endswith(".tgz")]
 
     kept = client.post("/api/v1/helm/discover", json=req).json()
@@ -392,7 +411,9 @@ def test_a_kept_upload_is_used_for_a_custom_chart_with_no_repository(
     )
     draft = _setup(seeded, service_payload, repo=None)
     req = {"draft": draft, "profile_id": "sea", "chart_installation_id": "irrd-release"}
-    assert client.post("/api/v1/helm/discover", json=req).status_code == 422  # nothing kept yet
+    assert (
+        client.post("/api/v1/helm/discover", json=req).status_code == 422
+    )  # nothing kept yet
 
     data = base64.b64encode(sample_chart()).decode()
     up = client.post("/api/v1/helm/discover", json={**req, "archive_base64": data})
@@ -404,19 +425,3 @@ def test_a_kept_upload_is_used_for_a_custom_chart_with_no_repository(
     assert kept.json()["read"]["kept"] is True
     assert {c["name"] for c in kept.json()["candidates"]} >= {"irrd", "postgresql"}
     assert not [c for c in calls if c.endswith(".tgz")]
-
-
-def test_add_component_returns_a_draft_with_a_manual_component(client, seeded, service_payload):
-    req = _irrd_req(seeded, service_payload)
-    resp = client.post(
-        "/api/v1/helm/add-component",
-        json={**req, "product_id": "irrd-app", "version": "4.4.2"},
-    )
-    assert resp.status_code == 200, resp.text
-    owned = resp.json()["draft"]["component_profiles"][1]["installations"]
-    assert owned[-1]["owner_chart_installation_id"] == "irrd-release"
-    assert owned[-1]["provenance"] == "manual"
-    chart = client.post(
-        "/api/v1/helm/add-component", json={**req, "product_id": "irrd-chart", "version": "1"}
-    )
-    assert chart.status_code == 422 and "Helm chart" in chart.json()["detail"]

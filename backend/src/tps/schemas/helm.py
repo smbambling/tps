@@ -40,7 +40,7 @@ class DiscoveredChart(StrictModel):
 
 CandidateSource = Literal["chart", "subchart", "image", "manifest"]
 CandidateStatus = Literal[
-    "matched", "ambiguous", "unmatched", "manual-override", "build-not-in-catalog"
+    "matched", "ambiguous", "unmatched", "manual-override", "build-not-in-catalog", "not-image"
 ]
 
 
@@ -55,7 +55,8 @@ class HelmCandidate(StrictModel):
     product_ids: list[str] = Field(default_factory=list)  # catalog matches
     status: CandidateStatus
     note: str | None = None
-    existing_installation_id: str | None = None  # already owned by this chart
+    # D-76: the build the chart runs for this image now (the service's own, else the
+    # catalog version's default), matched by the image's name in the chart.
     existing_version: str | None = None
     repository: str | None = None  # the image repository, for image and manifest candidates
     # M56 (D-73): the candidate names a catalog image product; adopting records its build
@@ -160,24 +161,17 @@ class HelmAdoptRequest(StrictModel):
     draft: dict[str, Any]
     profile_id: str  # the software set that holds the chart (D-42)
     chart_installation_id: str
-    chart_context: str | None = None  # from the discovery; required with selections
     selections: list[AdoptSelection] = Field(default_factory=list)
-    link_installation_ids: list[str] = Field(default_factory=list)
 
 
 class HelmAdoptResult(StrictModel):
-    """An unsaved draft; saving goes through preview → save."""
+    """Unsaved drafts (D-76): the service's (its chart's own builds) and, when the chart's
+    catalog version gains or changes images, the chart product's. Each is saved through its
+    own preview → save; the product's with `product_base_revision`."""
 
     draft: dict[str, Any]
     review_paths: list[str] = Field(default_factory=list)
     skipped: list[str] = Field(default_factory=list)  # e.g. manual overrides kept
-
-
-class AddComponentRequest(StrictModel):
-    """D-44 point 4: a component entered by hand on a chart installation."""
-
-    draft: dict[str, Any]
-    profile_id: str
-    chart_installation_id: str
-    product_id: str
-    version: str | None = Field(default=None, max_length=200)
+    product: dict[str, Any] | None = None
+    product_base_revision: int | None = None
+    product_review_paths: list[str] = Field(default_factory=list)

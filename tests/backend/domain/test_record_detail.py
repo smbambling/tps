@@ -64,7 +64,8 @@ def test_service_detail_obom_lists_hosts_without_counting_them():
     # The host's EOL RHEL is in none of the service's findings, focus or rollups.
     assert "rhel" not in {f.product_id for f in d.findings}
     assert all(
-        "rhel" not in {i.product_id for i in inst.installations} for inst in d.service.instances
+        "rhel" not in {i.product_id for i in inst.installations}
+        for inst in d.service.instances
     )
     focus_facts = [f for sug in d.focus for f in sug.findings]
     assert all(f.product_id != "rhel" for f in focus_facts)

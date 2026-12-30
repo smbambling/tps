@@ -21,7 +21,10 @@ def test_installations_with_no_support_date_match_the_overview_summary_line():
     summary = home.home_view(s, team_id=None).summary
     d = view.support_dates
     assert d.installation_total == summary.installation_count == 7
-    assert d.installation_count == summary.installation_count - summary.dated_installation_count
+    assert (
+        d.installation_count
+        == summary.installation_count - summary.dated_installation_count
+    )
     [v] = d.versions
     assert (v.product_display_name, v.version, v.installation_count, v.has_source) == (
         "nginx",
@@ -49,7 +52,9 @@ def test_a_shared_software_set_counts_once_and_versions_group_across_records():
         evidence=EV,
     )
     d = gaps.missing_data_view(s).support_dates
-    assert [(v.product_display_name, v.version, v.installation_count) for v in d.versions] == [
+    assert [
+        (v.product_display_name, v.version, v.installation_count) for v in d.versions
+    ] == [
         ("K3s", "1.30", 2),
         ("PostgreSQL", "16.1", 1),  # two instances, one shared set
     ]
@@ -145,8 +150,12 @@ def test_gap_counts_match_the_page_and_narrow_by_team():
     """Priorities' data gaps line (D-53): Missing data's group totals for one team."""
     s = snap(
         [
-            platform("ops-vm", [inst("os", "rhel", "6.1", is_os_layer=True)], jira="ops-vm"),
-            platform("net-vm", [inst("os", "k3s", "1.30.2", is_os_layer=True)], team_id="net"),
+            platform(
+                "ops-vm", [inst("os", "rhel", "6.1", is_os_layer=True)], jira="ops-vm"
+            ),
+            platform(
+                "net-vm", [inst("os", "k3s", "1.30.2", is_os_layer=True)], team_id="net"
+            ),
         ],
         [
             service(
@@ -171,7 +180,12 @@ def test_gap_counts_match_the_page_and_narrow_by_team():
     assert every.jira_component == view.jira_component.total == 2
     assert every.total == 8
     net = gaps.gap_counts(s, team_id="net")
-    assert (net.support_dates, net.criticality, net.other_dimensions, net.jira_component) == (
+    assert (
+        net.support_dates,
+        net.criticality,
+        net.other_dimensions,
+        net.jira_component,
+    ) == (
         1,
         1,
         0,

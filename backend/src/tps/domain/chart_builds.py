@@ -1,44 +1,30 @@
-"""D-73 (M56): Helm charts deploy builds, pure.
+"""D-73 (M56), D-76: a chart image's tag against Artifact Hub's declaration, pure.
 
-A chart's component may be a catalog build: an installation in the software set, owned by
-the chart, whose product is a container image and whose recorded version is the build's tag
-(`prometheus-image`, `v3.17.0`). It expands to the build's contents as a service's own build
-does (`service_builds.expand`), under a reference row placed in the chart.
-
-Which tag is its update (D-34 extended to builds): an external image under a chart Artifact
-Hub lists compares with the tag the chart's newest stable version declares for that image
-("kube-prometheus-stack chart 96.10.0 brings prometheus:v3.18.0"); its contents' newer
-versions come with that chart upgrade. A pin (values or entered by hand) still compares
-with the chart and the note names it. A custom image follows the team's builds, and a custom
-chart's or an unlisted chart's external images their registry tags (D-44 point 2, D-72), as
-a service's own build does.
+A chart deploys catalog builds (its version's images, `chart_versions`). When the catalog
+doesn't hold the external chart's newest stable version, an external image compares with
+the tag Artifact Hub declares for it in that version ("kube-prometheus-stack chart 96.10.0
+brings prometheus:v3.18.0", D-34 extended to builds). A pin (values or entered by hand)
+still compares with the chart and the note names it.
 """
 
-from collections.abc import Container
 from dataclasses import dataclass
 from typing import Literal
 
-from tps.domain import builds, chart_upgrade, helm_catalog, sources
+from tps.domain import builds, helm_catalog, sources
 from tps.domain.builds import Key
 from tps.domain.currency import ImageCurrency
 from tps.schemas.common import CurrencyBand, EvidenceProvider, VersionProvenance
 from tps.schemas.evidence import ChartImagesEvidence, ImageTag
-from tps.schemas.inventory import SoftwareInstallation, SoftwareProductDraft
+from tps.schemas.inventory import SoftwareProductDraft
 
 Pin = Literal["values", "manual"]
 
 
-def is_build_row(inst: SoftwareInstallation, image_products: Container[str]) -> bool:
-    """A chart component that names a catalog build (its product is a container image)."""
-    return (
-        inst.owner_chart_installation_id is not None
-        and inst.base_image is None
-        and inst.product_id in image_products
-    )
-
-
-def key(inst: SoftwareInstallation) -> Key:
-    return (inst.product_id, (inst.recorded_version or "").strip())
+def image_tag(image: str) -> str | None:
+    """`quay.io/prometheus/prometheus:v3.18.0@sha256:…` → `v3.18.0`; None without a tag."""
+    last = image.split("@", 1)[0].rsplit("/", 1)[-1]
+    _, sep, tag = last.partition(":")
+    return tag if sep and tag else None
 
 
 def declared_tag(repository: str | None, image_name: str, chart: ChartImagesEvidence) -> str | None:
@@ -48,7 +34,7 @@ def declared_tag(repository: str | None, image_name: str, chart: ChartImagesEvid
     by_repo: set[str] = set()
     by_name: set[str] = set()
     for image in chart.images:
-        tag = chart_upgrade.image_tag(image)
+        tag = image_tag(image)
         if tag is None:
             continue
         if want is not None and helm_catalog.repository_key(image) == want:
@@ -59,7 +45,7 @@ def declared_tag(repository: str | None, image_name: str, chart: ChartImagesEvid
     return found.pop() if len(found) == 1 else None
 
 
-def _pin(provenance: str) -> Pin | None:
+def pin_of(provenance: str) -> Pin | None:
     if provenance == VersionProvenance.HELM_VALUES:
         return "values"
     if provenance == VersionProvenance.MANUAL:
@@ -122,7 +108,7 @@ def compare(
         )
     cv = chart_evidence.chart_version
     default = declared_tag(repository, image_name, chart_evidence)
-    pin = _pin(provenance)
+    pin = pin_of(provenance)
     if default is None:
         return ChartBuildComparison(
             ImageCurrency(
@@ -168,9 +154,3 @@ def compare(
         cv,
         pin,
     )
-
-
-STALE_NOTE = (
-    "Stale: the chart's version or repository changed since this build was discovered. "
-    "Run Discover components again or pick the build."
-)
