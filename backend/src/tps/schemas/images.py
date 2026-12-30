@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from tps.schemas.common import BaseImageRole, ImageSource, StrictModel
+from tps.schemas.inventory import BuildRef, SetContainer
 
 
 class ContentInside(StrictModel):
@@ -123,3 +124,41 @@ class CatalogBuild(StrictModel):
     contents: list[BuildContentView] = Field(default_factory=list[BuildContentView])
     # The base chain could not be followed: a base the catalog lacks, or a loop.
     chain_problem: str | None = None
+
+
+# --- D-74: a compose file's services as containers (M60) ---
+
+
+class ComposeRequest(StrictModel):
+    text: str = Field(max_length=262144)  # 256 KB
+    containers: list[SetContainer] = Field(default_factory=list[SetContainer])  # the draft's
+
+
+# new: tick to add; inside: the draft's container runs this build; differs: the draft's
+# container of that name runs another build (ticking updates it); not_in_catalog: add the
+# image on the Catalog page first; tag_not_build: add the tag on the image's Builds tab first;
+# built_here: `build` with no `image`, pick a custom build; unread: no image TPS can read.
+ComposeState = Literal[
+    "new", "inside", "differs", "not_in_catalog", "tag_not_build", "built_here", "unread"
+]
+
+
+class ComposeService(StrictModel):
+    name: str  # the services key, the container's name
+    written: str | None  # `image` as written in the file
+    image: str | None  # after `${VAR}` defaults
+    repository: str | None  # `docker.io/library/postgres`
+    pull_name: str | None  # `postgres`, for the Catalog link
+    tag: str | None
+    digest: str | None
+    registry: str | None  # a mirror the image goes through
+    product_id: str | None
+    product_name: str | None
+    state: ComposeState
+    existing: BuildRef | None = None  # the draft's container of this name
+    note: str | None = None
+
+
+class ComposeRead(StrictModel):
+    services: list[ComposeService] = Field(default_factory=list[ComposeService])
+    notes: list[str] = Field(default_factory=list[str])

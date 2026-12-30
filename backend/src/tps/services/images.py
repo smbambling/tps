@@ -5,10 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from tps.db.models import SoftwareProductRow
-from tps.domain import builds, dockerfile, image_contents, image_names
+from tps.domain import builds, compose, dockerfile, image_contents, image_names
 from tps.schemas.common import PackageType
 from tps.schemas.images import (
     CatalogBuild,
+    ComposeRead,
+    ComposeRequest,
     DockerfileRead,
     DockerfileRequest,
     ImageContentsProposal,
@@ -57,3 +59,10 @@ def read_dockerfile(session: Session, req: DockerfileRequest) -> DockerfileRead:
 def list_builds(session: Session) -> list[CatalogBuild]:
     """D-73: every saved image build with its full contents through the base chain."""
     return builds.views(inventory.list_records(session, "software_product"))
+
+
+def read_compose(session: Session, req: ComposeRequest) -> ComposeRead:
+    """D-74: a compose file's services against the catalog's images and the draft."""
+    return compose.read(
+        req.text, inventory.list_records(session, "software_product"), req.containers
+    )

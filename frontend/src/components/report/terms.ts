@@ -49,6 +49,7 @@ export const TERMS = [
   { id: 'chart-installation', term: 'Chart installation', text: 'A Helm release in a software set. It owns only the components chosen for it.' },
   { id: 'helm-release', term: 'Helm release', text: 'A chart installation\'s release name and namespace on its platform. The same name and namespace twice on one platform can\'t be saved.' },
   { id: 'container', term: 'Container', text: 'A container a software set runs: a name, such as irrd or postgres, and a catalog build. A set can run several, and an instance can run its own build of each.' },
+  { id: 'read-compose-file', term: 'Read a compose file', text: 'Lists each service of a pasted or uploaded docker-compose.yml as a container to tick, its image matched to the catalog. Nothing is pulled or run, and the text is not kept.' },
   { id: 'custom-chart', term: 'Custom chart', text: 'A Helm chart with no release source in the catalog. Its software compares with its own upstream releases.' },
   { id: 'version-provenance', term: 'Version provenance', text: 'Where a recorded version came from: chart default, imported values or manifest, a base image tag, or entered by hand. Imported configuration or a tag does not prove what is running.' },
   { id: 'entered-by-hand', term: 'Entered by hand', text: 'A version typed in, kept when the chart changes. Changing the chart version asks to check it.' },

@@ -226,7 +226,7 @@ def _final_root(stages: Sequence[_Stage]) -> _Stage | None:
     return cur
 
 
-def _match(
+def match(
     name: image_names.ImageName, catalog: Sequence[CatalogImage]
 ) -> tuple[CatalogImage | None, str | None, str | None]:
     """The catalog image and the registry mirror the reference goes through (None: the
@@ -246,7 +246,7 @@ def _match(
     return None, None, None
 
 
-def _pull_name(repository: str) -> str:
+def pull_name(repository: str) -> str:
     """`docker.io/library/python` → `python`; other repositories as they are."""
     prefix = f"{image_names.DOCKER_HUB}/library/"
     if repository.startswith(prefix):
@@ -290,14 +290,14 @@ def read(
         if s.kind == "image" and s.image is not None:
             img = s.image
             repository = img.repository
-            pull = _pull_name(img.repository)
+            pull = pull_name(img.repository)
             digest = img.digest
             tag = img.tag
             if tag is None and digest is None:
                 tag = "latest"
                 note = "No tag, so Docker uses latest. Pin a tag, such as one with the distro."
             role = BaseImageRole.FINAL if s is root else BaseImageRole.BUILD
-            product, registry, ambiguous = _match(img, catalog)
+            product, registry, ambiguous = match(img, catalog)
             if product is None:
                 state = "not_in_catalog"
                 note = ambiguous or note

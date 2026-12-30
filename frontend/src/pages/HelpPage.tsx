@@ -250,6 +250,14 @@ function BaseImages() {
         runner, which needs no operating system or orchestration layer recorded.
       </p>
       <p>
+        Read a compose file in the Containers section lists each service of a docker-compose.yml as a container to
+        tick, its name the service's key and its image matched to the catalog's builds. Variables take their defaults,
+        such as postgres:$&#123;PG_TAG:-14.3-bullseye&#125;; one with no default leaves the service unread, since no .env
+        file is read. A service with build and no image is built here: pick its custom build. An image not in the
+        catalog, or a tag that is not a build yet, has a link to add it first. Nothing is pulled or run, and the text
+        is not kept.
+      </p>
+      <p>
         Each layer of a custom build upgrades its own way. The build's row shows your team's newer build. Under it, the
         base row shows the base's newer tag (or, for a custom base, its newer build): the products from the base come
         with it, so they show their version alone and the base counts once, as "rebuild arin-irrd4 on python

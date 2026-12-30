@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 
 from tps.db.session import get_session
 from tps.schemas.common import PackageType, PlatformCategory
+from tps.schemas.images import ComposeRead, ComposeRequest
 from tps.schemas.inventory import Platform, Service, SoftwareProduct, Team
-from tps.services import inventory
+from tps.services import images, inventory
 
 router = APIRouter(tags=["inventory"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -45,6 +46,13 @@ def get_platform(platform_id: str, session: SessionDep) -> Platform:
 @router.get("/services", response_model=list[Service])
 def list_services(session: SessionDep) -> list[Service]:
     return inventory.list_records(session, "service")
+
+
+@router.post("/services/compose", response_model=ComposeRead)
+def read_compose(req: ComposeRequest, session: SessionDep) -> ComposeRead:
+    """Read-only (D-74): each service of a pasted or uploaded compose file as a container to
+    tick. Nothing is pulled, built or run, and the text is not kept."""
+    return images.read_compose(session, req)
 
 
 @router.get("/services/{service_id}", response_model=Service)

@@ -631,11 +631,11 @@ Planned 2026-12-29. Depends on M58.
 
 ## M60: Read a compose file (D-74)
 Planned 2026-12-29. Depends on M59.
-- [ ] Domain (pure, `domain/compose.py`): safe YAML load up to 256 KB; `services` keys as container names; `image` after `${VAR}` defaults (unset with no default → unread, noted); `build` without `image` → built here; untagged → `latest` with a note; `profiles`, `extends`, `include` noted, not followed; matching to catalog images by repository and to their builds by tag; against the draft's containers by name (new, already there, differs, not in the catalog, tag not a build). Unit tests (IRRd's compose with irrd, postgres and nginx; a `${PG_TAG:-14.3-bullseye}` image; a `build:`-only service; a 300 KB file refused; invalid YAML)
-- [ ] API: `POST /services/compose` (read-only; the draft's containers in, references out; a larger body 422). Tests
-- [ ] Frontend: Read a compose file… in the Containers section, a dialog in Read a Dockerfile's style (file picker, text box, Read; a fixed-column table: checkbox only for new or differing tickable services, Service, Image (as written in its tooltip), Build, Status; links for an image not in the catalog and a tag not a build); Add ticked updates the draft's containers. Tests
-- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page, `.claude/rules/ui-design-system.md`; DECISIONS D-74 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the dialog with IRRd's compose file)
+- [x] Domain (pure, `domain/compose.py`): safe YAML load up to 256 KB; `services` keys as container names; `image` after `${VAR}` defaults (unset with no default → unread, noted); `build` without `image` → built here; untagged → `latest` with a note; `profiles`, `extends`, `include` noted, not followed; matching to catalog images by repository and to their builds by tag; against the draft's containers by name (new, already there, differs, not in the catalog, tag not a build). Unit tests (IRRd's compose with irrd, postgres and nginx; a `${PG_TAG:-14.3-bullseye}` image; a `build:`-only service; a 300 KB file refused; invalid YAML)
+- [x] API: `POST /services/compose` (read-only; the draft's containers in, references out; a larger body 422). Tests
+- [x] Frontend: Read a compose file… in the Containers section, a dialog in Read a Dockerfile's style (file picker, text box, Read; a fixed-column table: checkbox only for new or differing tickable services, Service, Image (as written in its tooltip), Build, Status; links for an image not in the catalog and a tag not a build); Add ticked updates the draft's containers. Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY, help page, `.claude/rules/ui-design-system.md`; DECISIONS D-74 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the dialog with IRRd's compose file) (not run in the build session: no screenshots taken)
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

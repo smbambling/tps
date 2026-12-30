@@ -27,6 +27,8 @@ import type {
   HelmAdoptResult,
   HelmDiscovery,
   ImageContentsProposal,
+  ComposeRead,
+  ComposeRequest,
   DockerfileRead,
   DockerfileRequest,
   ImageContentsRequest,
@@ -386,6 +388,9 @@ export const adoptChart = (body: HelmAdoptRequest) =>
 /** D-71: the base images a pasted or uploaded Dockerfile names (read-only). */
 export const readDockerfile = (body: DockerfileRequest) =>
   api<DockerfileRead>('/images/dockerfile', { method: 'POST', body })
+
+/** D-74 (M60): a compose file's services as containers (read-only; the text is not kept). */
+export const readCompose = (body: ComposeRequest) => api<ComposeRead>('/services/compose', { method: 'POST', body })
 
 /** D-73: every catalog build with its contents through the base chain (read-only). */
 export const useImageBuilds = () =>

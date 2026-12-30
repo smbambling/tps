@@ -1,9 +1,10 @@
-import { ExternalLinkIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import { useId } from 'react'
+import { ExternalLinkIcon, FileCodeIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
 
 import { useImageBuilds } from '@/api/queries'
 import type { CatalogBuild, ServiceInstance, SetContainer } from '@/api/types'
+import { ComposeDialog } from '@/components/inventory/ComposeDialog'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,6 +30,7 @@ export function SetContainers({
   onChange: (containers: SetContainer[], builds: Map<number, Record<string, string>>) => void
 }) {
   const uid = `sc${useId().replace(/:/g, '')}`
+  const [composeOpen, setComposeOpen] = useState(false)
   const all = useImageBuilds()
   const builds = all.data ?? []
   const images = [...new Map(builds.map((b) => [b.product_id, b])).values()]
@@ -50,6 +52,30 @@ export function SetContainers({
   }
   const set = (n: number, patch: Partial<SetContainer>) =>
     containers.map((c, i) => (i === n ? { ...c, ...patch } : c))
+
+  /** D-74 (M60): ticked compose services add a container or update the one of that name; a
+   * container moved to another image drops the instances' own builds for it. */
+  const fromCompose = (read: SetContainer[]) => {
+    let next = [...containers]
+    const changed = new Map<number, Record<string, string>>()
+    for (const r of read) {
+      const at = next.findIndex((c) => c.name === r.name)
+      if (at < 0) {
+        next = [...next, r]
+        continue
+      }
+      if (next[at].image.product_id !== r.image.product_id) {
+        for (const { instance, idx } of instances) {
+          const own = changed.get(idx) ?? instance.container_builds ?? {}
+          if (!(r.name in own)) continue
+          const { [r.name]: _drop, ...rest } = own
+          changed.set(idx, rest)
+        }
+      }
+      next = next.map((c, i) => (i === at ? r : c))
+    }
+    onChange(next, changed)
+  }
 
   const add = () => {
     const first = builds[0]
@@ -172,10 +198,16 @@ export function SetContainers({
           No image builds in the catalog yet. Add them on an image's Builds tab in the Catalog.
         </p>
       ) : (
-        <Button type="button" variant="outline" size="sm" onClick={add} disabled={all.isLoading}>
-          <PlusIcon /> Add container
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={add} disabled={all.isLoading}>
+            <PlusIcon /> Add container
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setComposeOpen(true)}>
+            <FileCodeIcon /> Read a compose file…
+          </Button>
+        </div>
       )}
+      <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} draft={containers} onAdd={fromCompose} />
 
       {containers.length > 0 && instances.length > 0 && (
         <InstanceBuilds

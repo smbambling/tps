@@ -1670,6 +1670,33 @@ export interface DockerfileRequest {
   base_images: { installation_id: string; product_id: string; tag: string; role: BaseImageRole; stage_name: string | null }[]
 }
 
+/** D-74 (M60): one compose file service as a container to tick (backend `domain/compose.py`). */
+export interface ComposeService {
+  name: string
+  written: string | null
+  image: string | null
+  repository: string | null
+  pull_name: string | null
+  tag: string | null
+  digest: string | null
+  registry: string | null
+  product_id: string | null
+  product_name: string | null
+  state: 'new' | 'inside' | 'differs' | 'not_in_catalog' | 'tag_not_build' | 'built_here' | 'unread'
+  existing: BuildRef | null
+  note: string | null
+}
+
+export interface ComposeRead {
+  services: ComposeService[]
+  notes: string[]
+}
+
+export interface ComposeRequest {
+  text: string
+  containers: SetContainer[]
+}
+
 export interface ImageContentsRequest {
   product_id: string
   tag: string
