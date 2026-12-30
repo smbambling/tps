@@ -20,6 +20,9 @@ class ContentInside(StrictModel):
 
 class ImageContentsRequest(StrictModel):
     product_id: str  # the container image catalog product
+    # The editor's draft repository, so a new or edited image is read before it is saved;
+    # omitted, the saved product's repository is used.
+    repository: str | None = None
     tag: str
     contents: list[ContentInside] = Field(default_factory=list[ContentInside])
 

@@ -637,6 +637,15 @@ Planned 2026-12-29. Depends on M59.
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page, `.claude/rules/ui-design-system.md`; DECISIONS D-74 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the dialog with IRRd's compose file) (not run in the build session: no screenshots taken)
 
+## M61: A Helm chart's components are image builds only (D-75)
+Planned 2026-12-29. Depends on M60.
+- [ ] Check first (read-only, on the user's data): list every installation owned by a chart whose product is not a container image; turn any found into builds by hand with the user before the rule ships
+- [ ] Domain: preview rule `chart_component_not_image` (blocking: a software product or Helm chart under a chart, naming both); `chart_build_content_beside` removed; D-44 point 2's upstream basis for plain chart components removed from `domain/chart_upgrade.py` (builds keep M56's rules, `chart_manual_components` stays). Discover proposes builds only: a candidate matched only to a software product is listed apart with its image name. Tests (RRDP with nginx as software blocked, then as an `nginx-official-image` build saved; pfs-site-monitoring's three builds unchanged; a Discover candidate with only a software match listed apart)
+- [ ] API: `POST /helm/add-component` and `POST /helm/adopt` refuse a non-image product under a chart with the rule's message (422). Tests
+- [ ] Frontend: Add component offers container images only (Build select); an image with no builds listed disabled as "Nginx Official (no builds yet)" with a link to its Builds (new tab); Discover's software-only candidates listed apart with "Add its image in the Catalog"; tooltips and the chart row's custom-chart hover updated. Tests updated
+- [ ] Docs: SPEC (item 16, D-44 references), DESIGN, GLOSSARY, help page, `.claude/rules/ui-design-system.md` (Helm, Charts deploy builds); DECISIONS D-44 points 2 and 4 marked reworked by D-75, D-75 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP's chart with Add component open, Discover with a software-only candidate)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

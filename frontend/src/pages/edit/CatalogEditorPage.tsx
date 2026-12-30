@@ -465,6 +465,7 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
       {tab === 'builds' && isImage && (
         <BuildsEditor
           productId={draft.product_id}
+          repository={draft.image_repository ?? null}
           imageName={imageShortName(draft)}
           source={draft.image_source ?? 'external'}
           builds={draft.builds ?? []}

@@ -58,6 +58,9 @@ HUB = "docker.io"
             ImageName("ghcr.io/someone/tool"),
         ),
         ("https://ghcr.io/owner/app", ImageName("ghcr.io/owner/app")),
+        # Spaces around the tag separator, as typed (`nginx: 1.30.9`).
+        ("nginx: 1.30.9", ImageName(f"{HUB}/library/nginx", "1.30.9")),
+        ("nginx : 1.30.9-alpine", ImageName(f"{HUB}/library/nginx", "1.30.9-alpine")),
         ("https://registry.access.redhat.com/ubi9", ImageName("registry.access.redhat.com/ubi9")),
     ],
 )

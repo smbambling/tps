@@ -1699,6 +1699,8 @@ export interface ComposeRequest {
 
 export interface ImageContentsRequest {
   product_id: string
+  /** The draft's typed repository (read before the image is saved). */
+  repository?: string | null
   tag: string
   contents: { installation_id: string; product_id: string; recorded_version: string | null; is_os_layer: boolean }[]
 }

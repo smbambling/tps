@@ -108,6 +108,8 @@ def parse(text: str) -> ImageName:
         raise InvalidImageName("Enter the image name, such as postgres or postgres:16.4-bookworm.")
     if re.match(r"^https?://", ref, re.IGNORECASE):
         ref = _from_url(ref)
+    # `nginx: 1.30.9` as typed: spaces around the tag or digest separator mean nothing.
+    ref = re.sub(r"\s*([:@])\s*", r"\1", ref)
     digest = None
     if "@" in ref:
         ref, digest = ref.split("@", 1)

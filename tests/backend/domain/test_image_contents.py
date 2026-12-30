@@ -52,6 +52,12 @@ def said(repo: str, tag: str) -> list[tuple[str, str, bool, str | None]]:
         ("ubuntu", "22.04", [("Ubuntu", "22.04", True, "ubuntu-lts")]),
         ("alpine", "3.20.3", [("Alpine Linux", "3.20.3", True, "alpine")]),
         ("python", "bookworm", [("Debian", "12", True, "debian")]),
+        ("nginx", "1.30.9", [("nginx", "1.30.9", False, None)]),
+        (
+            "nginx",
+            "1.30.9-alpine3.22",
+            [("nginx", "1.30.9", False, None), ("Alpine Linux", "3.22", True, "alpine")],
+        ),
     ],
 )
 def test_known_tags(repo, tag, expected):

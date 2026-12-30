@@ -47,3 +47,27 @@ def test_contents_from_the_tag(client, save):
         "proposals": [],
         "notes": [],
     }
+
+
+def test_contents_from_the_draft_repository_before_the_first_save(client, save):
+    # The create wizard's image is not saved yet: the typed repository is read instead.
+    _catalog(save)
+    body = {"product_id": "new-image", "repository": "postgres", "tag": "16.4-bookworm"}
+    out = client.post("/api/v1/images/contents", json=body).json()
+    assert out["known"]
+    assert [(p["product_id"], p["version"]) for p in out["proposals"]] == [
+        ("postgresql", "16.4"),
+        ("debian", "12"),
+    ]
+
+
+def test_invalid_image_name_names_the_image_field(client):
+    from test_inventory_api import change
+
+    typed = {"product_id": "x-image", "display_name": "x", "purpose": "x"}
+    typed |= {"package_type": "image", "image_repository": "nginx 1.30.9"}
+    impacts = client.post(
+        "/api/v1/changes/preview", json=change("software_product", "x-image", typed)
+    ).json()["impacts"]
+    (bad,) = [i for i in impacts if i["code"] == "invalid_image_name"]
+    assert bad["message"].startswith("The Image field holds nginx 1.30.9:")

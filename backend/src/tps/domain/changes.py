@@ -820,7 +820,8 @@ def _image_name(
     try:
         name = image_names.parse(text)
     except image_names.InvalidImageName as exc:
-        return product, [_blocking("invalid_image_name", str(exc), [product.product_id])]
+        message = f"The Image field holds {text}: {exc}"
+        return product, [_blocking("invalid_image_name", message, [product.product_id])]
     product = product.model_copy(update={"image_repository": name.repository})
     dropped = [v for v in (name.tag and f"tag {name.tag}", name.digest and "digest") if v]
     if not dropped:

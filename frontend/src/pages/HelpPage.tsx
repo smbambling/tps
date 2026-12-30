@@ -333,7 +333,7 @@ function BaseImages() {
         Catalog, or pin the codename, such as -slim-bookworm.
       </p>
       <p>
-        For Docker Hub's official python, postgres, golang, node, debian, ubuntu and alpine images, an external
+        For Docker Hub's official python, postgres, golang, node, nginx, debian, ubuntu and alpine images, an external
         build's Inside reads the tag and suggests what it names: postgres:15.20-trixie suggests PostgreSQL 15.20 and Debian 13 as the distro.
         Nothing is added until you tick a suggestion and add it. Added rows show the provenance Image tag; typing over
         the version makes it entered by hand. Saving asks you to check a build whose contents differ from what its tag

@@ -18,12 +18,15 @@ const key = (p: ContentProposal) => `${p.name}:${p.version}`
  */
 export function ImageTagSuggestions({
   imageProductId,
+  repository = null,
   tag,
   inside,
   takenIds,
   onChange,
 }: {
   imageProductId: string
+  /** The draft's typed repository; the saved product's is used when absent. */
+  repository?: string | null
   tag: string
   inside: SoftwareInstallation[]
   takenIds: string[]
@@ -36,6 +39,7 @@ export function ImageTagSuggestions({
   }, [tag])
   const query = useImageContents({
     product_id: imageProductId,
+    repository,
     tag: debounced,
     contents: inside.map((c) => ({
       installation_id: c.installation_id,

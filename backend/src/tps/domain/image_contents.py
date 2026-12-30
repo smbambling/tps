@@ -32,6 +32,7 @@ PYTHON = Product("Python", ("python",))
 POSTGRESQL = Product("PostgreSQL", ("postgresql",))
 GO = Product("Go", ("go",))
 NODE = Product("Node.js", ("nodejs", "node"))
+NGINX = Product("nginx", ("nginx",))
 DEBIAN = Product("Debian", ("debian",), distro=True)
 UBUNTU = Product("Ubuntu", ("ubuntu",), distro=True)
 ALPINE = Product("Alpine Linux", ("alpine-linux", "alpine"), distro=True)
@@ -42,6 +43,7 @@ KNOWN: dict[str, Product] = {
     "postgres": POSTGRESQL,
     "golang": GO,
     "node": NODE,
+    "nginx": NGINX,
     "debian": DEBIAN,
     "ubuntu": UBUNTU,
     "alpine": ALPINE,
@@ -141,6 +143,7 @@ def _example(name: str) -> str:
         "postgres": "16.4",
         "golang": "1.23.4",
         "node": "22.11",
+        "nginx": "1.27.3",
         "debian": "bookworm or 12",
         "ubuntu": "noble or 24.04",
         "alpine": "3.20",

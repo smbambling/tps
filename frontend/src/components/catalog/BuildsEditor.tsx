@@ -39,12 +39,15 @@ const parseRef = (v: string): BuildRef | null => {
  */
 export function BuildsEditor({
   productId,
+  repository = null,
   imageName,
   source,
   builds,
   onChange,
 }: {
   productId: string
+  /** The draft's Image field, so the tag's suggestions work before the first save. */
+  repository?: string | null
   /** The short name builds are shown with (`python`, `arin-irrd4`). */
   imageName: string
   source: ImageSource
@@ -73,6 +76,7 @@ export function BuildsEditor({
         <BuildGroup
           key={idx}
           productId={productId}
+          repository={repository}
           imageName={imageName}
           custom={custom}
           build={b}
@@ -89,6 +93,7 @@ export function BuildsEditor({
 
 function BuildGroup({
   productId,
+  repository,
   imageName,
   custom,
   build,
@@ -96,6 +101,7 @@ function BuildGroup({
   onChange,
 }: {
   productId: string
+  repository: string | null
   imageName: string
   custom: boolean
   build: ImageBuild
@@ -171,7 +177,7 @@ function BuildGroup({
               No content is marked as the distro. Pin the distro, such as -slim-bookworm, and mark it here.
             </p>
           )}
-          <TagSuggestions productId={productId} build={build} patch={patch} />
+          <TagSuggestions productId={productId} repository={repository} build={build} patch={patch} />
           <SoftwareRows
             label={`Contents of ${shown}`}
             rows={build.contents}
@@ -444,10 +450,12 @@ function BuildPicker({
 /** D-70 on an external build: the tag's suggestions, through the base image box's rows. */
 function TagSuggestions({
   productId,
+  repository,
   build,
   patch,
 }: {
   productId: string
+  repository: string | null
   build: ImageBuild
   patch: (p: Partial<ImageBuild>) => void
 }) {
@@ -461,6 +469,7 @@ function TagSuggestions({
   return (
     <ImageTagSuggestions
       imageProductId={productId}
+      repository={repository}
       tag={build.tag}
       inside={inside}
       takenIds={[]}

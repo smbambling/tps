@@ -481,3 +481,23 @@ test('a Helm chart has no Orchestration flag', async () => {
   await screen.findByRole('heading', { name: 'kube-prometheus-stack' })
   expect(screen.queryByRole('checkbox', { name: /^Orchestration/ })).toBeNull()
 })
+
+test("a new image's builds read the tag from the typed Image before the first save", async () => {
+  const api = mockApi({
+    'GET /products': () => [PRODUCT],
+    'GET /ids/suggest': () => ({ id: 'nginx-image' }),
+    'GET /images/builds': () => [],
+    'POST /images/contents': () => ({ repository: 'nginx', tag: '1.30.9', known: true, proposals: [], notes: [] }),
+  })
+  renderApp('/catalog/new?type=image&image=nginx')
+  await waitFor(() => expect(screen.getByLabelText('ID')).toHaveValue('nginx-image'))
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Add build' }))
+  await userEvent.type(screen.getByLabelText(/^Tag/), '1.30.9')
+  await waitFor(() => expect(api.find('POST', '/images/contents').length).toBeGreaterThan(0), { timeout: 2000 })
+  expect(api.find('POST', '/images/contents').at(-1)?.body).toMatchObject({
+    product_id: 'nginx-image',
+    repository: 'nginx',
+    tag: '1.30.9',
+  })
+})

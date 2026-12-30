@@ -21,7 +21,7 @@ from tps.services.inventory import catalog_products
 
 
 def propose(session: Session, req: ImageContentsRequest) -> ImageContentsProposal:
-    repository = session.scalar(
+    repository = req.repository or session.scalar(
         select(SoftwareProductRow.image_repository).where(
             SoftwareProductRow.product_id == req.product_id,
             SoftwareProductRow.package_type == PackageType.IMAGE,
