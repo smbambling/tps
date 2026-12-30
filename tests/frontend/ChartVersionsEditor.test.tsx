@@ -333,4 +333,24 @@ test("the report names a chart's image as in its version and marks the service's
   expect(screen.getByText('web')).toBeInTheDocument()
   expect(screen.getByText('nginx')).toBeInTheDocument()
   expect(screen.getByText('own build')).toBeInTheDocument()
+  expect(screen.getByText('image')).toBeInTheDocument()
+})
+
+test("a chart image named as its image shows the name once, with its kind", () => {
+  const image = {
+    installation_id: 'chart:rrdp:nginx',
+    reference: 'nginx:1.30.9',
+    full_reference: 'docker.io/library/nginx:1.30.9',
+    tag: '1.30.9',
+    container: null,
+    chart_image: 'nginx',
+    chart_override: false,
+  } as unknown as EvaluatedBaseImage
+  render(
+    <TooltipProvider>
+      <BaseImageName image={image} />
+    </TooltipProvider>,
+  )
+  expect(screen.getAllByText('nginx')).toHaveLength(1)
+  expect(screen.getByText('image')).toBeInTheDocument()
 })

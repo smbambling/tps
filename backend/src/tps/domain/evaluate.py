@@ -583,10 +583,14 @@ class _Ctx:
     def build_origins(
         self, installations: Sequence[EvaluatedInstallation], built: service_builds.Expanded
     ) -> list[EvaluatedInstallation]:
-        """D-73: each content of a build says whether it came from the base or was added."""
+        """D-73: each content of a build says whether it came from the base or was added. An
+        external build's own contents are neither: they carry no origin."""
+        custom = ImageSource.CUSTOM
         out: list[EvaluatedInstallation] = []
         for e in installations:
             o = built.origins.get(e.installation_id)
+            if o is not None and o[0] == "added" and self.builds.source(o[1][0]) != custom:
+                o = None
             if o is not None:
                 e = e.model_copy(
                     update={

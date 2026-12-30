@@ -20,6 +20,22 @@ def test_image_product_needs_a_repository_and_drops_sources(client):
     assert {"invalid_evidence_source", "fields_no_longer_apply"} <= codes
 
 
+def test_a_repository_named_like_a_tag_warns(client):
+    typed = {"product_id": "ng-image", "display_name": "nginx", "purpose": "x"}
+    typed |= {"package_type": "image", "image_repository": "1.30.9"}
+    preview = client.post(
+        "/api/v1/changes/preview", json=change("software_product", "ng-image", typed)
+    ).json()
+    (w,) = preview["impacts"]
+    assert (w["code"], w["severity"]) == ("image_repository_looks_like_tag", "warning")
+    assert "ends in 1.30.9" in w["message"]
+    typed["image_repository"] = "nginx"
+    preview = client.post(
+        "/api/v1/changes/preview", json=change("software_product", "ng-image", typed)
+    ).json()
+    assert preview["impacts"] == []
+
+
 def test_image_product_takes_a_pull_name_or_docker_hub_link(client, save):
     typed = {"product_id": "pg-image", "display_name": "postgres", "purpose": "x"}
     typed |= {"package_type": "image", "image_repository": "postgres:15.20-trixie"}

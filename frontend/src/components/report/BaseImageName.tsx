@@ -1,4 +1,4 @@
-import type { BuildBase, EvaluatedBaseImage, EvaluatedInstallation } from '@/api/types'
+import type { BuildBase, EvaluatedBaseImage } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { imageName } from '@/lib/installations'
 
@@ -16,16 +16,22 @@ export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
     : image.chart_image
       ? `The chart's ${image.chart_image} runs ${image.full_reference}`
       : image.full_reference
+  // The image's name once when the container or chart key repeats it (`nginx`, not `nginx nginx`).
+  const short = imageName(image)
+  const extra = named && short.split('/').pop() !== named ? short : null
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
       <CellTip inline text={text} help={TOOLTIPS.baseImage.help}>
         {named ? (
           <span>
-            <span className="font-mono">{named}</span> <span className="text-text-muted">{imageName(image)}</span>
+            <span className="font-mono">{named}</span>
+            {extra && <span className="text-text-muted"> {extra}</span>}
           </span>
         ) : (
-          <span>{imageName(image)}</span>
+          <span>{short}</span>
         )}
+        {/* Its kind beside the name, as a chart row's "chart". */}
+        <span className="ml-1 text-xs text-text-muted">image</span>
       </CellTip>
       {image.chart_override && (
         <CellTip inline text={TOOLTIPS.chartOwnBuild.text} help={TOOLTIPS.chartOwnBuild.help}>
@@ -107,23 +113,6 @@ export function BuildBaseName({ base }: { base: BuildBase }) {
       </CellTip>
       <span className="shrink-0 rounded-md border px-1.5 text-xs text-text-muted">base</span>
     </span>
-  )
-}
-
-/** D-73: a build content's origin beside its name: from the base build, or added by the team;
- * the hover names the build that records it. */
-export function BuildOriginTag({ inst }: { inst: Pick<EvaluatedInstallation, 'build_origin' | 'from_build'> }) {
-  if (!inst.build_origin) return null
-  const added = inst.build_origin === 'added'
-  return (
-    <CellTip
-      inline
-      className="ml-1"
-      text={`${added ? 'Added in' : 'From'} ${inst.from_build ?? 'the build'}. ${TOOLTIPS.buildOrigin.text}`}
-      help={TOOLTIPS.buildOrigin.help}
-    >
-      <span className="text-xs text-text-muted">{added ? 'added' : 'from the base'}</span>
-    </CellTip>
   )
 }
 

@@ -83,10 +83,6 @@ export const TOOLTIPS = {
     text: 'Software installed on the host or VM itself, such as a package or a binary, not inside a container or a Helm chart. Its version and support dates are its own.',
     help: 'software-sets',
   },
-  buildOrigin: {
-    text: 'Inside the build the instance runs: from the base build named here, or added by the team in this build.',
-    help: 'base-images',
-  },
   buildBase: {
     text: 'The base build under this custom build. A newer base tag means rebuilding the image on it; it counts once, and not when your newer build already runs it.',
     help: 'base-images',

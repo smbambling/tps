@@ -667,6 +667,27 @@ Planned 2026-12-30 (user). Depends on M62. Frontend and docs only: no data, rule
 - [x] Docs: DESIGN (§6 service Software), `.claude/rules/ui-design-system.md`, help page, tooltips; DECISIONS built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP empty and filled, a split set) (not run in the build session: no browser available for screenshots)
 
+## M64: Services page fixes for chart images (user, 2026-12-30)
+Planned 2026-12-30 from RRDP's nginx on the Services page. Fixes only; points 4 (support with no end date) and 6 (registry tags for a custom chart's images) wait for a D-entry.
+- [x] Domain: an external build's own contents carry no build origin (only a custom build's added software reads "added"). Test (postgres:14.3-bullseye)
+- [x] Preview: `image_repository_looks_like_tag` warning when a new image repository's name reads as a version (`docker.io/library/1.30.9`). Test
+- [x] Frontend: build rows carry a muted "image" (as a chart's "chart"); a container or chart image named like its image shows the name once; with no update the newer line sits right after the version; the Version hover says the newer line is information only. Tests
+- [x] Report: no "from the base" / "added" tag on contents (user: not worth the space); a "tag" chip beside a build row's tag in Version. Tests
+- [x] Docs: SPEC, DESIGN, `.claude/rules/ui-design-system.md`
+- [ ] Data: nginx offical's Image repository set to `docker.io/library/nginx` (the user, in the Catalog)
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP expanded on Services) (not run: no browser in the build session)
+
+## M65: A custom chart's images show their updates (D-78); No end yet (D-79)
+Planned 2026-12-30 (user). Depends on M64. D-78 first (the bigger risk gap), then D-79. The user fixes nginx offical's repository (`docker.io/library/nginx`) and sets its tag source (`dockerhub:library/nginx`) before the review.
+- [ ] D-78 Domain: a custom chart's images (version defaults and overrides) compare as a container's build: an external image with its registry tags (D-72), a custom image with its newest catalog build (M55); `update_basis` upstream; "No RRDP version brings 1.30.10 yet." / "RRDP 1.0.5 brings 1.30.10." in the image's note; an update the chart's own newer version already brings comes with it and doesn't count; counted once per set, or per instance where they differ; Tags not checked when the image has no tag source. Unit tests (RRDP 1.0.4 on nginx 1.30.9 with 1.30.10 on Docker Hub and no newer RRDP; RRDP 1.0.5 bringing 1.30.10; an override; a custom image in a custom chart; an external chart unchanged)
+- [ ] D-78 Domain: a custom chart row's Lifecycle and Support ends roll up from its images (hover says so), never counted on its own (cards, findings, installation rollup). Tests (RRDP off the Unknown card once nginx is known)
+- [ ] D-78 Evidence: Refresh evidence fetches tags for external images a custom chart deploys (D-72's fetch, no new provider). Test
+- [ ] D-78 Frontend: the chart image row shows its newer tag (`1.30.9 → 1.30.10`, tags-page link, copy on expanded rows and record pages) and the backend's note in the hover; the chart row's rollup hover; tooltips and help page. Tests
+- [ ] D-79 Domain: `SupportEndsBand.OPEN` ("No end yet") when the lifecycle evidence says the line is supported with no end date and no other rule gives one; severity Red → Amber → Gray → No end yet → Green; out of Unknown cards and totals, Support unknown (Where to focus), findings, the Support roadmap and Roadmap at a glance; its own Risk by criticality column after Unknown. Unit tests (nginx 1.30 `eol: false`; a newest-line date winning; a stale chart context staying Gray; a rollup of Open and Green)
+- [ ] D-79 Frontend: the No end yet badge (grey tone, solid circle, word), the hover "endoflife.date lists no end date for 1.30.", Risk by criticality's column, labels from the backend. Tests
+- [ ] Docs: SPEC, DESIGN, GLOSSARY (No end yet), help page, tooltips, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md` (the support-ends bands); DECISIONS D-78, D-79 built notes
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP expanded on Services, the Software page's nginx rows, Summary's Risk by criticality)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

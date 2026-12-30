@@ -290,6 +290,13 @@ def test_irrd_and_postgres_on_one_vm_with_sea_overriding_irrd():
     }
     # One set, different builds: the two instances group apart.
     assert iad.software_group != sea.software_group
+    # An external build's own contents are neither from a base nor added by the team.
+    pg_ref = sea.base_images[1].installation_id
+    pg = [i for i in sea.installations if i.image_installation_id == pg_ref]
+    assert {(i.product_id, i.build_origin, i.from_build) for i in pg} == {
+        ("postgresql", None, None),
+        ("debian", None, None),
+    }
     # PostgreSQL runs the same build on both: one finding (Debian 11 past its end) for both.
     (item,) = report.service_attention(s.services)
     deb11 = [

@@ -203,7 +203,7 @@ const RISK = {
   sort_key: [],
 };
 
-test("the service page OBOM names each container over its build's contents, from the base or added", async () => {
+test("the service page OBOM names each container over its build's contents", async () => {
   const ref = "build:irrd:arin-irrd4:2026.11.3";
   mockApi({
     "GET /report/services/irrd": () => ({
@@ -310,11 +310,13 @@ test("the service page OBOM names each container over its build's contents, from
   expect(screen.getByText(/\(its own build\)/)).toBeInTheDocument();
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows[0]).toHaveTextContent("irrd arin-irrd4");
+  // The build's version is its tag, said by a chip; its contents' versions carry none.
+  expect(within(rows[0]).getByLabelText("Image tag")).toHaveTextContent("tag");
+  expect(within(rows[1]).queryByLabelText("Image tag")).toBeNull();
   expect(screen.getByRole("heading", { name: /runs irrd on arin-irrd4:2026.11.3 \(its own build\)/ })).toBeInTheDocument();
-  expect(rows[1]).toHaveTextContent("Pythonfrom the base");
-  expect(within(rows[1]).getByLabelText(/^From python:3.12.15-slim\./)).toBeInTheDocument();
-  expect(rows[2]).toHaveTextContent("IRRdadded");
-  expect(within(rows[2]).getByLabelText(/^Added in arin-irrd4:2026.11.3\./)).toBeInTheDocument();
+  // Where a content came from (the base or added) is the Catalog's; the report doesn't show it.
+  expect(rows[1]).not.toHaveTextContent("from the base");
+  expect(rows[2]).not.toHaveTextContent("added");
 });
 
 test("Local host is a platform category with no OS required", async () => {

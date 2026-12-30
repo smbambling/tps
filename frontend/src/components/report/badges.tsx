@@ -321,6 +321,11 @@ export function VersionCell({
   const extraLabel = newer_line_release
     ? `${chart ? 'Newest upstream release' : 'Newer line'}: ${shortVersion(newer_line_release)}, information only`
     : null
+  const newerLine = newer_line_release ? (
+    <span role="img" aria-label={extraLabel ?? undefined} className="text-text-muted group-data-[fit]/table:hidden">
+      <span aria-hidden>({shortVersion(newer_line_release)})</span>
+    </span>
+  ) : null
   const title = [
     inst.provenance && inst.provenance !== 'manual'
       ? `Version from: ${label('VersionProvenance', inst.provenance)}`
@@ -335,6 +340,9 @@ export function VersionCell({
       : null,
     release_line
       ? `${chart ? 'Upstream newest' : 'Newest'} release overall: ${displayVersion(newest_stable ?? latest_in_line ?? inst.recorded_version ?? '')}`
+      : null,
+    newer_line_release && !chart
+      ? `${shortVersion(newer_line_release)} is in a newer line: shown for information, not counted as an update`
       : null,
     noChart && inst.releases_url ? `Check releases by hand: ${inst.releases_url}` : null,
     noChart && !inst.releases_url ? 'No releases page known: Find sources in the catalog.' : null,
@@ -377,8 +385,19 @@ export function VersionCell({
           ) : (
             <span className="font-sans text-text-muted">Not recorded</span>
           )}
+          {/* An image's version is its tag: a chip says so, as a base row's "base". */}
+          {tags && inst.recorded_version && (
+            <span
+              aria-label="Image tag"
+              className="ml-1.5 inline-flex h-5 items-center rounded-md border px-1.5 font-sans text-text-muted group-data-[fit]/table:hidden"
+            >
+              tag
+            </span>
+          )}
         </span>
         <span className="min-w-[11ch] group-data-[fit-tight]/table:min-w-0">
+          {/* No update: the newer line takes the target's place, so it sits by the version. */}
+          {!update_to && newerLine}
           {update_to &&
             (url ? (
               <a
@@ -398,11 +417,7 @@ export function VersionCell({
         </span>
       </VersionHover>
       {copy && update_to && <CopyVersion version={arrowTo} />}
-      {newer_line_release && (
-        <span role="img" aria-label={extraLabel ?? undefined} className="text-text-muted group-data-[fit]/table:hidden">
-          <span aria-hidden>({shortVersion(newer_line_release)})</span>
-        </span>
-      )}
+      {update_to && newerLine}
       {noChart &&
         (inst.releases_url ? (
           <a

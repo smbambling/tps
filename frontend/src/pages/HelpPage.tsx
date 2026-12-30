@@ -250,7 +250,7 @@ function BaseImages() {
         (its Compose service, such as irrd or postgres), an image and a default build, and an instance that runs
         another build of a container's image, such as IRRd SEA on arin-irrd4:2026.11.3 for irrd while IRRd IAD runs
         2026.12.1, records its own. Each container's software is then its build's contents, through the base chain, each
-        with its own support dates and marked from the base or added; the service page names the container over them.
+        with its own support dates; the service page names the container over them, its tag marked "tag".
         Instances on one build count once for the set, and list together only while they run the same builds;
         instances on different builds count apart, and a finding names the build, such as IRRd 4.2.8 in
         arin-irrd4:2026.11.3. A container counts once however many replicas run. A custom image's

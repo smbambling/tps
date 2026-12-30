@@ -724,12 +724,17 @@ def _advisory_impacts(draft: Draft) -> list[ImpactWarning]:
     ]
 
 
+# A repository's last part that reads as a version (`1.30.9`, `v2.52.0`): a tag typed alone.
+_TAG_LIKE = re.compile(r"v?\d+(\.\d+)+([-.+_][\w.-]*)?", re.IGNORECASE)
+
+
 def _image_name(
-    product: SoftwareProductDraft,
+    product: SoftwareProductDraft, current: SoftwareProductDraft | None = None
 ) -> tuple[SoftwareProductDraft, list[ImpactWarning]]:
     """D-65 note: an image product's repository typed as pulled (`postgres:16.4-bookworm`)
     or as a Docker Hub link is stored in full (`docker.io/library/postgres`); a tag or
-    digest typed with it belongs on the image's builds, so the preview says so."""
+    digest typed with it belongs on the image's builds, so the preview says so. A new
+    repository whose name reads as a version (`1.30.9`) is likely a tag typed alone."""
     text = (product.image_repository or "").strip()
     if product.package_type != PackageType.IMAGE or not text:
         return product, []
@@ -739,10 +744,24 @@ def _image_name(
         message = f"The Image field holds {text}: {exc}"
         return product, [_blocking("invalid_image_name", message, [product.product_id])]
     product = product.model_copy(update={"image_repository": name.repository})
+    out: list[ImpactWarning] = []
+    short = image_names.last_part(name.repository)
+    changed = current is None or (current.image_repository or "") != name.repository
+    if changed and _TAG_LIKE.fullmatch(short):
+        out.append(
+            ImpactWarning(
+                code="image_repository_looks_like_tag",
+                severity="warning",
+                message=f"The image repository {name.repository} ends in {short}, which "
+                "looks like a tag. Give the image's name (such as docker.io/library/nginx) "
+                f"and record {short} as a build.",
+                affected_ids=[product.product_id],
+            )
+        )
     dropped = [v for v in (name.tag and f"tag {name.tag}", name.digest and "digest") if v]
     if not dropped:
-        return product, []
-    return product, [
+        return product, out
+    return product, out + [
         ImpactWarning(
             code="image_tag_not_stored",
             severity="info",
@@ -1064,7 +1083,9 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         impacts.append(_blocking("id_taken", "This ID is already in use.", [req.target_id]))
 
     if isinstance(proposed, SoftwareProductDraft):
-        proposed, name_impacts = _image_name(proposed)
+        proposed, name_impacts = _image_name(
+            proposed, current if isinstance(current, SoftwareProductDraft) else None
+        )
         impacts.extend(name_impacts)
         proposed, removed = sources.normalize(proposed)
         proposed, dropped = builds.wrong_source_fields(proposed)
