@@ -152,8 +152,11 @@ class ComponentProfileRow(Base):
         ForeignKey("services.service_id", ondelete="CASCADE"), index=True
     )
     display_name: Mapped[str] = mapped_column(String(200))
-    # D-73: the container image the set runs: `{product_id, tag}` of its default build.
-    image_build: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # D-74: the containers the set runs: `[{name, image: {product_id, tag}}]`, each image's
+    # default build.
+    containers: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     service: Mapped[ServiceRow] = relationship(back_populates="component_profiles")
@@ -187,11 +190,17 @@ class ServiceInstanceRow(Base):
     )
     # D-43: one environment per instance, a value from the managed list (or none).
     environment: Mapped[str | None] = mapped_column(String(100))
-    # D-73: its own build (a tag of its set's image); None runs the set's default build.
-    build_tag: Mapped[str | None] = mapped_column(String(200))
+    # D-74: its own builds, container name → tag of that container's image; a container
+    # not named runs the set's default build.
+    container_builds: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
     position: Mapped[int] = mapped_column(Integer, default=0)
 
     service: Mapped[ServiceRow] = relationship(back_populates="instances")
+    # Unit-of-work order only: a save that removes a set and the instances on it updates or
+    # deletes the instances before the set (the foreign key is checked per statement).
+    component_profile: Mapped[ComponentProfileRow] = relationship()
 
 
 class ChartInstallationRow(Base):

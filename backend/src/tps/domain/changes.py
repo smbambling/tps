@@ -113,6 +113,8 @@ class ChangeContext:
     build_users: Mapping[builds.Key, Sequence[str]] = field(
         default_factory=dict[builds.Key, Sequence[str]]
     )
+    # D-74: every Helm release other services run, on their instances' hosting platforms
+    helm_releases: Sequence[helm.Release] = ()
 
 
 @dataclass(frozen=True)
@@ -209,7 +211,7 @@ def changed_shared_profiles(current: ServiceDraft, proposed: ServiceDraft) -> di
         if (
             _dump_installations(prof.installations) != _dump_installations(new.installations)
             or _dump_charts(prof.chart_installations) != _dump_charts(new.chart_installations)
-            or prof.image != new.image  # D-73: the image and default build belong to the set
+            or prof.containers != new.containers  # D-74: containers belong to the set
         ):
             out[prof.profile_id] = instances
     return out
@@ -330,7 +332,7 @@ def apply_profile_choices(
                     for i in edited.installations
                 ],
                 chart_installations=charts,
-                image=edited.image,
+                containers=[c.model_copy(deep=True) for c in edited.containers],
             )
         )
         instances[inst_idx] = inst.model_copy(update={"component_profile_id": fork_id})
@@ -1195,6 +1197,11 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
             # The proposal, not the effective draft: a fork renames its charts.
             impacts.extend(_manual_component_impacts(current, proposed, ctx))
     impacts.extend(_image_impacts(effective, ctx))
+    if isinstance(effective, ServiceDraft):
+        impacts.extend(
+            _blocking("helm_release_twice", m, ids)
+            for m, ids in helm.releases_twice(effective, ctx.helm_releases)
+        )
     impacts.extend(_os_impacts(effective, current, ctx))
     impacts.extend(_advisory_impacts(effective))
     if isinstance(effective, SoftwareProductDraft):

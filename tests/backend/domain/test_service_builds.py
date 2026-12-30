@@ -1,4 +1,5 @@
-"""D-73 (M54): services run catalog builds; Local host platforms."""
+"""D-73 (M54): services run catalog builds; Local host platforms. D-74 (M59): a set runs
+several containers; Helm release names are unique per platform and namespace."""
 
 from datetime import date
 
@@ -49,7 +50,10 @@ PRODUCTS_D73 = [
         "python",
         "image",
         image_repository="docker.io/library/python",
-        builds=[python_build("3.12.16-slim", "3.12.16"), python_build("3.12.15-slim", "3.12.15")],
+        builds=[
+            python_build("3.12.16-slim", "3.12.16"),
+            python_build("3.12.15-slim", "3.12.15"),
+        ],
     ),
     product(
         "arin-irrd4-image",
@@ -93,18 +97,30 @@ EV = EvidenceIndex(
 HOST = platform("vm-host", [inst("os", "debian", "12", is_os_layer=True)])
 
 
-def irrd_service(sea_tag: str | None = "2026.11.3", items=()):
+IRRD = {"name": "irrd", "image": {"product_id": "arin-irrd4-image", "tag": "2026.12.1"}}
+POSTGRES = {
+    "name": "postgres",
+    "image": {"product_id": "postgres-image", "tag": "14.3-bullseye"},
+}
+
+
+def irrd_service(sea_tag: str | None = "2026.11.3", items=(), containers=(IRRD,)):
     s = service(
         "irrd",
         {"shared": list(items)},
-        [("irrd-iad-instance", "vm-host", "shared"), ("irrd-sea-instance", "vm-host", "shared")],
+        [
+            ("irrd-iad-instance", "vm-host", "shared"),
+            ("irrd-sea-instance", "vm-host", "shared"),
+        ],
     )
-    profiles = [
-        {**p.model_dump(), "image": {"product_id": "arin-irrd4-image", "tag": "2026.12.1"}}
-        for p in s.component_profiles
-    ]
+    profiles = [{**p.model_dump(), "containers": list(containers)} for p in s.component_profiles]
     instances = [
-        {**i.model_dump(), "build_tag": sea_tag if i.instance_id == "irrd-sea-instance" else None}
+        {
+            **i.model_dump(),
+            "container_builds": (
+                {"irrd": sea_tag} if sea_tag and i.instance_id == "irrd-sea-instance" else {}
+            ),
+        }
         for i in s.instances
     ]
     return s.model_validate(
@@ -119,9 +135,16 @@ def irrd_snap(**kw):
 def test_each_instance_shows_its_own_builds_versions():
     s = irrd_snap()
     iad, sea = s.services[0].instances
-    assert (iad.build_reference, iad.build_is_own) == ("arin-irrd4:2026.12.1", False)
-    assert (sea.build_reference, sea.build_is_own) == ("arin-irrd4:2026.11.3", True)
-    versions = lambda i: {e.product_id: e.recorded_version for e in i.installations}  # noqa: E731
+
+    def own(i):
+        return [(c.name, c.reference, c.own) for c in i.containers]
+
+    assert own(iad) == [("irrd", "arin-irrd4:2026.12.1", False)]
+    assert own(sea) == [("irrd", "arin-irrd4:2026.11.3", True)]
+
+    def versions(i):
+        return {e.product_id: e.recorded_version for e in i.installations}
+
     assert versions(iad) == {"python": "3.12.16", "debian": "12", "irrd": "4.2.9"}
     assert versions(sea) == {"python": "3.12.15", "debian": "12", "irrd": "4.2.8"}
     origins = {e.product_id: (e.build_origin, e.from_build) for e in sea.installations}
@@ -131,11 +154,12 @@ def test_each_instance_shows_its_own_builds_versions():
         "irrd": ("added", "arin-irrd4:2026.11.3"),
     }
     (b,) = sea.base_images
-    assert (b.reference, b.build, b.image_source, b.distro_known) == (
+    assert (b.reference, b.build, b.image_source, b.distro_known, b.container) == (
         "arin-irrd4:2026.11.3",
         True,
         "custom",
         True,
+        "irrd",
     )
     # A custom image's tags are never asked of a registry, and never "Tags not checked".
     assert (b.tags_not_checked, b.update_unconfirmed) == (None, False)
@@ -178,10 +202,7 @@ def test_a_direct_external_build():
         {
             **s.model_dump(),
             "component_profiles": [
-                {
-                    **s.component_profiles[0].model_dump(),
-                    "image": {"product_id": "postgres-image", "tag": "14.3-bullseye"},
-                }
+                {**s.component_profiles[0].model_dump(), "containers": [POSTGRES]}
             ],
         }
     )
@@ -206,19 +227,217 @@ def test_a_build_missing_from_the_catalog_names_the_problem():
     s = irrd_snap(sea_tag="2025.1.1")
     sea = s.services[0].instances[1]
     assert sea.installations == []
-    assert sea.build_problem == "arin-irrd4:2025.1.1 is not a build in the catalog."
+    (c,) = sea.containers
+    assert c.problem == "arin-irrd4:2025.1.1 is not a build in the catalog."
 
 
 def test_instance_build_wins_over_the_sets_default():
-    s = irrd_service()
+    s = irrd_service(containers=(IRRD, POSTGRES))
     profile = s.component_profiles[0]
     iad, sea = s.instances
-    assert service_builds.instance_build(profile, iad) == ("arin-irrd4-image", "2026.12.1")
-    assert service_builds.instance_build(profile, sea) == ("arin-irrd4-image", "2026.11.3")
+
+    def run(i):
+        return [(r.container, r.key, r.own) for r in service_builds.instance_builds(profile, i)]
+
+    assert run(iad) == [
+        ("irrd", ("arin-irrd4-image", "2026.12.1"), False),
+        ("postgres", ("postgres-image", "14.3-bullseye"), False),
+    ]
+    assert run(sea) == [
+        ("irrd", ("arin-irrd4-image", "2026.11.3"), True),
+        ("postgres", ("postgres-image", "14.3-bullseye"), False),
+    ]
     bare = ServiceInstance(
-        instance_id="x", display_name="x", hosting_platform_id="h", component_profile_id="p"
+        instance_id="x",
+        display_name="x",
+        hosting_platform_id="h",
+        component_profile_id="p",
     )
-    assert service_builds.instance_build(None, bare) is None
+    assert service_builds.instance_builds(None, bare) == []
+
+
+# --- Several containers (D-74) ---
+
+
+def test_irrd_and_postgres_on_one_vm_with_sea_overriding_irrd():
+    s = snap(
+        [HOST],
+        [irrd_service(containers=(IRRD, POSTGRES))],
+        evidence=EV,
+        products=PRODUCTS_D73,
+    )
+    iad, sea = s.services[0].instances
+    assert [(c.name, c.reference, c.own) for c in sea.containers] == [
+        ("irrd", "arin-irrd4:2026.11.3", True),
+        ("postgres", "postgres:14.3-bullseye", False),
+    ]
+    assert [(b.container, b.reference) for b in sea.base_images] == [
+        ("irrd", "arin-irrd4:2026.11.3"),
+        ("postgres", "postgres:14.3-bullseye"),
+    ]
+    assert {i.installation_id for i in sea.installations} >= {
+        "build:irrd:arin-irrd4-image:2026.11.3/irrd",
+        "build:postgres:postgres-image:14.3-bullseye/postgresql",
+    }
+    # One set, different builds: the two instances group apart.
+    assert iad.software_group != sea.software_group
+    # PostgreSQL runs the same build on both: one finding (Debian 11 past its end) for both.
+    (item,) = report.service_attention(s.services)
+    deb11 = [f for f in item.findings if (f.product_id, f.recorded_version) == ("debian", "11")]
+    assert [f.instance_ids for f in deb11] == [["irrd-iad-instance", "irrd-sea-instance"]]
+    same = snap(
+        [HOST],
+        [irrd_service(sea_tag=None, containers=(IRRD, POSTGRES))],
+        evidence=EV,
+        products=PRODUCTS_D73,
+    )
+    a, b = same.services[0].instances
+    assert a.software_group == b.software_group
+
+
+def test_one_image_in_two_containers_stays_apart():
+    two = (
+        {"name": "postgres-main", "image": POSTGRES["image"]},
+        {"name": "postgres-legacy", "image": POSTGRES["image"]},
+    )
+    s = snap(
+        [HOST],
+        [irrd_service(sea_tag=None, containers=two)],
+        evidence=EV,
+        products=PRODUCTS_D73,
+    )
+    iad = s.services[0].instances[0]
+    assert [b.installation_id for b in iad.base_images] == [
+        "build:postgres-main:postgres-image:14.3-bullseye",
+        "build:postgres-legacy:postgres-image:14.3-bullseye",
+    ]
+    assert [i.product_id for i in iad.installations].count("postgresql") == 2
+    assert not any(
+        sev == "blocking" for _, sev in _codes(irrd_service(sea_tag=None, containers=two))
+    )
+
+
+def test_missing_data_names_the_container():
+    noname = [
+        *PRODUCTS_D73,
+        product(
+            "slim-image",
+            "slim",
+            "image",
+            image_repository="docker.io/library/slim",
+            builds=[
+                {
+                    "tag": "1",
+                    "contents": [{"product_id": "python", "version": "3.12.16"}],
+                }
+            ],
+        ),
+    ]
+    c = {"name": "worker", "image": {"product_id": "slim-image", "tag": "1"}}
+    s = snap([HOST], [irrd_service(containers=(IRRD, c))], evidence=EV, products=noname)
+    (m,) = gaps.missing_data_view(s).base_image_distro.records
+    assert (m.container, m.reference, m.instance_names) == (
+        "worker",
+        "slim:1",
+        ["IRRD-IAD-INSTANCE", "IRRD-SEA-INSTANCE"],
+    )
+
+
+def test_preview_container_names():
+    twice = (IRRD, {**POSTGRES, "name": "irrd"})
+    assert ("container_name_twice", "blocking") in _codes(irrd_service(containers=twice))
+    bad = ({**IRRD, "name": "-irrd"}, {**POSTGRES, "name": "p"})
+    assert ("container_name_format", "blocking") in _codes(irrd_service(containers=bad))
+    ok = ({**IRRD, "name": "irrd_4.web-1"},)
+    assert ("container_name_format", "blocking") not in _codes(
+        irrd_service(sea_tag=None, containers=ok)
+    )
+
+
+def test_preview_blocks_an_own_build_for_a_container_the_set_lacks():
+    s = irrd_service()
+    s = s.model_validate(
+        {
+            **s.model_dump(),
+            "instances": [
+                {**s.instances[0].model_dump(), "container_builds": {"nginx": "1.27"}},
+                s.instances[1].model_dump(),
+            ],
+        }
+    )
+    (w,) = [i for i in _preview(s) if i.code == "instance_build_unknown_container"]
+    assert (w.severity, w.affected_ids) == ("blocking", ["irrd-iad-instance"])
+    assert "build 1.27 for nginx" in w.message
+
+
+# --- Helm release names (D-74) ---
+
+
+def _charted(releases, instances=(("a", "okd"),), sid="svc"):
+    """releases: (chart ID, release name, namespace) on one set; instances: (id, platform)."""
+    charts = [
+        {
+            "chart_installation_id": cid,
+            "product_id": "prom-chart",
+            "chart_version": "1.0.0",
+            "release_name": name,
+            "namespace": ns,
+        }
+        for cid, name, ns in releases
+    ]
+    # The fixture gathers a set's charts from its instances: give them to the first only.
+    return service(
+        sid,
+        {"set": []},
+        [(i, p, "set", charts if n == 0 else []) for n, (i, p) in enumerate(instances)],
+    )
+
+
+def _helm_codes(draft, others=()):
+    req = ChangeRequest(
+        target_type="service",
+        target_id=draft.service_id,
+        operation="upsert",
+        base_revision=0,
+        payload=draft.model_dump(mode="json", exclude={"meta"}),
+    )
+    ctx = _ctx(helm_releases=list(others))
+    return [
+        i
+        for i in changes.evaluate(req, None, ctx).preview.impacts
+        if i.code == "helm_release_twice"
+    ]
+
+
+def test_two_releases_of_one_chart():
+    # One namespace, two release names: fine; one name in two namespaces: fine.
+    assert _helm_codes(_charted([("c1", "prom-a", "mon"), ("c2", "prom-b", "mon")])) == []
+    assert _helm_codes(_charted([("c1", "prom", "mon"), ("c2", "prom", "mon-2")])) == []
+    (w,) = _helm_codes(_charted([("c1", "prom", "mon"), ("c2", "prom", "mon")]))
+    assert (w.severity, w.affected_ids) == ("blocking", ["c1", "c2"])
+    assert 'Release "prom" in namespace mon is on okd 2 times' in w.message
+
+
+def test_a_shared_set_on_two_instances_of_one_cluster():
+    one = _charted([("c1", "prom", "mon")], instances=(("a", "okd"), ("b", "okd")))
+    (w,) = _helm_codes(one)
+    assert w.affected_ids == ["c1"]
+    apart = _charted([("c1", "prom", "mon")], instances=(("a", "okd"), ("b", "okd-2")))
+    assert _helm_codes(apart) == []
+
+
+def test_a_release_repeated_across_two_services_on_one_cluster():
+    from tps.domain import helm
+
+    other = helm.Release("iad-okd-primary", "rrdp", "rrdp", "rrdp-other")
+    mine = _charted([("c1", "rrdp", "rrdp")], instances=(("a", "iad-okd-primary"),))
+    (w,) = _helm_codes(mine, [other])
+    assert w.severity == "blocking"
+    assert w.message.startswith(
+        'Release "rrdp" in namespace rrdp is on iad-okd-primary 2 times, and in rrdp-other.'
+    )
+    elsewhere = helm.Release("sea-okd-primary", "rrdp", "rrdp", "rrdp-other")
+    assert _helm_codes(mine, [elsewhere]) == []
 
 
 # --- Local host ---
@@ -282,7 +501,7 @@ def test_preview_blocks_a_build_not_in_the_catalog():
             "component_profiles": [
                 {
                     **s.component_profiles[0].model_dump(),
-                    "image": {"product_id": "irrd", "tag": "1"},
+                    "containers": [{"name": "irrd", "image": {"product_id": "irrd", "tag": "1"}}],
                 }
             ],
         }
@@ -296,14 +515,7 @@ def test_preview_warns_on_content_beside():
 
 
 def test_preview_blocks_an_instance_build_without_a_set_image():
-    s = irrd_service()
-    s = s.model_validate(
-        {
-            **s.model_dump(),
-            "component_profiles": [{**s.component_profiles[0].model_dump(), "image": None}],
-        }
-    )
-    assert ("instance_build_no_image", "blocking") in _codes(s)
+    assert ("instance_build_unknown_container", "blocking") in _codes(irrd_service(containers=()))
 
 
 def test_removing_a_build_a_service_runs_blocks():

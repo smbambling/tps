@@ -252,7 +252,7 @@ def pg_snap(build, image_tags=None, instances=(("pg-a", "vm", "prof"),)):
     )
 
 
-REF = "build:postgres-image:15.20-trixie"
+REF = "build:app:postgres-image:15.20-trixie"
 
 
 def test_a_newer_tag_is_the_images_update_and_contents_point_to_it():

@@ -87,8 +87,8 @@ export function splitInstance(draft: ServiceDraft, idx: number, suggestedId: str
         : i,
     ),
     chart_installations: charts,
-    // D-73: the copy runs the same image and default build.
-    image: from?.image ? { ...from.image } : null,
+    // D-74: the copy runs the same containers and default builds.
+    containers: structuredClone(from?.containers ?? []),
   }
   const next: ServiceDraft = {
     ...draft,
@@ -111,11 +111,24 @@ export function orphanedBy(draft: ServiceDraft, idx: number): ComponentProfile |
  */
 export function mergeInstance(draft: ServiceDraft, idx: number, targetProfileId: string): ServiceDraft {
   if (draft.instances[idx].component_profile_id === targetProfileId) return draft
-  // D-73: its own build is a tag of its old set's image; another image's set drops it.
-  const image = (pid: string) => draft.component_profiles.find((p) => p.profile_id === pid)?.image?.product_id
-  const keep = image(draft.instances[idx].component_profile_id) === image(targetProfileId)
+  // D-74: its own builds are tags of its old set's containers' images: it keeps those for a
+  // container of the same name and image in the new set, and drops the rest.
+  const images = (pid: string) =>
+    new Map(
+      (draft.component_profiles.find((p) => p.profile_id === pid)?.containers ?? []).map((c) => [c.name, c.image.product_id]),
+    )
+  const was = images(draft.instances[idx].component_profile_id)
+  const now = images(targetProfileId)
   const instances = draft.instances.map((i, n) =>
-    n === idx ? { ...i, component_profile_id: targetProfileId, build_tag: keep ? (i.build_tag ?? null) : null } : i,
+    n === idx
+      ? {
+          ...i,
+          component_profile_id: targetProfileId,
+          container_builds: Object.fromEntries(
+            Object.entries(i.container_builds ?? {}).filter(([name]) => was.get(name) !== undefined && was.get(name) === now.get(name)),
+          ),
+        }
+      : i,
   )
   const next: ServiceDraft = {
     ...draft,

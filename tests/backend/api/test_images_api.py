@@ -62,7 +62,7 @@ def _service_running(tag: str, **extra) -> dict:
     svc = copy.deepcopy(module.SERVICE)
     profile = svc["component_profiles"][0]
     profile["installations"] = [profile["installations"][1]]  # nginx
-    profile["image"] = {"product_id": "postgres-image", "tag": tag}
+    profile["containers"] = [{"name": "app", "image": {"product_id": "postgres-image", "tag": tag}}]
     return svc | extra
 
 
@@ -110,10 +110,9 @@ def test_a_set_running_a_build_save_409_report_and_missing_data(client, seeded):
     )
     assert saved.status_code == 200, saved.json()
     stored = client.get("/api/v1/services/irrd").json()
-    assert stored["component_profiles"][0]["image"] == {
-        "product_id": "postgres-image",
-        "tag": "16.4",
-    }
+    assert stored["component_profiles"][0]["containers"] == [
+        {"name": "app", "image": {"product_id": "postgres-image", "tag": "16.4"}}
+    ]
     # Typed image rows are gone from the API: never stored, never shown.
     assert all("base_image" not in i for i in stored["component_profiles"][0]["installations"])
     assert stored["meta"]["updated_by"] == "local-user"
@@ -137,7 +136,7 @@ def test_a_set_running_a_build_save_409_report_and_missing_data(client, seeded):
     )
     assert ok.status_code == 200, ok.json()
     inst = client.get("/api/v1/report/services/irrd").json()["service"]["instances"][0]
-    ref = "build:postgres-image:16.4-bookworm"
+    ref = "build:app:postgres-image:16.4-bookworm"
     assert [b["reference"] for b in inst["base_images"]] == ["postgres:16.4-bookworm"]
     assert {i["installation_id"]: i["image_installation_id"] for i in inst["installations"]} == {
         f"{ref}/postgresql": ref,

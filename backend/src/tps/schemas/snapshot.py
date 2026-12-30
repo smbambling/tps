@@ -204,6 +204,9 @@ class EvaluatedBaseImage(StrictModel):
     owner_chart_installation_id: str | None = None
     provenance: str | None = None
     stale: bool = False
+    # D-74: the container of the instance's software set that runs this build (`irrd`);
+    # None for a build a chart deploys.
+    container: str | None = None
     update_basis: Literal["upstream", "chart"] = "upstream"
     chart_version: str | None = None
     chart_pin: Literal["values", "manual"] | None = None
@@ -237,6 +240,18 @@ class EvaluatedPlatform(RiskSummary):
     assessment: OperationalAssessment
 
 
+class EvaluatedContainer(StrictModel):
+    """D-74: a container an instance runs: its name, the catalog build it runs
+    (`arin-irrd4:2026.11.3`), its own or its set's default, the build's reference row in
+    `base_images`, and why its contents could not all be read (a build or base missing)."""
+
+    name: str
+    reference: str
+    own: bool = False
+    base_image_id: str
+    problem: str | None = None
+
+
 class EvaluatedInstance(RiskSummary):
     instance_id: str
     display_name: str
@@ -248,11 +263,11 @@ class EvaluatedInstance(RiskSummary):
     installations: list[EvaluatedInstallation]
     # D-73: the build it runs and its chart's builds; their contents are in `installations`.
     base_images: list[EvaluatedBaseImage] = Field(default_factory=list[EvaluatedBaseImage])
-    # D-73: the catalog build it runs (`arin-irrd4:2026.11.3`), its own or its set's default,
-    # and why its contents could not all be read (a build or base missing from the catalog).
-    build_reference: str | None = None
-    build_is_own: bool = False
-    build_problem: str | None = None
+    # D-74: the containers it runs, in its set's order, each with the build it runs.
+    containers: list[EvaluatedContainer] = Field(default_factory=list[EvaluatedContainer])
+    # D-74: instances with one software group share a set and run the same builds, so one
+    # list of rows stands for them all (the service page, Services' expanded rows).
+    software_group: str = ""
 
 
 class EvaluatedService(RiskSummary):

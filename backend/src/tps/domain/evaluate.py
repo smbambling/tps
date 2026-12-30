@@ -54,6 +54,7 @@ from tps.schemas.inventory import (
 )
 from tps.schemas.snapshot import (
     EvaluatedBaseImage,
+    EvaluatedContainer,
     EvaluatedInstallation,
     EvaluatedInstance,
     EvaluatedPlatform,
@@ -841,14 +842,22 @@ def evaluate_service(
     for i in s.instances:
         profile = profiles.get(i.component_profile_id)
         charts = profile.chart_installations if profile else []
-        # D-73: the build it runs, as a reference row over its full contents, first.
-        build_key = service_builds.instance_build(profile, i)
-        built = (
-            service_builds.expand(build_key, ctx.builds, ctx.image_names)
-            if build_key is not None
-            else service_builds.Expanded()
-        )
-        items = [*built.items, *(profile.installations if profile else [])]
+        # D-74: each container's build, as a reference row over its full contents, first.
+        running = service_builds.instance_builds(profile, i)
+        built = [
+            service_builds.expand(
+                r.key,
+                ctx.builds,
+                ctx.image_names,
+                rid=service_builds.ref_id(r.container, r.key),
+            )
+            for r in running
+        ]
+        container_of = {service_builds.ref_id(r.container, r.key): r.container for r in running}
+        items = [
+            *(x for b in built for x in b.items),
+            *(profile.installations if profile else []),
+        ]
         chart_ids = {c.chart_installation_id for c in charts}
         chart_refs: list[SoftwareInstallation] = []
         origins: dict[str, tuple[builds.Origin, builds.Key]] = {}
@@ -919,13 +928,17 @@ def evaluate_service(
             installations.extend(ctx.installations(plain, helm.service_charts(s)))
         installations = ctx.build_origins(
             installations,
-            service_builds.Expanded(origins={**built.origins, **origins}),
+            service_builds.Expanded(
+                origins={k: v for b in built for k, v in b.origins.items()} | origins
+            ),
         )
         chart_ids_of = {r.installation_id: r for r in chart_refs}
         base_images = [
             ctx.chart_build_row(b, chart_ids_of[b.installation_id], installations, charts)
             if b.installation_id in chart_ids_of
-            else b.model_copy(update={"build": True})
+            else b.model_copy(
+                update={"build": True, "container": container_of.get(b.installation_id)}
+            )
             if service_builds.is_build_row(b.installation_id)
             else b
             for b in ctx.base_images([*refs, *chart_refs], installations)
@@ -950,9 +963,17 @@ def evaluate_service(
                 ],
                 installations=installations,
                 base_images=base_images,
-                build_reference=builds.shown(build_key, ctx.image_names) if build_key else None,
-                build_is_own=bool((i.build_tag or "").strip()) and build_key is not None,
-                build_problem=built.problem,
+                containers=[
+                    EvaluatedContainer(
+                        name=r.container,
+                        reference=builds.shown(r.key, ctx.image_names),
+                        own=r.own,
+                        base_image_id=service_builds.ref_id(r.container, r.key),
+                        problem=b.problem,
+                    )
+                    for r, b in zip(running, built, strict=True)
+                ],
+                software_group=service_builds.software_group(i.component_profile_id, running),
                 **summarize_risk(installations, name=i.display_name, base_images=base_images),
             )
         )

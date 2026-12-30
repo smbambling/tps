@@ -187,6 +187,7 @@ def base_image_distro_missing(services: Sequence[EvaluatedService]) -> list[Miss
                     product_id=b.product_id,
                     tag=b.tag,
                     reference=b.reference,
+                    container=b.container,
                 )
         out.extend(seen.values())
     return out

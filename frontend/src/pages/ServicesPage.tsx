@@ -160,7 +160,7 @@ type InstanceRow = ServiceRow['instances'][number]
 
 /** Expansion key of an instance row, or of a shared-set row (one key for the set). */
 function setKey(serviceId: string, group: InstanceRow[]): string {
-  return group.length === 1 ? `${serviceId}/${group[0].instance_id}` : `${serviceId}/set:${group[0].component_profile_id}`
+  return group.length === 1 ? `${serviceId}/${group[0].instance_id}` : `${serviceId}/set:${group[0].software_group || group[0].component_profile_id}`
 }
 
 /**

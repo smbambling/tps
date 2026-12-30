@@ -115,6 +115,67 @@ def apply_staleness(
     return draft.model_copy(update={"component_profiles": profiles}), dict(newly)
 
 
+@dataclass(frozen=True)
+class Release:
+    """D-74: a Helm release on a hosting platform: its name and namespace (Helm scopes a
+    release name to its namespace and keeps its record there)."""
+
+    platform_id: str
+    release_name: str
+    namespace: str
+    service_id: str
+    chart_installation_id: str | None = None  # the draft's own; None for another service's
+
+
+def releases(draft: ServiceDraft) -> list[Release]:
+    """Each release the draft's instances run: every chart of the instance's set, on the
+    instance's hosting platform. A set shared by two instances on one platform runs each of
+    its releases there twice."""
+    sets = {p.profile_id: p for p in draft.component_profiles}
+    out: list[Release] = []
+    for inst in draft.instances:
+        p = sets.get(inst.component_profile_id)
+        for c in p.chart_installations if p else []:
+            out.append(
+                Release(
+                    inst.hosting_platform_id,
+                    c.release_name.strip(),
+                    c.namespace.strip(),
+                    draft.service_id,
+                    c.chart_installation_id,
+                )
+            )
+    return out
+
+
+def releases_twice(draft: ServiceDraft, others: Sequence[Release]) -> list[tuple[str, list[str]]]:
+    """D-74 (`helm_release_twice`): one release name and namespace twice on one hosting
+    platform, within the draft (one set, a shared set on two instances there, two sets) or
+    beside another service's. (message, the draft's chart IDs) per clash; a release with no
+    name is left to the required-field check."""
+    mine = releases(draft)
+    by_key: dict[tuple[str, str, str], list[Release]] = defaultdict(list)
+    for r in [*mine, *others]:
+        if r.release_name:
+            by_key[(r.platform_id, r.release_name, r.namespace)].append(r)
+    out: list[tuple[str, list[str]]] = []
+    for (platform_id, name, ns), rs in by_key.items():
+        own = [r for r in rs if r.service_id == draft.service_id]
+        if len(rs) < 2 or not own:
+            continue
+        foreign = sorted({r.service_id for r in rs if r.service_id != draft.service_id})
+        also = f", and in {', '.join(foreign)}" if foreign else ""
+        out.append(
+            (
+                f'Release "{name}" in namespace {ns or "(none)"} is on {platform_id} '
+                f"{len(rs)} times{also}. Helm keeps one release per name in a namespace: "
+                "rename one, or move it to another namespace.",
+                list(dict.fromkeys(r.chart_installation_id or "" for r in own)),
+            )
+        )
+    return out
+
+
 def owner_problems(draft: ServiceDraft) -> list[str]:
     """Installations owned by a chart that is not in their own software set (D-42)."""
     return sorted(

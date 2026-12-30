@@ -177,8 +177,8 @@ function JiraTable({ rows, fix }: { rows: MissingJira[]; fix: 'jira' | 'customer
   )
 }
 
-/** D-73: builds services run with no content marked as the distro, once per software set; the fix
- * opens the image's Builds in the Catalog. */
+/** D-73: builds services run with no content marked as the distro, once per software set, the set's
+ * container named (D-74; "Chart" for a build a chart deploys); the fix opens the image's Builds. */
 function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
   return (
     <div className="@container">
@@ -186,6 +186,7 @@ function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
         <TableHeader>
           <TableRow>
             <TableHead>Service</TableHead>
+            <TableHead className="w-28">Container</TableHead>
             <TableHead>Build</TableHead>
             <TableHead className="w-36">Instances</TableHead>
             <TableHead className="w-32 @max-xl:hidden">Team</TableHead>
@@ -198,9 +199,16 @@ function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
           {rows.map((r) => {
             const where = r.instance_names.join(', ')
             return (
-              <TableRow key={`${r.record_id}:${r.product_id}:${r.tag}:${r.instance_names[0] ?? ''}`}>
+              <TableRow key={`${r.record_id}:${r.container ?? ''}:${r.product_id}:${r.tag}:${r.instance_names[0] ?? ''}`}>
                 <TableCell>
                   <NameLink to={itemHref('service', r.record_id)}>{r.display_name}</NameLink>
+                </TableCell>
+                <TableCell className="truncate font-mono text-xs">
+                  {r.container ? (
+                    <CellTip text={r.container}>{r.container}</CellTip>
+                  ) : (
+                    <span className="font-sans text-text-muted">Chart</span>
+                  )}
                 </TableCell>
                 <TableCell className="truncate font-mono text-xs">{r.reference}</TableCell>
                 <TableCell className="text-text-muted">

@@ -77,7 +77,7 @@ export function ServiceDetailPage() {
               <SingleInstance key={group[0].instance_id} inst={group[0]} editHref={editHref} hosts={d.hosts} />
             ) : (
               <SharedSoftware
-                key={group[0].component_profile_id}
+                key={group[0].software_group || group[0].component_profile_id}
                 group={group}
                 all={group.length === s.instances.length}
                 editHref={editHref}
@@ -148,24 +148,31 @@ function HostSoftware({ group, hosts }: { group: Instance[]; hosts: ObomHost[] }
   )
 }
 
-/** D-73: the build an instance runs heads its contents, each from the base or added. */
+/** D-74: the builds an instance's containers run head their contents, each from the base or
+ * added; the heading names each container and its build. */
 function InstanceSoftware({ inst, caption }: { inst: Instance; caption: string }) {
+  const containers = inst.containers ?? []
   return (
     <div className="space-y-1.5">
       <h4 className="text-xs font-medium text-text-muted">
         Instance software
-        {inst.build_reference && (
-          <>
-            , runs <span className="font-mono text-text">{inst.build_reference}</span>
-            {inst.build_is_own && ' (its own build)'}
-          </>
-        )}
+        {containers.length > 0 && ', runs '}
+        {containers.map((c, n) => (
+          <span key={c.name}>
+            {n > 0 && ', '}
+            <span className="font-mono text-text">{c.name}</span> on{' '}
+            <span className="font-mono text-text">{c.reference}</span>
+            {c.own && ' (its own build)'}
+          </span>
+        ))}
       </h4>
-      {inst.build_problem && (
-        <p role="status" className="text-xs text-warning">
-          {inst.build_problem}
-        </p>
-      )}
+      {containers
+        .filter((c) => c.problem)
+        .map((c) => (
+          <p key={c.name} role="status" className="text-xs text-warning">
+            <span className="font-mono">{c.name}</span>: {c.problem}
+          </p>
+        ))}
       <InstallationTable installations={inst.installations} baseImages={inst.base_images} caption={caption} />
     </div>
   )

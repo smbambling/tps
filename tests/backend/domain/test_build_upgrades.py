@@ -86,7 +86,12 @@ def test_a_build_with_no_version_orders_by_build_date():
             "component_profiles": [
                 {
                     **p.model_dump(),
-                    "image": {"product_id": "arin-irrd4-image", "tag": "main-a1b2c3"},
+                    "containers": [
+                        {
+                            "name": "irrd",
+                            "image": {"product_id": "arin-irrd4-image", "tag": "main-a1b2c3"},
+                        }
+                    ],
                 }
                 for p in s.component_profiles
             ],

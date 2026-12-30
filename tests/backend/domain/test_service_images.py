@@ -37,7 +37,7 @@ EV = EvidenceIndex(
         "postgresql": [lifecycle("postgresql", "16", date(2028, 11, 9))],
     }
 )
-REF = "build:postgres-image:16.4-bookworm"
+REF = "build:app:postgres-image:16.4-bookworm"
 
 
 def irrd_snap(*, distro: bool = True):
@@ -154,7 +154,7 @@ def _service(items: list[dict], image: dict | None = None) -> dict:
                 "profile_id": "shared",
                 "display_name": "shared",
                 "installations": items,
-                "image": image,
+                "containers": [{"name": "app", "image": image}] if image else [],
             }
         ],
         "instances": [

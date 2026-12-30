@@ -1,17 +1,20 @@
-"""D-73: services run catalog builds, pure.
+"""D-73, D-74: services run catalog builds, pure.
 
-A software set names the image it runs and a default build (`ComponentProfile.image`); an
-instance may record its own build of that image (`ServiceInstance.build_tag`), which wins.
-An instance's software is its build's contents, through the base chain: each an ordinary
-installation with its own evidence, under one reference row naming the build, so the
-service page, findings and counts read it as one reference row over its contents.
+A software set runs containers (`ComponentProfile.containers`), each a name and its image's
+default build; an instance may record its own build of any of them
+(`ServiceInstance.container_builds`, container name → tag), which wins. Each container's
+software is its build's contents, through the base chain: each an ordinary installation
+with its own evidence, under one reference row naming the build, so the service page,
+findings and counts read it as one reference row over its contents.
 
-Installation IDs come from the build (`build:arin-irrd4-image:2026.12.1/irrd`), so instances
-on one build share them and count once per software set, while instances on different
-builds count apart.
+Installation IDs come from the container and its build
+(`build:irrd:arin-irrd4-image:2026.12.1/irrd`), so instances on one build share them and
+count once per software set, instances on different builds count apart, and two containers
+of one image and tag stay apart.
 """
 
-from collections.abc import Mapping
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from tps.domain import builds, chart_builds
@@ -37,16 +40,45 @@ def is_local_host(category: str | PlatformCategory) -> bool:
     return category == PlatformCategory.LOCAL_HOST
 
 
-def instance_build(profile: ComponentProfile | None, instance: ServiceInstance) -> Key | None:
-    """The build an instance runs: its own tag of the set's image, else the set's default."""
-    if profile is None or profile.image is None:
-        return None
-    tag = (instance.build_tag or "").strip() or profile.image.tag.strip()
-    return (profile.image.product_id, tag)
+# D-74: Compose's `container_name` form.
+CONTAINER_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]+")
 
 
-def ref_id(k: Key) -> str:
-    return f"{REF_PREFIX}{k[0]}:{k[1]}"
+def container_name_for(repository: str | None, product_id: str) -> str:
+    """A container name after its image (`docker.io/library/postgres` → `postgres`), in
+    Compose's form; used when a set's one image becomes its one container (M59)."""
+    name = (repository or product_id).rstrip("/").rsplit("/", 1)[-1]
+    name = re.sub(r"[^a-zA-Z0-9_.-]+", "-", name).lstrip("_.-")
+    return name if CONTAINER_NAME.fullmatch(name) else f"{name or 'container'}-1"
+
+
+@dataclass(frozen=True)
+class Running:
+    """A container an instance runs and the build it runs: its own, or the set's default."""
+
+    container: str
+    key: Key
+    own: bool
+
+
+def instance_builds(profile: ComponentProfile | None, instance: ServiceInstance) -> list[Running]:
+    """Each container of the instance's set, in the set's order, with the build it runs."""
+    if profile is None:
+        return []
+    out: list[Running] = []
+    for c in profile.containers:
+        own = (instance.container_builds.get(c.name) or "").strip()
+        out.append(Running(c.name, (c.image.product_id, own or c.image.tag.strip()), bool(own)))
+    return out
+
+
+def software_group(profile_id: str, running: Sequence[Running]) -> str:
+    """D-74: instances of one set group only when they run the same builds."""
+    return "|".join([profile_id, *(f"{r.container}={r.key[0]}:{r.key[1]}" for r in running)])
+
+
+def ref_id(container: str, k: Key) -> str:
+    return f"{REF_PREFIX}{container}:{k[0]}:{k[1]}"
 
 
 def is_build_row(installation_id: str) -> bool:
@@ -68,11 +100,12 @@ def expand(
     cat: Catalog,
     names: Mapping[str, str] | None = None,
     *,
-    rid: str | None = None,
+    rid: str,
     validity: EvidenceValidity | None = None,
 ) -> Expanded:
-    """`rid`: the reference row's ID (M56: a chart's build row keeps its own installation
-    ID); `validity`: given to every content (a stale chart build's contents are Gray)."""
+    """`rid`: the reference row's ID (`ref_id` for a set's container; M56: a chart's build
+    row keeps its own installation ID); `validity`: given to every content (a stale chart
+    build's contents are Gray)."""
     build = cat.builds.get(k)
     if build is None:
         return Expanded(problem=f"{builds.shown(k, names)} is not a build in the catalog.")
@@ -82,7 +115,6 @@ def expand(
         problem = f"Its base {builds.shown(c.missing, names)} is not in the catalog."
     elif c.cycle is not None:
         problem = f"Its base chain loops back to {builds.shown(c.cycle, names)}."
-    rid = rid or ref_id(k)
     items = [
         SoftwareInstallation(
             installation_id=rid,
@@ -134,22 +166,118 @@ def problems(
     names: Mapping[str, str],
     product_names: Mapping[str, str],
 ) -> list[Problem]:
-    """A set's image must be a catalog build (blocking); an instance's own build needs the
-    set to name an image and must be one of its builds (blocking); an instance on an older build
-    than its set's default, and a product both inside the build and listed beside it
-    (warnings)."""
+    """Per software set (D-74): each container named once and in Compose's form, its image
+    a catalog image and its default build one of its builds (blocking). Per instance: an own
+    build only for a container the set runs, and one of that image's builds (blocking); an
+    own build older than the set's default, and a product both inside a container's build
+    and listed beside it (warnings)."""
     out: list[Problem] = []
     profiles = {p.profile_id: p for p in draft.component_profiles}
     for p in draft.component_profiles:
-        if p.image is None:
+        out += _container_problems(p, cat, names, product_names)
+    out += _chart_problems(draft, cat, names, product_names)
+    older: list[tuple[str, str]] = []  # (instance ID, sentence)
+    unknown: list[tuple[str, str]] = []
+    for inst in draft.instances:
+        p = profiles.get(inst.component_profile_id)
+        if p is None:
             continue
-        k = builds.key(p.image)
+        defaults = {c.name: c.image for c in p.containers}
+        for name, raw in inst.container_builds.items():
+            tag = raw.strip()
+            if not tag:
+                continue
+            image = defaults.get(name)
+            if image is None:
+                unknown.append(
+                    (inst.instance_id, f"{inst.display_name} records build {tag} for {name}")
+                )
+                continue
+            k = (image.product_id, tag)
+            if cat.source(k[0]) is not None and k not in cat.builds:
+                out.append(
+                    Problem(
+                        "build_not_in_catalog",
+                        f"{builds.shown(k, names)} ({inst.display_name}, {name}) is not a build "
+                        "in the catalog. Add it on the image's Builds in the Catalog first.",
+                        (inst.instance_id,),
+                    )
+                )
+                continue
+            default = builds.key(image)
+            if k == default or default not in cat.builds or k not in cat.builds:
+                continue
+            a = builds.BuildFacts(default[1], cat.builds[default].build_date)
+            b = builds.BuildFacts(tag, cat.builds[k].build_date)
+            if builds.newer(a, b) is True:
+                older.append(
+                    (
+                        inst.instance_id,
+                        f"{inst.display_name} runs {name} on {tag}, older than its set's "
+                        f"{default[1]}",
+                    )
+                )
+    if unknown:
+        out.append(
+            Problem(
+                "instance_build_unknown_container",
+                f"{'; '.join(m for _, m in unknown)}, but its software set runs no container "
+                "by that name. Add the container first, or choose the default build.",
+                tuple(dict.fromkeys(i for i, _ in unknown)),
+            )
+        )
+    if older:
+        out.append(
+            Problem(
+                "instance_older_build",
+                f"{'; '.join(m for _, m in older)}. Confirm each still runs that build.",
+                tuple(dict.fromkeys(i for i, _ in older)),
+                blocking=False,
+            )
+        )
+    return out
+
+
+def _container_problems(
+    p: ComponentProfile,
+    cat: Catalog,
+    names: Mapping[str, str],
+    product_names: Mapping[str, str],
+) -> list[Problem]:
+    out: list[Problem] = []
+    seen: dict[str, int] = {}
+    for c in p.containers:
+        seen[c.name] = seen.get(c.name, 0) + 1
+    twice = [n for n, count in seen.items() if count > 1]
+    if twice:
+        out.append(
+            Problem(
+                "container_name_twice",
+                f'Software set "{p.display_name}" names {", ".join(twice)} more than once. '
+                "Each container has its own name.",
+                (p.profile_id,),
+            )
+        )
+    bad = [c.name for c in p.containers if not CONTAINER_NAME.fullmatch(c.name)]
+    if bad:
+        out.append(
+            Problem(
+                "container_name_format",
+                f"{', '.join(repr(n) for n in bad)}: a container name is at least two "
+                "letters, digits, '_', '.' or '-', starting with a letter or digit (as "
+                "Compose's container_name).",
+                (p.profile_id,),
+            )
+        )
+    inside: dict[str, str] = {}  # product → the build carrying it
+    for c in p.containers:
+        k = builds.key(c.image)
         if cat.source(k[0]) is None:
             out.append(
                 Problem(
                     "build_not_image",
-                    f'Software set "{p.display_name}" names {k[0]}, which is not a container '
-                    "image in the catalog.",
+                    f'Container {c.name} in software set "{p.display_name}" names {k[0]}, '
+                    "which is not a container image in the catalog.",
                     (p.profile_id,),
                 )
             )
@@ -158,78 +286,31 @@ def problems(
             out.append(
                 Problem(
                     "build_not_in_catalog",
-                    f"{builds.shown(k, names)} is not a build in the catalog. Add it on the "
-                    "image's Builds in the Catalog first.",
+                    f"{builds.shown(k, names)} ({c.name}) is not a build in the catalog. Add "
+                    "it on the image's Builds in the Catalog first.",
                     (p.profile_id,),
                 )
             )
-        inside = {x.product_id for x in builds.contents(k, cat)}
-        beside = [
-            i
-            for i in p.installations
-            if i.owner_chart_installation_id is None and i.product_id in inside
-        ]
-        if beside:
-            which = ", ".join(
-                dict.fromkeys(product_names.get(i.product_id, i.product_id) for i in beside)
+        for x in builds.contents(k, cat):
+            inside.setdefault(x.product_id, builds.shown(k, names))
+    beside = [
+        i
+        for i in p.installations
+        if i.owner_chart_installation_id is None and i.product_id in inside
+    ]
+    if beside:
+        which = ", ".join(
+            dict.fromkeys(
+                f"{product_names.get(i.product_id, i.product_id)} is inside {inside[i.product_id]}"
+                for i in beside
             )
-            out.append(
-                Problem(
-                    "build_content_listed_beside",
-                    f"{which} is inside {builds.shown(k, names)} and also listed beside it, so "
-                    "it counts twice. Remove the plain row: the build replaces it.",
-                    tuple(i.installation_id for i in beside),
-                    blocking=False,
-                )
-            )
-    out += _chart_problems(draft, cat, names, product_names)
-    older: list[tuple[str, str]] = []  # (instance ID, sentence)
-    for inst in draft.instances:
-        tag = (inst.build_tag or "").strip()
-        if not tag:
-            continue
-        p = profiles.get(inst.component_profile_id)
-        if p is None:
-            continue
-        if p.image is None:
-            out.append(
-                Problem(
-                    "instance_build_no_image",
-                    f"{inst.display_name} records build {tag}, but its software set names no "
-                    "container image. Choose the image first.",
-                    (inst.instance_id,),
-                )
-            )
-            continue
-        k = (p.image.product_id, tag)
-        if cat.source(k[0]) is not None and k not in cat.builds:
-            out.append(
-                Problem(
-                    "build_not_in_catalog",
-                    f"{builds.shown(k, names)} ({inst.display_name}) is not a build in the "
-                    "catalog. Add it on the image's Builds in the Catalog first.",
-                    (inst.instance_id,),
-                )
-            )
-            continue
-        default = builds.key(p.image)
-        if k == default or default not in cat.builds or k not in cat.builds:
-            continue
-        a = builds.BuildFacts(default[1], cat.builds[default].build_date)
-        b = builds.BuildFacts(tag, cat.builds[k].build_date)
-        if builds.newer(a, b) is True:
-            older.append(
-                (
-                    inst.instance_id,
-                    f"{inst.display_name} runs {tag}, older than its set's {default[1]}",
-                )
-            )
-    if older:
+        )
         out.append(
             Problem(
-                "instance_older_build",
-                f"{'; '.join(m for _, m in older)}. Confirm each still runs that build.",
-                tuple(i for i, _ in older),
+                "build_content_listed_beside",
+                f"{which} and also listed beside it, so it counts twice. Remove the plain "
+                "row: the build replaces it.",
+                tuple(i.installation_id for i in beside),
                 blocking=False,
             )
         )

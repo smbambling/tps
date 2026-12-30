@@ -49,6 +49,7 @@ from tps.schemas.inventory import (
     Service,
     ServiceDraft,
     ServiceInstance,
+    SetContainer,
     SoftwareInstallation,
     SoftwareProduct,
     SoftwareProductDraft,
@@ -179,7 +180,7 @@ def service_schema(row: ServiceRow) -> Service:
             ComponentProfile(
                 profile_id=p.profile_id,
                 display_name=p.display_name,
-                image=BuildRef.model_validate(p.image_build) if p.image_build else None,
+                containers=[SetContainer.model_validate(c) for c in p.containers],
                 installations=[_installation(i) for i in p.installations],
                 chart_installations=[
                     ChartInstallation(
@@ -202,7 +203,7 @@ def service_schema(row: ServiceRow) -> Service:
                 hosting_platform_id=i.hosting_platform_id,
                 component_profile_id=i.component_profile_id,
                 environment=i.environment,
-                build_tag=i.build_tag,
+                container_builds=dict(i.container_builds),
             )
             for i in row.instances
         ],
@@ -286,32 +287,36 @@ def build_context(
     ):
         usage.setdefault(product_id, set()).add(service_id)
 
-    # D-73: a set's image is in use by its service; each build by the services running it.
+    # D-74: each container's image is in use by its service; each build by the services
+    # running it (a container's default build, or an instance's own).
     build_users: dict[builds.Key, set[str]] = {}
-    defaults: dict[str, builds.Key] = {}
-    for profile_id, service_id, image in session.execute(
+    defaults: dict[str, dict[str, builds.Key]] = {}  # set → container name → default build
+    for profile_id, service_id, containers in session.execute(
         select(
             ComponentProfileRow.profile_id,
             ComponentProfileRow.service_id,
-            ComponentProfileRow.image_build,
+            ComponentProfileRow.containers,
         )
     ):
-        if not image:
-            continue
-        ref = BuildRef.model_validate(image)
-        usage.setdefault(ref.product_id, set()).add(service_id)
-        defaults[profile_id] = builds.key(ref)
-        if service_id != other_service:
-            build_users.setdefault(builds.key(ref), set()).add(service_id)
-    for profile_id, service_id, tag in session.execute(
+        for c in containers:
+            ref = SetContainer.model_validate(c)
+            usage.setdefault(ref.image.product_id, set()).add(service_id)
+            defaults.setdefault(profile_id, {})[ref.name] = builds.key(ref.image)
+            if service_id != other_service:
+                build_users.setdefault(builds.key(ref.image), set()).add(service_id)
+    for profile_id, service_id, own in session.execute(
         select(
             ServiceInstanceRow.component_profile_id,
             ServiceInstanceRow.service_id,
-            ServiceInstanceRow.build_tag,
-        ).where(ServiceInstanceRow.build_tag.is_not(None))
+            ServiceInstanceRow.container_builds,
+        )
     ):
-        if profile_id in defaults and tag and service_id != other_service:
-            build_users.setdefault((defaults[profile_id][0], tag.strip()), set()).add(service_id)
+        if service_id == other_service:
+            continue
+        for name, tag in own.items():
+            default = defaults.get(profile_id, {}).get(name)
+            if default is not None and tag.strip():
+                build_users.setdefault((default[0], tag.strip()), set()).add(service_id)
 
     # M56: each build a chart deploys (an image product owned by a chart, its tag).
     images_ = set(
@@ -335,6 +340,23 @@ def build_context(
     ):
         if product_id in images_ and tag and service_id != other_service:
             build_users.setdefault((product_id, tag.strip()), set()).add(service_id)
+
+    # D-74: other services' Helm releases, on each instance's hosting platform.
+    helm_releases = [
+        helm.Release(platform_id, release.strip(), namespace.strip(), service_id)
+        for platform_id, release, namespace, service_id in session.execute(
+            select(
+                ServiceInstanceRow.hosting_platform_id,
+                ChartInstallationRow.release_name,
+                ChartInstallationRow.namespace,
+                ServiceInstanceRow.service_id,
+            ).join(
+                ChartInstallationRow,
+                ChartInstallationRow.profile_id == ServiceInstanceRow.component_profile_id,
+            )
+        )
+        if service_id != other_service
+    ]
 
     team_usage: dict[str, list[str]] = {}
     for model, pk in ((PlatformRow, PlatformRow.platform_id), (ServiceRow, ServiceRow.service_id)):
@@ -400,6 +422,7 @@ def build_context(
         catalog_products=catalog_products(session),
         builds_catalog=builds_catalog(session),
         build_users={k: sorted(v) for k, v in build_users.items()},
+        helm_releases=helm_releases,
         software_products=frozenset(
             session.scalars(
                 select(SoftwareProductRow.product_id).where(
@@ -534,7 +557,7 @@ def _fill_chart(row: ChartInstallationRow, item: ChartInstallation, pos: int) ->
 def _fill_profile(row: ComponentProfileRow, item: ComponentProfile, pos: int) -> None:
     row.profile_id = item.profile_id
     row.display_name = item.display_name
-    row.image_build = item.image.model_dump(mode="json") if item.image else None
+    row.containers = [c.model_dump(mode="json") for c in item.containers]
     row.position = pos
     row.installations = _sync_installations(list(row.installations), item.installations)
     row.chart_installations = _sync(
@@ -552,7 +575,9 @@ def _fill_instance(row: ServiceInstanceRow, item: ServiceInstance, pos: int) -> 
     row.hosting_platform_id = item.hosting_platform_id
     row.component_profile_id = item.component_profile_id
     row.environment = item.environment
-    row.build_tag = (item.build_tag or "").strip() or None
+    row.container_builds = {
+        name.strip(): tag.strip() for name, tag in item.container_builds.items() if tag.strip()
+    }
     row.position = pos
 
 

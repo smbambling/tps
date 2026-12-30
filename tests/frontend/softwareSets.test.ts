@@ -56,3 +56,10 @@ test('a name typed by hand is kept', () => {
   const named = { ...DRAFT, component_profiles: [{ ...DRAFT.component_profiles[0], display_name: 'Edge stack' }] }
   expect(splitInstance(named, 0, 'x').component_profiles[0].display_name).toBe('Edge stack')
 })
+
+test('D-74: instances of one set group only when the backend gives them one software group', async () => {
+  const { groupBySoftwareSet } = await import('@/lib/installations')
+  const i = (instance_id: string, software_group: string) => ({ instance_id, component_profile_id: 'irrd', software_group })
+  const groups = groupBySoftwareSet([i('iad', 'irrd|irrd=a:1'), i('sea', 'irrd|irrd=a:2'), i('lab', 'irrd|irrd=a:1')])
+  expect(groups.map((g) => g.map((x) => x.instance_id))).toEqual([['iad', 'lab'], ['sea']])
+})

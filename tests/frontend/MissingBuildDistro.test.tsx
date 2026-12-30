@@ -30,6 +30,7 @@ test("Missing data lists a build with no known distro, its service and instances
             product_id: "postgres-image",
             tag: "16.4",
             reference: "postgres:16.4",
+            container: "postgres",
           },
         ],
       },
@@ -38,8 +39,10 @@ test("Missing data lists a build with no known distro, its service and instances
   renderApp("/missing-data");
   const panel = await screen.findByRole("region", { name: /^Base image distro unknown/ });
   expect(within(panel).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
-    expect.arrayContaining(["Service", "Build", "Instances"]),
+    expect.arrayContaining(["Service", "Container", "Build", "Instances"]),
   );
+  // D-74: the set's container running the build.
+  expect(within(panel).getAllByRole("row")[1]).toHaveTextContent("IRRdpostgrespostgres:16.4");
   expect(panel).toHaveTextContent("postgres:16.4");
   expect(panel).toHaveTextContent("irrd-iad, irrd-sea");
   expect(within(panel).getByRole("link", { name: "IRRd" })).toHaveAttribute("href", "/services/irrd");

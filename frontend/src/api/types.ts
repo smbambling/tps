@@ -200,8 +200,14 @@ export interface ComponentProfile {
   installations: SoftwareInstallation[]
   /** Helm charts of the set; every instance using it runs them (D-42). */
   chart_installations: ChartInstallation[]
-  /** D-73: the container image the set runs, as its default build from the catalog. */
-  image?: BuildRef | null
+  /** D-74: the containers the set runs, each a name and its image's default build. */
+  containers: SetContainer[]
+}
+
+/** D-74: a container a software set runs: the Compose service's name and a catalog build. */
+export interface SetContainer {
+  name: string
+  image: BuildRef
 }
 
 export interface ServiceInstance {
@@ -211,8 +217,9 @@ export interface ServiceInstance {
   component_profile_id: string
   /** One value from the Environments list, or null (D-43). */
   environment: string | null
-  /** D-73: its own build of the set's image (a tag); null runs the set's default build. */
-  build_tag?: string | null
+  /** D-74: its own builds, container name → a tag of that container's image; a container
+   * not named runs the set's default build. */
+  container_builds: Record<string, string>
 }
 
 export type CustomerFacing = 'not_assessed' | 'no' | 'yes'
@@ -475,6 +482,8 @@ export interface EvaluatedBaseImage {
   owner_chart_installation_id?: string | null
   provenance?: string | null
   stale?: boolean
+  /** D-74: the set's container running this build (`irrd`); null for a chart's build. */
+  container?: string | null
   update_basis?: 'upstream' | 'chart'
   chart_version?: string | null
   chart_pin?: 'values' | 'manual' | null
@@ -521,11 +530,21 @@ export interface EvaluatedInstance extends RiskSummary {
   installations: EvaluatedInstallation[]
   /** D-73: the build it runs and its chart's builds; their contents are in `installations`. */
   base_images?: EvaluatedBaseImage[]
-  /** D-73: the catalog build it runs, whether it is the instance's own, and why its
-   * contents could not all be read. */
-  build_reference?: string | null
-  build_is_own?: boolean
-  build_problem?: string | null
+  /** D-74: the containers it runs, in its set's order, each with the build it runs. */
+  containers?: EvaluatedContainer[]
+  /** D-74: instances with one group share a set and run the same builds (one list of rows). */
+  software_group?: string
+}
+
+/** D-74: a container an instance runs and the build it runs (its own or the set's default). */
+export interface EvaluatedContainer {
+  name: string
+  reference: string
+  own: boolean
+  /** The build's reference row in `base_images`. */
+  base_image_id: string
+  /** Why its contents could not all be read (a build or base missing from the catalog). */
+  problem?: string | null
 }
 
 export interface EvaluatedService extends RiskSummary {
@@ -1593,6 +1612,8 @@ export interface MissingBaseImage {
   product_id: string
   tag: string
   reference: string
+  /** D-74: the set's container running it; null for a build a chart deploys. */
+  container?: string | null
 }
 
 /** D-70: one content a known base image's tag suggests (backend `domain/image_contents.py`). */

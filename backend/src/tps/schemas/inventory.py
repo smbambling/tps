@@ -196,13 +196,21 @@ class Platform(PlatformDraft):
     meta: AuditMeta
 
 
+class SetContainer(StrictModel):
+    """D-74: a container a software set runs: its name (the Compose service's key, such as
+    `irrd` or `postgres`) and its image's default build, a catalog build."""
+
+    name: str = Field(min_length=1)
+    image: BuildRef
+
+
 class ComponentProfile(StrictModel):
-    """A software set: the software and Helm charts its instances run (D-42), and (D-73)
-    the container image they run: the image product and its default build."""
+    """A software set: the software and Helm charts its instances run (D-42), and (D-74)
+    the containers they run, each a name and its image's default build."""
 
     profile_id: str
     display_name: str
-    image: BuildRef | None = None
+    containers: list[SetContainer] = Field(default_factory=list[SetContainer])
     installations: list[SoftwareInstallation] = Field(default_factory=list)
     chart_installations: list[ChartInstallation] = Field(default_factory=list)
 
@@ -216,8 +224,9 @@ class ServiceInstance(StrictModel):
     component_profile_id: str
     # D-43: one value from the managed Environments list, or none.
     environment: str | None = None
-    # D-73: the build of the set's image this instance runs, when not the set's default.
-    build_tag: str | None = None
+    # D-74: its own builds, container name → a tag of that container's image, for the
+    # containers that do not run the set's default build.
+    container_builds: dict[str, str] = Field(default_factory=dict[str, str])
 
 
 class ServiceDraft(StrictModel):

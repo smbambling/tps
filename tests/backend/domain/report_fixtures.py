@@ -54,7 +54,8 @@ def service(
 ):
     """profiles: {profile_id: [installations]}; instances: (id, platform, profile[, charts]).
     An instance's charts are recorded on its profile (D-42). images: {profile_id: (image
-    product, tag)}, the build each set runs (D-73)."""
+    product, tag)}, the build each set runs (D-73) as its one container `app`, or
+    {profile_id: [(container, image product, tag), …]} (D-74)."""
     charts: dict[str, list] = {}
     for i in instances:
         charts.setdefault(i[2], []).extend(i[3] if len(i) > 3 else [])
@@ -69,11 +70,7 @@ def service(
                 "display_name": p,
                 "installations": i,
                 "chart_installations": charts.get(p, []),
-                **(
-                    {"image": {"product_id": images[p][0], "tag": images[p][1]}}
-                    if images and p in images
-                    else {}
-                ),
+                "containers": _containers(images.get(p) if images else None),
             }
             for p, i in profiles.items()
         ],
@@ -89,6 +86,14 @@ def service(
         meta=META,
         **kw,
     )
+
+
+def _containers(spec) -> list[dict]:
+    if not spec:
+        return []
+    if isinstance(spec, tuple):
+        spec = [("app", *spec)]
+    return [{"name": n, "image": {"product_id": pid, "tag": tag}} for n, pid, tag in spec]
 
 
 def lifecycle(pid: str, line: str, end: date | None = None, **kw) -> LifecycleEvidence:

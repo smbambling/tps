@@ -19,16 +19,19 @@ export function installationDepths(rows: EvaluatedInstallation[]): number[] {
 }
 
 /**
- * Instances grouped by software set, in page order. Layout only: the backend evaluates
- * each instance from its set alone, so instances sharing a set have identical rows and
- * statuses, and one list stands for all of them.
+ * Instances grouped by the backend's `software_group` (D-74: one software set and the same
+ * builds), in page order. Layout only: instances in one group have identical rows and
+ * statuses, so one list stands for all of them.
  */
-export function groupBySoftwareSet<T extends Pick<EvaluatedInstance, 'component_profile_id'>>(instances: T[]): T[][] {
+export function groupBySoftwareSet<T extends Pick<EvaluatedInstance, 'component_profile_id' | 'software_group'>>(
+  instances: T[],
+): T[][] {
   const groups = new Map<string, T[]>()
   for (const i of instances) {
-    const g = groups.get(i.component_profile_id)
+    const key = i.software_group || i.component_profile_id
+    const g = groups.get(key)
     if (g) g.push(i)
-    else groups.set(i.component_profile_id, [i])
+    else groups.set(key, [i])
   }
   return [...groups.values()]
 }

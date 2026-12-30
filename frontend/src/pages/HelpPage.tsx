@@ -207,6 +207,12 @@ function SoftwareSets() {
         Lists mark a shared set with a layers tag and the number of instances; hover it for their names. Tickets shared
         across instances are counted once and never multiplied.
       </p>
+      <p>
+        A set can mix software, Helm charts and containers. Each Helm chart is a release, its release name and namespace
+        on the platform its instance runs on. Helm keeps one release per name in a namespace, so the same release name
+        and namespace twice on one platform can't be saved, whether in one set, in a set two instances share on that
+        platform, or in two services. Several releases of one chart are fine with different names or namespaces.
+      </p>
     </Section>
   )
 }
@@ -232,11 +238,14 @@ function BaseImages() {
         A build is never a record in the reports.
       </p>
       <p>
-        A service runs builds: each software set picks the image its instances run and a default build, and an instance
-        that runs another build of the image, such as IRRd SEA on arin-irrd4:2026.11.3 while IRRd IAD runs 2026.12.1,
-        records its own. Its software is then the build's contents, through the base chain, each with its own support
-        dates and marked from the base or added. Instances on one build count once for the set; instances on different
-        builds count apart, and a finding names the build, such as IRRd 4.2.8 in arin-irrd4:2026.11.3. A custom image's
+        A service runs builds in containers: each software set lists the containers its instances run, each a name
+        (its Compose service, such as irrd or postgres), an image and a default build, and an instance that runs
+        another build of a container's image, such as IRRd SEA on arin-irrd4:2026.11.3 for irrd while IRRd IAD runs
+        2026.12.1, records its own. Each container's software is then its build's contents, through the base chain, each
+        with its own support dates and marked from the base or added; the service page names the container over them.
+        Instances on one build count once for the set, and list together only while they run the same builds;
+        instances on different builds count apart, and a finding names the build, such as IRRd 4.2.8 in
+        arin-irrd4:2026.11.3. A container counts once however many replicas run. A custom image's
         tags are never asked of a registry. Tool images run on a Local host platform, such as a workstation or a CI
         runner, which needs no operating system or orchestration layer recorded.
       </p>

@@ -620,6 +620,23 @@ Planned 2026-12-29. Depends on M57 (run on the user's data first).
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md` (D-65, D-66, D-68 entries marked replaced by D-73); DECISIONS D-73 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities, Summary, Completed work, Platforms; not run: no browser tools in the build session)
 
+## M59: A software set runs several containers; Helm release names (D-74)
+Planned 2026-12-29. Depends on M58.
+- [x] Data: `ComponentProfile.containers` (name + build) replacing `image`, `ServiceInstance.container_builds` (container name → tag) replacing `build_tag`; Alembic autogenerate migrations (add the new columns; existing values moved through the inventory write path, each set's image becoming one container named after its image, with `created_by` / `updated_by`; then drop `component_profiles.image_build` and `service_instances.build_tag`)
+- [x] Domain: expansion per container (`build:<container>:<image>:<tag>`, two containers of one image and tag apart); counting once per set, or per instance where an instance overrides a build; shared-set grouping only for instances running the same builds; Missing data names the container. Preview rules `container_name_twice`, `container_name_format`, `instance_build_unknown_container`, `helm_release_twice` (one cluster platform: within a set, a shared set on two instances there, or two services), D-73's rules per container. Tests (IRRd with `irrd` + `postgres` on one VM and SEA overriding `irrd`; one image in two containers; two releases of one chart in one namespace and in two; a release name and namespace repeated across two services on `iad-okd-primary`)
+- [x] Frontend: the set's Container section becomes Containers (one row per container: Name, Image, Default build, a trash icon; Add container), one Build select per instance per container ("Default (tag)" first); the service page and expanded rows name each container over its build's contents; Missing data's Container column; tooltips. Tests updated
+- [ ] Dev data: IRRd as one set running `irrd` (`arin-irrd4:2026.12.1`) and `postgres` (`postgresql-image:14.3-bullseye`) on IRRd IAD and IRRd SEA (SEA overriding `irrd` to `2026.11.3`); the "IRRd database" set and its two instances removed; nginx once its image is in the catalog (asked of the user). The user regenerates `data/dev_seed.sql` with `scripts/db_dump.sh` (done 2026-12-29 except nginx: its catalog image `nginx-official-image` has no build yet)
+- [x] Docs: SPEC, DESIGN, GLOSSARY (Container, Helm release), help page, `.claude/rules/ui-design-system.md`; DECISIONS D-74 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Services with IRRd expanded, the service editor's Containers) (not run in the build session: no screenshots taken)
+
+## M60: Read a compose file (D-74)
+Planned 2026-12-29. Depends on M59.
+- [ ] Domain (pure, `domain/compose.py`): safe YAML load up to 256 KB; `services` keys as container names; `image` after `${VAR}` defaults (unset with no default → unread, noted); `build` without `image` → built here; untagged → `latest` with a note; `profiles`, `extends`, `include` noted, not followed; matching to catalog images by repository and to their builds by tag; against the draft's containers by name (new, already there, differs, not in the catalog, tag not a build). Unit tests (IRRd's compose with irrd, postgres and nginx; a `${PG_TAG:-14.3-bullseye}` image; a `build:`-only service; a 300 KB file refused; invalid YAML)
+- [ ] API: `POST /services/compose` (read-only; the draft's containers in, references out; a larger body 422). Tests
+- [ ] Frontend: Read a compose file… in the Containers section, a dialog in Read a Dockerfile's style (file picker, text box, Read; a fixed-column table: checkbox only for new or differing tickable services, Service, Image (as written in its tooltip), Build, Status; links for an image not in the catalog and a tag not a build); Add ticked updates the draft's containers. Tests
+- [ ] Docs: SPEC, DESIGN, GLOSSARY, help page, `.claude/rules/ui-design-system.md`; DECISIONS D-74 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the dialog with IRRd's compose file)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

@@ -6,12 +6,21 @@ import { NoLongerRebuiltTag, RebuiltTag, VersionCell } from './badges'
 import { TOOLTIPS } from './tooltips'
 
 /** D-73: a build's reference row name (`python`; its tag sits in the Version column); the hover
- * gives the full reference. */
+ * gives the full reference. D-74: a set's container is named first (`irrd`), its image after it
+ * in muted text. */
 export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
+  const text = image.container ? `Container ${image.container} runs ${image.full_reference}` : image.full_reference
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
-      <CellTip inline text={image.full_reference} help={TOOLTIPS.baseImage.help}>
-        <span>{imageName(image)}</span>
+      <CellTip inline text={text} help={TOOLTIPS.baseImage.help}>
+        {image.container ? (
+          <span>
+            <span className="font-mono">{image.container}</span>{' '}
+            <span className="text-text-muted">{imageName(image)}</span>
+          </span>
+        ) : (
+          <span>{imageName(image)}</span>
+        )}
       </CellTip>
     </span>
   )

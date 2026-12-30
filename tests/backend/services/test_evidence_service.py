@@ -423,12 +423,22 @@ def image_service(catalog):
                 {
                     "profile_id": "db",
                     "display_name": "db",
-                    "image": {"product_id": "postgres-image", "tag": "15.20-trixie"},
+                    "containers": [
+                        {
+                            "name": "app",
+                            "image": {"product_id": "postgres-image", "tag": "15.20-trixie"},
+                        }
+                    ],
                 },
                 {
                     "profile_id": "app",
                     "display_name": "app",
-                    "image": {"product_id": "app-image", "tag": "1.0-trixie"},
+                    "containers": [
+                        {
+                            "name": "app",
+                            "image": {"product_id": "app-image", "tag": "1.0-trixie"},
+                        }
+                    ],
                 },
             ],
             "instances": [
@@ -491,7 +501,7 @@ def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_serv
     image_service("software_product", "postgres-image", body, base=prod.meta.revision)
     svc = inventory.get_record(db, "service", "pg")
     body = svc.model_dump(mode="json", exclude={"meta"})
-    body["component_profiles"][0]["image"]["tag"] = "14.3-bullseye"
+    body["component_profiles"][0]["containers"][0]["image"]["tag"] = "14.3-bullseye"
     image_service("service", "pg", body, base=svc.meta.revision)
     assert _rows(db)["pg-db"].tags_not_checked == (
         "Docker Hub: the -bullseye tags weren't fetched yet; run Refresh evidence"

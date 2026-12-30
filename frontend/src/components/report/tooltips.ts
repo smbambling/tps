@@ -68,7 +68,7 @@ export const TOOLTIPS = {
     help: 'base-images',
   },
   serviceBuild: {
-    text: "Pick the image these instances run and its default build from the catalog; its contents come with it, each with its own support dates. An instance that runs another build of the image records it below.",
+    text: "Each container these instances run has a name (its Compose service, such as irrd or postgres), a catalog image and a default build, whose contents come with it, each with its own support dates. An instance that runs another build of a container's image picks it under Builds per instance.",
     help: 'base-images',
   },
   buildOrigin: {

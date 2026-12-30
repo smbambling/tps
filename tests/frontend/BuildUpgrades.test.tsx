@@ -105,9 +105,7 @@ function page() {
             environment: null,
             component_profile_id: "irrd-software",
             profile_shared_with: [],
-            build_reference: "arin-irrd4:2026.11.3",
-            build_is_own: true,
-            build_problem: null,
+            containers: [{ name: "irrd", reference: "arin-irrd4:2026.11.3", own: true, base_image_id: "x", problem: null }],
             installations: [
               inst({
                 installation_id: `${REF}/python`,

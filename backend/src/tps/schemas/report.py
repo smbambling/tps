@@ -804,6 +804,7 @@ class MissingBaseImage(StrictModel):
     product_id: str  # the image, for the Catalog link
     tag: str  # the build's tag
     reference: str  # `python:3.12-slim`
+    container: str | None = None  # D-74: the set's container running it; None: a chart's
 
 
 class MissingBaseImages(MissingGroupCount):

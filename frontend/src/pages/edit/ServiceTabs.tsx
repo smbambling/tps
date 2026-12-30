@@ -7,7 +7,7 @@ import { suggestId, useEnvironments } from '@/api/queries'
 import type { ComponentProfile, Platform, ServiceDraft, ServiceInstance, SoftwareInstallation } from '@/api/types'
 import { ChartInstallations } from '@/components/inventory/ChartInstallations'
 import { InstallationsEditor } from '@/components/inventory/InstallationsEditor'
-import { SetImageBuild } from '@/components/inventory/SetImageBuild'
+import { SetContainers } from '@/components/inventory/SetContainers'
 import { freeId } from '@/components/inventory/installation'
 import { TextField } from '@/components/inventory/fields'
 import type { ReviewMarks } from '@/components/inventory/marks'
@@ -109,7 +109,7 @@ export function InstancesTab({
         (r) => r.id,
         () => 'software',
       )
-      profiles = [{ profile_id, display_name: 'Default', installations: [], chart_installations: [] }]
+      profiles = [{ profile_id, display_name: 'Default', installations: [], chart_installations: [], containers: [] }]
     }
     const inst: ServiceInstance = {
       instance_id,
@@ -117,6 +117,7 @@ export function InstancesTab({
       hosting_platform_id: platforms[0]?.platform_id ?? '',
       component_profile_id: profile_id,
       environment: null,
+      container_builds: {},
     }
     setDraft((d) => syncSetNames(d, { ...d, component_profiles: profiles, instances: [...d.instances, inst] }))
     state.select(draft.instances.length)
@@ -357,7 +358,7 @@ export function SoftwareTab({ state }: { state: ServiceEditorState }) {
         ...d,
         component_profiles: [
           ...d.component_profiles,
-          { profile_id, display_name: autoSetName([inst]), installations: [], chart_installations: [] },
+          { profile_id, display_name: autoSetName([inst]), installations: [], chart_installations: [], containers: [] },
         ],
         instances: d.instances.map((i, n) => (n === idx ? { ...i, component_profile_id: profile_id } : i)),
       }
@@ -429,24 +430,17 @@ export function SoftwareTab({ state }: { state: ServiceEditorState }) {
             </div>
 
             {profile && (
-              <SetImageBuild
-                image={profile.image ?? null}
+              <SetContainers
+                containers={profile.containers ?? []}
                 instances={users}
-                onImage={(image) =>
+                onChange={(containers, builds) =>
                   setDraft((d) => ({
                     ...d,
-                    component_profiles: d.component_profiles.map((p, n) => (n === profileIdx ? { ...p, image } : p)),
-                    // Own builds are tags of the old image: another image (or none) clears them.
-                    instances:
-                      image?.product_id === profile.image?.product_id
-                        ? d.instances
-                        : d.instances.map((i) =>
-                            i.component_profile_id === profile.profile_id ? { ...i, build_tag: null } : i,
-                          ),
+                    component_profiles: d.component_profiles.map((p, n) => (n === profileIdx ? { ...p, containers } : p)),
+                    instances: d.instances.map((i, n) =>
+                      builds.has(n) ? { ...i, container_builds: builds.get(n)! } : i,
+                    ),
                   }))
-                }
-                onInstanceBuild={(idx, build_tag) =>
-                  setDraft((d) => ({ ...d, instances: d.instances.map((i, n) => (n === idx ? { ...i, build_tag } : i)) }))
                 }
               />
             )}

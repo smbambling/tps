@@ -124,6 +124,7 @@ def duplicate_service(
                 display_name=prof.display_name,
                 installations=_installations(prof.installations, chart_map),
                 chart_installations=charts,
+                containers=[c.model_copy(deep=True) for c in prof.containers],
             )
         )
         review.append(f"component_profiles[{new_id}].profile_id")
