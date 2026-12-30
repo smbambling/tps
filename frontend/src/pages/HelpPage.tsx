@@ -213,6 +213,14 @@ function SoftwareSets() {
         and namespace twice on one platform can't be saved, whether in one set, in a set two instances share on that
         platform, or in two services. Several releases of one chart are fine with different names or namespaces.
       </p>
+      <p>
+        On a service's Software tab each set lists what it runs in three sections. Containers are builds of catalog
+        images, and what is inside a build comes with it. Helm charts are releases of a catalog chart version, which
+        names the images it deploys. Installed directly is software on the host or VM itself, such as a package or a
+        binary, outside any container or chart. A new set starts by asking which of the three it runs, or reads a
+        compose file. Split an instance off when its versions differ: it starts as a copy, and Same software as puts it
+        back.
+      </p>
     </Section>
   )
 }

@@ -124,3 +124,31 @@ test("ticked compose services add containers or update the one of that name", as
   // Same image, so SEA's own build of irrd stays.
   expect(body.payload.instances.map((i) => i.container_builds)).toEqual([{}, { irrd: "2026.11.3" }]);
 });
+
+test("an empty set's chooser reads a compose file; adding from it shows the sections", async () => {
+  const empty = {
+    ...SERVICE,
+    component_profiles: [{ ...SERVICE.component_profiles[0], containers: [] }],
+    instances: [instance("irrd-iad-instance", "IRRd IAD"), instance("irrd-sea-instance", "IRRd SEA")],
+  };
+  mockApi({
+    "GET /services/irrd": () => empty,
+    "GET /products": () => [],
+    "GET /images/builds": () => BUILDS,
+    "POST /services/compose": () => ({ ...READ, services: READ.services.filter((s) => (s as { name?: string }).name === "postgres") }),
+  });
+  renderApp("/edit/service/irrd?tab=software");
+  const chooser = await screen.findByRole("region", { name: "What does this service run?" });
+  expect(screen.queryByRole("region", { name: "Containers" })).toBeNull();
+  await userEvent.click(within(chooser).getByRole("button", { name: /Read a compose file/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Read a compose file" });
+  await userEvent.type(within(dialog).getByLabelText("Compose file text"), "services: x");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Read" }));
+  await userEvent.click(await within(dialog).findByLabelText("Add postgres"));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Add ticked" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const region = await screen.findByRole("region", { name: "Containers" });
+  expect(within(region).getByRole("heading", { name: "Containers 1" })).toBeInTheDocument();
+  expect(within(region).getByLabelText("Default build of postgres")).toHaveValue("14.3-bullseye");
+  expect(screen.queryByRole("region", { name: "What does this service run?" })).toBeNull();
+});

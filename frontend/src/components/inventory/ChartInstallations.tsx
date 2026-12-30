@@ -1,18 +1,21 @@
 import { PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 
-import { suggestId, useProducts } from '@/api/queries'
+import { useProducts } from '@/api/queries'
 import type { ChartImageOverride, ChartInstallation, ComponentProfile, HelmAdoptResult, ServiceDraft } from '@/api/types'
 import { NEW_OPTION } from '@/components/catalog/builds'
 import { useNewBuild } from '@/components/catalog/useNewBuild'
 import { useNewChartVersion } from '@/components/catalog/useNewChartVersion'
 import { CellTip } from '@/components/page/CellTip'
+import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 import { SelectField, TextField } from './fields'
 import { HelmDiscoveryDialog, ProvenanceBadge } from './HelmDiscoveryDialog'
 import type { ReviewMarks } from './marks'
+import { SetSection } from './SetSection'
+import { newChartInstallation } from './setRows'
 
 /**
  * Helm charts of one software set (SPEC §3, D-42, D-76): every instance using the set runs
@@ -66,43 +69,32 @@ export function ChartInstallations({
     setChart(idx, { image_builds: own })
   }
 
-  const addChart = async () => {
-    const first = charts[0]
-    const base = `${draft.service_id || draft.display_name} ${first?.chart_name ?? 'chart'}`
-    const id = await suggestId('chart_installation', base).then(
-      (r) => r.id,
-      () => '',
-    )
-    update([
-      ...setCharts,
-      {
-        chart_installation_id: id,
-        product_id: first?.product_id ?? '',
-        chart_version: '',
-        release_name: first?.chart_name ?? '',
-        namespace: '',
-        repo_url_override: null,
-        image_builds: {},
-      },
-    ])
-  }
+  const addChart = async () => update([...setCharts, await newChartInstallation(draft, charts)])
 
   const chartOptions = charts.map((p) => ({ value: p.product_id, label: p.display_name }))
   const discoveringChart = setCharts.find((c) => c.chart_installation_id === discovering)
 
   return (
-    <section aria-label="Chart installations" className="space-y-2">
-      <div className="flex items-center gap-2">
-        <h4 className="text-sm font-semibold">Helm charts</h4>
-        <Button size="sm" variant="ghost" onClick={addChart}>
+    <SetSection
+      label="Chart installations"
+      title="Helm charts"
+      count={setCharts.length}
+      hint="Each release deploys the images of the chart version you pick."
+      tip={TOOLTIPS.serviceCharts}
+      actions={
+        <Button size="sm" variant="outline" onClick={() => void addChart()}>
           <PlusIcon /> Add chart
         </Button>
-      </div>
-      {products.isSuccess && charts.length === 0 && setCharts.length === 0 && (
-        <p className="text-xs text-text-muted">
-          Add a product with package type “Helm chart” in the Catalog to track charts.
-        </p>
-      )}
+      }
+    >
+      {setCharts.length === 0 &&
+        (products.isSuccess && charts.length === 0 ? (
+          <p className="text-sm text-text-muted">
+            No Helm charts yet. Add a product with package type “Helm chart” in the Catalog to track charts.
+          </p>
+        ) : (
+          <p className="text-sm text-text-muted">No Helm charts yet.</p>
+        ))}
       {setCharts.map((c, idx) => {
         const chartProduct = product(c.product_id)
         const versions = chartProduct?.chart_versions ?? []
@@ -116,7 +108,7 @@ export function ChartInstallations({
         return (
           <div
             key={idx}
-            className="space-y-2 rounded-md border p-2"
+            className="space-y-2 rounded-lg border p-3"
             aria-label={`Chart ${c.release_name || c.chart_installation_id}`}
           >
             <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -294,7 +286,7 @@ export function ChartInstallations({
           onApplied={onAdopted}
         />
       )}
-    </section>
+    </SetSection>
   )
 }
 

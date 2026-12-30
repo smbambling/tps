@@ -7,6 +7,8 @@ import { imageShortName, NEW_OPTION } from '@/components/catalog/builds'
 import { useNewBuild } from '@/components/catalog/useNewBuild'
 import type { CatalogBuild, ServiceInstance, SetContainer } from '@/api/types'
 import { ComposeDialog } from '@/components/inventory/ComposeDialog'
+import { SetSection } from '@/components/inventory/SetSection'
+import { composeInto, firstContainer } from '@/components/inventory/setRows'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -61,42 +63,54 @@ export function SetContainers({
   const set = (n: number, patch: Partial<SetContainer>) =>
     containers.map((c, i) => (i === n ? { ...c, ...patch } : c))
 
-  /** D-74 (M60): ticked compose services add a container or update the one of that name; a
-   * container moved to another image drops the instances' own builds for it. */
+  /** D-74 (M60): ticked compose services (`composeInto`). */
   const fromCompose = (read: SetContainer[]) => {
-    let next = [...containers]
-    const changed = new Map<number, Record<string, string>>()
-    for (const r of read) {
-      const at = next.findIndex((c) => c.name === r.name)
-      if (at < 0) {
-        next = [...next, r]
-        continue
-      }
-      if (next[at].image.product_id !== r.image.product_id) {
-        for (const { instance, idx } of instances) {
-          const own = changed.get(idx) ?? instance.container_builds ?? {}
-          if (!(r.name in own)) continue
-          const { [r.name]: _drop, ...rest } = own
-          changed.set(idx, rest)
-        }
-      }
-      next = next.map((c, i) => (i === at ? r : c))
-    }
-    onChange(next, changed)
+    const r = composeInto(containers, instances, read)
+    onChange(r.containers, r.builds)
   }
 
   const add = () => {
-    const first = builds[0]
-    if (!first) return
-    commit([...containers, { name: first.image_name, image: { product_id: first.product_id, tag: first.tag } }])
+    const c = firstContainer(builds)
+    if (c) commit([...containers, c])
   }
+  // D-77: Builds per instance and the contents stay folded, open when an instance runs its own build.
+  const ownCount = instances.filter(({ instance }) =>
+    containers.some((c) => instance.container_builds?.[c.name]),
+  ).length
+  const [perInstance, setPerInstance] = useState(ownCount > 0)
+  const [inside, setInside] = useState<Set<number>>(() => new Set())
+  const toggleInside = (n: number) =>
+    setInside((s) => {
+      const next = new Set(s)
+      if (next.has(n)) next.delete(n)
+      else next.add(n)
+      return next
+    })
 
   return (
-    <section aria-label="Containers" className="space-y-3">
-      <div className="space-y-1">
-        <h4 className="text-sm font-semibold">Containers</h4>
-        <p className="max-w-3xl text-xs text-text-muted">{TOOLTIPS.serviceBuild.text}</p>
-      </div>
+    <SetSection
+      title="Containers"
+      count={containers.length}
+      hint="Each container runs a build of a catalog image; its contents come with it."
+      tip={TOOLTIPS.serviceBuild}
+      actions={
+        <>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setComposeOpen(true)}>
+            <FileCodeIcon /> Read a compose file…
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={add}
+            disabled={all.isLoading || builds.length === 0}
+          >
+            <PlusIcon /> Add container
+          </Button>
+        </>
+      }
+    >
+      {containers.length === 0 && builds.length > 0 && <p className="text-sm text-text-muted">No containers yet.</p>}
 
       {containers.length > 0 && (
         <Table aria-label="Containers" className="table-fixed">
@@ -244,20 +258,41 @@ export function SetContainers({
             </div>
           )}
         </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={add} disabled={all.isLoading}>
-            <PlusIcon /> Add container
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setComposeOpen(true)}>
-            <FileCodeIcon /> Read a compose file…
-          </Button>
-        </div>
-      )}
+      ) : null}
       {newBuild.dialog}
       <ComposeDialog open={composeOpen} onOpenChange={setComposeOpen} draft={containers} onAdd={fromCompose} />
 
-      {containers.length > 0 && instances.length > 0 && (
+      {containers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
+          {instances.length > 0 && <span>{runsLine(instances.length, ownCount, containers.length)}</span>}
+          {instances.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={perInstance}
+              className="text-primary hover:underline"
+              onClick={() => setPerInstance((o) => !o)}
+            >
+              {perInstance ? 'Hide builds per instance' : 'Pick a build per instance'}
+            </button>
+          )}
+          {containers.map((c, n) => {
+            const chosen = buildsOf(c.image.product_id).find((b) => b.tag === c.image.tag)
+            return chosen ? (
+              <button
+                key={n}
+                type="button"
+                aria-expanded={inside.has(n)}
+                className="text-primary hover:underline"
+                onClick={() => toggleInside(n)}
+              >
+                {inside.has(n) ? 'Hide' : 'Show'} what is inside <span className="font-mono">{chosen.reference}</span>
+              </button>
+            ) : null
+          })}
+        </div>
+      )}
+
+      {perInstance && containers.length > 0 && instances.length > 0 && (
         <InstanceBuilds
           uid={uid}
           containers={containers}
@@ -279,10 +314,19 @@ export function SetContainers({
 
       {containers.map((c, n) => {
         const chosen = buildsOf(c.image.product_id).find((b) => b.tag === c.image.tag)
-        return chosen ? <BuildContents key={n} container={c.name} build={chosen} /> : null
+        return chosen && inside.has(n) ? <BuildContents key={n} container={c.name} build={chosen} /> : null
       })}
-    </section>
+    </SetSection>
   )
+}
+
+/** "Both instances run the default build." or "1 of 2 instances runs its own build." */
+function runsLine(total: number, own: number, containers: number): string {
+  if (own === 0) {
+    const who = total === 1 ? 'The instance runs' : total === 2 ? 'Both instances run' : `All ${total} instances run`
+    return `${who} the default build${containers > 1 ? 's' : ''}.`
+  }
+  return own === 1 ? `1 of ${total} instances runs its own build.` : `${own} of ${total} instances run their own builds.`
 }
 
 /** One Build select per instance per container: "Default (tag)" first, the image's other tags. */

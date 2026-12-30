@@ -656,6 +656,17 @@ Planned 2026-12-29. Depends on M61.
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-76 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP's Versions tab, a service's chart with an override, the New build… dialog) (not run in the build session: no screenshots taken; RRDP has no versions in the dev data yet)
 
+## M63: A clearer Software tab for services (layout only)
+Planned 2026-12-30 (user). Depends on M62. Frontend and docs only: no data, rule or API change. Mockup: "Service software editor mockup (M63)" canvas (private to the owner): https://claude.ai/artifact/EtCauv28x1D2s9exbhZDsD
+- [x] Decide with the user from the mockup (empty chooser, section order, names) and record a D-entry (D-77) before building (2026-12-30: all four points as mocked)
+- [x] Set header: "Runs on" with the instances as chips and one-line hint, and one **Split an instance off…** menu in place of a Runs different versions button per instance (Same software as keeps its place on split sets)
+- [x] Empty set: "What does this service run?" chooser, one row each for Container, Helm chart and Installed directly (icon, name, one line, its Add button), then "Or read it from a file:" Read a compose file…; it goes once anything is added
+- [x] Sections built alike, in the order Containers, Helm charts, Installed directly: heading with its count, a one-sentence hint (longer text to tooltips and `/help`), Add on the right, then the table or a one-line empty state; the Software list renamed Installed directly
+- [x] Containers: Builds per instance and each build's contents behind "Pick a build per instance" and "Show what is inside …" (open when an instance already runs its own build); Advanced closed by default
+- [x] Tests: the chooser (empty set, each Add, compose), section order and counts, split menu, Advanced closed; existing editor tests updated
+- [x] Docs: DESIGN (§6 service Software), `.claude/rules/ui-design-system.md`, help page, tooltips; DECISIONS built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP empty and filled, a split set) (not run in the build session: no browser available for screenshots)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

@@ -33,6 +33,7 @@ export function InstallationsEditor({
   takenIds = [],
   osLayerLabel = 'OS layer',
   osLayerTip,
+  showAdd = true,
 }: {
   value: SoftwareInstallation[]
   onChange: (v: SoftwareInstallation[]) => void
@@ -48,6 +49,8 @@ export function InstallationsEditor({
   osLayerLabel?: string
   /** A tooltip on that column's header (the Distro column, D-65). */
   osLayerTip?: Tip
+  /** False when the owner puts Add in its own heading (a set's Installed directly, D-77). */
+  showAdd?: boolean
 }) {
   const products = useProducts()
   const { options } = useLabels()
@@ -302,16 +305,18 @@ export function InstallationsEditor({
           </tbody>
         </table>
       )}
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={productOptions.length === 0}
-        onClick={() =>
-          onChange([...value, newInstallation('', [...takenIds, ...value.map((v) => v.installation_id)])])
-        }
-      >
-        <PlusIcon /> {addLabel}
-      </Button>
+      {showAdd && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={productOptions.length === 0}
+          onClick={() =>
+            onChange([...value, newInstallation('', [...takenIds, ...value.map((v) => v.installation_id)])])
+          }
+        >
+          <PlusIcon /> {addLabel}
+        </Button>
+      )}
     </div>
   )
 }

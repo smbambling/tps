@@ -1,14 +1,24 @@
-import { CopyIcon, PackageIcon, PlusIcon, SplitIcon, Trash2Icon } from 'lucide-react'
+import { ChevronDownIcon, CopyIcon, PackageIcon, PlusIcon, SplitIcon, Trash2Icon } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { suggestId, useEnvironments } from '@/api/queries'
-import type { ComponentProfile, Platform, ServiceDraft, ServiceInstance, SoftwareInstallation } from '@/api/types'
+import { suggestId, useEnvironments, useImageBuilds, useProducts } from '@/api/queries'
+import type {
+  ComponentProfile,
+  Platform,
+  ServiceDraft,
+  ServiceInstance,
+  SetContainer,
+  SoftwareInstallation,
+} from '@/api/types'
 import { ChartInstallations } from '@/components/inventory/ChartInstallations'
+import { ComposeDialog } from '@/components/inventory/ComposeDialog'
 import { InstallationsEditor } from '@/components/inventory/InstallationsEditor'
 import { SetContainers } from '@/components/inventory/SetContainers'
-import { freeId } from '@/components/inventory/installation'
+import { composeInto, firstContainer, newChartInstallation } from '@/components/inventory/setRows'
+import { SetChooser, SetSection } from '@/components/inventory/SetSection'
+import { freeId, newInstallation } from '@/components/inventory/installation'
 import { TextField } from '@/components/inventory/fields'
 import type { ReviewMarks } from '@/components/inventory/marks'
 import {
@@ -23,6 +33,7 @@ import {
 import { Advanced } from '@/components/page/Advanced'
 import { EmptyState } from '@/components/page/Page'
 import { Button } from '@/components/ui/button'
+import { TOOLTIPS } from '@/components/report/tooltips'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -32,6 +43,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -289,8 +301,9 @@ export function InstancesTab({
 
 /**
  * Software, one block per software set: instances that run the same software share a block,
- * so it is recorded once. "Runs different versions" gives an instance its own copy; "Same
- * software as" puts it back. Set names and IDs are automatic and live under Advanced.
+ * so it is recorded once. "Split an instance off…" gives an instance its own copy; "Same
+ * software as" puts it back. D-77: Containers, Helm charts, Installed directly, built alike;
+ * an empty set opens on a chooser. Set names and IDs are automatic and live under Advanced.
  */
 export function SoftwareTab({ state }: { state: ServiceEditorState }) {
   const { draft, setDraft, saved, marks, selected } = state
@@ -303,6 +316,30 @@ export function SoftwareTab({ state }: { state: ServiceEditorState }) {
   )
   const blocks = setBlocks(draft)
   const total = draft.instances.length
+  // D-77: an empty set opens on a chooser; an Add there (or a compose file) shows the sections,
+  // which stay once a set has held anything, so removing its last row doesn't bring it back.
+  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set())
+  const reveal = (id: string) => setShown((s) => (s.has(id) ? s : new Set(s).add(id)))
+  const held = draft.component_profiles
+    .filter(
+      (p) =>
+        (p.containers ?? []).length > 0 ||
+        p.chart_installations.length > 0 ||
+        p.installations.some((i) => i.owner_chart_installation_id === null),
+    )
+    .map((p) => p.profile_id)
+  // Adjusted while rendering (not in an effect): a set that holds something stays shown.
+  const heldKey = held.join('\n')
+  const [seenHeld, setSeenHeld] = useState('')
+  if (heldKey !== seenHeld) {
+    setSeenHeld(heldKey)
+    if (held.some((id) => !shown.has(id))) setShown(new Set([...shown, ...held]))
+  }
+  const [composeFor, setComposeFor] = useState<number | null>(null)
+  const imageBuilds = useImageBuilds()
+  const products = useProducts()
+  const charts = (products.data ?? []).filter((p) => p.package_type === 'helm-chart')
+  const canAddSoftware = (products.data ?? []).some((p) => p.package_type !== 'helm-chart' && p.package_type !== 'image')
   // "Same software as" asks first when it would drop software or charts nobody else uses.
   const [pendingMerge, setPendingMerge] = useState<{ idx: number; target: string } | null>(null)
   const merge = (idx: number, target: string) => {
@@ -365,117 +402,161 @@ export function SoftwareTab({ state }: { state: ServiceEditorState }) {
     })
   }
 
+  /** A set's containers and, for the instances that changed, their own builds. */
+  const setContainers = (profileIdx: number, containers: SetContainer[], builds: Map<number, Record<string, string>>) =>
+    setDraft((d) => ({
+      ...d,
+      component_profiles: d.component_profiles.map((p, n) => (n === profileIdx ? { ...p, containers } : p)),
+      instances: d.instances.map((i, n) => (builds.has(n) ? { ...i, container_builds: builds.get(n)! } : i)),
+    }))
+  const appendTo = (profileIdx: number, patch: (p: ComponentProfile) => Partial<ComponentProfile>) =>
+    setDraft((d) => ({
+      ...d,
+      component_profiles: d.component_profiles.map((p, n) => (n === profileIdx ? { ...p, ...patch(p) } : p)),
+    }))
+  const composeBlock = blocks.find((b) => b.profileIdx === composeFor && b.profile)
+
   return (
     <div className="space-y-6">
-      <p className="max-w-3xl text-sm text-text-muted">
-        {blocks.length === 1 && total > 1
-          ? 'All instances run the same software, so you record it once. If one runs different versions, split it off: it starts as a copy and you change what differs.'
-          : 'Instances that run the same software share one list. Split an instance off when its versions differ, or put it back with Same software as.'}
-      </p>
-
       {blocks.map((block) => {
         const { profile, profileIdx, users } = block
         const title = blockTitle(block, total)
         const others = blocks.filter((b) => b !== block && b.profile)
         const sharedSaved = !!profile && users.length > 1 && savedProfileIds.has(profile.profile_id)
+        const empty = !!profile && !held.includes(profile.profile_id) && !shown.has(profile.profile_id)
+        const hint = setHint(users.length, sharedSaved, others.length > 0)
         return (
           <section
             key={profile?.profile_id ?? `missing-${users[0].idx}`}
             id={profile ? `set-${profile.profile_id}` : undefined}
             aria-label={title}
-            className="space-y-3 rounded-lg border p-4"
+            className="rounded-lg border"
           >
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">{title}</h3>
-              <ul aria-label={`Instances in ${title}`} className="flex flex-wrap gap-x-4 gap-y-2">
-                {users.map(({ instance, idx }) => (
-                  <li key={idx} className="flex items-center gap-1 text-sm">
-                    <span className="rounded-md border px-2 py-0.5">{instance.display_name || instance.instance_id}</span>
-                    {users.length > 1 && profile && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={`${instance.display_name} runs different versions`}
-                        onClick={() => void split(idx)}
-                      >
-                        <SplitIcon /> Runs different versions
-                      </Button>
-                    )}
-                    {others.length > 0 && (
-                      <NativeSelect
-                        size="sm"
-                        aria-label={`Same software as (${instance.display_name})`}
-                        value=""
-                        onChange={(e) => merge(idx, e.target.value)}
-                      >
-                        <NativeSelectOption value="" disabled>
-                          Same software as…
-                        </NativeSelectOption>
-                        {others.map((b) => (
-                          <NativeSelectOption key={b.profile!.profile_id} value={b.profile!.profile_id}>
-                            {b.users.map((u) => u.instance.display_name || u.instance.instance_id).join(', ')}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {sharedSaved && (
-                <p className="text-xs text-text-muted">
-                  A change here applies to all {users.length}. Before saving you can choose to apply it to only one of
-                  them instead.
-                </p>
+            <h3 className="sr-only">{title}</h3>
+            {/* D-77: the instances that run this set, and one Split an instance off… menu. */}
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold">Runs on</span>
+                  <ul aria-label={`Instances in ${title}`} className="flex flex-wrap items-center gap-2">
+                    {users.map(({ instance, idx }) => (
+                      <li key={idx} className="flex items-center gap-1 text-sm">
+                        <span className="rounded-[6px] border px-2 py-0.5">
+                          {instance.display_name || instance.instance_id}
+                        </span>
+                        {others.length > 0 && (
+                          <NativeSelect
+                            size="sm"
+                            aria-label={`Same software as (${instance.display_name})`}
+                            value=""
+                            onChange={(e) => merge(idx, e.target.value)}
+                          >
+                            <NativeSelectOption value="" disabled>
+                              Same software as…
+                            </NativeSelectOption>
+                            {others.map((b) => (
+                              <NativeSelectOption key={b.profile!.profile_id} value={b.profile!.profile_id}>
+                                {b.users.map((u) => u.instance.display_name || u.instance.instance_id).join(', ')}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {hint && <p className="text-xs text-text-muted">{hint}</p>}
+              </div>
+              {users.length > 1 && profile && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+                    <SplitIcon /> Split an instance off… <ChevronDownIcon />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {users.map(({ instance, idx }) => (
+                      <DropdownMenuItem key={idx} onClick={() => void split(idx)}>
+                        {instance.display_name || instance.instance_id}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
             </div>
 
-            {profile && (
-              <SetContainers
-                containers={profile.containers ?? []}
-                instances={users}
-                onChange={(containers, builds) =>
-                  setDraft((d) => ({
-                    ...d,
-                    component_profiles: d.component_profiles.map((p, n) => (n === profileIdx ? { ...p, containers } : p)),
-                    instances: d.instances.map((i, n) =>
-                      builds.has(n) ? { ...i, container_builds: builds.get(n)! } : i,
-                    ),
+            {!profile ? (
+              <div className="p-4">
+                <Button size="sm" variant="outline" onClick={() => void startSet(users[0].idx)}>
+                  <PlusIcon /> Record software
+                </Button>
+              </div>
+            ) : empty ? (
+              <SetChooser
+                onContainer={() => {
+                  reveal(profile.profile_id)
+                  const c = firstContainer(imageBuilds.data ?? [])
+                  if (c) setContainers(profileIdx, [c], new Map())
+                }}
+                onChart={() => {
+                  reveal(profile.profile_id)
+                  if (charts.length === 0) return
+                  void newChartInstallation(draft, charts).then((ci) =>
+                    appendTo(profileIdx, (p) => ({ chart_installations: [...p.chart_installations, ci] })),
+                  )
+                }}
+                onSoftware={() => {
+                  reveal(profile.profile_id)
+                  if (!canAddSoftware) return
+                  appendTo(profileIdx, (p) => ({
+                    installations: [...p.installations, newInstallation('', p.installations.map((i) => i.installation_id))],
                   }))
-                }
-              />
-            )}
-
-            {profile ? (
-              <SetSoftware
-                installations={profile.installations}
-                onChange={(installations) => setProfile(profileIdx, { installations })}
-                pathPrefix={`component_profiles[${profile.profile_id}].installations`}
-                showIds={showIds}
+                }}
+                onCompose={() => setComposeFor(profileIdx)}
               />
             ) : (
-              <Button size="sm" variant="outline" onClick={() => void startSet(users[0].idx)}>
-                <PlusIcon /> Record software
-              </Button>
-            )}
-
-            {profile && (
-              <ChartInstallations
-                draft={draft}
-                profile={profile}
-                savedChartIds={savedChartIds}
-                marks={marks}
-                showIds={showIds}
-                onChange={setDraft}
-                onAdopted={(r) => {
-                  setDraft(r.draft)
-                  marks.reset(r.review_paths)
-                  for (const s of r.skipped) toast.info(s)
-                }}
-              />
+              <div className="divide-y">
+                <SetContainers
+                  containers={profile.containers ?? []}
+                  instances={users}
+                  onChange={(containers, builds) => setContainers(profileIdx, containers, builds)}
+                />
+                <ChartInstallations
+                  draft={draft}
+                  profile={profile}
+                  savedChartIds={savedChartIds}
+                  marks={marks}
+                  showIds={showIds}
+                  onChange={setDraft}
+                  onAdopted={(r) => {
+                    setDraft(r.draft)
+                    marks.reset(r.review_paths)
+                    for (const s of r.skipped) toast.info(s)
+                  }}
+                />
+                <SetSoftware
+                  installations={profile.installations}
+                  onChange={(installations) => setProfile(profileIdx, { installations })}
+                  pathPrefix={`component_profiles[${profile.profile_id}].installations`}
+                  showIds={showIds}
+                  canAdd={canAddSoftware}
+                />
+              </div>
             )}
           </section>
         )
       })}
+
+      {composeBlock && (
+        <ComposeDialog
+          open
+          onOpenChange={(o) => !o && setComposeFor(null)}
+          draft={composeBlock.profile!.containers ?? []}
+          onAdd={(read) => {
+            const r = composeInto(composeBlock.profile!.containers ?? [], composeBlock.users, read)
+            reveal(composeBlock.profile!.profile_id)
+            setContainers(composeBlock.profileIdx, r.containers, r.builds)
+          }}
+        />
+      )}
 
       {pendingMerge && (
         <MergeDialog
@@ -588,29 +669,60 @@ function MergeDialog({
 }
 
 /**
- * A software set's own rows: its software (not under a chart). Its container image is the
- * build the set runs (D-73), picked in its own section. Chart-owned rows stay as they are.
+ * A software set's own rows, Installed directly (D-77): software not inside a container or
+ * chart. Its containers are builds (D-73, D-74), in their own section; chart rows stay as they are.
  */
 function SetSoftware({
   installations,
   onChange,
   pathPrefix,
   showIds,
+  canAdd,
 }: {
   installations: SoftwareInstallation[]
   onChange: (v: SoftwareInstallation[]) => void
   pathPrefix: string
   showIds: boolean
+  canAdd: boolean
 }) {
   const charted = installations.filter((i) => i.owner_chart_installation_id !== null)
   const independent = installations.filter((i) => i.owner_chart_installation_id === null)
+  const taken = installations.map((i) => i.installation_id)
   return (
-    <InstallationsEditor
-      value={independent}
-      onChange={(next) => onChange([...next, ...charted])}
-      pathPrefix={pathPrefix}
-      showIds={showIds}
-      takenIds={charted.map((i) => i.installation_id)}
-    />
+    <SetSection
+      title="Installed directly"
+      count={independent.length}
+      hint="Software on the host or VM itself, outside any container or chart."
+      tip={TOOLTIPS.installedDirectly}
+      actions={
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!canAdd}
+          onClick={() => onChange([...independent, newInstallation('', taken), ...charted])}
+        >
+          <PlusIcon /> Add software
+        </Button>
+      }
+    >
+      <InstallationsEditor
+        value={independent}
+        onChange={(next) => onChange([...next, ...charted])}
+        pathPrefix={pathPrefix}
+        showIds={showIds}
+        takenIds={charted.map((i) => i.installation_id)}
+        emptyText="Nothing installed on the host outside a container or chart."
+        showAdd={false}
+      />
+    </SetSection>
   )
+}
+
+/** The set header's one line: who a change applies to, or how to share a list again. */
+function setHint(users: number, sharedSaved: boolean, split: boolean): string | null {
+  const all = users === 2 ? 'both instances' : `all ${users} instances`
+  if (users > 1 && sharedSaved) return `A change here applies to ${all}. Before saving you can apply it to one only.`
+  if (users > 1) return `A change here applies to ${all}. Split one off when its versions differ.`
+  if (split) return 'Runs its own software. Same software as puts it back on another list.'
+  return null
 }

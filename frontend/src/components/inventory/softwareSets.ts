@@ -5,7 +5,7 @@ import { freeId } from './installation'
 /**
  * Software sets (component profiles) as the Software step shows them: one block per set,
  * listing the instances that use it. Instances that run the same software share a block;
- * "Runs different versions" splits one out with a copy, "Same software as" merges it back.
+ * "Split an instance off…" splits one out with a copy, "Same software as" merges it back.
  * Plain draft reshaping only: no policy.
  */
 export interface SetBlock {

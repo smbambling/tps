@@ -72,8 +72,16 @@ export const TOOLTIPS = {
     help: 'base-images',
   },
   serviceBuild: {
-    text: "Each container these instances run has a name (its Compose service, such as irrd or postgres), a catalog image and a default build, whose contents come with it, each with its own support dates. An instance that runs another build of a container's image picks it under Builds per instance.",
+    text: "Each container has a name (its Compose service, such as irrd or postgres), a catalog image and a default build, whose contents come with it, each with its own support dates. An instance that runs another build of a container's image picks it under Pick a build per instance.",
     help: 'base-images',
+  },
+  serviceCharts: {
+    text: "Each Helm chart is a release (its name and namespace) of a catalog chart version, and the images it deploys come from that version. Pick another build of an image only when your values override its tag.",
+    help: 'software-sets',
+  },
+  installedDirectly: {
+    text: 'Software installed on the host or VM itself, such as a package or a binary, not inside a container or a Helm chart. Its version and support dates are its own.',
+    help: 'software-sets',
   },
   buildOrigin: {
     text: 'Inside the build the instance runs: from the base build named here, or added by the team in this build.',

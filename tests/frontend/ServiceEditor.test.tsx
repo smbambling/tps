@@ -55,7 +55,7 @@ test('instances sharing software show one block; the all-or-one choice appears o
     expect.stringContaining('IRRD SEA'),
     expect.stringContaining('IRRD IAD'),
   ])
-  expect(within(block).getByText(/A change here applies to all 2/)).toBeInTheDocument()
+  expect(within(block).getByText(/A change here applies to both instances. Before saving/)).toBeInTheDocument()
   expect(screen.queryByRole('group', { name: /Shared software of/ })).not.toBeInTheDocument()
   expect(screen.getByText('No unsaved changes')).toBeInTheDocument()
 
@@ -203,9 +203,26 @@ test('new service: instance IDs follow their names, instances duplicate before s
   const all = await screen.findByRole('region', { name: 'Software on all instances' })
   expect(screen.queryByRole('combobox', { name: /Software set/ })).not.toBeInTheDocument()
 
+  // D-77: an empty set opens on the chooser; its Add software starts Installed directly.
+  const chooser = within(all).getByRole('region', { name: 'What does this service run?' })
+  expect(within(chooser).getAllByRole('listitem').map((l) => l.querySelector('p')?.textContent)).toEqual([
+    'Container',
+    'Helm chart',
+    'Installed directly',
+  ])
+  expect(within(chooser).getByRole('button', { name: /Read a compose file/ })).toBeInTheDocument()
   // New rows start on "Choose a product"; the installation ID follows the product.
-  await userEvent.click(within(all).getByRole('button', { name: 'Add software' }))
-  await userEvent.click(within(all).getByRole('button', { name: 'Add software' }))
+  await userEvent.click(within(chooser).getByRole('button', { name: 'Add software' }))
+  expect(within(all).queryByRole('region', { name: 'What does this service run?' })).toBeNull()
+  // The sections, built alike, in order: Containers, Helm charts, Installed directly.
+  expect(within(all).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual([
+    'Containers 0',
+    'Helm charts 0',
+    'Installed directly 1',
+  ])
+  await userEvent.click(within(within(all).getByRole('region', { name: 'Installed directly' })).getByRole('button', { name: 'Add software' }))
+  // Advanced stays closed by default.
+  expect(screen.getByText('Advanced').closest('details')).not.toHaveAttribute('open')
   await userEvent.click(screen.getByRole('checkbox', { name: 'Show installation and chart IDs' }))
   const products = within(all).getAllByLabelText('Product')
   expect(products.map((p) => (p as HTMLSelectElement).value)).toEqual(['', ''])
@@ -217,8 +234,9 @@ test('new service: instance IDs follow their names, instances duplicate before s
   // The set is named from its instances automatically.
   expect(screen.getByLabelText('Set name (IRRd IAD, IRRd SEA)')).toHaveValue('IRRd IAD, IRRd SEA software')
 
-  // Split SEA off: it starts as a copy; IAD keeps the original.
-  await userEvent.click(within(all).getByRole('button', { name: 'IRRd SEA runs different versions' }))
+  // Split SEA off from the one menu: it starts as a copy; IAD keeps the original.
+  await userEvent.click(within(all).getByRole('button', { name: /Split an instance off/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'IRRd SEA' }))
   const sea = await screen.findByRole('region', { name: 'Software on IRRd SEA' })
   const iad = screen.getByRole('region', { name: 'Software on IRRd IAD' })
   expect(within(sea).getAllByLabelText('Version').map((v) => (v as HTMLInputElement).value)).toEqual(['2.7.5', ''])
@@ -279,13 +297,17 @@ test('Helm charts belong to the software block: shared by its instances, copied 
   // One Helm charts section for the block, not one per instance.
   expect(within(all).getAllByRole('region', { name: 'Chart installations' })).toHaveLength(1)
   expect(within(all).getByLabelText('Chart ingress-nginx')).toBeInTheDocument()
-  // Split off is a real button, not link text.
-  const split = within(all).getByRole('button', { name: 'IRRD SEA runs different versions' })
+  // Split off is one real button for the set, not one per instance or link text.
+  const split = within(all).getByRole('button', { name: /Split an instance off/ })
   expect(split).toHaveClass('border-border', 'bg-background')
+  expect(within(all).queryByRole('button', { name: /runs different versions/ })).toBeNull()
 
   await userEvent.click(split)
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'IRRD SEA' }))
+  // Split sets keep Same software as; a set with one instance has no split menu.
   const sea = await screen.findByRole('region', { name: 'Software on IRRD SEA' })
   const iad = screen.getByRole('region', { name: 'Software on IRRD IAD' })
+  expect(within(sea).queryByRole('button', { name: /Split an instance off/ })).toBeNull()
   // The copy has the chart too, under a new ID; IAD keeps the original.
   expect(within(sea).getByLabelText('Chart ingress-nginx')).toBeInTheDocument()
   expect(within(iad).getByLabelText('Chart ingress-nginx')).toBeInTheDocument()
@@ -310,4 +332,25 @@ test('an instance value from before the list shows as not on the list', async ()
   expect(env).toHaveValue('prod')
   expect(within(env).getByRole('option', { name: 'prod (not on the list)' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'the Environments list in Settings' })).toHaveAttribute('href', '/settings#environments')
+})
+
+test("an empty set's chooser adds a Helm chart; Add container with no builds shows Containers' catalog note", async () => {
+  const empty = { ...SERVICE, component_profiles: [{ ...SERVICE.component_profiles[0], installations: [], chart_installations: [] }] }
+  mockApi({
+    'GET /services/irrd': () => empty,
+    'GET /ids/suggest': () => ({ id: 'irrd-rrdp' }),
+    'GET /images/builds': () => [],
+    'GET /products': () => [{ product_id: 'rrdp-chart', display_name: 'RRDP', package_type: 'helm-chart', chart_name: 'rrdp' }],
+  })
+  renderApp('/edit/service/irrd?tab=software')
+  const all = await screen.findByRole('region', { name: 'Software on all instances' })
+  const chooser = within(all).getByRole('region', { name: 'What does this service run?' })
+  await userEvent.click(within(chooser).getByRole('button', { name: 'Add chart' }))
+  const charts = await within(all).findByRole('region', { name: 'Chart installations' })
+  expect(await within(charts).findByRole('heading', { name: 'Helm charts 1' })).toBeInTheDocument()
+  expect(within(charts).getByLabelText('Chart rrdp')).toBeInTheDocument()
+  const containers = within(all).getByRole('region', { name: 'Containers' })
+  expect(within(containers).getByText(/No image builds in the catalog yet/)).toBeInTheDocument()
+  expect(within(containers).getByRole('button', { name: 'Add container' })).toBeDisabled()
+  expect(within(within(all).getByRole('region', { name: 'Installed directly' })).getByText('Nothing installed on the host outside a container or chart.')).toBeInTheDocument()
 })

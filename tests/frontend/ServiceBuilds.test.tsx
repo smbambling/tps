@@ -105,10 +105,11 @@ test("a software set runs containers from the catalog; an instance picks its own
     }),
   });
   renderApp("/edit/service/irrd?tab=software");
+  // D-77: the empty set's chooser adds the first container, then the sections show.
+  const chooser = await screen.findByRole("region", { name: "What does this service run?" });
+  await waitFor(() => expect(api.find("GET", "/images/builds").length).toBeGreaterThan(0));
+  await userEvent.click(within(chooser).getByRole("button", { name: "Add container" }));
   const region = await screen.findByRole("region", { name: "Containers" });
-  const add = within(region).getByRole("button", { name: "Add container" });
-  await waitFor(() => expect(add).not.toBeDisabled());
-  await userEvent.click(add);
   // A new container takes the first catalog build and its image's name; the name is typed.
   const name = within(region).getByLabelText("Container 1 name");
   expect(name).toHaveValue("arin-irrd4");
@@ -121,7 +122,11 @@ test("a software set runs containers from the catalog; an instance picks its own
   await userEvent.clear(pg);
   await userEvent.type(pg, "postgres");
   expect(within(region).getByLabelText("Default build of postgres")).toHaveValue("14.3-bullseye");
-  // Each default build's contents are the backend's, from the base or added.
+  // Each default build's contents are the backend's, from the base or added, folded until asked.
+  expect(within(region).queryByRole("table", { name: "Inside arin-irrd4:2026.12.1 (irrd)" })).toBeNull();
+  expect(within(region).queryByRole("table", { name: "Builds per instance" })).toBeNull();
+  expect(within(region).getByText("Both instances run the default builds.")).toBeInTheDocument();
+  await userEvent.click(within(region).getByRole("button", { name: "Show what is inside arin-irrd4:2026.12.1" }));
   const inside = within(region).getByRole("table", { name: "Inside arin-irrd4:2026.12.1 (irrd)" });
   expect(within(inside).getAllByRole("row").map((r) => r.textContent)).toEqual([
     "ProductVersionFrom",
@@ -129,6 +134,7 @@ test("a software set runs containers from the catalog; an instance picks its own
     "Debiandistro12python:3.12.16-slim",
     "IRRd4.2.9Added",
   ]);
+  await userEvent.click(within(region).getByRole("button", { name: "Pick a build per instance" }));
   const perInstance = within(region).getByRole("table", { name: "Builds per instance" });
   expect(within(perInstance).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
     "Instance",
@@ -171,6 +177,9 @@ test("renaming a container keeps its instance builds; another image or removing 
   renderApp("/edit/service/irrd?tab=software");
   const region = await screen.findByRole("region", { name: "Containers" });
   await waitFor(() => expect(within(region).getByLabelText("Image of irrd")).not.toBeDisabled());
+  // An instance already on its own build opens Builds per instance.
+  expect(within(region).getByRole("button", { name: "Hide builds per instance" })).toHaveAttribute("aria-expanded", "true");
+  expect(within(region).getByText("1 of 2 instances runs its own build.")).toBeInTheDocument();
   expect(within(region).getByLabelText("Build of irrd (IRRd SEA)")).toHaveValue("2026.11.3");
   await userEvent.type(within(region).getByLabelText("Container 1 name"), "-4");
   expect(within(region).getByLabelText("Build of irrd-4 (IRRd SEA)")).toHaveValue("2026.11.3");
@@ -178,6 +187,9 @@ test("renaming a container keeps its instance builds; another image or removing 
   expect(within(region).getByLabelText("Build of irrd-4 (IRRd SEA)")).toHaveValue("");
   await userEvent.click(within(region).getByRole("button", { name: "Remove container irrd-4" }));
   expect(within(region).queryByRole("table", { name: "Builds per instance" })).toBeNull();
+  // Removing the last row keeps the sections; the chooser is for a set that never held anything.
+  expect(screen.getByRole("region", { name: "Containers" })).toBe(region);
+  expect(screen.queryByRole("region", { name: "What does this service run?" })).toBeNull();
 });
 
 const RISK = {
