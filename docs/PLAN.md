@@ -777,6 +777,13 @@ Planned 2026-12-31 (user). Depends on M72 and M73 (the reading, its trigger and 
 - [ ] Data (user, in the app, before the review): bind9-image with two `9.18` copies by digest and one service on each; then `scripts/db_dump.sh`
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a new bind9 image's Builds editor after Read from image, the two-copy editor, a service picker showing both copies, bind9's rows on Services and Software)
 
+## M75: The Catalog grouped by kind with per-kind columns (D-87)
+Planned 2026-12-31 (user), after M74. Example: Software 24, Helm charts 3, Container images 12 (bind9: External, `docker.io/internetsystemsconsortium/bind9`, 2 builds, used by 2).
+- [ ] Backend: `CatalogEntry` gains `image_source`, `image_repository`, `build_count`, `chart_source`, `chart_reference`, `version_count` (set in `domain/catalog.py` from the product draft; none for software). Tests (an image with two `9.18` copies counts 2 builds; a custom chart; software has none)
+- [ ] Frontend: Catalog sections (heading row with count, its own column header row), Type column removed, per-section middle columns (D-87 §2) with Name, Used, Last refresh and the menu aligned; sorting within sections; Kind chips pick one section; selection, Remove… and Refresh selected across sections; table settings per section's columns; skeleton and empty states per DESIGN §7. Tests
+- [ ] Docs: SPEC, DESIGN (Catalog), `.claude/rules/ui-design-system.md`, help page if the Catalog is described there; DECISIONS D-87 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (all three sections; Container images picked; a narrow width)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
