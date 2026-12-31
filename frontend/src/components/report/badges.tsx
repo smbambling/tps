@@ -67,6 +67,7 @@ const ROLLUP_BANDS: [SupportEndsBand, keyof ReportRollup][] = [
   ['amber', 'amber_count'],
   ['green', 'green_count'],
   ['gray', 'gray_count'],
+  ['open', 'open_count'],
 ]
 
 /** The backend's support-ends rollup as "2 EOL  1 Ends soon  9 Supported"; zero counts hidden. */

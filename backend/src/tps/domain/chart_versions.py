@@ -277,6 +277,68 @@ def image_currency(
     )
 
 
+# --- A custom chart's images (D-78) ---
+
+
+@dataclass(frozen=True)
+class ImageFix:
+    """Where a custom chart's image gets its newer tag (or build): the hover sentence, and
+    the chart version of the chart's own update when that update already brings it."""
+
+    note: str | None = None
+    comes_with: str | None = None
+
+
+def _brings_tag(v: ChartVersion, run: ChartImageRun, tag: str) -> bool:
+    """The version's same-named image is this image at `tag` or a newer tag."""
+    image = next((i for i in v.images if i.name == run.name), None)
+    if image is None:
+        return False
+    k = builds.key(image.build)
+    if k[0] != run.key[0]:
+        return False
+    return k[1] == tag or builds.newer(builds.BuildFacts(k[1]), builds.BuildFacts(tag)) is True
+
+
+def custom_image_fix(
+    *,
+    chart_name: str,
+    run: ChartImageRun,
+    newer_tag: str | None,
+    installed: str,
+    versions: Mapping[str, ChartVersion],
+    chart_update: str | None,
+) -> ImageFix:
+    """D-78: a custom chart's image compares as a container's build does; this names the
+    chart version that would bring its newer tag ("RRDP 1.0.5 brings 1.30.10.", or "No RRDP
+    version brings 1.30.10 yet."). When the chart's own update (`chart_update`) brings it
+    and the service runs the version's default (an override stays with the service), the
+    image's update comes with the chart's and doesn't count on its own."""
+    if not newer_tag:
+        return ImageFix()
+    current = versions.get(installed.strip())
+    later = [
+        v
+        for v in versions.values()
+        if (current is None or newer(v, current) is True) and _brings_tag(v, run, newer_tag)
+    ]
+    if not later:
+        return ImageFix(f"No {chart_name} version brings {newer_tag} yet.")
+    first = later[0]
+    for v in later[1:]:
+        if newer(first, v) is True:
+            first = v
+    note = f"{chart_name} {first.version} brings {newer_tag}."
+    target = versions.get(chart_update.strip()) if chart_update else None
+    if run.own or target is None or not _brings_tag(target, run, newer_tag):
+        return ImageFix(note)
+    return ImageFix(
+        f"{note} It comes with the chart's update to {target.version}, so it isn't counted "
+        "on its own.",
+        target.version,
+    )
+
+
 # --- Preview rules ---
 
 

@@ -82,7 +82,9 @@ def test_ended_line_is_eol_with_the_policy_as_provenance():
 
 def test_newest_line_is_supported_and_updates_stay_in_line():
     i = _eval("0.32.0")
-    assert i.lifecycle_status == "supported" and i.support_ends_band == "gray"
+    # D-79: the policy states the newest line supported with no end: No end yet.
+    assert i.lifecycle_status == "supported" and i.support_ends_band == "open"
+    assert i.support_note == "Newest line only lists no end date for 0.32."
     assert i.currency_band == "green"
 
 
@@ -103,9 +105,7 @@ def test_manual_dates_win_over_the_policy_and_the_policy_over_providers():
     entry = ManualLifecycleEntry(version_line="0.31", support_end_date=date(2027, 1, 1))
     manual = POLICY.model_copy(update={"manual_lifecycle": [entry]})
     assert _eval("0.31.1", prod=manual).support_end_date == date(2027, 1, 1)
-    provided = _eval(
-        "0.31.1", lifecycle={"am": [lifecycle("am", "0.31", date(2028, 1, 1))]}
-    )
+    provided = _eval("0.31.1", lifecycle={"am": [lifecycle("am", "0.31", date(2028, 1, 1))]})
     assert provided.support_end_date == date(2026, 5, 2)
 
 
@@ -115,18 +115,12 @@ def test_without_the_policy_the_line_stays_unknown():
 
 
 def _draft(**kw):
-    return SoftwareProductDraft(
-        product_id="am", display_name="Alertmanager", purpose="x", **kw
-    )
+    return SoftwareProductDraft(product_id="am", display_name="Alertmanager", purpose="x", **kw)
 
 
 def test_policy_needs_a_link_and_is_dropped_without_releases_or_with_a_lifecycle_source():
-    blocking, _ = sources.problems(
-        _draft(release_source="github:o/r", newest_line_only=True)
-    )
-    assert blocking == [
-        "Newest release line only needs a link to the project's policy."
-    ]
+    blocking, _ = sources.problems(_draft(release_source="github:o/r", newest_line_only=True))
+    assert blocking == ["Newest release line only needs a link to the project's policy."]
     blocking, _ = sources.problems(
         _draft(
             release_source="github:o/r",
@@ -204,9 +198,7 @@ def _service(crit="high"):
 
 
 def test_chart_row_gets_tiers():
-    rows = {
-        i.installation_id: i for i in _service().services[0].instances[0].installations
-    }
+    rows = {i.installation_id: i for i in _service().services[0].instances[0].installations}
     chart = rows["mon"]
     assert chart.release_line_activity.tier == "likely_unsupported"
     assert chart.release_line_activity.chip == "82.2 line: no release in 14 months"
@@ -219,9 +211,7 @@ def test_chart_row_gets_tiers():
 
 def test_where_to_focus_cites_the_chart():
     items = focus.service_focus(_service().services, [])
-    sug = next(
-        x for x in items[0].suggestions if x.rule == FocusRule.LIKELY_UNSUPPORTED
-    )
+    sug = next(x for x in items[0].suggestions if x.rule == FocusRule.LIKELY_UNSUPPORTED)
     assert sug.facts[1].value == (
         "kube-prometheus-stack chart 82.2.0: no 82.2 release in 14 months, newest line 96.11"
     )

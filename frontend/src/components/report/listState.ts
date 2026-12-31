@@ -35,8 +35,8 @@ export const LIST_CLEARED = {
   category: '',
   page: '1',
 }
-/** The status filter's values: the cards' four, then Supported (no card; D-53). */
-export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray', 'green']
+/** The status filter's values: the cards' four, then Supported and No end yet (no cards; D-53, D-79). */
+export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray', 'green', 'open']
 /** Business criticality, for the Platforms and Services filter (D-53). */
 export const CRITICALITIES = ['critical', 'high', 'moderate', 'low', 'not_assessed']
 /** Platform categories, for the Platforms filter (D-65: hosts and images read apart). */

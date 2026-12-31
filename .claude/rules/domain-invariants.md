@@ -13,7 +13,9 @@ paths:
   - Red: the support end is before the assessment date.
   - Amber: from the assessment date up to and including +6 calendar months.
   - Green: later than that.
+  - No end yet (`open`, D-79): the lifecycle evidence says the line is supported with no end date, it isn't stale, and no other rule gives a date. Not Unknown (never on Unknown cards, Support unknown or findings), never on the Support roadmap; severity Red → Amber → Gray → No end yet → Green.
   - Gray: no usable date, or stale chart context.
+  - A custom chart's row shows its images' rollup (D-78) for display only: never a finding, a card or a rollup band.
 - **K3s/RKE2:** use the earlier of the vendor/official date and the N/N−1/N−2 date, and record which rule applied.
 - **Version currency:**
   - Amber: confirmed newer stable release: in the installed line when that line is maintained, else the newest overall (D-39, decided in `domain/currency.py`, never from release age).
@@ -49,4 +51,5 @@ paths:
 - Adding a chart installation creates no installations and never links existing ones automatically.
 - Track the provenance of each version: `manual`, `chart-default`, `helm-values`, or `helm-manifest` (and `image-tag` for base image contents read from a tag, D-70).
 - A chart's images come from its catalog chart version (D-76): changing the version changes them, and a kept override prompts a check (`chart_override_check`).
+- A custom chart's images compare as a container's build does (D-78): registry tags or the team's builds, never the chart's newest version; an external chart's follow the chart (D-34).
 - Manual overrides persist.

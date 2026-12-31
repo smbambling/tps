@@ -125,6 +125,13 @@ class EvaluatedInstallation(StrictModel):
     # M55: `image_update` comes through the build's base (its newer tag or build), not the
     # image's newer build.
     through_base: bool = False
+    # D-79: why Support ends reads No end yet ("endoflife.date lists no end date for
+    # 1.30."); D-78: a custom chart's row says its support rolls up from its images.
+    support_note: str | None = None
+    # D-78: a custom chart's Lifecycle and Support ends are its images' rollup, shown only:
+    # never a finding, a card, an Unknown or an installation-rollup band (its images'
+    # contents already count).
+    support_from_images: bool = False
     sort_key: SortKey
 
 
@@ -214,6 +221,9 @@ class EvaluatedBaseImage(StrictModel):
     update_basis: Literal["upstream", "chart"] = "upstream"
     chart_version: str | None = None
     chart_pin: Literal["values", "manual"] | None = None
+    # D-78: a custom chart's image whose newer tag (or build) the chart's own update already
+    # brings: the chart version (`1.0.5`); the image's update then doesn't count on its own.
+    chart_comes_with: str | None = None
 
 
 class RiskSummary(StrictModel):
@@ -309,6 +319,7 @@ class ReportRollup(StrictModel):
     amber_count: int = 0
     green_count: int = 0
     gray_count: int = 0
+    open_count: int = 0  # D-79: No end yet
     confirmed_update_count: int = 0
 
 

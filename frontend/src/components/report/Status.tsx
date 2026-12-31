@@ -13,6 +13,7 @@ const TEXT: Record<StatusTone, string> = {
   warning: 'text-warning',
   success: 'text-success',
   neutral: 'text-neutral',
+  open: 'text-neutral',
 }
 
 const FILL: Record<StatusTone, string> = {
@@ -20,9 +21,10 @@ const FILL: Record<StatusTone, string> = {
   warning: 'bg-warning-subtle',
   success: 'bg-success-subtle',
   neutral: 'bg-neutral-subtle',
+  open: 'bg-neutral-subtle',
 }
 
-/** The shape for a tone: octagon, triangle, filled circle, dashed circle. */
+/** The shape for a tone: octagon, triangle, filled circle, dashed circle; No end yet (D-79) a solid grey circle. */
 export function StatusIcon({ tone, className }: { tone: StatusTone; className?: string }) {
   const cls = cn('size-3 shrink-0', TEXT[tone], className)
   switch (tone) {
@@ -36,6 +38,12 @@ export function StatusIcon({ tone, className }: { tone: StatusTone; className?: 
       return (
         <svg viewBox="0 0 12 12" aria-hidden className={cls} data-shape="triangle">
           <path d="M6 1l5.2 9.5H0.8z" fill="currentColor" />
+        </svg>
+      )
+    case 'open':
+      return (
+        <svg viewBox="0 0 12 12" aria-hidden className={cls} data-shape="solid-circle">
+          <circle cx="6" cy="6" r="4.5" fill="currentColor" />
         </svg>
       )
     case 'success':

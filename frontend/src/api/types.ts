@@ -2,9 +2,10 @@
 // finding here is computed by the backend; the UI only renders it.
 
 export type LifecycleStatus = 'supported' | 'maintenance' | 'extended' | 'eol' | 'unknown'
-export type SupportEndsBand = 'red' | 'amber' | 'green' | 'gray'
+/** D-79: `open` is No end yet (supported, no end date stated). */
+export type SupportEndsBand = 'red' | 'amber' | 'green' | 'gray' | 'open'
 /** `green` (Supported) is a list filter with no card (D-53). */
-export type SummaryStatus = 'red' | 'amber' | 'update' | 'gray' | 'green'
+export type SummaryStatus = 'red' | 'amber' | 'update' | 'gray' | 'green' | 'open'
 export type CurrencyBand = 'amber' | 'green' | 'gray'
 export type SupportEndRule = 'vendor' | 'n-minus-2'
 export type FindingCode = 'support_ended' | 'eol' | 'support_ends_soon' | 'extended'
@@ -409,6 +410,10 @@ export interface EvaluatedInstallation {
   from_build?: string | null
   /** M55: `image_update` comes through the build's base, not the image's newer build. */
   through_base?: boolean
+  /** D-79: why Support ends reads No end yet; D-78: a custom chart's rollup from its images. */
+  support_note?: string | null
+  /** D-78: a custom chart's Lifecycle and Support ends roll up from its images (display only). */
+  support_from_images?: boolean
   sort_key: unknown[]
 }
 
@@ -515,6 +520,8 @@ export interface EvaluatedBaseImage {
   /** D-76: the image's name in the chart version, and whether the service runs its own build. */
   chart_image?: string | null
   chart_override?: boolean
+  /** D-78: the custom chart version whose update already brings this image's newer tag. */
+  chart_comes_with?: string | null
 }
 
 /** M55 (D-73): the base under a custom build an instance runs. Counted once on its own
@@ -591,6 +598,7 @@ export interface ReportRollup {
   amber_count: number
   green_count: number
   gray_count: number
+  open_count: number
   confirmed_update_count: number
 }
 

@@ -69,6 +69,8 @@ def placed(
     for s in services:
         for inst in s.instances:
             for i in inst.installations:
+                if i.support_from_images:
+                    continue  # D-78: a custom chart's rollup; its images' contents count
                 # Instances sharing a software set hold the same installations (D-42);
                 # a chart's components are keyed by the chart's set too.
                 key = ("service", s.service_id, inst.component_profile_id, i.installation_id)
@@ -124,6 +126,7 @@ BAND_ORDER = (
     SupportEndsBand.AMBER,
     SupportEndsBand.GREEN,
     SupportEndsBand.GRAY,
+    SupportEndsBand.OPEN,  # D-79: its own column after Unknown
 )
 
 
@@ -286,7 +289,7 @@ def _host(p: EvaluatedPlatform) -> ExposureHost:
 
 
 def exposure_row(s: EvaluatedService, platforms: Mapping[str, EvaluatedPlatform]) -> ExposureRow:
-    own = [i for inst in s.instances for i in inst.installations]
+    own = [i for inst in s.instances for i in inst.installations if not i.support_from_images]
     host_ids = dict.fromkeys(inst.hosting_platform_id for inst in s.instances)
     hosts = sorted(
         (_host(platforms[h]) for h in host_ids if h in platforms),

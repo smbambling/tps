@@ -15,10 +15,7 @@ CRIT = {"business_criticality": "critical"}
 
 
 def _summary_of(view):
-    return {
-        s.status: (s.count, s.platform_count, s.service_count)
-        for s in view.summary.statuses
-    }
+    return {s.status: (s.count, s.platform_count, s.service_count) for s in view.summary.statuses}
 
 
 def test_summary_line_counts_records_by_status_and_installations_with_dates():
@@ -39,12 +36,8 @@ def test_summary_line_counts_records_by_status_and_installations_with_dates():
 def _work_snap():
     return snap(
         [
-            platform(
-                "old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)], jira="old-vm"
-            ),
-            platform(
-                "net-vm", [inst("os", "rhel", "9.4", is_os_layer=True)], team_id="net"
-            ),
+            platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)], jira="old-vm"),
+            platform("net-vm", [inst("os", "rhel", "9.4", is_os_layer=True)], team_id="net"),
         ],
         [
             service(
@@ -56,26 +49,14 @@ def _work_snap():
         ],
         evidence=EV,
         tickets=[
-            ticket(
-                "A-1", ["irrd"], "unplanned", resolved=date(2025, 7, 1)
-            ),  # first month
-            ticket(
-                "A-2", ["irrd", "old-vm"], "maintenance", resolved=date(2026, 5, 31)
-            ),
-            ticket(
-                "A-3", ["old-vm"], "feature", resolved=date(2026, 6, 1)
-            ),  # the assessment day
+            ticket("A-1", ["irrd"], "unplanned", resolved=date(2025, 7, 1)),  # first month
+            ticket("A-2", ["irrd", "old-vm"], "maintenance", resolved=date(2026, 5, 31)),
+            ticket("A-3", ["old-vm"], "feature", resolved=date(2026, 6, 1)),  # the assessment day
             ticket("A-4", ["old-vm"], None, resolved=date(2026, 1, 15)),
-            ticket(
-                "A-5", ["irrd"], "unplanned", resolved=date(2025, 6, 30)
-            ),  # before the window
+            ticket("A-5", ["irrd"], "unplanned", resolved=date(2025, 6, 30)),  # before the window
             ticket("A-6", ["irrd"], "unplanned"),  # no resolved date
-            ticket(
-                "A-7", ["dns"], "unplanned", resolved=date(2026, 2, 1)
-            ),  # unattributed
-            ticket(
-                "a-2", ["irrd", "old-vm"], "maintenance", resolved=date(2026, 5, 31)
-            ),  # dupe
+            ticket("A-7", ["dns"], "unplanned", resolved=date(2026, 2, 1)),  # unattributed
+            ticket("a-2", ["irrd", "old-vm"], "maintenance", resolved=date(2026, 5, 31)),  # dupe
         ],
     )
 
@@ -155,16 +136,13 @@ def test_risk_by_criticality_counts_records_by_criticality_and_band():
         "not_assessed",
     ]
     crit, high, *_, none = rows
-    assert [c.band for c in crit.cells] == ["red", "amber", "green", "gray"]
+    assert [c.band for c in crit.cells] == ["red", "amber", "green", "gray", "open"]
     red = crit.cells[0]
     # The service's own software only: its host (crit-new) is green and never inherited.
     assert (red.count, red.platform_count, red.service_count) == (2, 1, 1)
     assert crit.cells[2].count == 1 and crit.count == 3
     assert high.count == 0 and none.cells[0].count == 1
-    assert (
-        sum(r.count for r in rows)
-        == home.home_view(s, team_id=None).summary.record_count
-    )
+    assert sum(r.count for r in rows) == home.home_view(s, team_id=None).summary.record_count
 
 
 def _exposure_snap(**irrd):
@@ -173,9 +151,7 @@ def _exposure_snap(**irrd):
     return snap(
         [
             platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)]),
-            platform(
-                "old-2", [inst("os", "rhel", "7.9", is_os_layer=True)], team_id="net"
-            ),
+            platform("old-2", [inst("os", "rhel", "7.9", is_os_layer=True)], team_id="net"),
             platform("new-vm", [inst("os", "rhel", "9.4", is_os_layer=True)]),
         ],
         [
@@ -204,9 +180,7 @@ def _exposure_snap(**irrd):
 
 
 def test_customer_facing_keeps_own_software_and_hosts_apart():
-    cf = home.home_view(
-        _exposure_snap(customer_facing="yes", assessment=CRIT), team_id=None
-    )
+    cf = home.home_view(_exposure_snap(customer_facing="yes", assessment=CRIT), team_id=None)
     cf = cf.customer_facing
     assert (cf.service_count, cf.not_assessed_count) == (4, 1)  # mail
     irrd, ntp = cf.rows  # dns (No) and mail (Not assessed) are left out
@@ -225,15 +199,11 @@ def test_customer_facing_keeps_own_software_and_hosts_apart():
 
 
 def test_customer_facing_orders_by_criticality_then_own_status():
-    rows = home.home_view(
-        _exposure_snap(customer_facing="yes"), team_id=None
-    ).customer_facing.rows
+    rows = home.home_view(_exposure_snap(customer_facing="yes"), team_id=None).customer_facing.rows
     # NTP (High) before IRRD (Not assessed), though IRRD's hosts are EOL.
     assert [r.service_id for r in rows] == ["ntp", "irrd"]
     same = home.home_view(
-        _exposure_snap(
-            customer_facing="yes", assessment={"business_criticality": "high"}
-        ),
+        _exposure_snap(customer_facing="yes", assessment={"business_criticality": "high"}),
         team_id=None,
     ).customer_facing.rows
     # Both High: NTP's own EOL software comes first; IRRD's EOL hosts never move it up.
@@ -249,9 +219,7 @@ def test_customer_facing_is_empty_when_no_service_is_marked():
     cf = home.home_view(s, team_id=None).customer_facing
     assert (cf.rows, cf.service_count, cf.not_assessed_count) == ([], 1, 0)
     # The team filter narrows the services; a host of another team still shows.
-    cf = home.home_view(
-        _exposure_snap(customer_facing="yes"), team_id="ops"
-    ).customer_facing
+    cf = home.home_view(_exposure_snap(customer_facing="yes"), team_id="ops").customer_facing
     assert "OLD-2" in [h.display_name for h in cf.rows[1].hosts]
 
 
@@ -269,9 +237,7 @@ def test_a_snapshot_stored_before_m25_is_rebuilt():
 def _team_snap():
     return snap(
         [
-            platform(
-                "old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)], jira="old-vm"
-            ),
+            platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)], jira="old-vm"),
             platform(
                 "net-vm",
                 [inst("os", "rhel", "9.4", is_os_layer=True)],
@@ -295,9 +261,7 @@ def _team_snap():
         evidence=EV,
         tickets=[
             # The latest group is Apr–Jun 2026 (assessment 2026-06-01); the one before Jan–Mar.
-            ticket(
-                "A-1", ["irrd", "net-vm"], "unplanned", resolved=date(2026, 4, 2)
-            ),  # 2 teams
+            ticket("A-1", ["irrd", "net-vm"], "unplanned", resolved=date(2026, 4, 2)),  # 2 teams
             ticket("A-2", ["old-vm"], "maintenance", resolved=date(2026, 5, 3)),
             ticket("A-3", ["net-vm"], "feature", resolved=date(2026, 6, 1)),
             ticket("A-4", ["irrd"], "unplanned", resolved=date(2026, 2, 1)),
@@ -370,12 +334,6 @@ def test_by_team_counts_records_by_band_and_a_ticket_once_per_team():
 
 
 def test_by_team_follows_the_team_filter_and_leaves_out_teams_without_records():
-    assert [r.team_id for r in home.home_view(_team_snap(), team_id="net").by_team] == [
-        "net"
-    ]
-    no_unassigned = snap(
-        [platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)])]
-    )
-    assert [r.team_id for r in home.home_view(no_unassigned, team_id=None).by_team] == [
-        "ops"
-    ]
+    assert [r.team_id for r in home.home_view(_team_snap(), team_id="net").by_team] == ["net"]
+    no_unassigned = snap([platform("old-vm", [inst("os", "rhel", "7.9", is_os_layer=True)])])
+    assert [r.team_id for r in home.home_view(no_unassigned, team_id=None).by_team] == ["ops"]

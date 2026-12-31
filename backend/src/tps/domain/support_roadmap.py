@@ -114,7 +114,8 @@ def _collect(
     """Versions in one band, each with the owners (platforms, instances) running it."""
     out: dict[VersionKey, _Version] = {}
     for owner, i in owned:
-        if i.support_ends_band != band:
+        # D-78: a custom chart's rolled-up support is its images' (already placed).
+        if i.support_ends_band != band or i.support_from_images:
             continue
         v = out.setdefault(_key(i), _Version(i, i.support_end_date))
         if i.support_end_date and (v.end is None or i.support_end_date < v.end):
@@ -167,8 +168,14 @@ def ahead(row: RoadmapRow) -> bool:
 
 
 def service_installations(s: EvaluatedService) -> list[tuple[str, EvaluatedInstallation]]:
-    """The service's own software, keyed by instance (host software never counts)."""
-    return [(inst.instance_id, i) for inst in s.instances for i in inst.installations]
+    """The service's own software, keyed by instance (host software never counts; nor a
+    custom chart's rolled-up support, D-78, whose images' contents are here)."""
+    return [
+        (inst.instance_id, i)
+        for inst in s.instances
+        for i in inst.installations
+        if not i.support_from_images
+    ]
 
 
 def service_row(s: EvaluatedService, on: date, qs: Sequence[RoadmapQuarter]) -> RoadmapRow:

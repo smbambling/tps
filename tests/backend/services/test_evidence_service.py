@@ -145,9 +145,7 @@ def test_concurrent_refresh_is_409(db, db_engine, catalog, upstream):
             with pytest.raises(RefreshInProgress):
                 evidence.refresh(db, get_current_user())
         finally:
-            other.execute(
-                text("SELECT pg_advisory_unlock(:k)"), {"k": evidence._LOCK_KEY}
-            )
+            other.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": evidence._LOCK_KEY})
 
 
 def test_repository_source_listed_on_endoflife_gets_an_advisory(db, catalog, upstream):
@@ -161,9 +159,9 @@ def test_repository_source_listed_on_endoflife_gets_an_advisory(db, catalog, ups
             "release_source": "github:prometheus/prometheus",
         },
     )
-    upstream[
-        "https://api.github.com/repos/prometheus/prometheus/releases?per_page=100&page=1"
-    ] = "github_k3s_releases.json"
+    upstream["https://api.github.com/repos/prometheus/prometheus/releases?per_page=100&page=1"] = (
+        "github_k3s_releases.json"
+    )
     run = evidence.refresh(db, get_current_user())
     advised = [(r.source, r.advisory) for r in run.results if r.advisory]
     assert len(advised) == 1 and advised[0][0] == "github:prometheus/prometheus"
@@ -197,9 +195,7 @@ def test_github_quota_out_reads_the_feed_and_notes_it(db, catalog, monkeypatch):
         return inner.handle_request(request)
 
     transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(
-        evidence, "make_client", lambda: httpx.AsyncClient(transport=transport)
-    )
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=transport))
     run = evidence.refresh(db, get_current_user())
     [res] = [r for r in run.results if r.source == "github:prometheus/prometheus"]
     assert res.ok and res.item_count > 0
@@ -233,9 +229,7 @@ def test_deprecated_artifacthub_chart_is_a_catalog_fact(db, catalog, monkeypatch
         return inner.handle_request(request)
 
     transport = httpx.MockTransport(handler)
-    monkeypatch.setattr(
-        evidence, "make_client", lambda: httpx.AsyncClient(transport=transport)
-    )
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=transport))
     run = evidence.refresh(db, get_current_user())
     products = evidence.inventory.list_records(db, "software_product")
     rows = catalog_domain.summary(products, snapshot_builder.load(db), run)
@@ -344,9 +338,7 @@ def _prom(db):
     """The prometheus image the chart deploys (its version's default build, D-76)."""
     snap = snapshot_builder.load(db)
     return next(
-        b
-        for b in snap.services[0].instances[0].base_images
-        if b.chart_image == "prometheus"
+        b for b in snap.services[0].instances[0].base_images if b.chart_image == "prometheus"
     )
 
 
@@ -354,16 +346,11 @@ def test_refresh_reads_the_newest_chart_and_components_follow_it(db, catalog, up
     _monitoring(catalog, f"artifacthub:{KPS_KEY}")
     run = evidence.refresh(db, get_current_user())
     chart = next(r for r in run.results if r.kind == "chart")
-    assert (
-        chart.ok and chart.item_count == 1 and chart.source == f"artifacthub:{KPS_KEY}"
-    )
+    assert chart.ok and chart.item_count == 1 and chart.source == f"artifacthub:{KPS_KEY}"
     prom = _prom(db)
     assert prom.update_basis == "chart" and prom.update_to == "v3.18.0-distroless"
     assert prom.chart_version == "96.10.0" and prom.currency_band == "amber"
-    assert (
-        prom.installation_id
-        == "chart:mon:prometheus:prometheus-image:v3.17.0-distroless"
-    )
+    assert prom.installation_id == "chart:mon:prometheus:prometheus-image:v3.17.0-distroless"
     repo = next(r for r in run.results if r.source == "github:prometheus/prometheus")
     assert "release-monitoring.org also tracks this (prometheus, anitya:6527)" in (
         repo.advisory or ""
@@ -372,9 +359,7 @@ def test_refresh_reads_the_newest_chart_and_components_follow_it(db, catalog, up
 
 def test_helm_source_listed_on_artifacthub_gets_an_advisory(db, catalog, upstream):
     repo = "https://prometheus-community.github.io/helm-charts"
-    _monitoring(
-        catalog, "helm", chart_repo_url=repo, chart_name="kube-prometheus-stack"
-    )
+    _monitoring(catalog, "helm", chart_repo_url=repo, chart_name="kube-prometheus-stack")
     upstream[f"{repo}/index.yaml"] = "helm_index.yaml"
     run = evidence.refresh(db, get_current_user())
     chart = next(r for r in run.results if r.kind == "chart")
@@ -382,9 +367,7 @@ def test_helm_source_listed_on_artifacthub_gets_an_advisory(db, catalog, upstrea
     assert _prom(db).chart_version == "96.10.0"
 
 
-def test_unlisted_chart_is_noted_and_its_images_keep_their_own_tags(
-    db, catalog, upstream
-):
+def test_unlisted_chart_is_noted_and_its_images_keep_their_own_tags(db, catalog, upstream):
     _monitoring(
         catalog,
         "helm",
@@ -407,9 +390,7 @@ def test_find_sources_ranks_and_names_unreachable_providers(monkeypatch):
         evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded(routes))
     )
     evidence.clear_product_list_cache()
-    draft = SoftwareProductDraft(
-        product_id="prometheus", display_name="Prometheus", purpose=""
-    )
+    draft = SoftwareProductDraft(product_id="prometheus", display_name="Prometheus", purpose="")
     got = evidence.find_source_candidates(draft)
     assert got.unavailable == []
     assert [c.provider for c in got.candidates][:3] == ["endoflife", "anitya", "anitya"]
@@ -518,9 +499,7 @@ def _rows(db):
     return {i.instance_id: i.base_images[0] for i in svc.instances}
 
 
-def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(
-    db, image_service, upstream
-):
+def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(db, image_service, upstream):
     run = evidence.refresh(db, get_current_user())
     tags = [r for r in run.results if r.kind == "tags"]
     # M51b: ghcr.io is asked through the registry API; it wants a login, which is stored
@@ -540,19 +519,14 @@ def test_refresh_fetches_image_tags_and_the_snapshot_compares_them(
         "19.0-trixie",
     )
     assert (
-        pg.tag_provider == "Docker Hub"
-        and pg.tags_url == "https://hub.docker.com/_/postgres/tags"
+        pg.tag_provider == "Docker Hub" and pg.tags_url == "https://hub.docker.com/_/postgres/tags"
     )
     assert pg.rebuilt  # the recorded digest is not the tag's current one
-    assert (
-        not pg.no_longer_rebuilt
-    )  # the official-images list still builds 15.20-trixie
+    assert not pg.no_longer_rebuilt  # the official-images list still builds 15.20-trixie
     assert app.tags_not_checked == "ghcr.io needs a login to list owner/app's tags"
 
 
-def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(
-    db, image_service, upstream
-):
+def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(db, image_service, upstream):
     evidence.refresh(db, get_current_user())
     assert _rows(db)["pg-db"].tags_not_checked is None
     from tps.services import inventory
@@ -575,9 +549,7 @@ def test_a_changed_tag_line_is_not_checked_until_the_next_refresh(
     )
 
 
-def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(
-    db, image_service, upstream
-):
+def test_a_registry_429_is_a_failure_and_keeps_the_last_tags(db, image_service, upstream):
     evidence.refresh(db, get_current_user())
     before = _count(db, kind="tags")
     del upstream[_HUB_P1]  # unrecorded → 404; a 429 is checked below
@@ -618,3 +590,57 @@ def test_image_products_without_tags_in_use_are_not_fetched(db, catalog, upstrea
     )
     run = evidence.refresh(db, get_current_user())
     assert not [r for r in run.results if r.kind == "tags"]
+
+
+def test_tags_are_fetched_for_external_images_a_custom_chart_deploys():
+    """D-78: a custom chart's version names catalog builds, so the image's tags in use
+    include them and Refresh evidence fetches them (D-72's fetch, no new provider)."""
+    from datetime import UTC, datetime
+
+    from tps.domain import image_tags
+    from tps.schemas.common import AuditMeta
+    from tps.schemas.inventory import SoftwareProduct
+
+    at = datetime(2026, 6, 1, tzinfo=UTC)
+    meta = AuditMeta(revision=1, created_by="u", created_at=at, updated_by="u", updated_at=at)
+
+    def product(pid, name, package_type, **kw):
+        return SoftwareProduct(
+            product_id=pid,
+            display_name=name,
+            purpose="x",
+            package_type=package_type,
+            meta=meta,
+            **kw,
+        )
+
+    products = [
+        product(
+            "nginx-image",
+            "Nginx Official",
+            "image",
+            image_repository="docker.io/library/nginx",
+            builds=[{"tag": "1.30.9", "contents": []}],
+        ),
+        product(
+            "rrdp",
+            "RRDP",
+            "helm-chart",
+            image_source="custom",
+            chart_versions=[
+                {
+                    "version": "1.0.4",
+                    "images": [
+                        {"name": "nginx", "build": {"product_id": "nginx-image", "tag": "1.30.9"}}
+                    ],
+                }
+            ],
+        ),
+    ]
+    jobs = evidence.plan(products, image_tags.tags_in_use(products))
+    (tags,) = [j for j in jobs if j.kind == "tags"]
+    assert (str(tags.ref), tags.product.product_id, tags.tags) == (
+        "dockerhub:library/nginx",
+        "nginx-image",
+        ("1.30.9",),
+    )

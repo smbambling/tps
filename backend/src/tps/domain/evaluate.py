@@ -236,8 +236,18 @@ def evaluate_installation(
         recorded_phase=recorded_phase,
         evidence_validity=validity,
     )
+    # D-79: the evidence says the line is supported with no end date, and no rule gave one.
+    open_ended = eff is not None and eff.is_supported is True and end_date is None
     band = policy.support_ends_band(
-        assessment_date=assessment_date, support_end_date=end_date, evidence_validity=validity
+        assessment_date=assessment_date,
+        support_end_date=end_date,
+        evidence_validity=validity,
+        open_ended=open_ended,
+    )
+    support_note = (
+        f"{lc.provider_name} lists no end date for {lc.version_line.strip().removesuffix('.x')}."
+        if band == SupportEndsBand.OPEN and lc is not None
+        else None
     )
     complete = policy.is_complete_version(product_id, version)
     releases = evidence.releases.get(product_id, ())
@@ -329,6 +339,7 @@ def evaluate_installation(
         update_reason=decision.reason if decision and not gray else None,
         currency_note=currency_note if not stale else None,
         release_line_activity=activity,
+        support_note=support_note,
         sort_key=policy.installation_sort_key(
             lifecycle_status=status,
             is_os_layer=is_os_layer,
@@ -388,9 +399,11 @@ def summarize_risk(
     base_images: Sequence[EvaluatedBaseImage] = (),
 ) -> dict[str, Any]:
     """RiskSummary fields for an owner from its own installations only; its base images
-    add only their updates (D-72), as their support comes from their contents."""
-    band = policy.worst_support_ends_band(i.support_ends_band for i in installations)
+    add only their updates (D-72), as their support comes from their contents. A custom
+    chart's rolled-up support (D-78) adds only its update."""
     updates = update_items(installations, base_images)
+    installations = [i for i in installations if not i.support_from_images]
+    band = policy.worst_support_ends_band(i.support_ends_band for i in installations)
     return {
         "lifecycle_status": policy.most_urgent_lifecycle(i.lifecycle_status for i in installations),
         "support_ends_band": band,
@@ -636,11 +649,11 @@ class _Ctx:
         chart: ChartInstallation,
         evaluated: Sequence[EvaluatedInstallation],
     ) -> EvaluatedBaseImage:
-        """D-76: an image a chart deploys. Its update is the same-named image of the chart's
-        newest version: a custom chart's newest catalog version, an external chart's newest
-        stable version (D-34), read from the catalog when it holds that version, else from
-        Artifact Hub's declaration. A custom image keeps the team's builds; an image the
-        newest version can't speak for keeps its own registry tags."""
+        """D-76: an image a chart deploys. An external chart's image compares with the
+        same-named image of the chart's newest stable version (D-34), read from the catalog
+        when it holds that version, else from Artifact Hub's declaration; a custom image
+        keeps the team's builds; an image the newest version can't speak for keeps its own
+        registry tags. A custom chart's image compares as a container's build does (D-78)."""
         update: dict[str, Any] = {
             "build": True,
             "owner_chart_installation_id": chart.chart_installation_id,
@@ -648,27 +661,22 @@ class _Ctx:
             "chart_image": run.name,
             "chart_override": run.own,
         }
-        if b.image_source == ImageSource.CUSTOM:
-            return b.model_copy(update=update)
         pid = chart.product_id
         product = self.by_id.get(pid)
         chart_name = product.display_name if product else pid
+        if self.charts.is_custom(pid):
+            return self.custom_chart_image(b, run, chart, update, chart_name)
+        if b.image_source == ImageSource.CUSTOM:
+            return b.model_copy(update=update)
         evidence = self.evidence.charts.get(pid)
-        custom = self.charts.is_custom(pid)
-        target = (
-            chart_versions.newest(self.charts.versions.get(pid, {}).values())
-            if custom
-            else self.charts.version(pid, evidence.chart_version)
-            if evidence is not None
-            else None
-        )
+        target = self.charts.version(pid, evidence.chart_version) if evidence is not None else None
         cur = (
             chart_versions.image_currency(
                 run=run,
                 target=target,
                 chart_name=chart_name,
                 names=self.image_names,
-                tags_url=None if custom or evidence is None else evidence.source_url,
+                tags_url=evidence.source_url if evidence is not None else None,
             )
             if target is not None
             else None
@@ -677,7 +685,7 @@ class _Ctx:
         pin = chart_builds.pin_of(run.provenance) if run.own else None
         if cur is None:
             refreshed = bool(self.evidence.releases.get(pid))
-            if custom or not chart_builds.uses_chart(product, evidence, chart_refreshed=refreshed):
+            if not chart_builds.uses_chart(product, evidence, chart_refreshed=refreshed):
                 return b.model_copy(update=update)
             cmp = chart_builds.compare(
                 k=(b.product_id, b.tag),
@@ -703,6 +711,88 @@ class _Ctx:
                 "update_basis": "chart",
                 "chart_version": chart_version,
                 "chart_pin": pin,
+            }
+        )
+
+    def custom_chart_support(
+        self,
+        installations: Sequence[EvaluatedInstallation],
+        base_images: Sequence[EvaluatedBaseImage],
+        charts: Sequence[ChartInstallation],
+    ) -> list[EvaluatedInstallation]:
+        """D-78: a custom chart's row shows the rollup of the images it deploys (most urgent
+        lifecycle, worst band, that band's earliest date) in place of Unknown, for display
+        only (`support_from_images`): its images' contents already count."""
+        custom = {c.chart_installation_id for c in charts if self.charts.is_custom(c.product_id)}
+        out: list[EvaluatedInstallation] = []
+        for e in installations:
+            imgs = [
+                b
+                for b in base_images
+                if e.kind == "chart"
+                and e.installation_id in custom
+                and b.owner_chart_installation_id == e.installation_id
+            ]
+            if imgs:
+                band = policy.worst_support_ends_band(b.support_ends_band for b in imgs)
+                dates = [b.support_end_date for b in imgs if b.support_ends_band == band]
+                end = min((d for d in dates if d), default=None)
+                status = policy.most_urgent_lifecycle(b.lifecycle_status for b in imgs)
+                names = ", ".join(dict.fromkeys(b.chart_image or b.reference for b in imgs))
+                e = e.model_copy(
+                    update={
+                        "lifecycle_status": status,
+                        "support_ends_band": band,
+                        "support_end_date": end,
+                        "support_end_rule": None,
+                        "support_from_images": True,
+                        "support_note": f"From the images it deploys ({names}): a custom chart "
+                        "has no support dates of its own.",
+                        "release_line_activity": None,
+                        "sort_key": policy.installation_sort_key(
+                            lifecycle_status=status,
+                            is_os_layer=False,
+                            support_end_date=end,
+                            currency_band=e.currency_band,
+                            name=f"{e.product_display_name} {e.recorded_version or ''}",
+                        ),
+                    }
+                )
+            out.append(e)
+        return out
+
+    def custom_chart_image(
+        self,
+        b: EvaluatedBaseImage,
+        run: chart_versions.ChartImageRun,
+        chart: ChartInstallation,
+        update: dict[str, Any],
+        chart_name: str,
+    ) -> EvaluatedBaseImage:
+        """D-78: a custom chart's image compares as a container's build does (an external
+        image with its registry tags, a custom image with the team's builds); the hover
+        names the chart version that brings its newer tag, and an update the chart's own
+        newer version already brings comes with it, never counted on its own."""
+        versions = self.charts.versions.get(chart.product_id, {})
+        chart_update = chart_versions.custom_update(
+            chart_name, chart.chart_version, versions, self.image_names
+        )
+        newer_tag = b.update_to if b.currency_band == CurrencyBand.AMBER else None
+        fix = chart_versions.custom_image_fix(
+            chart_name=chart_name,
+            run=run,
+            newer_tag=newer_tag,
+            installed=chart.chart_version,
+            versions=versions,
+            chart_update=chart_update.target if chart_update.update_available else None,
+        )
+        note = "\n".join(x for x in (b.currency_note, fix.note) if x) or None
+        return b.model_copy(
+            update={
+                **update,
+                "update_basis": "upstream",
+                "currency_note": note,
+                "chart_comes_with": fix.comes_with,
             }
         )
 
@@ -962,6 +1052,7 @@ def evaluate_service(
             for b in ctx.base_images([*refs, *chart_refs], installations)
         ]
         base_images = ctx.build_bases(base_images, installations)
+        installations = ctx.custom_chart_support(installations, base_images, charts)
         installations = images.mark_contents(installations, base_images)
         installations = build_upgrades.mark(installations, base_images, ctx.builds)
         installations = ctx.image_targets(installations, base_images, items)

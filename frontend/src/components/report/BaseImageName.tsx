@@ -64,11 +64,15 @@ export function ImageTagCell({
     | 'rebuilt'
     | 'no_longer_rebuilt'
   > &
-    Partial<Pick<EvaluatedBaseImage, 'update_basis' | 'chart_version' | 'provenance' | 'stale'>>
+    Partial<
+      Pick<EvaluatedBaseImage, 'update_basis' | 'chart_version' | 'provenance' | 'stale' | 'owner_chart_installation_id'>
+    >
   copy?: boolean
 }) {
   // M56 (D-73): a build a chart deploys compares with the chart's newest version (D-34).
   const chart = image.update_basis === 'chart'
+  // D-78: a custom chart's image compares with its own registry tags, as a container's does.
+  const customChart = !chart && !!image.owner_chart_installation_id
 
   return (
     <span className="inline-flex items-center gap-1.5">
@@ -86,7 +90,13 @@ export function ImageTagCell({
           // D-73: a custom image's tags are the team's, never a registry's.
           currency_note: [
             image.currency_note,
-            image.image_source === 'custom' ? null : chart ? TOOLTIPS.chartBuild.text : TOOLTIPS.imageTag.text,
+            image.image_source === 'custom'
+              ? null
+              : chart
+                ? TOOLTIPS.chartBuild.text
+                : customChart
+                  ? TOOLTIPS.customChartImage.text
+                  : TOOLTIPS.imageTag.text,
           ]
             .filter(Boolean)
             .join('\n'),

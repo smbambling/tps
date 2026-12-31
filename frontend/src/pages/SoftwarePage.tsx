@@ -155,7 +155,7 @@ export function SoftwarePage() {
                             date={m.support_end_date}
                             rule={m.support_end_rule}
                             provider={m.lifecycle_provider}
-                            note={m.lifecycle_note}
+                            note={m.support_note ?? m.lifecycle_note}
                           />
                         </TableCell>
                         <TableCell className="text-right">
@@ -215,7 +215,7 @@ export function SoftwarePage() {
                                   date={u.installation.support_end_date}
                                   rule={u.installation.support_end_rule}
                                   provider={u.installation.lifecycle_provider}
-                                  note={u.installation.lifecycle_note}
+                                  note={u.installation.support_note ?? u.installation.lifecycle_note}
                                 />
                               </TableCell>
                               <TableCell />

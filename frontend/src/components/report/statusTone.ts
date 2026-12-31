@@ -1,13 +1,14 @@
 import type { CatalogRefresh, LifecycleStatus, SupportEndsBand, WorkMixEntry } from '@/api/types'
 
-/** Presentation only: maps a backend status to one of the four tones (D-30). */
-export type StatusTone = 'error' | 'warning' | 'success' | 'neutral'
+/** Presentation only: maps a backend status to one of the tones (D-30; `open` is D-79's grey solid circle). */
+export type StatusTone = 'error' | 'warning' | 'success' | 'neutral' | 'open'
 
 export const BAND_TONE: Record<SupportEndsBand, StatusTone> = {
   red: 'error',
   amber: 'warning',
   green: 'success',
   gray: 'neutral',
+  open: 'open', // D-79: grey tone, solid circle
 }
 
 export const LIFECYCLE_TONE: Record<LifecycleStatus, StatusTone> = {

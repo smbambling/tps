@@ -33,9 +33,9 @@ test('the help page has one anchored section per topic, reached from the sidebar
   // Not a sidebar item: a footer icon link.
   expect(within(screen.getByRole('navigation', { name: 'Reports' })).queryByRole('link', { name: /how to read/i })).toBeNull()
   expect(screen.getByRole('link', { name: 'How to read the report' })).toHaveAttribute('href', '/help')
-  // The four statuses, worded as the badges are.
-  const statuses = screen.getByRole('region', { name: 'The four statuses' })
-  for (const word of ['EOL', 'Ends soon', 'Supported', 'Unknown']) expect(await within(statuses).findByRole('img', { name: word })).toBeInTheDocument()
+  // The five statuses, worded as the badges are.
+  const statuses = screen.getByRole('region', { name: 'The five statuses' })
+  for (const word of ['EOL', 'Ends soon', 'Supported', 'Unknown', 'No end yet']) expect(await within(statuses).findByRole('img', { name: word })).toBeInTheDocument()
 })
 
 const platformRow = {

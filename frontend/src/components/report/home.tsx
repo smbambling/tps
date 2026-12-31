@@ -314,6 +314,7 @@ const RISK_TEXT: Record<SupportEndsBand, string> = {
   amber: 'font-semibold text-warning',
   green: 'text-text',
   gray: 'text-text',
+  open: 'text-text',
 }
 
 // --- Priorities: data gaps line (D-53) ---
@@ -436,6 +437,7 @@ const BANDS: [SupportEndsBand, keyof ReportRollup][] = [
   ['red', 'red_count'],
   ['amber', 'amber_count'],
   ['gray', 'gray_count'],
+  ['open', 'open_count'],
   ['green', 'green_count'],
 ]
 

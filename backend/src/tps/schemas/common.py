@@ -86,6 +86,9 @@ class SupportEndsBand(StrEnum):
     AMBER = "amber"
     GREEN = "green"
     GRAY = "gray"
+    # D-79: the evidence says the line is supported and names no end date (endoflife.date
+    # `eol: false`). Not Unknown: TPS has evidence; not Green: no runway is known.
+    OPEN = "open"
 
 
 class CurrencyBand(StrEnum):
@@ -196,6 +199,7 @@ class SummaryStatus(StrEnum):
     UPDATE = "update"
     GRAY = "gray"
     GREEN = "green"
+    OPEN = "open"  # D-79: No end yet, a filter only (Risk by criticality's column)
 
 
 class EvidenceProvider(StrEnum):
@@ -279,6 +283,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "amber": "Ends soon",
         "green": "Supported",
         "gray": "Unknown",
+        "open": "No end yet",
     },
     CurrencyBand: {"amber": "Update available", "green": "Current", "gray": "Unknown"},
     ReleaseLineTier: {"quiet": "Quiet line", "likely_unsupported": "Likely unsupported"},
@@ -320,6 +325,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "update": "Updates available",
         "gray": "Unknown",
         "green": "Supported",
+        "open": "No end yet",
     },
     WorkFilter: {
         "all": "All work",

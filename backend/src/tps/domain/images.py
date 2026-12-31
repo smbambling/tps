@@ -270,7 +270,10 @@ def content_target(
 
 def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
     """The image's entry in a rollup's updates list: its newer tag, or (tags not checked
-    while a content has a newer version) one unconfirmed entry."""
+    while a content has a newer version) one unconfirmed entry. D-78: none when the custom
+    chart's own update already brings the newer tag (it counts through the chart)."""
+    if b.chart_comes_with is not None:
+        return None
     if b.currency_band != CurrencyBand.AMBER and not b.update_unconfirmed:
         return None
     return UpdateItem(
@@ -289,7 +292,10 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
     """A build use as a Software page row (D-66 note): the tag as its version, its
     contents' rollup as its status, and (D-72) its tag's currency. Only `report.software_rows`
     and the Platforms Software filter use it; it is never a finding, and only its update
-    counts (its contents' support bands count instead of its own)."""
+    counts (its contents' support bands count instead of its own). D-78: a newer tag the
+    custom chart's update already brings is not the row's update (as M55's base)."""
+    band = CurrencyBand.GREEN if b.chart_comes_with else b.currency_band
+    update_to = None if b.chart_comes_with else b.update_to
     return EvaluatedInstallation(
         installation_id=b.installation_id,
         kind="base_image",
@@ -306,19 +312,19 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
         support_ends_band=b.support_ends_band,
         support_end_date=b.support_end_date,
         support_end_rule=None,
-        currency_band=b.currency_band,
+        currency_band=band,
         release_provider=b.tag_provider,
-        update_to=b.update_to,
-        update_to_url=b.tags_url if b.update_to else None,
+        update_to=update_to,
+        update_to_url=b.tags_url if update_to else None,
         newer_line_release=b.newer_line_tag,
         currency_note=b.currency_note,
-        update_unconfirmed=b.update_unconfirmed,
+        update_unconfirmed=b.update_unconfirmed and not b.chart_comes_with,
         tags_not_checked=b.tags_not_checked,
         sort_key=policy.installation_sort_key(
             lifecycle_status=b.lifecycle_status,
             is_os_layer=False,
             support_end_date=b.support_end_date,
-            currency_band=b.currency_band,
+            currency_band=band,
             name=b.reference,
         ),
     )

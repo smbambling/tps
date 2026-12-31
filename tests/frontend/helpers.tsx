@@ -8,7 +8,7 @@ import { makeQueryClient } from '@/lib/queryClient'
 
 export const LABELS = {
   LifecycleStatus: { supported: 'Supported', maintenance: 'Maintenance', extended: 'Extended', eol: 'EOL', unknown: 'Unknown' },
-  SupportEndsBand: { red: 'EOL', amber: 'Ends soon', green: 'Supported', gray: 'Unknown' },
+  SupportEndsBand: { red: 'EOL', amber: 'Ends soon', green: 'Supported', gray: 'Unknown', open: 'No end yet' },
   SummaryStatus: { red: 'EOL', amber: 'Ends soon', update: 'Updates available', gray: 'Unknown', green: 'Supported' },
   PackageType: { software: 'Software', 'helm-chart': 'Helm chart', image: 'Container image' },
   PlatformCategory: { physical: 'Physical', vm: 'VM', cluster: 'Cluster', managed: 'Managed service', appliance: 'Appliance', image: 'Container image', other: 'Other' },

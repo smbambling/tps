@@ -104,7 +104,7 @@ export function ProductDetailPage() {
                     date={u.installation.support_end_date}
                     rule={u.installation.support_end_rule}
                     provider={u.installation.lifecycle_provider}
-                    note={u.installation.lifecycle_note}
+                    note={u.installation.support_note ?? u.installation.lifecycle_note}
                   />
                 </TableCell>
               </TableRow>

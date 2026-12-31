@@ -6,7 +6,7 @@
 /** The help page's sections, in page order: anchor id → heading (also the link text). */
 export const HELP_SECTIONS = {
   versions: 'How to read versions',
-  statuses: 'The four statuses',
+  statuses: 'The five statuses',
   lifecycle: 'Lifecycle phases',
   'release-line': 'Likely unsupported and Quiet line',
   'software-sets': 'Software sets',
@@ -40,7 +40,11 @@ export const TOOLTIPS = {
     help: 'base-images',
   },
   chartBuild: {
-    text: "A build the chart's version deploys: its tag compares with the newest chart version in the catalog first (\"RRDP 1.0.4 brings nginx:1.30.9.\"), so upgrade the chart. Its contents' newer versions come with it and count once.",
+    text: "A build an external chart's version deploys: its tag compares with what the chart's newest version brings (\"kube-prometheus-stack 96.10.0 brings prometheus:v3.18.0.\"), so upgrade the chart. A custom chart's images compare with their own registry tags or builds instead.",
+    help: 'base-images',
+  },
+  customChartImage: {
+    text: "An image a custom chart deploys compares with its registry's tags, as a container's does (\"1.30.9 → 1.30.10\"). The hover says which chart version brings the newer tag, if any.",
     help: 'base-images',
   },
   chartOwnBuild: {
@@ -108,7 +112,7 @@ export const TOOLTIPS = {
     help: 'lifecycle',
   },
   supportEnds: {
-    text: 'When upstream support ends: EOL has ended, Ends soon ends within 6 calendar months of the assessment date, Supported later, Unknown has no usable date. Hover a date for the rule and source that set it.',
+    text: 'When upstream support ends: EOL has ended, Ends soon within 6 calendar months, Supported later, No end yet is supported with no end date announced, Unknown has no usable evidence. Hover a date for the rule and source that set it.',
     help: 'statuses',
   },
   version: {
@@ -121,7 +125,7 @@ export const TOOLTIPS = {
   },
   team: { text: 'Accountable team.' },
   installations: {
-    text: 'Installations rolled up by support-ends status: EOL, Ends soon, Supported, Unknown.',
+    text: 'Installations rolled up by support-ends status: EOL, Ends soon, Supported, Unknown, No end yet.',
     help: 'statuses',
   },
   updates: {

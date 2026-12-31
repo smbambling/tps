@@ -59,9 +59,14 @@ def support_ends_band(
     assessment_date: date,
     support_end_date: date | None,
     evidence_validity: EvidenceValidity,
+    open_ended: bool = False,
 ) -> SupportEndsBand:
-    if evidence_validity == EvidenceValidity.STALE_CHART_CONTEXT or support_end_date is None:
+    """`open_ended` (D-79): the lifecycle evidence says the line is supported and names no
+    end date. With no date from any rule that is No end yet, never Unknown or Green."""
+    if evidence_validity == EvidenceValidity.STALE_CHART_CONTEXT:
         return SupportEndsBand.GRAY
+    if support_end_date is None:
+        return SupportEndsBand.OPEN if open_ended else SupportEndsBand.GRAY
     if support_end_date < assessment_date:
         return SupportEndsBand.RED
     if support_end_date <= add_calendar_months(assessment_date, RUNWAY_MONTHS):
@@ -201,7 +206,8 @@ _BAND_SEVERITY: dict[SupportEndsBand, int] = {
     SupportEndsBand.RED: 0,
     SupportEndsBand.AMBER: 1,
     SupportEndsBand.GRAY: 2,
-    SupportEndsBand.GREEN: 3,
+    SupportEndsBand.OPEN: 3,
+    SupportEndsBand.GREEN: 4,
 }
 
 
@@ -210,7 +216,7 @@ def most_urgent_lifecycle(statuses: Iterable[LifecycleStatus]) -> LifecycleStatu
 
 
 def worst_support_ends_band(bands: Iterable[SupportEndsBand]) -> SupportEndsBand:
-    """Red → Amber → Gray (unknown) → Green; no items is Gray."""
+    """Red → Amber → Gray (unknown) → No end yet (D-79) → Green; no items is Gray."""
     return min(bands, key=_BAND_SEVERITY.__getitem__, default=SupportEndsBand.GRAY)
 
 
@@ -227,5 +233,6 @@ def rollup(
         amber_count=counts[SupportEndsBand.AMBER],
         green_count=counts[SupportEndsBand.GREEN],
         gray_count=counts[SupportEndsBand.GRAY],
+        open_count=counts[SupportEndsBand.OPEN],
         confirmed_update_count=sum(1 for c in currency_bands if c == CurrencyBand.AMBER),
     )

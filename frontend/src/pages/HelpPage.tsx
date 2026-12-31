@@ -103,10 +103,13 @@ function Versions() {
         an expanded row, the copy button copies the target version as shown.
       </p>
       <p>
-        An image a Helm chart deploys follows its chart: the arrow is the build the newest chart version in the catalog
-        brings, else the tag the newest stable chart on Artifact Hub declares. A custom chart&apos;s update is the
-        newest version in the catalog. A listed chart that declares no single tag for the image, or isn&apos;t refreshed
-        yet, shows No chart comparison.
+        An image an external Helm chart deploys follows its chart: the arrow is the build the newest chart version in
+        the catalog brings, else the tag the newest stable chart on Artifact Hub declares. A listed chart that declares
+        no single tag for the image, or isn&apos;t refreshed yet, shows No chart comparison. A custom chart&apos;s
+        update is the newest version in the catalog, and its images compare as a container&apos;s do: an external image
+        with its registry&apos;s tags (1.30.9 → 1.30.10), a custom image with your team&apos;s builds. The hover says
+        which chart version brings the newer tag (&quot;RRDP 1.0.5 brings 1.30.10.&quot;) or that none does yet; when
+        the chart&apos;s own update already brings it, it counts once, through the chart.
       </p>
       <Terms
         items={[
@@ -126,13 +129,17 @@ const BANDS: [SupportEndsBand, string][] = [
   ['amber', 'Support ends within 6 calendar months of the assessment date.'],
   ['green', 'Support ends later than that.'],
   ['gray', 'No usable support end date, or the chart context is stale.'],
+  [
+    'open',
+    'The source says the line is still supported and names no end date, such as endoflife.date for nginx 1.30. It is not Unknown: TPS has evidence. It is not Supported either, because no runway is known; nginx ends a stable line when the next one ships. It is never a finding, and the Support roadmap leaves it out because it has no date to place.',
+  ],
 ]
 
 function Statuses() {
   const { label } = useLabels()
   return (
     <Section id="statuses">
-      <p>Support ends, and the counts rolled up from it, use four statuses. Each has its own shape as well as its colour.</p>
+      <p>Support ends, and the counts rolled up from it, use five statuses. Each has its own shape as well as its colour.</p>
       <Terms
         items={BANDS.map(([band, desc]) => [
           <StatusBadge key={band} tone={BAND_TONE[band]} word={label('SupportEndsBand', band)} />,
@@ -281,9 +288,12 @@ function BaseImages() {
         A Helm chart deploys builds too. Each version of a chart in the catalog names the image builds it deploys, such
         as prometheus:v3.17.0 in kube-prometheus-stack 58.6.1, recorded once for every service running it. A service
         picks the chart&apos;s version and may pick another build of an image when its values override the tag. Each
-        build&apos;s contents come with it, and it sits in the chart on the service page. Its tag compares with the
-        newest catalog version first: &quot;RRDP 1.0.4 brings nginx:1.30.9.&quot;, counted once. A custom image under a
-        chart follows your team&apos;s builds. Discover components proposes each image a catalog image names as one of
+        build&apos;s contents come with it, and it sits in the chart on the service page. Under an external chart its tag
+        compares with what the newest chart version brings, counted once; under a custom chart (RRDP) with its own
+        registry tags, so a newer nginx on Docker Hub shows even while RRDP has no newer version. That needs the
+        image&apos;s repository (docker.io/library/nginx); without it the image shows Tags not checked. A custom image
+        under a chart follows your team&apos;s builds. A custom chart has no support dates of its own: its Lifecycle and
+        Support ends are its images&apos;, shown on its row and never counted again. Discover components proposes each image a catalog image names as one of
         its builds: a chart default is saved to the chart&apos;s version in the Catalog, another tag is the
         service&apos;s own build. An image whose tag isn&apos;t a build yet, or software that is not an image, is listed
         apart, to add in the Catalog first. When the chart&apos;s version changes, a build you picked asks for a check.

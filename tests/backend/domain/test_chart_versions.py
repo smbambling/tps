@@ -13,11 +13,21 @@ from report_fixtures import (
     service,
     snap,
 )
-from tps.domain import builds, changes, chart_builds, chart_versions, helm
+
+from tps.domain import (
+    builds,
+    changes,
+    chart_builds,
+    chart_versions,
+    helm,
+    image_tags,
+    images,
+    report,
+)
 from tps.domain.evaluate import EvidenceIndex
 from tps.schemas.changesets import ChangeRequest
 from tps.schemas.common import VersionProvenance as V
-from tps.schemas.evidence import ChartImagesEvidence
+from tps.schemas.evidence import ChartImagesEvidence, ImageTag, ImageTagsEvidence
 from tps.schemas.helm import AdoptSelection, ChartImage, DiscoveredChart
 from tps.schemas.inventory import (
     ChartInstallation,
@@ -53,9 +63,7 @@ def irrd_build(tag: str, irrd: str, built: date) -> dict:
 def version(v: str, *images: tuple[str, str, str], **kw) -> dict:
     return {
         "version": v,
-        "images": [
-            {"name": n, "build": {"product_id": p, "tag": t}} for n, p, t in images
-        ],
+        "images": [{"name": n, "build": {"product_id": p, "tag": t}} for n, p, t in images],
         **kw,
     }
 
@@ -161,7 +169,13 @@ PROM_ID = "chart:mon:prometheus:prometheus-image:v3.17.0"
 
 
 def _snap(
-    charts, products=PRODUCTS, lifecycles=None, instances=1, sid="mon", kps_releases=()
+    charts,
+    products=PRODUCTS,
+    lifecycles=None,
+    instances=1,
+    sid="mon",
+    kps_releases=(),
+    tags=None,
 ):
     s = snap(
         [platform("ocp")],
@@ -169,10 +183,7 @@ def _snap(
             service(
                 sid,
                 {"p": []},
-                [
-                    (f"{sid}-{n}", "ocp", "p", charts if n == 0 else [])
-                    for n in range(instances)
-                ],
+                [(f"{sid}-{n}", "ocp", "p", charts if n == 0 else []) for n in range(instances)],
             )
         ],
         evidence=EvidenceIndex(
@@ -185,6 +196,7 @@ def _snap(
                 ],
                 "kps": [release("kps", v) for v in kps_releases],
             },
+            image_tags=tags or {},
         ),
         products=products,
     )
@@ -210,13 +222,8 @@ def test_a_charts_images_come_from_its_catalog_version():
     # The catalog lacks 96.10.0: Artifact Hub's declaration is the reference (D-34).
     assert b.update_basis == "chart" and b.currency_band == "amber"
     assert (b.tag, b.update_to, b.chart_version) == ("v3.17.0", "v3.18.0", "96.10.0")
-    assert (
-        b.currency_note
-        == "kube-prometheus-stack chart 96.10.0 brings prometheus:v3.18.0."
-    )
-    inside = {
-        e.product_id: e for e in i.installations if e.image_installation_id == PROM_ID
-    }
+    assert b.currency_note == "kube-prometheus-stack chart 96.10.0 brings prometheus:v3.18.0."
+    inside = {e.product_id: e for e in i.installations if e.image_installation_id == PROM_ID}
     assert set(inside) == {"prometheus", "busybox"}
     assert inside["prometheus"].image_update == "upgrade_image"
     assert [(u.product_display_name, u.update_basis) for u in i.updates] == [
@@ -243,16 +250,11 @@ def test_brings_reads_the_catalog_version_first():
     assert b.currency_note == "kube-prometheus-stack 96.10.0 brings prometheus:v3.18.0."
     chart = next(e for e in i.installations if e.kind == "chart")
     assert chart.newer_line_release == "96.10.0"
-    assert (
-        chart.currency_note
-        == "kube-prometheus-stack 96.10.0 brings prometheus v3.18.0."
-    )
+    assert chart.currency_note == "kube-prometheus-stack 96.10.0 brings prometheus v3.18.0."
 
 
 def test_a_finding_inside_a_charts_image_upgrades_through_the_chart():
-    i = _snap(
-        [KPS], lifecycles={"busybox": [lifecycle("busybox", "1.36", date(2026, 1, 1))]}
-    )
+    i = _snap([KPS], lifecycles={"busybox": [lifecycle("busybox", "1.36", date(2026, 1, 1))]})
     (bb,) = [e for e in i.installations if e.product_id == "busybox"]
     assert bb.support_ends_band == "red"
     assert bb.image_reference == "prometheus:v3.17.0"
@@ -263,9 +265,7 @@ def test_a_finding_inside_a_charts_image_upgrades_through_the_chart():
     ("provenance", "text"),
     [("helm-values", "your values pin v3.17.0"), ("manual", "v3.17.0 entered by hand")],
 )
-def test_a_values_override_runs_its_own_build_and_still_compares_with_the_chart(
-    provenance, text
-):
+def test_a_values_override_runs_its_own_build_and_still_compares_with_the_chart(provenance, text):
     kps = KPS_PRODUCT.model_copy(
         update={
             "chart_versions": [
@@ -304,15 +304,11 @@ def test_rrdp_custom_1_0_3_to_1_0_4_brings_nginx_1_30_9():
     assert chart.currency_note == "RRDP 1.0.4 brings nginx 1.30.9."
     by_name = {b.chart_image: b for b in i.base_images}
     nginx = by_name["nginx"]
-    assert (nginx.tag, nginx.currency_band, nginx.update_to) == (
-        "1.29.0",
-        "amber",
-        "1.30.9",
-    )
-    assert (
-        nginx.currency_note == "RRDP 1.0.4 brings nginx:1.30.9."
-        and nginx.tags_url is None
-    )
+    # D-78: a custom chart's image compares with its registry tags, not the chart's newest
+    # version: with no tags fetched they aren't checked.
+    assert (nginx.tag, nginx.currency_band, nginx.update_to) == ("1.29.0", "gray", None)
+    assert nginx.update_basis == "upstream"
+    assert nginx.tags_not_checked == "Docker Hub: no tags fetched yet; run Refresh evidence"
     # A custom image keeps the team's builds.
     irrd = by_name["irrd"]
     assert irrd.image_source == "custom" and irrd.update_basis == "upstream"
@@ -347,6 +343,161 @@ def test_two_services_on_one_kps_version_count_each_image_once_per_set():
     assert s.services[0].update_count == 1  # one image in one set, two instances
 
 
+# --- D-78: a custom chart's images compare as a container's build does ---
+
+
+def nginx_tags(*names: str) -> ImageTagsEvidence:
+    return ImageTagsEvidence(
+        product_id="nginx-image",
+        provider_name="Docker Hub",
+        tags=[ImageTag(name=n) for n in names],
+        filters=sorted({image_tags.query_filter(n) for n in names}),
+        source_url="https://hub.docker.com/_/nginx/tags",
+        retrieved_at=NOW,
+    )
+
+
+TAGS = {"nginx-image": nginx_tags("1.29.0", "1.29.1", "1.30.9", "1.30.10")}
+
+
+def _rrdp_products(*versions: dict) -> list:
+    """RRDP deploying nginx only (1.0.4 on 1.30.9 unless versions are given)."""
+    rrdp = product(
+        "rrdp",
+        "RRDP",
+        "helm-chart",
+        chart_name="rrdp",
+        image_source="custom",
+        chart_versions=list(versions) or [version("1.0.4", ("nginx", "nginx-image", "1.30.9"))],
+    )
+    nginx = product(
+        "nginx-image",
+        "Nginx Official",
+        "image",
+        image_repository="docker.io/library/nginx",
+        builds=[nginx_build("1.29.0"), nginx_build("1.30.9"), nginx_build("1.30.10")],
+    )
+    keep = [x for x in PRODUCTS if x.product_id not in {"rrdp", "nginx-image"}]
+    return [*keep, rrdp, nginx]
+
+
+RRDP_104 = {**RRDP, "chart_version": "1.0.4"}
+
+
+def _rrdp_snap(chart=RRDP_104, products=None, lifecycles=None, tags=TAGS):
+    return snap(
+        [platform("ocp")],
+        [service("rrdp", {"p": []}, [("rrdp-iad", "ocp", "p", [chart]), ("rrdp-sea", "ocp", "p")])],
+        evidence=EvidenceIndex(lifecycle=lifecycles or {}, image_tags=tags),
+        products=products or _rrdp_products(),
+    )
+
+
+def test_rrdp_1_0_4_on_nginx_1_30_9_shows_docker_hubs_1_30_10_with_no_newer_rrdp():
+    s = _rrdp_snap()
+    i = s.services[0].instances[0]
+    (nginx,) = i.base_images
+    assert (nginx.tag, nginx.currency_band, nginx.update_to) == ("1.30.9", "amber", "1.30.10")
+    assert nginx.update_basis == "upstream" and nginx.chart_comes_with is None
+    assert nginx.tags_url == "https://hub.docker.com/_/nginx/tags"
+    assert nginx.currency_note.endswith("No RRDP version brings 1.30.10 yet.")
+    chart = next(e for e in i.installations if e.kind == "chart")
+    assert chart.currency_band == "green"  # 1.0.4 is the newest RRDP in the catalog
+    # Counted once for the set (two instances share it), as a container's newer tag.
+    assert [u.installation_id for u in s.services[0].updates] == [nginx.installation_id]
+
+
+def test_rrdp_1_0_5_bringing_1_30_10_carries_the_images_update():
+    products = _rrdp_products(
+        version("1.0.4", ("nginx", "nginx-image", "1.30.9")),
+        version("1.0.5", ("nginx", "nginx-image", "1.30.10")),
+    )
+    s = _rrdp_snap(products=products)
+    i = s.services[0].instances[0]
+    (nginx,) = i.base_images
+    assert nginx.update_to == "1.30.10" and nginx.chart_comes_with == "1.0.5"
+    assert "RRDP 1.0.5 brings 1.30.10. It comes with the chart's update to 1.0.5" in (
+        nginx.currency_note or ""
+    )
+    chart = next(e for e in i.installations if e.kind == "chart")
+    assert (chart.update_to, chart.currency_note) == ("1.0.5", "RRDP 1.0.5 brings nginx 1.30.10.")
+    # The chart's update counts; the image's comes with it.
+    assert [u.installation_id for u in s.services[0].updates] == ["rrdp-rel"]
+    row = images.as_installation(nginx)
+    assert (row.currency_band, row.update_to) == ("green", None)
+
+
+def test_an_override_keeps_its_own_update_even_when_a_newer_rrdp_brings_it():
+    products = _rrdp_products(
+        version("1.0.4", ("nginx", "nginx-image", "1.30.9")),
+        version("1.0.5", ("nginx", "nginx-image", "1.30.10")),
+    )
+    chart = {**RRDP_104, "image_builds": {"nginx": {"tag": "1.29.0", "provenance": "manual"}}}
+    s = _rrdp_snap(chart, products=products)
+    (nginx,) = s.services[0].instances[0].base_images
+    assert (nginx.tag, nginx.chart_override, nginx.update_to) == ("1.29.0", True, "1.29.1")
+    assert nginx.newer_line_tag == "1.30.10"
+    assert nginx.chart_comes_with is None
+    assert nginx.currency_note.endswith("RRDP 1.0.5 brings 1.29.1.")
+    assert {u.installation_id for u in s.services[0].updates} == {
+        "rrdp-rel",
+        nginx.installation_id,
+    }
+
+
+def test_a_custom_image_in_a_custom_chart_keeps_the_teams_builds():
+    i = _snap([RRDP_104])
+    irrd = next(b for b in i.base_images if b.chart_image == "irrd")
+    assert (irrd.image_source, irrd.update_basis) == ("custom", "upstream")
+    assert (irrd.tag, irrd.update_to) == ("2026.11.3", "2026.12.1")
+    assert irrd.currency_note.endswith("No RRDP version brings 2026.12.1 yet.")
+
+
+def test_tags_not_checked_when_the_image_has_no_tag_source():
+    (nginx,) = _rrdp_snap(tags={}).services[0].instances[0].base_images
+    assert nginx.currency_band == "gray" and nginx.tags_not_checked is not None
+    assert nginx.update_basis == "upstream"
+
+
+def test_an_external_charts_images_are_unchanged():
+    (b,) = _snap([KPS]).base_images
+    assert (b.update_basis, b.chart_comes_with) == ("chart", None)
+
+
+def test_a_custom_chart_row_rolls_up_its_images_support_and_never_counts_on_its_own():
+    unknown = _rrdp_snap()
+    known = _rrdp_snap(lifecycles={"nginx": [lifecycle("nginx", "1.30", date(2027, 6, 1))]})
+    before = next(e for e in unknown.services[0].instances[0].installations if e.kind == "chart")
+    assert before.support_from_images and before.support_ends_band == "gray"
+    i = known.services[0].instances[0]
+    chart = next(e for e in i.installations if e.kind == "chart")
+    assert (chart.support_ends_band, chart.support_end_date) == ("green", date(2027, 6, 1))
+    assert chart.lifecycle_status == "supported" and chart.support_from_images
+    assert chart.support_note == (
+        "From the images it deploys (nginx): a custom chart has no support dates of its own."
+    )
+    # RRDP leaves the Unknown card once nginx is known; its row is never a finding.
+    cards = {
+        c.status: c.count
+        for c in report.services_view(known, team_id=None, page=1, page_size=50).summary
+    }
+    assert cards["gray"] == 0 and known.services[0].support_ends_band == "green"
+    assert known.services[0].unknown_evidence_count == 0
+    ended = _rrdp_snap(lifecycles={"nginx": [lifecycle("nginx", "1.30", date(2026, 1, 1))]})
+    (item,) = report.service_attention(ended.services)
+    assert [f.product_id for f in item.findings] == ["nginx"]  # not RRDP as well
+    counts = report.service_software_counts(ended.services[0]).instances["rrdp-iad"]
+    assert counts.red_count == 1  # nginx; the chart's rollup adds no band
+
+
+def test_external_tags_are_fetched_for_images_a_custom_chart_deploys():
+    assert image_tags.tags_in_use(_rrdp_products())["nginx-image"] == {
+        "1.29.0",
+        "1.30.9",
+        "1.30.10",
+    }
+
+
 # --- Preview: services ---
 
 
@@ -355,9 +506,7 @@ def _ctx(products=PRODUCTS, **kw):
         team_ids=frozenset({"ops"}),
         product_ids=frozenset(p.product_id for p in products),
         platform_ids=frozenset({"ocp"}),
-        image_products=frozenset(
-            p.product_id for p in products if p.package_type == "image"
-        ),
+        image_products=frozenset(p.product_id for p in products if p.package_type == "image"),
         product_names={p.product_id: p.display_name for p in products},
         builds_catalog=builds.catalog(products),
         chart_catalog=chart_versions.catalog(products),
@@ -391,23 +540,16 @@ def test_a_chart_version_the_catalog_lacks_blocks():
     hit = _blocking(_impacts(_draft({**KPS, "chart_version": "99.0.0"})))[
         "chart_version_not_in_catalog"
     ]
-    assert hit.message.startswith(
-        "kube-prometheus-stack 99.0.0 is not a version in the catalog."
-    )
+    assert hit.message.startswith("kube-prometheus-stack 99.0.0 is not a version in the catalog.")
 
 
 def test_an_override_must_name_an_image_of_the_version_and_one_of_its_builds():
     unknown = {**KPS, "image_builds": {"grafana": {"tag": "13.4.1"}}}
     hit = _blocking(_impacts(_draft(unknown)))["chart_image_unknown"]
-    assert hit.message.startswith(
-        "kube-prometheus-stack 96.9.5 deploys no image named grafana."
-    )
+    assert hit.message.startswith("kube-prometheus-stack 96.9.5 deploys no image named grafana.")
     bad = {**KPS, "image_builds": {"prometheus": {"tag": "v9"}}}
     hit = _blocking(_impacts(_draft(bad)))["build_not_in_catalog"]
-    assert (
-        "prometheus:v9 (kube-prometheus-stack, prometheus) is not a build"
-        in hit.message
-    )
+    assert "prometheus:v9 (kube-prometheus-stack, prometheus) is not a build" in hit.message
     ok = {**KPS, "image_builds": {"prometheus": {"tag": "v3.18.0"}}}
     assert not _blocking(_impacts(_draft(ok)))
 
@@ -423,9 +565,7 @@ def test_an_override_left_over_after_a_version_change_warns():
     proposed = _draft(
         {**RRDP, "chart_version": "1.0.4", "image_builds": {"nginx": {"tag": "1.29.0"}}}
     )
-    (hit,) = [
-        i for i in _impacts(proposed, current) if i.code == "chart_override_check"
-    ]
+    (hit,) = [i for i in _impacts(proposed, current) if i.code == "chart_override_check"]
     assert hit.severity == "warning"
     assert hit.message == "RRDP 1.0.4: check the build of nginx (set for 1.0.3)."
     moved = _draft({**RRDP, "chart_version": "1.0.4"})
@@ -456,21 +596,15 @@ def test_plain_software_in_a_chart_version_blocks():
     missing = _product(
         RRDP_PRODUCT,
         chart_versions=[
-            ChartVersion.model_validate(
-                version("1.0.5", ("nginx", "nginx-image", "1.31.0"))
-            )
+            ChartVersion.model_validate(version("1.0.5", ("nginx", "nginx-image", "1.31.0")))
         ],
     )
-    hit = _blocking(_impacts(missing, None, "software_product"))[
-        "chart_image_not_build"
-    ]
+    hit = _blocking(_impacts(missing, None, "software_product"))["chart_image_not_build"]
     assert "Nginx Official:1.31.0" in hit.message or "nginx:1.31.0" in hit.message
 
 
 def test_an_image_name_twice_and_a_version_twice_block():
-    v = version(
-        "1.0.5", ("nginx", "nginx-image", "1.30.9"), ("nginx", "nginx-image", "1.29.0")
-    )
+    v = version("1.0.5", ("nginx", "nginx-image", "1.30.9"), ("nginx", "nginx-image", "1.29.0"))
     d = _product(
         RRDP_PRODUCT,
         chart_versions=[ChartVersion.model_validate(x) for x in (v, v)],
@@ -485,19 +619,14 @@ def test_removing_a_version_a_service_runs_blocks():
     hit = _blocking(_impacts(d, _product(RRDP_PRODUCT), "software_product", ctx))[
         "chart_version_in_use"
     ]
-    assert (
-        hit.message
-        == "RRDP 1.0.3 is run by rrdp. Move those services to another version first."
-    )
+    assert hit.message == "RRDP 1.0.3 is run by rrdp. Move those services to another version first."
 
 
 def test_a_build_a_chart_version_deploys_cannot_be_removed():
     nginx = next(p for p in PRODUCTS if p.product_id == "nginx-image")
     d = _product(nginx, builds=nginx.builds[1:])
     ctx = _ctx(chart_build_users=chart_versions.build_users(PRODUCTS))
-    hit = _blocking(_impacts(d, _product(nginx), "software_product", ctx))[
-        "build_in_chart_version"
-    ]
+    hit = _blocking(_impacts(d, _product(nginx), "software_product", ctx))["build_in_chart_version"]
     assert "is deployed by RRDP 1.0.3" in hit.message
 
 
@@ -522,9 +651,7 @@ def test_external_and_custom_charts_and_their_release_source():
     assert ev.effective.release_source is None and ev.effective.image_source == "custom"
     # A software product keeps no chart versions.
     soft = _product(product("x", "X"), chart_versions=RRDP_PRODUCT.chart_versions)
-    req = req.model_copy(
-        update={"target_id": "x", "payload": soft.model_dump(mode="json")}
-    )
+    req = req.model_copy(update={"target_id": "x", "payload": soft.model_dump(mode="json")})
     assert changes.evaluate(req, None, _ctx()).effective.chart_versions == []
 
 
@@ -549,10 +676,7 @@ def test_a_chart_products_diff_paths_name_the_version_and_the_image():
         base_revision=1,
         payload=d.model_dump(mode="json"),
     )
-    paths = {
-        x.path
-        for x in changes.evaluate(req, _product(RRDP_PRODUCT), _ctx()).preview.diffs
-    }
+    paths = {x.path for x in changes.evaluate(req, _product(RRDP_PRODUCT), _ctx()).preview.diffs}
     assert paths == {"chart_versions[1.0.4].images[nginx].build.tag"}
 
 
@@ -620,9 +744,7 @@ def _adopt(chart, *cands, product=RRDP_PRODUCT, **kw):
         profile_id="p",
         chart_installation_id=chart["chart_installation_id"],
         chart_product=_product(product),
-        selections=[
-            AdoptSelection(candidate=c, product_id=pid, **kw) for c, pid in cands
-        ],
+        selections=[AdoptSelection(candidate=c, product_id=pid, **kw) for c, pid in cands],
         products=PRODUCTS,
     )
 
@@ -642,9 +764,7 @@ def _cand(path, repo, tag, prov=V.CHART_DEFAULT, product=RRDP_PRODUCT):
 
 def test_adopting_a_chart_default_adds_it_to_the_catalog_version():
     new = {**RRDP, "chart_version": "1.0.5"}
-    got = _adopt(
-        new, (_cand("nginx.image", "docker.io/library/nginx", "1.30.9"), "nginx-image")
-    )
+    got = _adopt(new, (_cand("nginx.image", "docker.io/library/nginx", "1.30.9"), "nginx-image"))
     assert got.product is not None
     (v,) = [x for x in got.product.chart_versions if x.version == "1.0.5"]
     assert [(i.name, i.build.product_id, i.build.tag) for i in v.images] == [
@@ -677,19 +797,11 @@ def test_adopting_software_or_a_tag_not_in_the_catalog_is_refused():
 
 
 def test_declared_tag_by_repository_then_by_name():
-    assert (
-        chart_builds.declared_tag("quay.io/prometheus/prometheus", "x", CHART_EV)
-        == "v3.18.0"
-    )
+    assert chart_builds.declared_tag("quay.io/prometheus/prometheus", "x", CHART_EV) == "v3.18.0"
     assert chart_builds.declared_tag(None, "grafana", CHART_EV) == "13.4.1"
-    ev = CHART_EV.model_copy(
-        update={"images": ["nginx:1.27.5", "docker.io/library/nginx:1.27.5"]}
-    )
+    ev = CHART_EV.model_copy(update={"images": ["nginx:1.27.5", "docker.io/library/nginx:1.27.5"]})
     assert chart_builds.declared_tag("docker.io/library/nginx", "nginx", ev) == "1.27.5"
     two = CHART_EV.model_copy(
         update={"images": [*CHART_EV.images, "quay.io/prometheus/prometheus:v3"]}
     )
-    assert (
-        chart_builds.declared_tag("quay.io/prometheus/prometheus", "prometheus", two)
-        is None
-    )
+    assert chart_builds.declared_tag("quay.io/prometheus/prometheus", "prometheus", two) is None

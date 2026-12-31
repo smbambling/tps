@@ -128,7 +128,7 @@ function Row({
                   date={inst.support_end_date}
                   rule={inst.support_end_rule}
                   provider={inst.lifecycle_provider}
-                  note={inst.lifecycle_note}
+                  note={inst.support_note ?? inst.lifecycle_note}
                 />
               </TableCell>
             ) : (

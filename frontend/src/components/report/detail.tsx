@@ -220,7 +220,7 @@ export function InstallationTable({
                 date={i.support_end_date}
                 rule={i.support_end_rule}
                 provider={i.lifecycle_provider}
-                note={i.lifecycle_note}
+                note={i.support_note ?? i.lifecycle_note}
               />
             </TableCell>
           </TableRow>

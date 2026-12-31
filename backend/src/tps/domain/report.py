@@ -158,10 +158,11 @@ def installation_rollup(
     base_images: Iterable[EvaluatedInstallation] = (),
 ) -> ReportRollup:
     """`base_images` (as Software rows) add only their updates: their support comes from
-    their contents, and a content's newer version counts through its image (D-72)."""
+    their contents, and a content's newer version counts through its image (D-72). A custom
+    chart's rolled-up support (D-78) adds only its update."""
     items = list(installations)
     return policy.rollup(
-        support_bands=(i.support_ends_band for i in items),
+        support_bands=(i.support_ends_band for i in items if not i.support_from_images),
         currency_bands=(
             CurrencyBand.AMBER if currency.has_update(i) else CurrencyBand.GREEN
             for i in (*items, *base_images)
@@ -187,6 +188,7 @@ _BAND_STATUS = {
     SummaryStatus.AMBER: SupportEndsBand.AMBER,
     SummaryStatus.GRAY: SupportEndsBand.GRAY,
     SummaryStatus.GREEN: SupportEndsBand.GREEN,
+    SummaryStatus.OPEN: SupportEndsBand.OPEN,
 }
 
 
@@ -224,7 +226,8 @@ def software_record(r: SoftwareRow) -> StatusRecord:
         r.display_name,
         r.most_at_risk.support_ends_band,
         any(currency.has_update(u.installation) for u in r.installations),
-        counts_band=not is_base_image_row(r),
+        counts_band=not is_base_image_row(r)
+        and not all(u.installation.support_from_images for u in r.installations),
     )
 
 
@@ -271,7 +274,11 @@ def filter_status[T](
 
 
 def finding_code(inst: EvaluatedInstallation) -> FindingCode | None:
-    """The single most severe finding for an installation, or None (`policy.finding_code`)."""
+    """The single most severe finding for an installation, or None (`policy.finding_code`).
+    A custom chart's rolled-up support (D-78) is never a finding: its images' contents hold
+    them."""
+    if inst.support_from_images:
+        return None
     return policy.finding_code(inst.support_ends_band, inst.lifecycle_status)
 
 

@@ -60,6 +60,7 @@ export const TERMS = [
   { id: 'version-currency', term: 'Version currency', text: 'Whether a newer stable release exists. An update never means EOL or a vulnerability.' },
   { id: 'maintained-line', term: 'Maintained line', text: 'An installed release line that still gets releases; its updates stay in the line.' },
   { id: 'chart-upgrade', term: 'Chart upgrade', text: "For software a Helm chart installs, the version the chart's newest stable release brings. It is that software's update." },
+  { id: 'no-end-yet', term: 'No end yet', text: 'A support-ends status: the source says the line is still supported and names no end date, such as endoflife.date for nginx 1.30. It is not Unknown and never a finding, but no runway is known.' },
   { id: 'release-line-activity', term: 'Release line activity', text: 'With no lifecycle evidence: Quiet line after 6 months with no release in the line, Likely unsupported after 12, when a newer line exists. Inferred facts, never a status.' },
   { id: 'findings', term: 'Findings', text: "An installation's most severe lifecycle fact: Support ended, EOL, Support ends within 6 months, or Extended." },
   { id: 'summary', term: 'Summary', text: 'The first report page: how exposed the portfolio is, and when it gets worse.' },

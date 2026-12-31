@@ -14,6 +14,7 @@ const TONE: Record<SummaryStatus, StatusTone> = {
   update: 'neutral',
   gray: 'neutral',
   green: 'success', // no card; the filter only (D-53)
+  open: 'open', // no card; Risk by criticality's filter only (D-79)
 }
 const BAR: Record<SummaryStatus, string> = {
   red: 'bg-error',
@@ -21,6 +22,7 @@ const BAR: Record<SummaryStatus, string> = {
   update: 'bg-primary',
   gray: 'bg-neutral',
   green: 'bg-success',
+  open: 'bg-neutral',
 }
 
 export function UpdateIcon() {
