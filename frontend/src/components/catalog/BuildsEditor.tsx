@@ -15,6 +15,7 @@ import { ImageTagSuggestions } from '@/components/inventory/ImageTagSuggestions'
 import { newInstallation } from '@/components/inventory/installation'
 import { ProductOptions } from '@/components/inventory/ProductOptions'
 import { Advanced } from '@/components/page/Advanced'
+import { CellTip } from '@/components/page/CellTip'
 import { ColumnHeader } from '@/components/report/badges'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
@@ -22,12 +23,14 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 
+import { buildFromValue, buildValue, findBuild, refOf } from '@/lib/buildRefs'
+
 import { BLANK_BUILD, fromDockerfile } from './builds'
 
-const refValue = (r: BuildRef | null) => (r ? `${r.product_id}|${r.tag}` : '')
+const refValue = (r: BuildRef | null) => (r ? `${r.product_id}|${buildValue(r)}` : '')
 const parseRef = (v: string): BuildRef | null => {
   const at = v.indexOf('|')
-  return at > 0 ? { product_id: v.slice(0, at), tag: v.slice(at + 1) } : null
+  return at > 0 ? buildFromValue(v.slice(0, at), v.slice(at + 1)) : null
 }
 
 /**
@@ -187,7 +190,10 @@ export function BuildGroup({
   versionVariables?: Record<string, string>
 }) {
   const uid = `b${useId().replace(/:/g, '')}`
-  const shown = `${imageName || 'image'}${build.tag ? `:${build.tag}` : ''}`
+  // D-86: a tag recorded more than once is several builds, each told apart by its digest.
+  const repeated = !!build.tag.trim() && others.some((o) => o.tag.trim() === build.tag.trim())
+  const short = build.digest ? ` @ ${build.digest.slice(0, 19)}…` : ''
+  const shown = `${imageName || 'image'}${build.tag ? `:${build.tag}` : ''}${repeated ? short : ''}`
   const patch = (p: Partial<ImageBuild>) => onChange({ ...build, ...p })
   const [reading, setReading] = useState(false)
 
@@ -275,20 +281,43 @@ export function BuildGroup({
         </div>
       )}
 
-      <Advanced title="Digest" defaultOpen={!!build.digest}>
+      {repeated ? (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${uid}-digest`} className="text-xs font-medium">
-            Digest
+            <CellTip inline text={TOOLTIPS.buildCopy.text} help={TOOLTIPS.buildCopy.help}>
+              Digest (required: {build.tag.trim()} is recorded more than once)
+            </CellTip>
           </label>
           <Input
             id={`${uid}-digest`}
             className="h-8 w-96 max-w-full font-mono text-xs"
             placeholder="sha256:…"
+            aria-invalid={!build.digest}
             value={build.digest ?? ''}
             onChange={(e) => patch({ digest: e.target.value || null })}
           />
+          {!build.digest && (
+            <p role="status" className="text-xs text-warning">
+              Give each copy of {build.tag.trim()} its digest{custom ? '' : ', or use Read from image'}.
+            </p>
+          )}
         </div>
-      </Advanced>
+      ) : (
+        <Advanced title="Digest" defaultOpen={!!build.digest}>
+          <div className="flex flex-col gap-1">
+            <label htmlFor={`${uid}-digest`} className="text-xs font-medium">
+              Digest
+            </label>
+            <Input
+              id={`${uid}-digest`}
+              className="h-8 w-96 max-w-full font-mono text-xs"
+              placeholder="sha256:…"
+              value={build.digest ?? ''}
+              onChange={(e) => patch({ digest: e.target.value || null })}
+            />
+          </div>
+        </Advanced>
+      )}
 
       {custom && (
         <DockerfileDialog
@@ -491,18 +520,16 @@ function BuildPicker({
   const groups = new Map<string, { name: string; tags: { value: string; label: string }[] }>()
   for (const c of saved) {
     const g = groups.get(c.product_id) ?? { name: c.image_name, tags: [] }
-    g.tags.push({ value: refValue(c), label: c.reference })
+    g.tags.push({ value: refValue(refOf(c)), label: c.reference })
     groups.set(c.product_id, g)
   }
-  const known =
-    !value ||
-    saved.some((c) => c.product_id === value.product_id && c.tag === value.tag) ||
-    (value.product_id === productId && own.some((b) => b.tag === value.tag))
+  const found = value ? findBuild(saved, value) : undefined
+  const known = !value || !!found || (value.product_id === productId && own.some((b) => b.tag === value.tag))
   return (
     <NativeSelect
       id={id}
       size="sm"
-      value={refValue(value)}
+      value={found ? refValue(refOf(found)) : refValue(value)}
       onChange={(e) => onChange(parseRef(e.target.value))}
     >
       {emptyLabel ? <NativeSelectOption value="">{emptyLabel}</NativeSelectOption> : null}
@@ -564,6 +591,7 @@ function TagSuggestions({
       versionVariables={versionVariables}
       digest={build.digest ?? null}
       onPin={(tag) => patch({ tag })}
+      onDigest={(digest) => patch({ digest })}
       onChange={(rows) =>
         patch({
           contents: rows.map((r) => ({

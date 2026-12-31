@@ -205,9 +205,12 @@ def ships_text(items: Sequence[Shipped]) -> str | None:
     return ", ".join(newer) or None
 
 
-def short_digest(digest: str) -> str:
-    algo, _, hexa = digest.partition(":")
-    return f"{algo}:{hexa[:12]}" if hexa else digest[:19]
+short_digest = image_tags.short_digest
+
+
+def same_digest(a: str | None, b: str | None) -> bool:
+    x, y = (a or "").strip().lower(), (b or "").strip().lower()
+    return bool(x) and x == y
 
 
 def note(tag: str, reading: ImageConfigEvidence, items: Sequence[Shipped]) -> str | None:
@@ -249,12 +252,20 @@ class Index:
     catalog: Sequence[image_contents.CatalogProduct] = ()  # D-85: the distro's product
 
     def read(
-        self, product_id: str, tag: str, inside: Iterable[tuple[str, str, str | None]]
+        self,
+        product_id: str,
+        tag: str,
+        inside: Iterable[tuple[str, str, str | None]],
+        digest: str | None = None,
     ) -> tuple[ImageConfigEvidence | None, list[Shipped]]:
-        """`inside`: (product ID, display name, recorded version) per content."""
+        """`inside`: (product ID, display name, recorded version) per content. D-86:
+        compared per copy: a build whose `digest` is the one read is that image already, so
+        a re-pull brings nothing."""
         reading = self.readings.get((product_id, tag.strip()))
         if reading is None:
             return None, []
+        if same_digest(digest, reading.digest):
+            return reading, []
         contents = [
             Content(pid, name, version, self.source_keys.get(pid, ()))
             for pid, name, version in inside
@@ -300,9 +311,10 @@ def config_reads(
 ) -> list[ConfigRead]:
     """On Refresh evidence, after the tags were fetched: each external build whose tag
     `image_tags.needs_config_read` (D-84) or `needs_distro_read` (D-85) selects, merged so a
-    tag is read once per digest. In the order the budget spends them: version reads, then
-    distro reads of builds with no distro marked, then the rest."""
-    out: list[ConfigRead] = []
+    tag is read once per digest (D-86: however many copies record it). In the order the
+    budget spends them: version reads, then distro reads of builds with no distro marked,
+    then the rest."""
+    found: dict[tuple[str, str], ConfigRead] = {}
     for p in products:
         if p.package_type != PackageType.IMAGE or p.image_source != ImageSource.EXTERNAL:
             continue
@@ -322,7 +334,12 @@ def config_reads(
             marked = any(c.distro for c in b.contents) or (
                 prior is not None and not prior.distro_checked
             )
-            out.append(ConfigRead(p.product_id, tag, current, version, marked))
+            # D-86: copies of one tag share its one read (the tag's current digest).
+            was = found.get((p.product_id, tag))
+            if was is not None:
+                version, marked = version or was.version, marked and was.marked
+            found[(p.product_id, tag)] = ConfigRead(p.product_id, tag, current, version, marked)
+    out = list(found.values())
     return sorted(out, key=lambda r: (not r.version, r.marked))
 
 
@@ -531,9 +548,13 @@ def editor_proposals(
     named: Mapping[str, str] | None,
 ) -> list[ConfigProposal]:
     """D-84: each content the tag's last reading names, to tick. `catalog`: product ID →
-    (display name, source references). Only for a tag less precise than its contents."""
+    (display name, source references) of the catalog's software. Only for a tag less precise
+    than its contents, or (D-86) a versioned tag with no version recorded inside. D-86: each
+    variable matching a catalog product not inside (a named variable first) is offered as
+    content to add; one matching no product, or several, is ignored."""
     text = tag.strip()
-    if reading is None or not image_tags.less_precise(text, [c.recorded_version for c in inside]):
+    recorded = [c.recorded_version for c in inside]
+    if reading is None or not image_tags.reads_steps(text, recorded):
         return []
     contents = [
         Content(
@@ -546,6 +567,10 @@ def editor_proposals(
     ]
     found = match(reading.variables, contents, named)
     read_on = reading.retrieved_at.date().isoformat()
+
+    def reason(v: ImageConfigVariable) -> str:
+        return f"{v.instruction} {v.name}={v.value} in {text}'s build steps, read {read_on}"
+
     out: list[ConfigProposal] = []
     for c, row in zip(contents, inside, strict=True):
         v = found.get(c.product_id)
@@ -558,13 +583,41 @@ def editor_proposals(
                 version=v.value,
                 variable=v.name,
                 instruction=v.instruction,
-                reason=(
-                    f"{v.instruction} {v.name}={v.value} in {text}'s build steps, read {read_on}"
-                ),
+                reason=reason(v),
                 state="inside" if _same(v.value, c.recorded_version) else "differs",
                 existing_installation_id=row.installation_id,
                 existing_version=c.recorded_version,
                 newer=_newer(v.value, c.recorded_version),
+            )
+        )
+    # D-86 (5): contents to add, from the variables no content inside took.
+    taken = {v.name.casefold() for v in found.values()}
+    here = {c.product_id for c in inside}
+    outside = [
+        Content(pid, name, None, source_keys(refs))
+        for pid, (name, refs) in sorted(catalog.items(), key=lambda x: x[1][0].casefold())
+        if pid not in here
+    ]
+    wanted = {pid: v.strip().casefold() for pid, v in (named or {}).items() if v.strip()}
+    by_variable: dict[str, list[tuple[Content, ImageConfigVariable]]] = {}
+    for pid, v in match(reading.variables, outside, named).items():
+        if v.name.casefold() not in taken:
+            c = next(c for c in outside if c.product_id == pid)
+            by_variable.setdefault(v.name.casefold(), []).append((c, v))
+    for name, hits in by_variable.items():
+        chosen = [h for h in hits if wanted.get(h[0].product_id) == name] or hits
+        if len(chosen) != 1:
+            continue
+        c, v = chosen[0]
+        out.append(
+            ConfigProposal(
+                product_id=c.product_id,
+                product_name=c.display_name,
+                version=v.value,
+                variable=v.name,
+                instruction=v.instruction,
+                reason=reason(v),
+                state="new",
             )
         )
     return out
@@ -573,9 +626,10 @@ def editor_proposals(
 def pin_suggestion(
     tag: str, contents: Sequence[str | None], tags: ImageTagsEvidence | None
 ) -> PinSuggestion | None:
-    """D-84 (2): a less precise tag with a more precise one listed in its line: pin it."""
+    """D-84 (2): a less precise tag (D-86: or an empty build of a versioned tag) with a more
+    precise one listed in its line: pin it."""
     text = tag.strip()
-    if tags is None or tags.not_checked or not image_tags.less_precise(text, contents):
+    if tags is None or tags.not_checked or not image_tags.reads_steps(text, contents):
         return None
     pin = image_tags.precise_tag(text, tags.tags)
     if pin is None:

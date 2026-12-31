@@ -86,7 +86,7 @@ export function NewBuildDialog({
     payload,
     savedToast: { title: `Build ${build.tag.trim()} added to ${name}` },
     onSaved: () => {
-      onSaved({ product_id: productId, tag: build.tag.trim() })
+      onSaved({ product_id: productId, tag: build.tag.trim(), ...(build.digest ? { digest: build.digest.trim().toLowerCase() } : {}) })
       onOpenChange(false)
     },
   })

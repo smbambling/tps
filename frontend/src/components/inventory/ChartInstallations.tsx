@@ -1,7 +1,7 @@
 import { PlusIcon, SearchIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 
-import { useProducts } from '@/api/queries'
+import { useImageBuilds, useProducts } from '@/api/queries'
 import type { ChartImageOverride, ChartInstallation, ComponentProfile, HelmAdoptResult, ServiceDraft } from '@/api/types'
 import { NEW_OPTION } from '@/components/catalog/builds'
 import { useNewBuild } from '@/components/catalog/useNewBuild'
@@ -10,6 +10,7 @@ import { CellTip } from '@/components/page/CellTip'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { buildFromValue, buildLabel, buildValue, findBuild, refOf } from '@/lib/buildRefs'
 
 import { SelectField, TextField } from './fields'
 import { HelmDiscoveryDialog, ProvenanceBadge } from './HelmDiscoveryDialog'
@@ -42,6 +43,7 @@ export function ChartInstallations({
   onAdopted: (r: HelmAdoptResult) => void
 }) {
   const products = useProducts()
+  const catalogBuilds = useImageBuilds()
   const [discovering, setDiscovering] = useState<string | null>(null)
   const newBuild = useNewBuild()
   const newVersion = useNewChartVersion()
@@ -221,7 +223,10 @@ export function ChartInstallations({
                   {picked.images.map((image) => {
                     const own = c.image_builds?.[image.name]
                     const imageProduct = product(image.build.product_id)
-                    const tags = (imageProduct?.builds ?? []).map((b) => b.tag)
+                    // D-86: an override is a tag, or `tag@digest` for one copy of a repeated tag.
+                    const mine = (catalogBuilds.data ?? []).filter((b) => b.product_id === image.build.product_id)
+                    const fallback = findBuild(mine, image.build)
+                    const ownBuild = own ? findBuild(mine, buildFromValue(image.build.product_id, own.tag)) : undefined
                     const path = `${ipath}[${c.chart_installation_id}].image_builds.${image.name}`
                     return (
                       <tr key={image.name} className="border-t">
@@ -241,22 +246,24 @@ export function ChartInstallations({
                             size="sm"
                             aria-label={`Build of ${image.name}`}
                             className={marks.has(path) ? 'w-full font-mono text-xs ring-2 ring-warning' : 'w-full font-mono text-xs'}
-                            value={own?.tag ?? ''}
+                            value={own ? (ownBuild ? buildValue(refOf(ownBuild)) : own.tag) : ''}
                             onChange={(e) =>
                               e.target.value === NEW_OPTION
-                                ? newBuild.open(image.build.product_id, (b) => setOwn(idx, image.name, b.tag))
+                                ? newBuild.open(image.build.product_id, (b) => setOwn(idx, image.name, buildValue(b)))
                                 : setOwn(idx, image.name, e.target.value)
                             }
                           >
-                            <NativeSelectOption value="">Default ({image.build.tag})</NativeSelectOption>
-                            {own && !tags.includes(own.tag) && (
+                            <NativeSelectOption value="">
+                              Default ({fallback ? buildLabel(fallback) : image.build.tag})
+                            </NativeSelectOption>
+                            {own && !ownBuild && (
                               <NativeSelectOption value={own.tag}>{own.tag} (not in the catalog)</NativeSelectOption>
                             )}
-                            {tags
-                              .filter((t) => t !== image.build.tag)
-                              .map((t) => (
-                                <NativeSelectOption key={t} value={t}>
-                                  {t}
+                            {mine
+                              .filter((b) => b !== fallback)
+                              .map((b) => (
+                                <NativeSelectOption key={buildValue(refOf(b))} value={buildValue(refOf(b))}>
+                                  {buildLabel(b)}
                                 </NativeSelectOption>
                               ))}
                             {imageProduct && <NativeSelectOption value={NEW_OPTION}>New build…</NativeSelectOption>}

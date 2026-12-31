@@ -1,8 +1,10 @@
 """D-73: container image builds in the catalog, pure.
 
 An image product is external (pulled from a registry) or custom (built by the team) and
-holds builds, one per tag. An external build records what it contains (`python:3.12.16-slim`:
-Python 3.12.16, Debian 12 as the distro). A custom build (`arin-irrd4:2026.12.1`) names its
+holds builds, one per tag; D-86: an overwritten tag (bind9's `9.18`) may be recorded more
+than once, each copy with its own digest, so services that have not re-pulled stay apart.
+An external build records what it contains (`python:3.12.16-slim`: Python 3.12.16, Debian
+12 as the distro). A custom build (`arin-irrd4:2026.12.1`) names its
 base build (external or itself custom, so a company base image under several app images is
 a chain), the software the team adds and its build stages; the base's contents come from the
 base build, never copied.
@@ -16,57 +18,146 @@ hash) are ordered by build date among themselves. The version wins over the date
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from tps.domain import image_tags
 from tps.schemas.common import ImageSource, PackageType, VersionProvenance
 from tps.schemas.images import BuildContentView, CatalogBuild
 from tps.schemas.inventory import BuildRef, ImageBuild, SoftwareProductDraft
 
-Key = tuple[str, str]  # (image product_id, tag)
+
+class Key(NamedTuple):
+    """A build's identity: its image product and tag, and (D-86) its digest only when the
+    product records that tag more than once (`9.18 @ sha256:aaa1…`); else "" ."""
+
+    product_id: str
+    tag: str
+    digest: str = ""
+
+
 Origin = Literal["base", "added"]
 
 
-def key(ref: BuildRef) -> Key:
-    return (ref.product_id, ref.tag.strip())
+def norm_digest(digest: str | None) -> str:
+    return (digest or "").strip().lower()
+
+
+def ref_key(ref: BuildRef) -> Key:
+    """A reference as written, with no catalog to resolve it: only to compare references."""
+    return Key(ref.product_id, ref.tag.strip(), norm_digest(ref.digest))
+
+
+def row_key(product_id: str, tag: str, digest: str | None, repeated: bool) -> Key:
+    """The key of a reference row's build (`BaseImageRef`, `EvaluatedBaseImage`)."""
+    return Key(product_id, tag.strip(), norm_digest(digest) if repeated else "")
+
+
+def own_text(k: Key) -> str:
+    """How an instance's own build (or a chart override) stores a key: see `at_text`."""
+    return f"{k.tag}@{k.digest}" if k.digest else k.tag
+
+
+def label(k: Key) -> str:
+    """`9.18 @ sha256:aaa1bbb2ccc3…` for one copy of a repeated tag, else the tag."""
+    return f"{k.tag} @ {image_tags.short_digest(k.digest)}…" if k.digest else k.tag
 
 
 def shown(ref: BuildRef | Key, names: Mapping[str, str] | None = None) -> str:
-    """`python:3.12.16-slim`: the image's short name (or its product ID) and the tag."""
-    pid, tag = (ref.product_id, ref.tag) if isinstance(ref, BuildRef) else ref
-    return f"{(names or {}).get(pid, pid)}:{tag}"
+    """`python:3.12.16-slim`: the image's short name (or its product ID) and the tag (D-86:
+    with the copy's short digest when the tag is recorded more than once)."""
+    k = ref_key(ref) if isinstance(ref, BuildRef) else ref
+    return f"{(names or {}).get(k.product_id, k.product_id)}:{label(k)}"
+
+
+def product_keys(product: SoftwareProductDraft) -> list[tuple[Key, ImageBuild]]:
+    """Each build of the product with its key: a tag recorded more than once keys each copy
+    by its digest (a copy with none, which the preview blocks, by its tag)."""
+    tags = [b.tag.strip() for b in product.builds]
+    out: list[tuple[Key, ImageBuild]] = []
+    for b, tag in zip(product.builds, tags, strict=True):
+        digest = norm_digest(b.digest) if tags.count(tag) > 1 else ""
+        out.append((Key(product.product_id, tag, digest), b))
+    return out
 
 
 @dataclass(frozen=True)
 class Catalog:
-    """Every build the catalog holds, by (product, tag), and each image product's source."""
+    """Every build the catalog holds, by key, and each image product's source. `firsts`:
+    D-86, per (product, tag) recorded more than once, the copy listed first (a reference
+    with no digest runs it)."""
 
     builds: Mapping[Key, ImageBuild] = field(default_factory=dict[Key, ImageBuild])
     sources: Mapping[str, ImageSource] = field(default_factory=dict[str, ImageSource])
+    firsts: Mapping[tuple[str, str], Key] = field(default_factory=dict[tuple[str, str], Key])
 
     def source(self, product_id: str) -> ImageSource | None:
         return self.sources.get(product_id)
+
+    def at(self, product_id: str, tag: str, digest: str | None = None) -> Key:
+        """The key a reference resolves to (it may not be a build: the caller checks). A
+        digest picks one copy of a repeated tag; with none, the copy listed first. A tag
+        recorded once is that build whatever digest the reference names."""
+        t = tag.strip()
+        first = self.firsts.get((product_id, t))
+        if first is None:
+            return Key(product_id, t)
+        d = norm_digest(digest)
+        return Key(product_id, t, d) if d else first
+
+    def at_text(self, product_id: str, text: str) -> Key:
+        """An instance's own build or a chart image's override, stored as text: the tag, or
+        (D-86) `tag@sha256:…` for one copy of a repeated tag."""
+        tag, _, digest = text.strip().partition("@")
+        return self.at(product_id, tag, digest or None)
+
+    def resolve(self, ref: BuildRef) -> Key:
+        return self.at(ref.product_id, ref.tag, ref.digest)
+
+    def repeated(self, product_id: str, tag: str) -> bool:
+        return (product_id, tag.strip()) in self.firsts
+
+
+def _add(
+    product: SoftwareProductDraft,
+    builds: dict[Key, ImageBuild],
+    firsts: dict[tuple[str, str], Key],
+) -> None:
+    keyed = product_keys(product)
+    tags = [k.tag for k, _ in keyed]
+    for k, b in keyed:
+        builds.setdefault(k, b)
+        if tags.count(k.tag) > 1:
+            firsts.setdefault((k.product_id, k.tag), k)
 
 
 def catalog(products: Iterable[SoftwareProductDraft]) -> Catalog:
     builds: dict[Key, ImageBuild] = {}
     sources: dict[str, ImageSource] = {}
+    firsts: dict[tuple[str, str], Key] = {}
     for p in products:
         if p.package_type != PackageType.IMAGE:
             continue
         sources[p.product_id] = p.image_source
-        for b in p.builds:
-            builds[(p.product_id, b.tag.strip())] = b
-    return Catalog(builds, sources)
+        _add(p, builds, firsts)
+    return Catalog(builds, sources, firsts)
 
 
 def with_draft(cat: Catalog, product: SoftwareProductDraft) -> Catalog:
     """The catalog as it would be with this product saved (its builds replace the stored)."""
     builds = {k: v for k, v in cat.builds.items() if k[0] != product.product_id}
-    for b in product.builds:
-        builds[(product.product_id, b.tag.strip())] = b
+    firsts = {k: v for k, v in cat.firsts.items() if k[0] != product.product_id}
+    _add(product, builds, firsts)
     sources = {**cat.sources, product.product_id: product.image_source}
-    return Catalog(builds, sources)
+    return Catalog(builds, sources, firsts)
+
+
+def without(cat: Catalog, product_id: str) -> Catalog:
+    """The catalog with this product removed."""
+    return Catalog(
+        {k: v for k, v in cat.builds.items() if k[0] != product_id},
+        {k: v for k, v in cat.sources.items() if k != product_id},
+        {k: v for k, v in cat.firsts.items() if k[0] != product_id},
+    )
 
 
 # --- The base chain ---
@@ -97,7 +188,7 @@ def chain(start: Key, cat: Catalog) -> Chain:
             return Chain(tuple(seen), missing=at)
         seen.append(at)
         custom = cat.source(at[0]) == ImageSource.CUSTOM
-        at = key(build.base_build) if custom and build.base_build is not None else None
+        at = cat.resolve(build.base_build) if custom and build.base_build is not None else None
     return Chain(tuple(seen))
 
 
@@ -147,9 +238,9 @@ def used_by(target: Key, cat: Catalog) -> list[tuple[Key, Use]]:
     for k, b in sorted(cat.builds.items()):
         if cat.source(k[0]) != ImageSource.CUSTOM:
             continue
-        if b.base_build is not None and key(b.base_build) == target:
+        if b.base_build is not None and cat.resolve(b.base_build) == target:
             out.append((k, "base"))
-        out.extend((k, stage) for s in b.build_stages if key(s.build) == target)
+        out.extend((k, stage) for s in b.build_stages if cat.resolve(s.build) == target)
     return out
 
 
@@ -252,6 +343,22 @@ class Problem:
     affected: tuple[str, ...] = ()
 
 
+def tag_twice(product: SoftwareProductDraft) -> list[str]:
+    """D-86: tags recorded more than once without a distinct digest on every copy."""
+    by_tag: dict[str, list[str]] = {}
+    for b in product.builds:
+        by_tag.setdefault(b.tag.strip(), []).append(norm_digest(b.digest))
+    return sorted(
+        t
+        for t, digests in by_tag.items()
+        if len(digests) > 1 and (not all(digests) or len(set(digests)) != len(digests))
+    )
+
+
+def _times(n: int) -> str:
+    return "twice" if n == 2 else f"{n} times"
+
+
 def problems(
     product: SoftwareProductDraft,
     cat: Catalog,
@@ -262,14 +369,21 @@ def problems(
     out: list[Problem] = []
     pid = product.product_id
     tags = [b.tag.strip() for b in product.builds]
-    dupes = sorted({t for t in tags if tags.count(t) > 1})
+    dupes = tag_twice(product)
     if dupes:
         out.append(
-            Problem("build_tag_twice", f"Each tag is one build: {', '.join(dupes)}.", (pid,))
+            Problem(
+                "build_tag_twice",
+                "; ".join(
+                    f"{t} is recorded {_times(tags.count(t))}: give each copy its digest"
+                    for t in dupes
+                )
+                + ".",
+                (pid,),
+            )
         )
     custom = product.image_source == ImageSource.CUSTOM
-    for b in product.builds:
-        me = (pid, b.tag.strip())
+    for me, b in product_keys(product):
         label = shown(me, names)
         rows = b.added_software if custom else b.contents
         unknown = sorted({s.product_id for s in rows if s.product_id not in software_ids})
@@ -308,25 +422,78 @@ def problems(
                         (pid, r.product_id),
                     )
                 )
-            elif key(r) not in cat.builds:
-                out.append(
-                    Problem(
-                        "build_ref_unknown",
-                        f"{label} names {shown(r, names)}, which is not a build in the catalog. "
-                        f"Add it on that image's Builds first.",
-                        (pid, r.product_id),
-                    )
-                )
-            elif key(r) == me:
+            elif cat.resolve(r) not in cat.builds:
+                out.append(unknown_ref(f"{label} names", r, cat, names, (pid, r.product_id)))
+            elif cat.resolve(r) == me:
                 out.append(Problem("build_cycle", f"{label} names itself.", (pid,)))
-        if b.base_build is not None and key(b.base_build) != me:
-            c = chain(key(b.base_build), cat)
+        if b.base_build is not None and cat.resolve(b.base_build) != me:
+            c = chain(cat.resolve(b.base_build), cat)
             if c.cycle is not None or me in c.keys:
                 loop = " → ".join(shown(k, names) for k in (me, *c.keys))
                 out.append(
                     Problem("build_cycle", f"A base chain loops back on itself: {loop}.", (pid,))
                 )
     return out
+
+
+def unknown_ref(
+    lead: str,
+    ref: BuildRef,
+    cat: Catalog,
+    names: Mapping[str, str],
+    affected: tuple[str, ...],
+    code: str = "build_ref_unknown",
+) -> Problem:
+    """A reference that is no build in the catalog (blocking). D-86: a digest no copy of a
+    repeated tag records says so."""
+    if ref.digest and cat.repeated(ref.product_id, ref.tag):
+        return Problem(
+            "build_ref_unknown_digest",
+            f"{lead} {shown(ref, names)}, but no copy of {ref.tag.strip()} records that "
+            "digest. Pick one of its copies.",
+            affected,
+        )
+    return Problem(
+        code,
+        f"{lead} {shown(ref, names)}, which is not a build in the catalog. "
+        f"Add it on that image's Builds first.",
+        affected,
+    )
+
+
+def broken(
+    product_id: str, tag: str, digest: str | None, before: Catalog, after: Catalog
+) -> Key | None:
+    """D-86: the build a reference ran that this save takes away (it resolves to a build as
+    stored, and to none after), or None. A reference to one copy by its digest loses it too
+    when the tag is left once with another digest."""
+    was = before.at(product_id, tag, digest)
+    if was not in before.builds:
+        return None
+    now = after.at(product_id, tag, digest)
+    if now not in after.builds:
+        return was
+    if was.digest and not now.digest:
+        left = norm_digest(after.builds[now].digest)
+        return was if left != was.digest else None
+    return None
+
+
+def newly_repeated(
+    before: SoftwareProductDraft | None, after: SoftwareProductDraft | None
+) -> list[str]:
+    """D-86: tags this save records more than once that were recorded once (or not) before."""
+    if after is None:
+        return []
+
+    def counts(p: SoftwareProductDraft | None) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for b in p.builds if p is not None else []:
+            out[b.tag.strip()] = out.get(b.tag.strip(), 0) + 1
+        return out
+
+    old, new = counts(before), counts(after)
+    return sorted(t for t, n in new.items() if n > 1 and old.get(t, 0) < 2)
 
 
 def removed_in_use(
@@ -337,34 +504,37 @@ def removed_in_use(
 ) -> list[Problem]:
     """Builds this save removes (or the whole product) that another build still names. `cat`
     is the catalog as stored; references from the draft's own builds are checked against the
-    draft itself."""
+    draft itself. D-86: a copy of a repeated tag is a build of its own."""
     if before is None:
         return []
     pid = before.product_id
-    kept = {b.tag.strip() for b in after.builds} if after is not None else set[str]()
-    gone = [(pid, b.tag.strip()) for b in before.builds if b.tag.strip() not in kept]
-    if not gone:
-        return []
-    live = with_draft(cat, after) if after is not None else cat
+    live = with_draft(cat, after) if after is not None else without(cat, pid)
+    users: dict[Key, list[tuple[Key, Use]]] = {}
+    for k, b in sorted(live.builds.items()):
+        if live.source(k[0]) != ImageSource.CUSTOM:
+            continue
+        uses: list[tuple[BuildRef, Use]] = [(s.build, "stage") for s in b.build_stages]
+        if b.base_build is not None:
+            uses.insert(0, (b.base_build, "base"))
+        for r, how in uses:
+            if r.product_id != pid:
+                continue
+            g = broken(r.product_id, r.tag, r.digest, cat, live)
+            if g is not None:
+                users.setdefault(g, []).append((k, how))
     out: list[Problem] = []
-    for g in gone:
-        users = [
-            (k, how)
-            for k, how in used_by(g, live)
-            if k[0] != pid or after is not None  # a removed product's own builds go with it
-        ]
-        if users:
-            who = ", ".join(
-                f"{shown(k, names)} ({'base build' if how == 'base' else 'build stage'})"
-                for k, how in users
+    for g, who_ in sorted(users.items()):
+        who = ", ".join(
+            f"{shown(k, names)} ({'base build' if how == 'base' else 'build stage'})"
+            for k, how in who_
+        )
+        out.append(
+            Problem(
+                "build_in_use",
+                f"{shown(g, names)} is still named by {who}. Change those builds first.",
+                tuple(sorted({k[0] for k, _ in who_})),
             )
-            out.append(
-                Problem(
-                    "build_in_use",
-                    f"{shown(g, names)} is still named by {who}. Change those builds first.",
-                    tuple(sorted({k[0] for k, _ in users})),
-                )
-            )
+        )
     return out
 
 
@@ -375,22 +545,25 @@ def base_in_use(
     names: Mapping[str, str],
 ) -> list[Problem]:
     """Builds this save changes that other builds use as their base or a build stage: the
-    change shows in each of them (a warning)."""
+    change shows in each of them (a warning). A build is matched with its stored self by tag
+    and digest (D-86), else by its tag when that tag was recorded once."""
     if before is None:
         return []
-    old = {b.tag.strip(): b for b in before.builds}
-    pid = after.product_id
+    old = {(b.tag.strip(), norm_digest(b.digest)): b for b in before.builds}
+    tags = [b.tag.strip() for b in before.builds]
+    once = {b.tag.strip(): b for b in before.builds if tags.count(b.tag.strip()) == 1}
+    live = with_draft(cat, after)
     out: list[Problem] = []
-    for b in after.builds:
-        t = b.tag.strip()
-        if t not in old or old[t] == b:
+    for me, b in product_keys(after):
+        prior = old.get((me.tag, norm_digest(b.digest))) or once.get(me.tag)
+        if prior is None or prior == b:
             continue
-        users = [k for k, _ in used_by((pid, t), with_draft(cat, after)) if k != (pid, t)]
+        users = [k for k, _ in used_by(me, live) if k != me]
         if users:
             out.append(
                 Problem(
                     "base_build_in_use",
-                    f"{shown((pid, t), names)} is the base or a build stage of "
+                    f"{shown(me, names)} is the base or a build stage of "
                     f"{', '.join(shown(k, names) for k in users)}; the change shows there too.",
                     tuple(sorted({k[0] for k in users})),
                 )
@@ -450,8 +623,7 @@ def views(products: Sequence[SoftwareProductDraft]) -> list[CatalogBuild]:
     for p in sorted(products, key=lambda p: names.get(p.product_id, "").casefold()):
         if p.package_type != PackageType.IMAGE:
             continue
-        for b in p.builds:
-            k = (p.product_id, b.tag.strip())
+        for k, b in product_keys(p):
             c = chain(k, cat)
             problem = None
             if c.missing is not None:
@@ -464,6 +636,8 @@ def views(products: Sequence[SoftwareProductDraft]) -> list[CatalogBuild]:
                     image_name=names[p.product_id],
                     source=p.image_source,
                     tag=b.tag,
+                    digest=k.digest or None,
+                    label=label(k),
                     reference=shown(k, names),
                     build_date=b.build_date,
                     contents=[

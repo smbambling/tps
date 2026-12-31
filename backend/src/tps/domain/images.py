@@ -13,7 +13,7 @@ the build it runs.
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal
 
-from tps.domain import build_upgrades, currency, image_config, image_tags, policy
+from tps.domain import build_upgrades, builds, currency, image_config, image_tags, policy
 from tps.domain.builds import Catalog
 from tps.schemas.common import (
     CurrencyBand,
@@ -150,9 +150,12 @@ def evaluated_base_images(
             ref.product_id,
             b.tag,
             ((e.product_id, e.product_display_name, e.recorded_version) for e in contents),
+            b.digest,
         )
         cur = (
-            build_upgrades.custom_currency((ref.product_id, b.tag.strip()), catalog)
+            build_upgrades.custom_currency(
+                builds.row_key(ref.product_id, b.tag, b.digest, b.tag_repeated), catalog
+            )
             if source == ImageSource.CUSTOM and catalog is not None
             else currency.ImageCurrency(note=CUSTOM_NOTE)
             if source == ImageSource.CUSTOM
@@ -188,6 +191,11 @@ def evaluated_base_images(
                 repository=repo,
                 tag=b.tag,
                 digest=b.digest,
+                build_label=(
+                    builds.label(builds.row_key(ref.product_id, b.tag, b.digest, True))
+                    if b.tag_repeated
+                    else None
+                ),
                 reference=reference_label(repo, ref.product_id, b.tag),
                 full_reference=full_reference(repo, ref.product_id, b.tag, b.digest),
                 content_ids=[e.installation_id for e in inside if e.kind != "runtime_dependency"],
@@ -380,7 +388,8 @@ def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
 
 
 def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
-    """A build use as a Software page row (D-66 note): the tag as its version, its
+    """A build use as a Software page row (D-66 note): the tag as its version (D-86: with a
+    copy's short digest, so copies stay apart), its
     contents' rollup as its status, and (D-72) its tag's currency. Only `report.software_rows`
     and the Platforms Software filter use it; it is never a finding, and only its update
     counts (its contents' support bands count instead of its own). D-78: a newer tag the
@@ -392,7 +401,7 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
         kind="base_image",
         product_id=b.product_id,
         product_display_name=b.product_display_name,
-        recorded_version=b.tag,
+        recorded_version=b.build_label or b.tag,  # D-86: a copy by its digest
         provenance="manual",
         evidence_validity=EvidenceValidity.VALID,
         owner_chart_installation_id=None,

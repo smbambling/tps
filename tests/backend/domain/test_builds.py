@@ -87,30 +87,30 @@ SOFTWARE = frozenset({"python", "debian", "go", "uv", "irrd"})
 
 
 def test_chain_of_two_custom_builds_and_its_contents():
-    c = builds.chain(("arin-irrd4", "2026.12.1"), CAT)
+    c = builds.chain(builds.Key("arin-irrd4", "2026.12.1"), CAT)
     assert c.ok
     assert c.keys == (
-        ("arin-irrd4", "2026.12.1"),
-        ("company-base", "1.0.0"),
-        ("python-image", "3.12.16-slim"),
+        builds.Key("arin-irrd4", "2026.12.1"),
+        builds.Key("company-base", "1.0.0"),
+        builds.Key("python-image", "3.12.16-slim"),
     )
     got = [
         (x.product_id, x.version, x.distro, x.origin, x.build)
-        for x in builds.contents(("arin-irrd4", "2026.12.1"), CAT)
+        for x in builds.contents(builds.Key("arin-irrd4", "2026.12.1"), CAT)
     ]
     assert got == [
-        ("python", "3.12.16", False, "base", ("python-image", "3.12.16-slim")),
-        ("debian", "12", True, "base", ("python-image", "3.12.16-slim")),
-        ("uv", "0.5.1", False, "base", ("company-base", "1.0.0")),
-        ("irrd", "4.2.9", False, "added", ("arin-irrd4", "2026.12.1")),
+        ("python", "3.12.16", False, "base", builds.Key("python-image", "3.12.16-slim")),
+        ("debian", "12", True, "base", builds.Key("python-image", "3.12.16-slim")),
+        ("uv", "0.5.1", False, "base", builds.Key("company-base", "1.0.0")),
+        ("irrd", "4.2.9", False, "added", builds.Key("arin-irrd4", "2026.12.1")),
     ]
     # Build stages never ship: golang's Go is not inside.
     assert "go" not in {
-        x.product_id for x in builds.contents(("arin-irrd4", "2026.12.1"), CAT)
+        x.product_id for x in builds.contents(builds.Key("arin-irrd4", "2026.12.1"), CAT)
     }
     # An external build's own contents count as its own.
     assert {
-        x.origin for x in builds.contents(("python-image", "3.12.16-slim"), CAT)
+        x.origin for x in builds.contents(builds.Key("python-image", "3.12.16-slim"), CAT)
     } == {"added"}
 
 
@@ -126,8 +126,8 @@ def test_a_cycle_and_a_missing_base():
         ImageBuild(tag="1", base_build=BuildRef(product_id="a", tag="1")),
     )
     cat = builds.catalog([loop, back])
-    c = builds.chain(("a", "1"), cat)
-    assert c.cycle == ("a", "1") and not c.ok
+    c = builds.chain(builds.Key("a", "1"), cat)
+    assert c.cycle == builds.Key("a", "1") and not c.ok
     problems = builds.problems(loop, cat, SOFTWARE, {})
     assert [p.code for p in problems] == ["build_cycle"]
     assert "a:1 → b:1 → a:1" in problems[0].message
@@ -138,7 +138,7 @@ def test_a_cycle_and_a_missing_base():
         ImageBuild(tag="1", base_build=BuildRef(product_id="a", tag="9")),
     )
     cat = builds.catalog([loop, back, lost])
-    assert builds.chain(("c", "1"), cat).missing == ("a", "9")
+    assert builds.chain(builds.Key("c", "1"), cat).missing == builds.Key("a", "9")
     assert [p.code for p in builds.problems(lost, cat, SOFTWARE, {})] == [
         "build_ref_unknown"
     ]

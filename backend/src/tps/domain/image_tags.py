@@ -233,6 +233,12 @@ def same_line(installed_tag: str, other_tag: str, line_version: str | None = Non
 # --- D-84: an overwritten tag's build steps ---
 
 
+def short_digest(digest: str) -> str:
+    """`sha256:aaa1bbb2ccc3` (12 hex digits): how a digest is shown."""
+    algo, _, hexa = digest.partition(":")
+    return f"{algo}:{hexa[:12]}" if hexa else digest[:19]
+
+
 def line_version(tag: str, contents: Iterable[str | None]) -> str | None:
     """The first content version the tag is less precise than and prefixes (`9.18` with
     BIND 9.18.20 → 9.18.20), or None."""
@@ -247,6 +253,20 @@ def less_precise(tag: str, contents: Iterable[str | None]) -> bool:
     if me.prerelease:
         return False
     return me.numbers is None or line_version(tag, contents) is not None
+
+
+def empty_versioned(tag: str, contents: Iterable[str | None]) -> bool:
+    """D-86 (4): a versioned tag (`9.18`) with nothing recorded inside it with a version: its
+    build steps can say what to record."""
+    me = parse(tag)
+    return me.numbers is not None and not me.prerelease and not any(v for v in contents)
+
+
+def reads_steps(tag: str, contents: Iterable[str | None]) -> bool:
+    """D-84's condition 1, extended by D-86: less precise than a content (`less_precise`),
+    or an empty build of a versioned tag (`empty_versioned`)."""
+    listed = list(contents)
+    return less_precise(tag, listed) or empty_versioned(tag, listed)
 
 
 def precise_tag(tag: str, tags: Iterable[ImageTag]) -> ImageTag | None:
@@ -283,10 +303,11 @@ def needs_config_read(
     last_digest: str | None,
 ) -> bool:
     """D-84: read the tag's build steps only when all three hold: (1) it is less precise
-    than what is recorded inside it; (2) the registry lists no more precise tag in its line
-    (then the editor suggests pinning that one); (3) its current digest differs from the
-    one the last reading was taken from. A tag whose digest is unknown is not read."""
-    if not less_precise(tag, contents) or evidence is None or evidence.not_checked:
+    than what is recorded inside it, or (D-86) nothing inside it has a version yet; (2) the
+    registry lists no more precise tag in its line (then the editor suggests pinning that
+    one); (3) its current digest differs from the one the last reading was taken from. A
+    tag whose digest is unknown is not read."""
+    if not reads_steps(tag, contents) or evidence is None or evidence.not_checked:
         return False
     if precise_tag(tag, evidence.tags) is not None:
         return False

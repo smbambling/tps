@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { buildFromValue, buildLabel, buildValue, findBuild, refOf } from '@/lib/buildRefs'
 import { catalogEditHref } from '@/lib/routes'
 
 /**
@@ -127,6 +128,7 @@ export function SetContainers({
           <TableBody>
             {containers.map((c, n) => {
               const mine = buildsOf(c.image.product_id)
+              const picked = findBuild(mine, c.image)
               const imageKnown = images.some((b) => b.product_id === c.image.product_id)
               return (
                 <TableRow key={n}>
@@ -152,7 +154,7 @@ export function SetContainers({
                           newBuild.open(pid, (b) => commit(set(n, { image: b }), { from: c.name }))
                           return
                         }
-                        commit(set(n, { image: { product_id: pid, tag: first.tag } }), { from: c.name })
+                        commit(set(n, { image: refOf(first) }), { from: c.name })
                       }}
                     >
                       {images.map((b) => (
@@ -182,20 +184,20 @@ export function SetContainers({
                         size="sm"
                         className="min-w-28 font-mono"
                         aria-label={`Default build of ${c.name || `container ${n + 1}`}`}
-                        value={c.image.tag}
+                        value={picked ? buildValue(refOf(picked)) : buildValue(c.image)}
                         onChange={(e) =>
                           e.target.value === NEW_OPTION
                             ? newBuild.open(c.image.product_id, (b) => commit(set(n, { image: b })))
-                            : commit(set(n, { image: { ...c.image, tag: e.target.value } }))
+                            : commit(set(n, { image: buildFromValue(c.image.product_id, e.target.value) }))
                         }
                       >
                         {mine.map((b) => (
-                          <NativeSelectOption key={b.tag} value={b.tag}>
-                            {b.tag}
+                          <NativeSelectOption key={buildValue(refOf(b))} value={buildValue(refOf(b))}>
+                            {buildLabel(b)}
                           </NativeSelectOption>
                         ))}
-                        {!mine.some((b) => b.tag === c.image.tag) && (
-                          <NativeSelectOption value={c.image.tag}>{c.image.tag} (not in the catalog)</NativeSelectOption>
+                        {!picked && (
+                          <NativeSelectOption value={buildValue(c.image)}>{c.image.tag} (not in the catalog)</NativeSelectOption>
                         )}
                         {imageKnown && <NativeSelectOption value={NEW_OPTION}>New build…</NativeSelectOption>}
                       </NativeSelect>
@@ -276,7 +278,7 @@ export function SetContainers({
             </button>
           )}
           {containers.map((c, n) => {
-            const chosen = buildsOf(c.image.product_id).find((b) => b.tag === c.image.tag)
+            const chosen = findBuild(buildsOf(c.image.product_id), c.image)
             return chosen ? (
               <button
                 key={n}
@@ -301,7 +303,7 @@ export function SetContainers({
           onNewBuild={(idx, c) =>
             newBuild.open(c.image.product_id, (b) => {
               const inst = instances.find((u) => u.idx === idx)?.instance
-              onChange(containers, new Map([[idx, { ...(inst?.container_builds ?? {}), [c.name]: b.tag }]]))
+              onChange(containers, new Map([[idx, { ...(inst?.container_builds ?? {}), [c.name]: buildValue(b) }]]))
             })
           }
           onBuild={(idx, name, tag) => {
@@ -313,7 +315,7 @@ export function SetContainers({
       )}
 
       {containers.map((c, n) => {
-        const chosen = buildsOf(c.image.product_id).find((b) => b.tag === c.image.tag)
+        const chosen = findBuild(buildsOf(c.image.product_id), c.image)
         return chosen && inside.has(n) ? <BuildContents key={n} container={c.name} build={chosen} /> : null
       })}
     </SetSection>
@@ -368,6 +370,8 @@ function InstanceBuilds({
               {containers.map((c, n) => {
                 const own = instance.container_builds?.[c.name] ?? ''
                 const mine = buildsOf(c.image.product_id)
+                const fallback = findBuild(mine, c.image)
+                const ownBuild = own ? findBuild(mine, buildFromValue(c.image.product_id, own)) : undefined
                 return (
                   <TableCell key={n}>
                     <NativeSelect
@@ -375,22 +379,22 @@ function InstanceBuilds({
                       size="sm"
                       className="w-full font-mono"
                       aria-label={`Build of ${c.name || `container ${n + 1}`} (${name})`}
-                      value={own}
+                      value={own ? (ownBuild ? (ownBuild === fallback ? '' : buildValue(refOf(ownBuild))) : own) : ''}
                       onChange={(e) =>
                         e.target.value === NEW_OPTION
                           ? onNewBuild(idx, c)
                           : onBuild(idx, c.name, e.target.value || null)
                       }
                     >
-                      <NativeSelectOption value="">Default ({c.image.tag})</NativeSelectOption>
+                      <NativeSelectOption value="">Default ({fallback ? buildLabel(fallback) : c.image.tag})</NativeSelectOption>
                       {mine
-                        .filter((b) => b.tag !== c.image.tag)
+                        .filter((b) => b !== fallback)
                         .map((b) => (
-                          <NativeSelectOption key={b.tag} value={b.tag}>
-                            {b.tag}
+                          <NativeSelectOption key={buildValue(refOf(b))} value={buildValue(refOf(b))}>
+                            {buildLabel(b)}
                           </NativeSelectOption>
                         ))}
-                      {own && own !== c.image.tag && !mine.some((b) => b.tag === own) && (
+                      {own && !ownBuild && (
                         <NativeSelectOption value={own}>{own} (not in the catalog)</NativeSelectOption>
                       )}
                       <NativeSelectOption value={NEW_OPTION}>New build…</NativeSelectOption>

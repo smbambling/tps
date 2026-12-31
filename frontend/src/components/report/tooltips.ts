@@ -101,6 +101,14 @@ export const TOOLTIPS = {
     text: "The tag now ships another distro than the one recorded, read from Docker's official-images list or the image's build steps. A note only: change the distro in the image's Builds if it is right.",
     help: 'image-distro',
   },
+  readFromImage: {
+    text: "Reads this tag now from its registry: its current digest, then its build steps, as suggestions to tick. Nothing is stored, and nothing changes until you save.",
+    help: 'image-tags',
+  },
+  buildCopy: {
+    text: 'One copy of a tag the image records more than once, told apart by its digest. Services that have not re-pulled run the older copy.',
+    help: 'image-tags',
+  },
   distroRead: {
     text: "Read on Refresh evidence from Docker's official-images list, or from the image's build steps when the list no longer names the tag. Nothing changes until you tick it and save.",
     help: 'image-distro',

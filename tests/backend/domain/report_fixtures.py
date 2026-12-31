@@ -75,8 +75,8 @@ def service(
 ):
     """profiles: {profile_id: [installations]}; instances: (id, platform, profile[, charts]).
     An instance's charts are recorded on its profile (D-42). images: {profile_id: (image
-    product, tag)}, the build each set runs (D-73) as its one container `app`, or
-    {profile_id: [(container, image product, tag), …]} (D-74)."""
+    product, tag[, digest])}, the build each set runs (D-73) as its one container `app`, or
+    {profile_id: [(container, image product, tag[, digest]), …]} (D-74)."""
     charts: dict[str, list] = {}
     for i in instances:
         charts.setdefault(i[2], []).extend(i[3] if len(i) > 3 else [])
@@ -114,9 +114,13 @@ def _containers(spec) -> list[dict]:
         return []
     if isinstance(spec, tuple):
         spec = [("app", *spec)]
-    return [
-        {"name": n, "image": {"product_id": pid, "tag": tag}} for n, pid, tag in spec
-    ]
+    out = []
+    for n, pid, tag, *digest in spec:  # D-86: an optional digest picks one copy
+        image = {"product_id": pid, "tag": tag}
+        if digest:
+            image["digest"] = digest[0]
+        out.append({"name": n, "image": image})
+    return out
 
 
 def lifecycle(pid: str, line: str, end: date | None = None, **kw) -> LifecycleEvidence:

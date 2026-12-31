@@ -1,6 +1,6 @@
 """D-70: contents proposed from a known base image's tag."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field
@@ -53,7 +53,8 @@ class ContentProposal(StrictModel):
 class ConfigProposal(StrictModel):
     """D-84: a content's version as the tag's build steps state it (`ARG
     BIND9_VERSION=9.18.50`), read on Refresh evidence; ticking sets it (provenance
-    `image-config`). `inside`: the recorded version already says it."""
+    `image-config`). `inside`: the recorded version already says it. D-86: `new`, a catalog
+    product not yet inside the build, which ticking adds."""
 
     product_id: str
     product_name: str
@@ -61,8 +62,8 @@ class ConfigProposal(StrictModel):
     variable: str  # `BIND9_VERSION`
     instruction: Literal["ARG", "ENV"]
     reason: str  # "BIND9_VERSION in 9.18's build steps, read 2026-12-31"
-    state: Literal["differs", "inside"]
-    existing_installation_id: str
+    state: Literal["differs", "inside", "new"]
+    existing_installation_id: str | None = None
     existing_version: str | None = None
     newer: bool = False  # newer than the recorded version
 
@@ -82,6 +83,17 @@ class PinSuggestion(StrictModel):
     reason: str
 
 
+class ImageRead(StrictModel):
+    """D-86: one tag read now from its registry (Read from image), stored nowhere. `digest`:
+    the tag's current digest (None when the read failed or the tag is gone); `message`: a
+    rate limit or failure, shown in place."""
+
+    digest: str | None = None
+    provider_name: str | None = None
+    read_at: datetime | None = None
+    message: str | None = None
+
+
 class ImageContentsProposal(StrictModel):
     repository: str | None
     tag: str
@@ -96,6 +108,8 @@ class ImageContentsProposal(StrictModel):
     distro: DistroProposal | None = None
     distro_note: str | None = None
     distro_note_hover: str | None = None
+    # D-86: Read from image's result (None for the stored reading's suggestions).
+    image_read: ImageRead | None = None
 
 
 class DraftBaseImage(StrictModel):
@@ -167,6 +181,10 @@ class CatalogBuild(StrictModel):
     image_name: str  # `python`
     source: ImageSource
     tag: str
+    # D-86: the copy's digest when the image records this tag more than once (a reference
+    # names it to pick this copy), else None.
+    digest: str | None = None
+    label: str = ""  # `9.18 @ sha256:aaa1bbb2ccc3…` for a copy, else the tag
     reference: str  # `python:3.12.16-slim`
     build_date: date | None = None
     contents: list[BuildContentView] = Field(default_factory=list[BuildContentView])

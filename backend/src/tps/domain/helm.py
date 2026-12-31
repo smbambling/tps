@@ -10,7 +10,6 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from tps.domain import helm_catalog
-from tps.domain.builds import key as builds_key
 from tps.schemas.common import EvidenceValidity, PackageType, VersionProvenance
 from tps.schemas.helm import (
     AdoptSelection,
@@ -41,6 +40,12 @@ DERIVED = frozenset(
         VersionProvenance.HELM_MANIFEST,
     }
 )
+
+
+def builds_key(ref: BuildRef) -> tuple[str, str]:
+    """A chart image's build by (image, tag): discovery reads tags only, so a copy of a
+    repeated tag (D-86) is matched by its tag."""
+    return (ref.product_id, ref.tag.strip())
 
 
 # --- Chart context and staleness ---

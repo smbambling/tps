@@ -95,6 +95,8 @@ CONFIG_ROUTES: dict[str, str | Recorded] = {
     "https://hub.docker.com/v2/repositories/internetsystemsconsortium/bind9/tags/9.18/images": (
         "dockerhub_bind9_918_images.json"
     ),
+    # D-86 (M74), Read from image: tag 9.18's own entry (from the listing above).
+    f"{_BIND}/9.18": "dockerhub_bind9_tag_9.18.json",
     f"{_GHCR}/manifests/v2.41.1-alpine": Recorded("ghcr_dex_index.json", bearer=_GHCR_CHALLENGE),
     f"{_GHCR}/manifests/{_DEX_AMD64}": Recorded("ghcr_dex_amd64.json", bearer=_GHCR_CHALLENGE),
     f"{_GHCR}/blobs/{_DEX_CONFIG}": Recorded("ghcr_dex_config.json", bearer=_GHCR_CHALLENGE),

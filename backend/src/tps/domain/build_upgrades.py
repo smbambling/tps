@@ -46,9 +46,7 @@ def custom_currency(k: Key, cat: Catalog) -> currency.ImageCurrency:
     build = cat.builds.get(k)
     if build is None:
         return currency.ImageCurrency(note=CUSTOM_NOTE)
-    facts = [
-        builds.BuildFacts(t, b.build_date) for (pid, t), b in cat.builds.items() if pid == k[0]
-    ]
+    facts = [builds.BuildFacts(o.tag, b.build_date) for o, b in cat.builds.items() if o[0] == k[0]]
     u = builds.update(builds.BuildFacts(k[1], build.build_date), facts)
     if not u.comparable:
         return currency.ImageCurrency(
@@ -64,7 +62,7 @@ def custom_currency(k: Key, cat: Catalog) -> currency.ImageCurrency:
         line = "No newer build of your team's in the catalog"
 
     def tag(t: str | None) -> ImageTag | None:
-        return ImageTag(name=t, pushed_on=cat.builds[(k[0], t)].build_date) if t else None
+        return ImageTag(name=t, pushed_on=cat.builds[cat.at(k[0], t)].build_date) if t else None
 
     return currency.ImageCurrency(
         band=CurrencyBand.AMBER if to else CurrencyBand.GREEN,
@@ -80,7 +78,7 @@ def base_key(k: Key, cat: Catalog) -> Key | None:
     build = cat.builds.get(k)
     if build is None or cat.source(k[0]) != ImageSource.CUSTOM or build.base_build is None:
         return None
-    return builds.key(build.base_build)
+    return cat.resolve(build.base_build)
 
 
 def carried(k: Key | None, product_id: str, cat: Catalog) -> str | None:
@@ -154,7 +152,7 @@ def build_base(
 ) -> BuildBase | None:
     """The base under a custom build an instance runs, with its currency. `inside`: the
     build's evaluated contents (`build_origin` set)."""
-    k = (row.product_id, row.tag)
+    k = builds.row_key(row.product_id, row.tag, row.digest, row.build_label is not None)
     bk = base_key(k, cat)
     if bk is None or bk not in cat.builds:
         return None
@@ -179,6 +177,7 @@ def build_base(
             bk[0],
             bk[1],
             ((e.product_id, e.product_display_name, e.recorded_version) for e in from_base),
+            cat.builds[bk].digest,
         )
         cur = currency.image_currency(
             tag=bk[1],
@@ -198,7 +197,7 @@ def build_base(
     # comes with that build.
     comes_with: str | None = None
     if to and row.update_to:
-        nb = base_key((row.product_id, row.update_to), cat)
+        nb = base_key(cat.at(row.product_id, row.update_to), cat)
         if (
             nb is not None
             and nb[0] == bk[0]
@@ -285,7 +284,9 @@ def mark(
             continue
         update: ImageUpdate | None = None
         through_base = False
-        newer = carried((b.product_id, b.update_to) if b.update_to else None, e.product_id, cat)
+        newer = carried(
+            cat.at(b.product_id, b.update_to) if b.update_to else None, e.product_id, cat
+        )
         if _is_newer(newer, e.recorded_version):
             update = ImageUpdate.UPGRADE_IMAGE
         elif e.build_origin == "base":
@@ -326,7 +327,7 @@ def target(
     base's tag names (D-70), or None."""
     image = names.get(b.product_id, b.product_id)
     for t in (b.update_to, b.newer_line_tag):
-        v = carried((b.product_id, t) if t else None, e.product_id, cat)
+        v = carried(cat.at(b.product_id, t) if t else None, e.product_id, cat)
         if t and v and v != e.recorded_version and clears(v):
             lead = "" if t == b.update_to else "no build in its line fixes it; "
             return f"{lead}{image} {t} brings {_shown(v)}"
@@ -342,7 +343,7 @@ def target(
     custom = base.image_source == ImageSource.CUSTOM
 
     def named(t: str) -> str | None:
-        return carried((base.product_id, t), e.product_id, cat) if custom else base_named(t)
+        return carried(cat.at(base.product_id, t), e.product_id, cat) if custom else base_named(t)
 
     if named(base.tag) is None:
         if base.update_to:

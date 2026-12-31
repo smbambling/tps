@@ -134,3 +134,61 @@ def test_a_failed_reading_is_named_and_keeps_the_last(db, save, calls, monkeypat
     (failed,) = [r for r in run.results if r.kind == "config"]
     assert not failed.ok and "rate limit reached" in (failed.message or "")
     assert _row(db).ships == "bind9 9.18.50"
+
+
+CURRENT = "sha256:1ffb29c718ee2540c5643c1e8166629a07bbd505f99107baae535e9f86eb7eef"
+
+
+def test_two_copies_of_a_tag_cost_one_read_and_only_the_old_copy_repulls(db, save, calls):
+    # D-86: services on the old 9.18 and on the current one.
+    _bind(save, "9.18")
+    save(
+        "software_product",
+        "bind9-image",
+        {
+            "product_id": "bind9-image",
+            "display_name": "bind9",
+            "purpose": "image",
+            "package_type": "image",
+            "image_repository": "docker.io/internetsystemsconsortium/bind9",
+            "builds": [
+                {
+                    "tag": "9.18",
+                    "digest": "sha256:" + "a" * 64,
+                    "contents": [{"product_id": "bind9", "version": "9.18.20"}],
+                },
+                {
+                    "tag": "9.18",
+                    "digest": CURRENT,
+                    "contents": [{"product_id": "bind9", "version": "9.18.50"}],
+                },
+            ],
+        },
+        base=1,
+    )
+    evidence.refresh(db, get_current_user())
+    assert calls.count(LAYERS) == 1
+    old = _row(db)
+    assert old.ships == "bind9 9.18.50" and old.build_label is not None
+
+
+def test_an_empty_build_is_read(db, save, calls):
+    _bind(save, "9.18")
+    save(
+        "software_product",
+        "bind9-image",
+        {
+            "product_id": "bind9-image",
+            "display_name": "bind9",
+            "purpose": "image",
+            "package_type": "image",
+            "image_repository": "docker.io/internetsystemsconsortium/bind9",
+            "builds": [{"tag": "9.18"}],
+        },
+        base=1,
+    )
+    evidence.refresh(db, get_current_user())
+    assert calls.count(LAYERS) == 1
+    rows = db.scalars(select(EvidenceRecordRow).where(EvidenceRecordRow.kind == "config"))
+    (read,) = [r.payload for r in rows]
+    assert {v["name"]: v["value"] for v in read["variables"]}["BIND9_VERSION"] == "9.18.50"

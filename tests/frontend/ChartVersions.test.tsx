@@ -96,6 +96,12 @@ test("the chart's images come from its catalog version, each with a Build select
     'GET /labels': () => LABELS_HELM,
     'GET /services/mon': () => SERVICE,
     'GET /products': () => PRODUCTS,
+    // D-86: a chart image's Build select lists the catalog's builds (a copy by its digest).
+    'GET /images/builds': () =>
+      ['v3.17.0', 'v3.18.0'].map((tag) => ({
+        product_id: 'prometheus-image', image_name: 'prometheus', source: 'external', tag, digest: null,
+        label: tag, reference: `prometheus:${tag}`, build_date: null, contents: [], chain_problem: null,
+      })),
     'GET /platforms': () => [{ platform_id: 'k8s', display_name: 'K8s' }],
     'POST /changes/preview': () => PREVIEW,
     'POST /changes/save': () => ({ target_type: 'service', target_id: 'mon', revision: 4, impacts: [] }),

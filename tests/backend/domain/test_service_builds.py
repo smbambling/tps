@@ -245,16 +245,16 @@ def test_instance_build_wins_over_the_sets_default():
     def run(i):
         return [
             (r.container, r.key, r.own)
-            for r in service_builds.instance_builds(profile, i)
+            for r in service_builds.instance_builds(profile, i, builds.catalog(PRODUCTS_D73))
         ]
 
     assert run(iad) == [
-        ("irrd", ("arin-irrd4-image", "2026.12.1"), False),
-        ("postgres", ("postgres-image", "14.3-bullseye"), False),
+        ("irrd", builds.Key("arin-irrd4-image", "2026.12.1"), False),
+        ("postgres", builds.Key("postgres-image", "14.3-bullseye"), False),
     ]
     assert run(sea) == [
-        ("irrd", ("arin-irrd4-image", "2026.11.3"), True),
-        ("postgres", ("postgres-image", "14.3-bullseye"), False),
+        ("irrd", builds.Key("arin-irrd4-image", "2026.11.3"), True),
+        ("postgres", builds.Key("postgres-image", "14.3-bullseye"), False),
     ]
     bare = ServiceInstance(
         instance_id="x",
@@ -262,7 +262,7 @@ def test_instance_build_wins_over_the_sets_default():
         hosting_platform_id="h",
         component_profile_id="p",
     )
-    assert service_builds.instance_builds(None, bare) == []
+    assert service_builds.instance_builds(None, bare, builds.catalog(())) == []
 
 
 # --- Several containers (D-74) ---
@@ -567,7 +567,7 @@ def test_removing_a_build_a_service_runs_blocks():
         payload=payload,
     )
     ctx = _ctx(
-        build_users={("arin-irrd4-image", "2026.11.3"): ["irrd"]},
+        build_users={builds.Key("arin-irrd4-image", "2026.11.3"): ["irrd"]},
         software_products=frozenset({"python", "debian", "irrd", "postgresql"}),
     )
     impacts = changes.evaluate(req, arin, ctx).preview.impacts

@@ -61,24 +61,33 @@ class Running:
     own: bool
 
 
-def instance_builds(profile: ComponentProfile | None, instance: ServiceInstance) -> list[Running]:
-    """Each container of the instance's set, in the set's order, with the build it runs."""
+def instance_builds(
+    profile: ComponentProfile | None, instance: ServiceInstance, cat: Catalog
+) -> list[Running]:
+    """Each container of the instance's set, in the set's order, with the build it runs. An
+    instance's own build is a tag (D-86: `tag@digest` picks one copy of a repeated tag; a bare
+    tag, the copy listed first)."""
     if profile is None:
         return []
     out: list[Running] = []
     for c in profile.containers:
         own = (instance.container_builds.get(c.name) or "").strip()
-        out.append(Running(c.name, (c.image.product_id, own or c.image.tag.strip()), bool(own)))
+        k = cat.at_text(c.image.product_id, own) if own else cat.resolve(c.image)
+        out.append(Running(c.name, k, bool(own)))
     return out
+
+
+def _ident(k: Key) -> str:
+    return f"{k[0]}:{k[1]}@{k.digest}" if k.digest else f"{k[0]}:{k[1]}"
 
 
 def software_group(profile_id: str, running: Sequence[Running]) -> str:
     """D-74: instances of one set group only when they run the same builds."""
-    return "|".join([profile_id, *(f"{r.container}={r.key[0]}:{r.key[1]}" for r in running)])
+    return "|".join([profile_id, *(f"{r.container}={_ident(r.key)}" for r in running)])
 
 
 def ref_id(container: str, k: Key) -> str:
-    return f"{REF_PREFIX}{container}:{k[0]}:{k[1]}"
+    return f"{REF_PREFIX}{container}:{_ident(k)}"
 
 
 def is_build_row(installation_id: str) -> bool:
@@ -119,7 +128,7 @@ def expand(
         SoftwareInstallation(
             installation_id=rid,
             product_id=k[0],
-            base_image=BaseImageRef(tag=k[1], digest=build.digest),
+            base_image=BaseImageRef(tag=k.tag, digest=build.digest, tag_repeated=bool(k.digest)),
         )
     ]
     origins: dict[str, tuple[Origin, Key]] = {}
@@ -192,7 +201,7 @@ def problems(
                     (inst.instance_id, f"{inst.display_name} records build {tag} for {name}")
                 )
                 continue
-            k = (image.product_id, tag)
+            k = cat.at_text(image.product_id, tag)
             if cat.source(k[0]) is not None and k not in cat.builds:
                 out.append(
                     Problem(
@@ -203,17 +212,17 @@ def problems(
                     )
                 )
                 continue
-            default = builds.key(image)
+            default = cat.resolve(image)
             if k == default or default not in cat.builds or k not in cat.builds:
                 continue
             a = builds.BuildFacts(default[1], cat.builds[default].build_date)
-            b = builds.BuildFacts(tag, cat.builds[k].build_date)
+            b = builds.BuildFacts(k.tag, cat.builds[k].build_date)
             if builds.newer(a, b) is True:
                 older.append(
                     (
                         inst.instance_id,
-                        f"{inst.display_name} runs {name} on {tag}, older than its set's "
-                        f"{default[1]}",
+                        f"{inst.display_name} runs {name} on {builds.label(k)}, older than its "
+                        f"set's {builds.label(default)}",
                     )
                 )
     if unknown:
@@ -270,7 +279,7 @@ def _container_problems(
         )
     inside: dict[str, str] = {}  # product → the build carrying it
     for c in p.containers:
-        k = builds.key(c.image)
+        k = cat.resolve(c.image)
         if cat.source(k[0]) is None:
             out.append(
                 Problem(
@@ -281,7 +290,10 @@ def _container_problems(
                 )
             )
             continue
-        if k not in cat.builds:
+        if k not in cat.builds and k.digest:
+            bad = builds.unknown_ref(f"Container {c.name} names", c.image, cat, names, ())
+            out.append(Problem(bad.code, bad.message, (p.profile_id,)))
+        elif k not in cat.builds:
             out.append(
                 Problem(
                     "build_not_in_catalog",

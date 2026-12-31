@@ -1,12 +1,13 @@
 import { CheckIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { useImageContents } from '@/api/queries'
+import { readFromImage, useImageContents } from '@/api/queries'
 import type {
   ConfigProposal,
   ContentProposal,
   DistroProposal,
   ImageContentsProposal,
+  ImageRead,
   SoftwareInstallation,
 } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
@@ -34,6 +35,7 @@ export function ImageTagSuggestions({
   versionVariables,
   digest = null,
   onPin,
+  onDigest,
 }: {
   imageProductId: string
   /** The draft's typed repository; the saved product's is used when absent. */
@@ -48,13 +50,15 @@ export function ImageTagSuggestions({
   onPin?: (tag: string) => void
   /** D-85: the draft build's recorded digest (a distro read from another digest is a note). */
   digest?: string | null
+  /** D-86: offers Read from image (an external build); records the digest read. */
+  onDigest?: (digest: string) => void
 }) {
   const [debounced, setDebounced] = useState(tag)
   useEffect(() => {
     const t = setTimeout(() => setDebounced(tag), 400)
     return () => clearTimeout(t)
   }, [tag])
-  const query = useImageContents({
+  const body = {
     product_id: imageProductId,
     repository,
     tag: debounced,
@@ -66,13 +70,59 @@ export function ImageTagSuggestions({
     })),
     ...(versionVariables ? { version_variables: versionVariables } : {}),
     ...(digest ? { digest } : {}),
-  })
+  }
+  const query = useImageContents(body)
   const [ticked, setTicked] = useState<string[]>([])
+  // D-86: Read from image's result, kept for the tag it read (nothing is stored).
+  const [readNow, setReadNow] = useState<{ tag: string; data: ImageContentsProposal } | null>(null)
+  const [reading, setReading] = useState(false)
+  const [readFailed, setReadFailed] = useState<string | null>(null)
+  const latest = readNow && readNow.tag === debounced.trim() ? readNow.data : null
+  // A failed read keeps the stored reading's suggestions; its message shows in place.
+  const now = latest?.image_read?.digest ? latest : null
+  const read = async () => {
+    setReading(true)
+    setReadFailed(null)
+    try {
+      const got = await readFromImage({ ...body, tag: tag.trim() })
+      setReadNow({ tag: tag.trim(), data: got })
+      const d = got.image_read?.digest
+      if (d && !digest && onDigest) onDigest(d)
+    } catch {
+      setReadFailed('The read did not complete. Try again.')
+    } finally {
+      setReading(false)
+    }
+  }
   const data = query.data
-  if (!data || !debounced.trim()) return null
+  if (!debounced.trim()) return null
+  const readBar = onDigest ? (
+    <ReadFromImage
+      tag={debounced.trim()}
+      reading={reading}
+      result={latest?.image_read ?? null}
+      failed={readFailed}
+      digest={digest}
+      onRead={read}
+      onDigest={onDigest}
+    />
+  ) : null
   const fromImage = (
-    <ImageReadSuggestions data={data} inside={inside} onChange={onChange} onPin={onPin} />
+    <>
+      {readBar}
+      {(now ?? data) && (
+        <ImageReadSuggestions
+          key={now ? 'now' : 'stored'}
+          data={(now ?? data) as ImageContentsProposal}
+          inside={inside}
+          takenIds={takenIds}
+          onChange={onChange}
+          onPin={onPin}
+        />
+      )}
+    </>
   )
+  if (!data) return fromImage
   if (!data.known || (data.proposals.length === 0 && data.notes.length === 0)) return fromImage
   const open = data.proposals.filter((p) => p.state === 'new' || p.state === 'differs')
   const chosen = open.filter((p) => ticked.includes(key(p)))
@@ -179,7 +229,69 @@ export function ImageTagSuggestions({
   )
 }
 
-const configKey = (p: ConfigProposal) => `${p.existing_installation_id}:${p.version}`
+const configKey = (p: ConfigProposal) => `${p.existing_installation_id ?? p.product_id}:${p.version}`
+
+/**
+ * D-86: Read from image on an external build: reads the tag now (its current digest, then its
+ * build steps) through the backend, which stores nothing; the result fills the box below. The
+ * digest read is recorded on a build with none, and offered for one with another digest.
+ */
+function ReadFromImage({
+  tag,
+  reading,
+  result,
+  failed,
+  digest,
+  onRead,
+  onDigest,
+}: {
+  tag: string
+  reading: boolean
+  result: ImageRead | null
+  failed: string | null
+  digest: string | null
+  onRead: () => void
+  onDigest: (digest: string) => void
+}) {
+  const read = result?.digest ?? null
+  const other = read !== null && !!digest && digest.trim().toLowerCase() !== read.toLowerCase()
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <CellTip inline text={TOOLTIPS.readFromImage.text} help={TOOLTIPS.readFromImage.help}>
+        <Button size="sm" variant="outline" disabled={reading} onClick={onRead}>
+          {reading ? 'Reading…' : 'Read from image'}
+        </Button>
+      </CellTip>
+      {result?.message && (
+        <span role="status" className="text-warning">
+          {result.message}
+        </span>
+      )}
+      {failed && (
+        <span role="status" className="text-warning">
+          {failed}
+        </span>
+      )}
+      {read && !result?.message && (
+        <span role="status" className="text-text-muted">
+          Read {tag} from {result?.provider_name ?? 'the registry'}: digest{' '}
+          <CellTip inline text={read}>
+            <span className="font-mono">{read.slice(0, 19)}…</span>
+          </CellTip>
+          {!other && digest ? ', the one recorded' : ''}
+        </span>
+      )}
+      {read && other && (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className="text-warning">This build records another digest.</span>
+          <Button size="sm" variant="outline" onClick={() => onDigest(read)}>
+            Record this digest
+          </Button>
+        </span>
+      )}
+    </div>
+  )
+}
 
 /**
  * D-84: what an overwritten tag ships, as its build steps state it (`ARG BIND9_VERSION=9.18.50`),
@@ -189,11 +301,13 @@ const configKey = (p: ConfigProposal) => `${p.existing_installation_id}:${p.vers
 function ImageReadSuggestions({
   data,
   inside,
+  takenIds,
   onChange,
   onPin,
 }: {
   data: ImageContentsProposal
   inside: SoftwareInstallation[]
+  takenIds: string[]
   onChange: (rows: SoftwareInstallation[]) => void
   onPin?: (tag: string) => void
 }) {
@@ -204,7 +318,7 @@ function ImageReadSuggestions({
   const distro = data.distro ?? null
   const note = data.distro_note ?? null
   if (read.length === 0 && !pin && !distro && !note) return null
-  const open = read.filter((p) => p.state === 'differs')
+  const open = read.filter((p) => p.state === 'differs' || p.state === 'new')
   const chosen = open.filter((p) => ticked.includes(configKey(p)))
   const distroOpen = distro !== null && (distro.state === 'new' || distro.state === 'differs')
   const add = () => {
@@ -214,6 +328,13 @@ function ImageReadSuggestions({
       const p = byRow.get(r.installation_id)
       return p ? { ...r, recorded_version: p.version, provenance: 'image-config' as const } : r
     })
+    // D-86: a catalog product the build steps name that is not inside yet is added.
+    const ids = [...takenIds, ...rows.map((r) => r.installation_id)]
+    for (const p of chosen.filter((x) => x.state === 'new')) {
+      const id = freeId(p.product_id, ids)
+      ids.push(id)
+      rows.push({ ...newInstallation(p.product_id), installation_id: id, recorded_version: p.version, provenance: 'image-config' })
+    }
     if (distro && distroOpen && distroTicked) rows = withDistro(rows, distro)
     setDistroTicked(false)
     onChange(rows)
@@ -241,11 +362,11 @@ function ImageReadSuggestions({
             const what = `${p.product_name} ${p.version} (${p.variable})`
             return (
               <li key={configKey(p)} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {p.state === 'differs' ? (
+                {p.state === 'differs' || p.state === 'new' ? (
                   <label className="inline-flex items-center gap-2">
                     <input
                       type="checkbox"
-                      aria-label={`Set ${what}`}
+                      aria-label={`${p.state === 'new' ? 'Add' : 'Set'} ${what}`}
                       checked={ticked.includes(configKey(p))}
                       onChange={(e) =>
                         setTicked((t) => (e.target.checked ? [...t, configKey(p)] : t.filter((k) => k !== configKey(p))))
@@ -266,6 +387,7 @@ function ImageReadSuggestions({
                 )}
                 <span className="text-xs text-text-muted">{p.reason}</span>
                 {p.state === 'inside' && <span className="text-xs text-text-muted">Already recorded</span>}
+                {p.state === 'new' && <span className="text-xs text-text-muted">Not inside yet; ticking adds it</span>}
                 {p.state === 'differs' && (
                   <span className={p.newer ? 'text-xs text-warning' : 'text-xs text-text-muted'}>
                     Recorded <span className="font-mono tabular-nums">{p.existing_version ?? 'no version'}</span>; ticking

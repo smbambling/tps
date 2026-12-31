@@ -82,10 +82,22 @@ class SoftwareProductRow(AuditMixin, Base):
 
 class ImageBuildRow(Base):
     """D-73: one build (tag) of a catalog image product. References to other builds (the
-    base build, build stages) are `{product_id, tag}` values checked by the preview."""
+    base build, build stages) are `{product_id, tag, digest?}` values checked by the preview.
+    D-86: a tag may be recorded more than once, each copy with its own digest (deferred, so
+    one save can add a copy and set the first copy's digest)."""
 
     __tablename__ = "image_builds"
-    __table_args__ = (UniqueConstraint("product_id", "tag", name="uq_image_build_tag"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "product_id",
+            "tag",
+            "digest",
+            name="uq_image_build_tag_digest",
+            postgresql_nulls_not_distinct=True,
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+    )
 
     pk: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     product_id: Mapped[str] = mapped_column(

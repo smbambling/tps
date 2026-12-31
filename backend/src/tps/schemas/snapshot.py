@@ -206,6 +206,9 @@ class EvaluatedBaseImage(StrictModel):
     repository: str | None
     tag: str
     digest: str | None = None
+    # D-86: the image records this tag more than once: `9.18 @ sha256:aaa1bbb2ccc3…`, shown
+    # in place of the tag; else None.
+    build_label: str | None = None
     reference: str  # `python:3.12.16-slim`
     full_reference: str  # `docker.io/library/python:3.12.16-slim@sha256:…`
     content_ids: list[str]  # the installations inside it, in `installations`

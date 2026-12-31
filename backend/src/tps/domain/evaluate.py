@@ -640,12 +640,14 @@ class _Ctx:
         return out
 
     def chart_build(
-        self, inst: SoftwareInstallation, charts: Mapping[str, ChartInstallation]
+        self,
+        inst: SoftwareInstallation,
+        charts: Mapping[str, ChartInstallation],
+        k: builds.Key,
     ) -> tuple[SoftwareInstallation, service_builds.Expanded] | None:
         """M56 (D-73): a chart's build row as a reference row (its own ID, in the chart) and
         the build's contents; a stale chart context makes every content Gray (D-27). None
         when the catalog doesn't hold the build (the row is then evaluated as it stands)."""
-        k = (inst.product_id, (inst.recorded_version or "").strip())
         if k not in self.builds.builds:
             return None
         validity = helm.effective_validity(inst, charts, self.chart_sources)
@@ -713,7 +715,7 @@ class _Ctx:
             if not chart_builds.uses_chart(product, evidence, chart_refreshed=refreshed):
                 return b.model_copy(update=update)
             cmp = chart_builds.compare(
-                k=(b.product_id, b.tag),
+                k=builds.row_key(b.product_id, b.tag, b.digest, b.build_label is not None),
                 image_name=self.image_names.get(b.product_id, b.product_id),
                 repository=b.repository,
                 provenance=run.provenance if run.own else VersionProvenance.CHART_DEFAULT,
@@ -983,7 +985,7 @@ def evaluate_service(
         profile = profiles.get(i.component_profile_id)
         charts = profile.chart_installations if profile else []
         # D-74: each container's build, as a reference row over its full contents, first.
-        running = service_builds.instance_builds(profile, i)
+        running = service_builds.instance_builds(profile, i, ctx.builds)
         built = [
             service_builds.expand(
                 r.key,
@@ -1046,10 +1048,10 @@ def evaluate_service(
             installations.append(ctx.chart_row(row, chart))
             # D-76: the chart's images come from its catalog version (or the service's own
             # builds), each a build row in the chart over its contents.
-            runs = chart_versions.chart_images(chart, cv)
+            runs = chart_versions.chart_images(chart, cv, ctx.builds)
             context = helm.chart_context(chart, ctx.chart_sources)
             for run, x in zip(runs, chart_versions.rows(chart, runs, context), strict=True):
-                deployed = ctx.chart_build(x, {chart.chart_installation_id: chart})
+                deployed = ctx.chart_build(x, {chart.chart_installation_id: chart}, run.key)
                 if deployed is None:
                     continue  # not a catalog build: the preview blocks it
                 ref, ex = deployed

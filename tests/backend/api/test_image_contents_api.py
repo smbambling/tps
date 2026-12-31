@@ -58,6 +58,7 @@ def test_contents_from_the_tag(client, save):
         "distro": None,
         "distro_note": None,
         "distro_note_hover": None,
+        "image_read": None,
     }
 
 

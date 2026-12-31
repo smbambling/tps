@@ -115,18 +115,25 @@ class ChartImageRun:
     subchart: str | None = None
 
 
-def chart_images(chart: ChartInstallation, cv: ChartVersion | None) -> list[ChartImageRun]:
-    """Each image of the picked version, in the version's order, with the build it runs."""
+def chart_images(
+    chart: ChartInstallation, cv: ChartVersion | None, cat: builds.Catalog
+) -> list[ChartImageRun]:
+    """Each image of the picked version, in the version's order, with the build it runs (an
+    override is a tag, D-86: or `tag@digest` for one copy of a repeated tag)."""
     if cv is None:
         return []
     out: list[ChartImageRun] = []
     for image in cv.images:
         own = chart.image_builds.get(image.name)
-        tag = own.tag.strip() if own and own.tag.strip() else image.build.tag.strip()
+        k = (
+            cat.at_text(image.build.product_id, own.tag)
+            if own and own.tag.strip()
+            else cat.resolve(image.build)
+        )
         out.append(
             ChartImageRun(
                 image.name,
-                (image.build.product_id, tag),
+                k,
                 own is not None and bool(own.tag.strip()),
                 own.provenance if own else VersionProvenance.CHART_DEFAULT,
                 image.subchart,
@@ -136,7 +143,8 @@ def chart_images(chart: ChartInstallation, cv: ChartVersion | None) -> list[Char
 
 
 def ref_id(chart_installation_id: str, name: str, k: Key) -> str:
-    return f"{REF_PREFIX}{chart_installation_id}:{name}:{k[0]}:{k[1]}"
+    tail = f"{k[1]}@{k.digest}" if k.digest else k[1]
+    return f"{REF_PREFIX}{chart_installation_id}:{name}:{k[0]}:{tail}"
 
 
 def is_ref(installation_id: str) -> bool:
@@ -177,12 +185,12 @@ def brings(
     installed: ChartVersion | None, target: ChartVersion, names: Mapping[str, str]
 ) -> list[str]:
     """`nginx 1.30.9`: each image whose default build the target version changes or adds."""
-    before = {i.name: builds.key(i.build) for i in installed.images} if installed else {}
+    before = {i.name: builds.ref_key(i.build) for i in installed.images} if installed else {}
     out: list[str] = []
     for i in target.images:
-        k = builds.key(i.build)
+        k = builds.ref_key(i.build)
         if before.get(i.name) != k:
-            out.append(f"{names.get(k[0], k[0])} {k[1]}")
+            out.append(f"{names.get(k[0], k[0])} {builds.label(k)}")
     return out
 
 
@@ -238,7 +246,7 @@ def image_currency(
     image = next((i for i in target.images if i.name == run.name), None)
     if image is None:
         return None
-    default = builds.key(image.build)
+    default = builds.ref_key(image.build)
     shown = names.get(default[0], default[0])
     provider = f"{chart_name} chart (catalog)"
     pinned = (
@@ -294,7 +302,7 @@ def _brings_tag(v: ChartVersion, run: ChartImageRun, tag: str) -> bool:
     image = next((i for i in v.images if i.name == run.name), None)
     if image is None:
         return False
-    k = builds.key(image.build)
+    k = builds.ref_key(image.build)
     if k[0] != run.key[0]:
         return False
     return k[1] == tag or builds.newer(builds.BuildFacts(k[1]), builds.BuildFacts(tag)) is True
@@ -397,7 +405,7 @@ def service_problems(
                         )
                     )
                     continue
-                k = (image.build.product_id, own.tag.strip())
+                k = cat.at_text(image.build.product_id, own.tag)
                 if k not in cat.builds:
                     out.append(
                         Problem(
@@ -499,7 +507,7 @@ def product_problems(
                     )
                 )
             for i in v.images:
-                k = builds.key(i.build)
+                k = cat.resolve(i.build)
                 if cat.source(k[0]) is None:
                     what = product_names.get(k[0])
                     out.append(
@@ -557,12 +565,10 @@ def product_problems(
     return out
 
 
-def build_named_by(
-    gone: Iterable[Key], charts: Mapping[Key, Sequence[str]], names: Mapping[str, str]
-) -> Problem | None:
-    """Builds a save removes that a chart version still deploys (blocking)."""
-    hits = [(k, list(charts.get(k, ()))) for k in gone]
-    hits = [(k, who) for k, who in hits if who]
+def build_named_by(gone: Mapping[Key, Sequence[str]], names: Mapping[str, str]) -> Problem | None:
+    """Builds a save removes that a chart version still deploys (blocking): each removed
+    build → the chart versions naming it."""
+    hits = [(k, list(who)) for k, who in sorted(gone.items()) if who]
     if not hits:
         return None
     return Problem(
@@ -574,14 +580,15 @@ def build_named_by(
 
 
 def build_users(products: Iterable[SoftwareProductDraft]) -> dict[Key, list[str]]:
-    """Each catalog build → the chart versions deploying it by default (`RRDP 1.0.3`)."""
+    """Each build reference, as written (`builds.ref_key`, D-86: unresolved) → the chart
+    versions deploying it by default (`RRDP 1.0.3`)."""
     out: dict[Key, list[str]] = {}
     for p in products:
         if p.package_type != PackageType.HELM_CHART:
             continue
         for v in p.chart_versions:
             for i in v.images:
-                out.setdefault(builds.key(i.build), []).append(
+                out.setdefault(builds.ref_key(i.build), []).append(
                     f"{p.display_name} {v.version.strip()}"
                 )
     return out

@@ -234,3 +234,24 @@ async def fetch_image_config(
         source_url=url,
         retrieved_at=now,
     )
+
+
+async def read_image_now(
+    http: Http, product: SoftwareProductDraft, ref: SourceRef, tag: str, now: datetime
+) -> tuple[str | None, ImageConfigEvidence | None]:
+    """D-86, Read from image: one tag's current digest from the registry, then D-84's build
+    steps at that digest; (None, None) when the tag is gone. Docker Hub and Quay: the tag's
+    entry, then the steps (two requests on Docker Hub); any other registry: a manifest
+    `HEAD`, then the manifest and config. Nothing is stored; TPS never pulls an image."""
+    if not ref.key or ref.provider not in (P.DOCKERHUB, P.QUAY, P.REGISTRY):
+        raise ProviderError(f"{ref} is not an image tag source")
+    if ref.provider == P.REGISTRY:
+        host, _, path = ref.key.partition("/")
+        digest = await oci.digest(http, host, path, tag)
+    else:
+        mod = dockerhub if ref.provider == P.DOCKERHUB else quay
+        found = await mod.tag(http, ref.key, tag)
+        digest = found.digest if found is not None else None
+    if not digest:
+        return None, None
+    return digest, await fetch_image_config(http, product, ref, tag, digest, now)

@@ -296,7 +296,8 @@ def build_context(
         usage.setdefault(product_id, set()).add(service_id)
 
     # D-74: each container's image is in use by its service; each build by the services
-    # running it (a container's default build, or an instance's own).
+    # running it (a container's default build, or an instance's own). D-86: by reference as
+    # written, so the preview resolves it before and after an image's save.
     build_users: dict[builds.Key, set[str]] = {}
     defaults: dict[str, dict[str, builds.Key]] = {}  # set → container name → default build
     for profile_id, service_id, containers in session.execute(
@@ -309,9 +310,9 @@ def build_context(
         for c in containers:
             ref = SetContainer.model_validate(c)
             usage.setdefault(ref.image.product_id, set()).add(service_id)
-            defaults.setdefault(profile_id, {})[ref.name] = builds.key(ref.image)
+            defaults.setdefault(profile_id, {})[ref.name] = builds.ref_key(ref.image)
             if service_id != other_service:
-                build_users.setdefault(builds.key(ref.image), set()).add(service_id)
+                build_users.setdefault(builds.ref_key(ref.image), set()).add(service_id)
     for profile_id, service_id, own in session.execute(
         select(
             ServiceInstanceRow.component_profile_id,
@@ -324,7 +325,7 @@ def build_context(
         for name, tag in own.items():
             default = defaults.get(profile_id, {}).get(name)
             if default is not None and tag.strip():
-                build_users.setdefault((default[0], tag.strip()), set()).add(service_id)
+                build_users.setdefault(_own_ref(default[0], tag), set()).add(service_id)
 
     # D-76: each build a chart deploys: its catalog version's images, or the service's own.
     chart_cat = chart_catalog(session)
@@ -343,8 +344,9 @@ def build_context(
         cv = chart_cat.version(product_id, version)
         for i in cv.images if cv else []:
             o = own.get(i.name) or {}
-            tag = (o.get("tag") or "").strip() or i.build.tag.strip()
-            build_users.setdefault((i.build.product_id, tag), set()).add(service_id)
+            tag = (o.get("tag") or "").strip()
+            k = _own_ref(i.build.product_id, tag) if tag else builds.ref_key(i.build)
+            build_users.setdefault(k, set()).add(service_id)
 
     # D-74: other services' Helm releases, on each instance's hosting platform.
     helm_releases = [
@@ -466,6 +468,12 @@ def chart_catalog(session: Session) -> chart_versions.ChartCatalog:
         select(SoftwareProductRow).where(SoftwareProductRow.package_type == PackageType.HELM_CHART)
     )
     return chart_versions.catalog(product_schema(r) for r in rows)
+
+
+def _own_ref(product_id: str, text: str) -> builds.Key:
+    """An instance's own build or a chart override as a reference (`tag` or `tag@digest`)."""
+    tag, _, digest = text.strip().partition("@")
+    return builds.Key(product_id, tag, builds.norm_digest(digest))
 
 
 def builds_catalog(session: Session) -> builds.Catalog:
@@ -613,14 +621,36 @@ def _team(team_id: str) -> str | None:
 def _sync_builds(
     rows: list[ImageBuildRow], items: Sequence[ImageBuild], user: CurrentUser | None
 ) -> list[ImageBuildRow]:
-    """D-73: builds by tag; `created_by` / `updated_by` on each one added or changed."""
-    existing = {r.tag: r for r in rows}
+    """D-73: builds by tag (D-86: a copy of a repeated tag by its tag and digest, else by its
+    tag); `created_by` / `updated_by` on each one added or changed."""
+    left = list(rows)
+
+    def take(item: ImageBuild) -> ImageBuildRow | None:
+        same = [r for r in left if r.tag == item.tag]
+        exact = [r for r in same if builds.norm_digest(r.digest) == builds.norm_digest(item.digest)]
+        row = (exact or same or [None])[0]
+        if row is not None:
+            left.remove(row)
+        return row
+
     now = datetime.now(UTC)
     who = user.id if user is not None else "system"
     out: list[ImageBuildRow] = []
+    # Exact matches first, so a copy keeps its row when another copy of its tag is added.
+    order = sorted(
+        range(len(items)),
+        key=lambda i: (
+            not any(
+                r.tag == items[i].tag
+                and builds.norm_digest(r.digest) == builds.norm_digest(items[i].digest)
+                for r in rows
+            )
+        ),
+    )
+    taken = {i: take(items[i]) for i in order}
     for pos, item in enumerate(items):
         data = item.model_dump(mode="json")
-        row = existing.pop(item.tag, None)
+        row = taken[pos]
         if row is None:
             row = ImageBuildRow(created_by=who, created_at=now, updated_by=who, updated_at=now)
         elif _build(row) != item:

@@ -421,9 +421,26 @@ function BaseImages() {
           such as 3.12.16-slim for 3.12-slim. TPS matches each ARG or ENV named NAME_VERSION with a product&apos;s
           name, ID or source; name the variable under Version variables when the guess is wrong.
         </p>
+        <p>
+          Services that have not re-pulled an overwritten tag still run the old image, so one tag can be several
+          builds: record 9.18 once per digest, such as 9.18 @ sha256:aaa1… for BIND 9.18.20 and 9.18 @ sha256:bbb2… for
+          9.18.50. Each copy needs its digest, a tag recorded once needs none, and pickers show the digest only when a
+          tag repeats. A service, custom build or chart version picks its copy; one with no digest runs the copy
+          listed first, and saving the second copy says which ones stay there. Only a copy older than what the tag
+          ships now shows Re-pull, and the image still counts once in Updates available.
+        </p>
+        <p>
+          Read from image, on an external build in the Builds editor, reads that one tag now, before the image is
+          saved: its current digest, then its build steps. It suggests the versions to set and, for a new build with
+          nothing inside, the catalog products its NAME_VERSION variables name to add (bind9 9.18.50), with the distro;
+          variables that match no product, such as GOSU_VERSION, are ignored. It records the digest read on a build
+          with none, so a new copy can be told apart. Nothing is stored; a refused read, such as Docker Hub&apos;s rate
+          limit, shows in place.
+        </p>
         <Terms
           items={[
-            ['Overwritten tag', 'A tag the publisher moves to every new release in its line, such as bind9 9.18. Its build steps, not its name, say which version it ships.'],
+            ['Overwritten tag', 'A tag the publisher moves to every new release in its line, such as bind9 9.18. Its build steps, not its name, say which version it ships. Services that have not re-pulled run older copies, recorded by digest.'],
+            ['Copy of a tag', 'One build of an overwritten tag, told apart by its digest, such as 9.18 @ sha256:aaa1…. A reference with no digest runs the copy listed first.'],
             ['Tags not checked', 'TPS couldn\'t compare the tag: a registry that needs a login, more tags than TPS reads, no tags fetched for its line yet, or a floating tag; the hover says which. The image still counts once in Updates available, unconfirmed, when a product inside it has a newer version.'],
             ['Rebuilt', 'The registry republished the tag since its digest was recorded, usually with distro fixes. A note only.'],
             ['New distro', 'The tag now ships another distro than the build records, read from Docker\'s official-images list or the image\'s build steps. A note only.'],

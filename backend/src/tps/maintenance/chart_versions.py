@@ -90,7 +90,7 @@ def plan(session: Session) -> Plan:
                 ]
                 images: list[ChartVersionImage] = []
                 for i in rows:
-                    k = (i.product_id, (i.recorded_version or "").strip())
+                    k = cat.at(i.product_id, i.recorded_version or "")
                     label = (
                         f"{s.service_id}: {products[c.product_id].display_name} {c.chart_version}"
                     )
@@ -120,10 +120,7 @@ def plan(session: Session) -> Plan:
                     out.lines.append(
                         f"{products[c.product_id].display_name} {vkey[1]}: images "
                         + (
-                            ", ".join(
-                                f"{x.name} ({builds.shown(builds.key(x.build), names)})"
-                                for x in images
-                            )
+                            ", ".join(f"{x.name} ({builds.shown(x.build, names)})" for x in images)
                             or "none"
                         )
                         + f" (from {s.service_id})"
@@ -139,7 +136,7 @@ def plan(session: Session) -> Plan:
                                 f"added (from {s.service_id})"
                             )
                         elif (
-                            builds.key(d.build) != builds.key(x.build)
+                            builds.ref_key(d.build) != builds.ref_key(x.build)
                             and d.build.product_id == x.build.product_id
                         ):
                             own[x.name] = ChartImageOverride(

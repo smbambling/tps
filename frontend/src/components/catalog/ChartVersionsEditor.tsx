@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { Link } from 'react-router'
 
 import { ApiError } from '@/api/client'
-import { chartVersionImages, useProducts } from '@/api/queries'
+import { chartVersionImages, useImageBuilds, useProducts } from '@/api/queries'
 import type {
   BuildRef,
   ChartVersion,
@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select'
+import { buildFromValue, buildLabel, buildValue, findBuild, refOf } from '@/lib/buildRefs'
 import { catalogEditHref } from '@/lib/routes'
 
 import { BLANK_VERSION, NEW_OPTION } from './builds'
@@ -231,7 +232,9 @@ function ImageRow({
   onNewBuild: (productId: string, tag?: string) => void
 }) {
   const product = images.find((p) => p.product_id === image.build.product_id)
-  const tags = (product?.builds ?? []).map((b) => b.tag)
+  // D-86: every build of the image, a copy of a repeated tag by its digest.
+  const mine = (useImageBuilds().data ?? []).filter((b) => b.product_id === image.build.product_id)
+  const picked = findBuild(mine, image.build)
   const label = image.name || 'this image'
   const withBuilds = images.filter((p) => (p.builds?.length ?? 0) > 0)
   const noBuilds = images.filter((p) => (p.builds?.length ?? 0) === 0)
@@ -287,19 +290,19 @@ function ImageRow({
           size="sm"
           className="w-full font-mono text-xs"
           aria-label={`Build of ${label}`}
-          value={image.build.tag}
+          value={picked ? buildValue(refOf(picked)) : buildValue(image.build)}
           onChange={(e) =>
             e.target.value === NEW_OPTION
               ? onNewBuild(image.build.product_id)
-              : build({ ...image.build, tag: e.target.value })
+              : build(buildFromValue(image.build.product_id, e.target.value))
           }
         >
-          {!tags.includes(image.build.tag) && (
-            <NativeSelectOption value={image.build.tag}>{image.build.tag} (not in the catalog)</NativeSelectOption>
+          {!picked && (
+            <NativeSelectOption value={buildValue(image.build)}>{image.build.tag} (not in the catalog)</NativeSelectOption>
           )}
-          {tags.map((t) => (
-            <NativeSelectOption key={t} value={t}>
-              {t}
+          {mine.map((b) => (
+            <NativeSelectOption key={buildValue(refOf(b))} value={buildValue(refOf(b))}>
+              {buildLabel(b)}
             </NativeSelectOption>
           ))}
           {product && <NativeSelectOption value={NEW_OPTION}>New build…</NativeSelectOption>}

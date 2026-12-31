@@ -1,0 +1,32 @@
+{
+  "creator": 1801501,
+  "id": 383185943,
+  "images": [
+    {
+      "architecture": "amd64",
+      "features": "",
+      "variant": null,
+      "digest": "sha256:1ffb29c718ee2540c5643c1e8166629a07bbd505f99107baae535e9f86eb7eef",
+      "os": "linux",
+      "os_features": "",
+      "os_version": null,
+      "size": 17278451,
+      "status": "active",
+      "last_pulled": "2026-12-31T12:40:00.79419711Z",
+      "last_pushed": "2026-06-17T13:47:00.517118152Z"
+    }
+  ],
+  "last_updated": "2026-09-15T12:28:58.309329Z",
+  "last_updater": 1801501,
+  "last_updater_username": "internetsystemsconsortium",
+  "name": "9.18",
+  "repository": 7848358,
+  "full_size": 17278451,
+  "v2": true,
+  "tag_status": "active",
+  "tag_last_pulled": "2026-12-31T12:40:00.79419711Z",
+  "tag_last_pushed": "2026-09-15T12:28:58.309329Z",
+  "media_type": "application/vnd.docker.container.image.v1+json",
+  "content_type": "image",
+  "digest": "sha256:1ffb29c718ee2540c5643c1e8166629a07bbd505f99107baae535e9f86eb7eef"
+}

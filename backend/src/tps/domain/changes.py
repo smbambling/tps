@@ -181,8 +181,13 @@ def diff(old: Any, new: Any, path: str = "") -> list[FieldDiff]:
         new = cast(list[dict[str, Any]], new)
         key = _path_key(path) or _item_key([*old, *new])
         if key is not None:
-            old_by = {i[key]: i for i in old}
-            new_by = {i[key]: i for i in new}
+            if key == "tag" and path.endswith("builds"):
+                old_ids, new_ids = _build_ids(old, new)
+                old_by = dict(zip(old_ids, old, strict=True))
+                new_by = dict(zip(new_ids, new, strict=True))
+            else:
+                old_by = {i[key]: i for i in old}
+                new_by = {i[key]: i for i in new}
             for item_id in list(old_by) + [k for k in new_by if k not in old_by]:
                 sub = f"{path}[{item_id}]"
                 if item_id not in new_by:
@@ -197,6 +202,43 @@ def diff(old: Any, new: Any, path: str = "") -> list[FieldDiff]:
     if old == new:
         return []
     return [FieldDiff(path=path, change_type="modified", old_value=old, new_value=new)]
+
+
+def _build_ids(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """D-86: a build's diff path is its tag, or `9.18 @ sha256:aaa1…` for a tag recorded more
+    than once (a stored copy matched by its digest, else a lone stored copy with the copy
+    listed first), so copies never collapse."""
+
+    def tag(i: dict[str, Any]) -> str:
+        return str(i.get("tag", "")).strip()
+
+    def digest(i: dict[str, Any]) -> str:
+        return builds.norm_digest(i.get("digest"))
+
+    repeated = {
+        t
+        for items in (old, new)
+        for t in {tag(i) for i in items}
+        if sum(1 for i in items if tag(i) == t) > 1
+    }
+
+    def ident(t: str, d: str) -> str:
+        return builds.label(builds.Key("", t, d)) if d else f"{t} @ no digest"
+
+    new_ids = [ident(tag(i), digest(i)) if tag(i) in repeated else tag(i) for i in new]
+    old_ids: list[str] = []
+    for i in old:
+        t = tag(i)
+        if t not in repeated:
+            old_ids.append(t)
+            continue
+        same = [
+            n for n, x in zip(new_ids, new, strict=True) if tag(x) == t and digest(x) == digest(i)
+        ]
+        lone = sum(1 for x in old if tag(x) == t) == 1
+        first = next((n for n, x in zip(new_ids, new, strict=True) if tag(x) == t), None)
+        old_ids.append(same[0] if same else first if lone and first else ident(t, digest(i)))
+    return old_ids, new_ids
 
 
 def _dump(draft: Draft | None) -> dict[str, Any]:
@@ -854,6 +896,7 @@ def _build_impacts(
         _problem(p, "warning")
         for p in builds.base_in_use(current, proposed, ctx.builds_catalog, names)
     ]
+    out += _kept_on_first_copy(current, proposed, ctx, names)
     out += _tag_contents_impacts(current, proposed, ctx, names)
     odd = sorted(
         f"{v.strip()} ({ctx.product_names.get(pid, pid)})"
@@ -873,14 +916,14 @@ def _build_impacts(
             )
         )
     if proposed.image_source == ImageSource.EXTERNAL:
-        before = {b.tag: b for b in current.builds} if current else {}
+        before = list(current.builds) if current else []
         no_distro = [  # builds this save adds or changes
-            b.tag
-            for b in proposed.builds
-            if before.get(b.tag) != b and b.contents and not any(c.distro for c in b.contents)
+            k
+            for k, b in builds.product_keys(proposed)
+            if b not in before and b.contents and not any(c.distro for c in b.contents)
         ]
         if no_distro:
-            which = ", ".join(builds.shown((proposed.product_id, t), names) for t in no_distro)
+            which = ", ".join(builds.shown(k, names) for k in no_distro)
             out.append(
                 ImpactWarning(
                     code="build_distro_unknown",
@@ -899,24 +942,36 @@ def _run_by_services(
     names: Mapping[str, str],
 ) -> list[ImpactWarning]:
     """D-73: a build this save removes (or the product's every build) that a service still
-    runs blocks, naming the services."""
+    runs blocks, naming the services. D-86: a copy of a repeated tag is a build of its own:
+    a reference keeps working when it still resolves to a build after the save."""
     if current is None:
         return []
-    kept = (
-        {b.tag.strip() for b in proposed.builds}
+    pid = current.product_id
+    before = ctx.builds_catalog
+    after = (
+        builds.with_draft(before, proposed)
         if proposed is not None and proposed.package_type == PackageType.IMAGE
-        else set[str]()
+        else builds.without(before, pid)
     )
-    gone: list[str] = []
-    who: list[str] = []
-    for b in current.builds:
-        k = (current.product_id, b.tag.strip())
-        users = list(ctx.build_users.get(k, ()))
-        if k[1] not in kept and users:
-            gone.append(f"{builds.shown(k, names)} is run by {', '.join(users)}")
-            who += [u for u in users if u not in who]
+
+    def gone_by(refs: Mapping[builds.Key, Sequence[str]]) -> dict[builds.Key, list[str]]:
+        out: dict[builds.Key, list[str]] = {}
+        for r, users in refs.items():
+            if r.product_id != pid or not users:
+                continue
+            g = builds.broken(pid, r.tag, r.digest or None, before, after)
+            if g is not None:
+                hit = out.setdefault(g, [])
+                hit += [u for u in users if u not in hit]
+        return out
+
+    run = gone_by(ctx.build_users)
     out: list[ImpactWarning] = []
-    if gone:
+    if run:
+        gone = [
+            f"{builds.shown(k, names)} is run by {', '.join(u)}" for k, u in sorted(run.items())
+        ]
+        who = list(dict.fromkeys(u for _, users in sorted(run.items()) for u in users))
         out.append(
             _blocking(
                 "build_run_by_service",
@@ -925,14 +980,86 @@ def _run_by_services(
             )
         )
     # D-76: a build a catalog chart version deploys stays until that version changes.
-    named = chart_versions.build_named_by(
-        [(current.product_id, b.tag.strip()) for b in current.builds if b.tag.strip() not in kept],
-        ctx.chart_build_users,
-        names,
-    )
+    named = chart_versions.build_named_by(gone_by(ctx.chart_build_users), names)
     if named is not None:
         out.append(_problem(named, "blocking"))
     return out
+
+
+def _kept_on_first_copy(
+    current: SoftwareProductDraft | None,
+    proposed: SoftwareProductDraft,
+    ctx: ChangeContext,
+    names: Mapping[str, str],
+) -> list[ImpactWarning]:
+    """D-86: a save that records a tag a second time warns with the references naming it
+    with no digest: they stay on the copy listed first."""
+    tags = builds.newly_repeated(current, proposed)
+    if not tags:
+        return []
+    pid = proposed.product_id
+    live = builds.with_draft(ctx.builds_catalog, proposed)
+    out: list[ImpactWarning] = []
+    for t in tags:
+        first = live.firsts.get((pid, t))
+        if first is None:
+            continue
+        services = sorted(
+            {
+                u
+                for r, users in ctx.build_users.items()
+                if r[:2] == (pid, t) and not r.digest
+                for u in users
+            }
+        )
+        charts = sorted(
+            {
+                u
+                for r, users in ctx.chart_build_users.items()
+                if r[:2] == (pid, t) and not r.digest
+                for u in users
+            }
+        )
+        custom = sorted(
+            {
+                builds.shown(k, names)
+                for k, b in live.builds.items()
+                for r in (b.base_build, *(s.build for s in b.build_stages))
+                if live.source(k[0]) == ImageSource.CUSTOM
+                and r is not None
+                and (r.product_id, r.tag.strip()) == (pid, t)
+                and not r.digest
+            }
+        )
+        parts = [
+            f"{_count(len(xs), noun)} ({', '.join(xs)})"
+            for xs, noun in (
+                (services, "service"),
+                (charts, "chart version"),
+                (custom, "custom build"),
+            )
+            if xs
+        ]
+        if not parts:
+            continue
+        one = len(services) + len(charts) + len(custom) == 1
+        verb, stay = ("runs", "it stays") if one else ("run", "they stay")
+        out.append(
+            ImpactWarning(
+                code="build_kept_on_first_copy",
+                severity="warning",
+                message=(
+                    f"{' and '.join(parts)} {verb} {names.get(pid, pid)} {t} with no digest: "
+                    f"{stay} on {builds.label(first)}. Pick a copy for any that runs another."
+                ),
+                affected_ids=[pid, *services],
+            )
+        )
+    return out
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
 def _tag_contents_impacts(
@@ -945,10 +1072,10 @@ def _tag_contents_impacts(
     builds this save adds or changes)."""
     if proposed.image_source != ImageSource.EXTERNAL:
         return []
-    old = {b.tag.strip(): b for b in current.builds} if current else {}
+    old = list(current.builds) if current else []
     out: list[str] = []
-    for b in proposed.builds:
-        if old.get(b.tag.strip()) == b or not b.contents:
+    for k, b in builds.product_keys(proposed):
+        if b in old or not b.contents:
             continue
         inside = [
             ContentInside(
@@ -965,7 +1092,7 @@ def _tag_contents_impacts(
         for p in found.proposals:
             if p.state == "differs":
                 out.append(
-                    f"{builds.shown((proposed.product_id, b.tag), names)}'s tag names "
+                    f"{builds.shown(k, names)}'s tag names "
                     f"{p.product_name or p.name} {p.version}; the build records "
                     f"{p.existing_version or 'no version'}"
                 )

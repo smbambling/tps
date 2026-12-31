@@ -45,7 +45,8 @@ export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
 /** A reference row's Version cell (D-72): the tag with the newest tag in its line as the
  * arrow (to the registry's tags page), the newest line in grey parentheses, "Tags not checked"
  * when the registry wasn't compared, "Rebuilt" when the recorded digest is out of date, and
- * "No longer rebuilt" when the official-images list dropped the tag (M51b). */
+ * "No longer rebuilt" when the official-images list dropped the tag (M51b). D-86: a copy of a
+ * repeated tag adds its short digest (`@ sha256:aaa1…`) from the backend's `build_label`. */
 export function ImageTagCell({
   image,
   copy = false,
@@ -67,7 +68,10 @@ export function ImageTagCell({
   > &
     Partial<Pick<EvaluatedBaseImage | BuildBase, 'ships' | 'distro_note' | 'distro_note_hover'>> &
     Partial<
-      Pick<EvaluatedBaseImage, 'update_basis' | 'chart_version' | 'provenance' | 'stale' | 'owner_chart_installation_id'>
+      Pick<
+        EvaluatedBaseImage,
+        'update_basis' | 'chart_version' | 'provenance' | 'stale' | 'owner_chart_installation_id' | 'build_label'
+      >
     >
   copy?: boolean
 }) {
@@ -113,6 +117,14 @@ export function ImageTagCell({
           evidence_validity: image.stale ? 'stale-chart-context' : undefined,
         }}
       />
+      {/* D-86: one copy of a tag the image records more than once, by its digest. */}
+      {image.build_label && (
+        <CellTip inline text={`${image.build_label}. ${TOOLTIPS.buildCopy.text}`} help={TOOLTIPS.buildCopy.help}>
+          <span className="shrink-0 font-mono text-xs text-text-muted">
+            {image.build_label.slice(image.tag.length).trim()}
+          </span>
+        </CellTip>
+      )}
       {image.rebuilt && <RebuiltTag />}
       {image.no_longer_rebuilt && <NoLongerRebuiltTag />}
     </span>

@@ -44,10 +44,13 @@ class ManualLifecycleEntry(StrictModel):
 
 
 class BuildRef(StrictModel):
-    """D-73: a catalog build, by its image product and tag (`python-image`, `3.12.16-slim`)."""
+    """D-73: a catalog build, by its image product and tag (`python-image`, `3.12.16-slim`).
+    D-86: `digest` picks one copy of a tag recorded more than once (an overwritten tag such
+    as bind9's `9.18`); with none, the copy listed first."""
 
     product_id: str = Field(min_length=1)
     tag: str = Field(min_length=1)
+    digest: str | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class BuildSoftware(StrictModel):
@@ -175,6 +178,8 @@ class BaseImageRef(StrictModel):
 
     tag: str = Field(min_length=1)
     digest: str | None = None  # `sha256:…`
+    # D-86: the image records this tag more than once; this row is the copy with `digest`.
+    tag_repeated: bool = False
 
 
 class SoftwareInstallation(StrictModel):

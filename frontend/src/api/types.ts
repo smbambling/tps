@@ -33,10 +33,12 @@ export type BaseImageRole = 'final' | 'build'
 /** D-73: an image product is pulled from a registry (external) or built by the team (custom). */
 export type ImageSource = 'external' | 'custom'
 
-/** D-73: a catalog build, by its image product and tag. */
+/** D-73: a catalog build, by its image product and tag. D-86: `digest` picks one copy of a tag
+ * recorded more than once (absent: the copy listed first). */
 export interface BuildRef {
   product_id: string
   tag: string
+  digest?: string | null
 }
 /** D-73: an external build's contents or the software a custom build adds. */
 export interface BuildSoftware {
@@ -66,6 +68,10 @@ export interface CatalogBuild {
   image_name: string
   source: ImageSource
   tag: string
+  /** D-86: the copy's digest when the image records this tag more than once, else null. */
+  digest?: string | null
+  /** `9.18 @ sha256:aaa1bbb2ccc3…` for a copy, else the tag. */
+  label?: string
   reference: string
   build_date: string | null
   contents: {
@@ -499,6 +505,8 @@ export interface EvaluatedBaseImage {
   repository: string | null
   tag: string
   digest: string | null
+  /** D-86: `9.18 @ sha256:aaa1bbb2ccc3…` when the image records this tag more than once. */
+  build_label?: string | null
   reference: string
   full_reference: string
   content_ids: string[]
@@ -1788,10 +1796,19 @@ export interface ConfigProposal {
   variable: string
   instruction: 'ARG' | 'ENV'
   reason: string
-  state: 'differs' | 'inside'
-  existing_installation_id: string
+  /** D-86: `new`, a catalog product not inside the build yet, which ticking adds. */
+  state: 'differs' | 'inside' | 'new'
+  existing_installation_id: string | null
   existing_version: string | null
   newer: boolean
+}
+
+/** D-86: Read from image's result: the tag's current digest, or a message in place. */
+export interface ImageRead {
+  digest: string | null
+  provider_name: string | null
+  read_at: string | null
+  message: string | null
 }
 
 export interface ImageContentsProposal {
@@ -1807,6 +1824,8 @@ export interface ImageContentsProposal {
   distro?: DistroProposal | null
   distro_note?: string | null
   distro_note_hover?: string | null
+  /** D-86: Read from image's result (absent for the stored reading's suggestions). */
+  image_read?: ImageRead | null
 }
 
 /** D-85: the distro read from Docker's official-images list or the image's build steps. */

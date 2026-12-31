@@ -412,6 +412,10 @@ export const adoptChart = (body: HelmAdoptRequest) =>
 export const chartVersionImages = (body: { product: object; version: string; read_again?: boolean }) =>
   api<ChartVersionImages>('/helm/version-images', { method: 'POST', body })
 
+/** D-86: read one external build's tag now (its digest, then its build steps); read-only. */
+export const readFromImage = (body: ImageContentsRequest) =>
+  api<ImageContentsProposal>('/images/read', { method: 'POST', body })
+
 /** D-71: the base images a pasted or uploaded Dockerfile names (read-only). */
 export const readDockerfile = (body: DockerfileRequest) =>
   api<DockerfileRead>('/images/dockerfile', { method: 'POST', body })
