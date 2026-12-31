@@ -55,6 +55,7 @@ export function HelpPage() {
           <UnplannedWorkSection />
           <CustomerFacingSection />
           <AssessmentsSection />
+          <VulnerabilitiesSection />
           <TermsSection />
         </div>
       </div>
@@ -755,6 +756,48 @@ function AssessmentsSection() {
         Proficiency is the team's skill on that one record; it is never added up per team. Assessed shows the date of
         the last assessment, or Never; sort by it to see the oldest first. No date is called overdue. The page is
         read-only: the pencil opens the record's Assessment tab.
+      </p>
+    </Section>
+  )
+}
+
+/** D-89: the Vulnerabilities page: where the data comes from, the window and floor, and
+ *  what it does not claim. */
+function VulnerabilitiesSection() {
+  return (
+    <Section
+      id="vulnerabilities"
+      lead="The Vulnerabilities page lists known CVEs for the software that runs on your services and platforms, from NVD, with CISA's Known Exploited Vulnerabilities catalog and FIRST's EPSS. It is product-level: it does not say that a version you run is affected."
+    >
+      <p>
+        Which software: every product the Software page lists as installed on a service or a platform, the contents of
+        container images and Helm charts included. An image or chart product itself is not looked up; what is inside
+        it is. A catalog product nothing runs is left out until something does.
+      </p>
+      <p>
+        Where the data comes from: each product names its CPE, the vendor and product NVD files its CVEs under (such as
+        isc:bind), on its Sources tab in the Catalog; Find searches NVD&apos;s CPE dictionary by the product&apos;s
+        name and lists candidates to pick. A product marked Operating system is read as one (cpe:2.3:o:…), any other as
+        an application (cpe:2.3:a:…). A product with no CPE is listed under Not checked, which never means it has no
+        vulnerabilities.
+      </p>
+      <p>
+        What is kept: CVEs published in the 12 months before the refresh whose highest CVSS v4.0 or v3.x base score is
+        High (7.0) or Critical (9.0), whether NVD or the CVE Numbering Authority scored it, plus every CVE in CISA&apos;s
+        Known Exploited Vulnerabilities catalog whatever its age or score. A CVE in the window that has no v3 or v4
+        score yet is counted as not yet scored, not kept. Rows put products with an exploited CVE first, then the
+        highest score, then the newest; each CVE shows its EPSS, the probability of exploitation in the next 30 days.
+      </p>
+      <p>
+        Refresh vulnerabilities is by hand only, on the page or for the products selected there. Without an NVD key, NVD
+        allows 5 requests in 30 seconds, so a refresh takes a few minutes and shows its progress; each product&apos;s CVEs
+        are replaced only when its read succeeds, and a failed read keeps the CVEs from the read before, with NVD&apos;s
+        message in the results drawer. It is separate from Refresh evidence.
+      </p>
+      <p>
+        What it does not claim: the affected version ranges are NVD&apos;s, shown as text, and are not compared with the
+        versions you record. Vulnerabilities never change Lifecycle, Support ends, Updates available, Where to focus,
+        Summary or any card, and an update is never called a security release.
       </p>
     </Section>
   )

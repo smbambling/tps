@@ -203,6 +203,8 @@ export interface SoftwareProductDraft {
   chart_name: string | null
   /** D-65: a container image's repository, such as `docker.io/library/python`. */
   image_repository?: string | null
+  /** D-89: the NVD CPE vendor and product (`isc:bind`) vulnerabilities are read for (software only). */
+  nvd_cpe?: string | null
   /** D-73: external or custom, and the image's builds (images only). */
   image_source?: ImageSource
   builds?: ImageBuild[]
@@ -1973,4 +1975,118 @@ export interface AssessmentsParams {
   level?: string
   sort?: AssessmentSort
   page?: number
+}
+
+// --- D-89: Vulnerabilities (NVD, CISA KEV, FIRST EPSS) ---
+
+export type Severity = 'low' | 'medium' | 'high' | 'critical'
+
+export interface CvssScore {
+  version: string
+  score: number
+  source: string | null
+  primary: boolean
+}
+export interface KevEntry {
+  cve_id: string
+  date_added: string
+  due_date: string | null
+  ransomware: boolean
+}
+export interface EpssScore {
+  cve_id: string
+  probability: number
+  percentile: number
+  scored_on: string | null
+}
+export interface VulnerabilityRecord {
+  cve_id: string
+  url: string
+  published: string
+  description: string
+  score: CvssScore | null
+  severity: Severity | null
+  kev: KevEntry | null
+  epss: EpssScore | null
+  affected: string[]
+}
+export interface VulnerabilityRow {
+  product_id: string
+  display_name: string
+  cpe: string
+  operating_system: boolean
+  services: string[]
+  platforms: string[]
+  advisory_count: number
+  exploited_count: number
+  critical_count: number
+  highest_score: number | null
+  highest_severity: Severity | null
+  newest: string | null
+  read_at: string | null
+  failed: string | null
+  not_yet_scored: number
+  cves: VulnerabilityRecord[]
+}
+export interface NotCheckedRow {
+  product_id: string
+  display_name: string
+  operating_system: boolean
+  services: string[]
+  platforms: string[]
+}
+export interface ProductReadResult {
+  product_id: string
+  display_name: string
+  cpe: string | null
+  status: 'ok' | 'failed' | 'not_mapped'
+  message: string | null
+  kept_count: number
+  not_yet_scored: number
+  read_count: number
+}
+export interface VulnerabilityRun {
+  run_id: string
+  started_at: string
+  finished_at: string | null
+  created_by: string
+  status: 'running' | 'done' | 'stopped'
+  product_ids: string[] | null
+  total: number
+  done: number
+  current: string | null
+  results: ProductReadResult[]
+  failed_count: number
+  note: string | null
+}
+export interface VulnerabilitiesView {
+  rows: VulnerabilityRow[]
+  not_checked: NotCheckedRow[]
+  run: VulnerabilityRun | null
+  window_months: number
+  floor: Severity
+  in_scope: number
+  mapped_count: number
+  exploited_rows: number
+  critical_rows: number
+  q: string | null
+  exploited: boolean
+  critical: boolean
+}
+export interface VulnerabilitiesParams {
+  q?: string
+  exploited?: boolean
+  critical?: boolean
+}
+export interface CpeCandidate {
+  cpe: string
+  part: 'a' | 'o' | 'h'
+  title: string
+  entries: number
+  exact: boolean
+}
+export interface CpeCandidates {
+  query: string
+  candidates: CpeCandidate[]
+  message: string | null
 }

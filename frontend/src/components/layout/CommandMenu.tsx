@@ -25,6 +25,7 @@ const CREATE: Entry[] = [
 const PAGES: Entry[] = [
   { key: 'page-summary', label: 'Summary', group: 'Page', to: '/' },
   { key: 'page-priorities', label: 'Priorities', group: 'Page', to: '/priorities' },
+  { key: 'page-vulnerabilities', label: 'Vulnerabilities', group: 'Page', to: '/vulnerabilities' },
   { key: 'page-assessments', label: 'Assessments', group: 'Page', to: '/assessments' },
   { key: 'page-work', label: 'Completed work', group: 'Page', to: '/work' },
 ]

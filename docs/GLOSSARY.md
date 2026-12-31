@@ -91,6 +91,10 @@ Definitions are drawn from the user's own statements and the legacy app's behavi
 | **OBOM (operational bill of materials)** | For a service: its instances, the platform each runs on, the host platform's own software and the instance's software, with versions (D-50; spelled as CycloneDX writes it). The service page's software section. Host rows are listed for completeness only and never count in the service's rollups, findings, Where to focus or Missing data. |
 | **SBOM (software bill of materials)** | The modules inside one application. TPS does not record SBOMs; the OBOM is its operational counterpart. |
 | **Terms and abbreviations** | The help page section (`/help#terms`, D-50) explaining each term and abbreviation, one anchor per term (`#term-eol`). Written from this glossary; a test checks each term is here. |
+| **Vulnerabilities page** | A Reports page under Priorities in the sidebar (D-89): known CVEs for the software that runs, one row per product (Runs on, Advisories, Highest, Exploited, Newest, Last read), from NVD with CISA KEV and FIRST EPSS, refreshed by hand (Refresh vulnerabilities). Its own dimension: never lifecycle, currency, a band, a finding, Where to focus or a card. |
+| **Advisory** | A CVE kept for a product on the Vulnerabilities page (D-89): published in the 12 months before the refresh with a CVSS base severity of High or Critical, or in CISA's KEV catalog whatever its age or score. Product-level: never a claim that a recorded version is affected. |
+| **Not checked** | A product in the Vulnerabilities page's scope with no CPE set (D-89), so NVD was never asked; listed with a link to set it, never shown as "no vulnerabilities". |
+| **Not yet scored** | CVEs in the window with no CVSS v3 or v4 score yet ("Awaiting analysis") and not in KEV: counted on the product's row, not kept (D-89). |
 | **Newest release line only** | A catalog support policy (D-44) for projects that support only their latest release line, entered with a link to the policy. Each line's support ends when the next line's first stable release ships; the newest line is supported. Lifecycle evidence entered by hand, never inferred from release age. |
 
 ## Abbreviations
@@ -109,4 +113,10 @@ Definitions are drawn from the user's own statements and the legacy app's behavi
 | **OCI** | Open Container Initiative: a registry format some Helm charts are published in. |
 | **CSV** | Comma-separated values: the Jira export format. |
 | **JQL** | Jira Query Language: the queries the Jira import page writes. |
+| **CVE** | Common Vulnerabilities and Exposures: the public ID of a known vulnerability (CVE-2026-3593). |
+| **CVSS** | Common Vulnerability Scoring System: a 0 to 10 base score with a severity (Low, Medium, High from 7.0, Critical from 9.0). The Vulnerabilities page takes the highest v4.0 or v3.x score NVD records, from NVD or the CNA (D-89). |
+| **CPE** | Common Platform Enumeration: NVD's vendor and product name (`isc:bind`), stored on a software product as `nvd_cpe` (the Sources tab's "Vulnerabilities from (NVD)", with Find). `o:` is used for a product marked Operating system, else `a:`. |
+| **NVD** | National Vulnerability Database (NIST): the CVE API 2.0 the Vulnerabilities page reads, by `virtualMatchString`, paced to 5 requests in 30 seconds. |
+| **KEV** | CISA's Known Exploited Vulnerabilities catalog: CVEs exploited in the wild, with the date added and a due date. Exploited counts them; they are kept whatever their age or score. |
+| **EPSS** | FIRST's Exploit Prediction Scoring System: the probability a CVE is exploited in the next 30 days, and its percentile. Shown per CVE; never a rank or a filter. |
 | **N−2** | The newest Kubernetes minor version and the two before it: the K3s/RKE2 support rule. |

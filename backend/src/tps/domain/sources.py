@@ -233,6 +233,7 @@ FIELD_LABELS = {
     "image_repository": "Image repository",
     "orchestration": "Orchestration",
     "operating_system": "Operating system",
+    "nvd_cpe": "Vulnerabilities from (NVD)",
 }
 
 
@@ -265,6 +266,9 @@ def normalize(product: SoftwareProductDraft) -> tuple[SoftwareProductDraft, list
         for name in ("orchestration", "operating_system"):
             if getattr(product, name):
                 drop[name] = False
+        # D-89: image and chart products are not looked up; their contents are.
+        if product.nvd_cpe:
+            drop["nvd_cpe"] = None
     if not chart and (
         product.chart_repo_url or product.chart_name or product.candidate_product_ids
     ):

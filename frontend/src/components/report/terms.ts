@@ -26,6 +26,12 @@ export const ABBREVIATIONS = [
   { id: 'csv', term: 'CSV', full: 'Comma-separated values', text: 'The file format of a Jira export, uploaded on the Jira import page.' },
   { id: 'jql', term: 'JQL', full: 'Jira Query Language', text: 'The search language of Jira. The Jira import page writes every query TPS needs.' },
   { id: 'spof', term: 'SPOF', full: 'Single point of failure', text: 'An assessment dimension: Yes when one failure takes the record down. It is on the record\'s Assessment tab; Where to focus does not use it.' },
+  { id: 'cve', term: 'CVE', full: 'Common Vulnerabilities and Exposures', text: 'The public ID of a known vulnerability, such as CVE-2026-3593. The Vulnerabilities page links each to its NVD page.' },
+  { id: 'cvss', term: 'CVSS', full: 'Common Vulnerability Scoring System', text: 'A 0 to 10 base score with a severity word: Low, Medium, High (7.0) or Critical (9.0). TPS shows the highest v4.0 or v3.x score NVD records.' },
+  { id: 'cpe', term: 'CPE', full: 'Common Platform Enumeration', text: "NVD's name for a vendor and product, such as isc:bind. A catalog product's Sources tab sets it; vulnerabilities are read for it." },
+  { id: 'nvd', term: 'NVD', full: 'National Vulnerability Database', text: "NIST's database of CVEs with their scores and affected versions, where TPS reads vulnerabilities from." },
+  { id: 'kev', term: 'KEV', full: 'Known Exploited Vulnerabilities', text: "CISA's catalog of CVEs exploited in the wild, with the date each was added and a due date. Exploited counts them." },
+  { id: 'epss', term: 'EPSS', full: 'Exploit Prediction Scoring System', text: "FIRST's probability that a CVE is exploited in the next 30 days, with its percentile." },
   { id: 'n-2', term: 'N−2', full: 'The newest minor version and the two before it', text: 'The Kubernetes support window K3s and RKE2 follow: a minor line loses support when a third newer one ships.' },
 ] as const satisfies readonly Term[]
 
@@ -80,6 +86,9 @@ export const TERMS = [
   { id: 'jira-projects', term: 'Jira projects', text: "The project keys the Jira import page's queries search, set in Settings. A ticket's project never sets its work type." },
   { id: 'jira-work-type', term: 'Jira work type', text: 'Feature, Maintenance or Unplanned, from the Operations Portfolio Work Type field.' },
   { id: 'jira-drivers', term: 'Jira drivers', text: 'Why the work was done, from the Operations Portfolio Drivers field. The list is edited in Settings.' },
+  { id: 'advisory', term: 'Advisory', text: "A CVE kept for a product on the Vulnerabilities page: published in the last 12 months and rated High or Critical, or in CISA's KEV catalog. Product-level: it does not say the version you run is affected." },
+  { id: 'not-checked', term: 'Not checked', text: 'Software that runs but has no CPE, so NVD was never asked. Never the same as no vulnerabilities.' },
+  { id: 'not-yet-scored', term: 'Not yet scored', text: 'CVEs in the window that NVD has no CVSS v3 or v4 score for yet, outside KEV. Counted, not kept.' },
   { id: 'participation', term: 'Participation', text: 'Who was assignee or implementor on a ticket, each person once per ticket. Never proficiency, labour or capacity.' },
 ] as const satisfies readonly Term[]
 

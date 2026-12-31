@@ -33,6 +33,8 @@ const NAV: Record<Area, NavItem[]> = {
   report: [
     { to: '/', label: 'Summary', key: 'summary' },
     { to: '/priorities', label: 'Priorities', key: 'priorities' },
+    // D-89: known CVEs for the software that runs; under Priorities (user, 2026-12-31).
+    { to: '/vulnerabilities', label: 'Vulnerabilities', key: 'vulnerabilities' },
     { to: '/assessments', label: 'Assessments', key: 'assessments' },
     { to: '/work', label: 'Completed work', key: 'work' },
     { to: '/platforms', label: 'Platforms', key: 'platforms', shared: LIST_TEAM, divider: true },

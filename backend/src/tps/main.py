@@ -11,6 +11,7 @@ from tps.api.v1 import (
     jira,
     report,
     settings,
+    vulnerabilities,
 )
 from tps.services.errors import ServiceError
 
@@ -26,6 +27,7 @@ api_v1.include_router(helm.router)
 api_v1.include_router(images.router)
 api_v1.include_router(catalog.router)
 api_v1.include_router(settings.router)
+api_v1.include_router(vulnerabilities.router)
 app.include_router(api_v1)
 
 

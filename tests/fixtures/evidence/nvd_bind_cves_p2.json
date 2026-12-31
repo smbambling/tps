@@ -1,0 +1,381 @@
+{
+ "resultsPerPage": 3,
+ "startIndex": 3,
+ "totalResults": 6,
+ "format": "NVD_CVE",
+ "version": "2.0",
+ "timestamp": "2026-12-31T20:14:50.379",
+ "vulnerabilities": [
+  {
+   "cve": {
+    "id": "CVE-2026-3119",
+    "sourceIdentifier": "security-officer@isc.org",
+    "published": "2026-03-25T14:16:37.097",
+    "lastModified": "2026-06-17T10:43:04.663",
+    "vulnStatus": "Analyzed",
+    "cveTags": [],
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "Under certain conditions, `named` may crash when processing a correctly signed query containing a TKEY record. The affected code can only be reached if an incoming request has a valid transaction signature (TSIG) from a key declared in the `named` configuration.\nThis issue affects BIND 9 versions 9.20.0 through 9.20.20, 9.21.0 through 9.21.19, and 9.20.9-S1 through 9.20.20-S1.\nBIND 9 versions 9.18.0 through 9.18.46 and 9.18.11-S1 through 9.18.46-S1 are NOT affected."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "security-officer@isc.org",
+       "type": "Secondary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H",
+        "baseScore": 6.5,
+        "baseSeverity": "MEDIUM",
+        "attackVector": "NETWORK",
+        "attackComplexity": "LOW",
+        "privilegesRequired": "LOW",
+        "userInteraction": "NONE",
+        "scope": "UNCHANGED",
+        "confidentialityImpact": "NONE",
+        "integrityImpact": "NONE",
+        "availabilityImpact": "HIGH"
+       },
+       "exploitabilityScore": 2.8,
+       "impactScore": 3.6
+      }
+     ],
+     "ssvcV203": [
+      {
+       "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+       "ssvcData": {
+        "timestamp": "2026-03-25T14:13:41.579382Z",
+        "id": "CVE-2026-3119",
+        "options": [
+         {
+          "exploitation": "none"
+         },
+         {
+          "automatable": "no"
+         },
+         {
+          "technicalImpact": "partial"
+         }
+        ],
+        "role": "CISA Coordinator",
+        "version": "2.0.3"
+       }
+      }
+     ]
+    },
+    "weaknesses": [
+     {
+      "source": "security-officer@isc.org",
+      "type": "Secondary",
+      "description": [
+       {
+        "lang": "en",
+        "value": "CWE-617"
+       }
+      ]
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:-:*:*:*",
+          "versionStartIncluding": "9.20.0",
+          "versionEndExcluding": "9.20.21",
+          "matchCriteriaId": "2C0EF5D0-68A6-4E00-985B-523D9B243E49"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:-:*:*:*",
+          "versionStartIncluding": "9.21.0",
+          "versionEndExcluding": "9.21.20",
+          "matchCriteriaId": "B1DD0950-5CBD-49B2-8007-5E96B3C4FB1B"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-3593",
+    "sourceIdentifier": "security-officer@isc.org",
+    "published": "2026-05-20T13:16:23.923",
+    "lastModified": "2026-08-24T13:18:29.853",
+    "vulnStatus": "Modified",
+    "cveTags": [],
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "A use-after-free vulnerability exists within the DNS-over-HTTPS implementation.\nThis issue affects BIND 9 versions 9.20.0 through 9.20.22, 9.21.0 through 9.21.21, and 9.20.9-S1 through 9.20.22-S1.\nBIND 9 versions 9.18.0 through 9.18.48 and 9.18.11-S1 through 9.18.48-S1 are NOT affected."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "security-officer@isc.org",
+       "type": "Secondary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:H",
+        "baseScore": 7.4,
+        "baseSeverity": "HIGH",
+        "attackVector": "NETWORK",
+        "attackComplexity": "HIGH",
+        "privilegesRequired": "NONE",
+        "userInteraction": "NONE",
+        "scope": "UNCHANGED",
+        "confidentialityImpact": "HIGH",
+        "integrityImpact": "NONE",
+        "availabilityImpact": "HIGH"
+       },
+       "exploitabilityScore": 2.2,
+       "impactScore": 5.2
+      },
+      {
+       "source": "nvd@nist.gov",
+       "type": "Primary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "baseScore": 9.8,
+        "baseSeverity": "CRITICAL",
+        "attackVector": "NETWORK",
+        "attackComplexity": "LOW",
+        "privilegesRequired": "NONE",
+        "userInteraction": "NONE",
+        "scope": "UNCHANGED",
+        "confidentialityImpact": "HIGH",
+        "integrityImpact": "HIGH",
+        "availabilityImpact": "HIGH"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 5.9
+      },
+      {
+       "source": "0b0ca135-0b70-47e7-9f44-1890c2a1c46c",
+       "type": "Secondary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:H",
+        "baseScore": 7.4,
+        "baseSeverity": "HIGH",
+        "attackVector": "NETWORK",
+        "attackComplexity": "HIGH",
+        "privilegesRequired": "NONE",
+        "userInteraction": "NONE",
+        "scope": "UNCHANGED",
+        "confidentialityImpact": "HIGH",
+        "integrityImpact": "NONE",
+        "availabilityImpact": "HIGH"
+       },
+       "exploitabilityScore": 2.2,
+       "impactScore": 5.2
+      }
+     ],
+     "ssvcV203": [
+      {
+       "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+       "ssvcData": {
+        "timestamp": "2026-05-20T13:40:34.896109Z",
+        "id": "CVE-2026-3593",
+        "options": [
+         {
+          "exploitation": "none"
+         },
+         {
+          "automatable": "no"
+         },
+         {
+          "technicalImpact": "partial"
+         }
+        ],
+        "role": "CISA Coordinator",
+        "version": "2.0.3"
+       }
+      }
+     ]
+    },
+    "weaknesses": [
+     {
+      "source": "security-officer@isc.org",
+      "type": "Secondary",
+      "description": [
+       {
+        "lang": "en",
+        "value": "CWE-416"
+       }
+      ]
+     },
+     {
+      "source": "0b0ca135-0b70-47e7-9f44-1890c2a1c46c",
+      "type": "Secondary",
+      "description": [
+       {
+        "lang": "en",
+        "value": "CWE-825"
+       }
+      ]
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:-:*:*:*",
+          "versionStartIncluding": "9.20.0",
+          "versionEndExcluding": "9.20.23",
+          "matchCriteriaId": "D92461F1-BA01-479E-B740-38855CC216E6"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:-:*:*:*",
+          "versionStartIncluding": "9.21.0",
+          "versionEndExcluding": "9.21.22",
+          "matchCriteriaId": "B254E8E7-3F57-4552-ACBF-623FA481B697"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "cve": {
+    "id": "CVE-2026-13321",
+    "sourceIdentifier": "security-officer@isc.org",
+    "published": "2026-07-22T15:16:52.200",
+    "lastModified": "2026-11-02T17:51:27.447",
+    "vulnStatus": "Analyzed",
+    "cveTags": [],
+    "descriptions": [
+     {
+      "lang": "en",
+      "value": "The BIND resolver accepts validly-signed NSEC records where the \"Next Domain Name\" field points outside the signer's zone.\nThis issue affects BIND 9 versions 9.11.0 through 9.18.50, 9.20.0 through 9.20.24, 9.21.0 through 9.21.23, 9.11.3-S1 through 9.18.50-S1, and 9.20.9-S1 through 9.20.24-S1."
+     }
+    ],
+    "metrics": {
+     "cvssMetricV31": [
+      {
+       "source": "security-officer@isc.org",
+       "type": "Secondary",
+       "cvssData": {
+        "version": "3.1",
+        "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:H/A:N",
+        "baseScore": 8.6,
+        "baseSeverity": "HIGH",
+        "attackVector": "NETWORK",
+        "attackComplexity": "LOW",
+        "privilegesRequired": "NONE",
+        "userInteraction": "NONE",
+        "scope": "CHANGED",
+        "confidentialityImpact": "NONE",
+        "integrityImpact": "HIGH",
+        "availabilityImpact": "NONE"
+       },
+       "exploitabilityScore": 3.9,
+       "impactScore": 4.0
+      }
+     ],
+     "ssvcV203": [
+      {
+       "source": "134c704f-9b21-4f2e-91b3-4a467353bcc0",
+       "ssvcData": {
+        "timestamp": "2026-07-22T18:51:32.344539Z",
+        "id": "CVE-2026-13321",
+        "options": [
+         {
+          "exploitation": "none"
+         },
+         {
+          "automatable": "yes"
+         },
+         {
+          "technicalImpact": "partial"
+         }
+        ],
+        "role": "CISA Coordinator",
+        "version": "2.0.3"
+       }
+      }
+     ]
+    },
+    "weaknesses": [
+     {
+      "source": "security-officer@isc.org",
+      "type": "Secondary",
+      "description": [
+       {
+        "lang": "en",
+        "value": "CWE-346"
+       }
+      ]
+     }
+    ],
+    "configurations": [
+     {
+      "nodes": [
+       {
+        "operator": "OR",
+        "negate": false,
+        "cpeMatch": [
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:-:*:*:*",
+          "versionStartIncluding": "9.11.0",
+          "versionEndIncluding": "9.18.50",
+          "matchCriteriaId": "0BD9C8C0-B51C-4826-9A67-560E5B3F1C24"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:supported_preview:*:*:*",
+          "versionStartIncluding": "9.11.3",
+          "versionEndIncluding": "9.18.50",
+          "matchCriteriaId": "22CF447E-BD05-4B2D-B570-7C138D2C2A7C"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:-:*:*:*",
+          "versionStartIncluding": "9.20.0",
+          "versionEndIncluding": "9.20.24",
+          "matchCriteriaId": "080D7F98-9784-4586-8ADA-CAAA0A9EC180"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:supported_preview:*:*:*",
+          "versionStartIncluding": "9.20.9",
+          "versionEndIncluding": "9.20.24",
+          "matchCriteriaId": "AA853047-029C-4BC6-9C8C-10B183B9FB9E"
+         },
+         {
+          "vulnerable": true,
+          "criteria": "cpe:2.3:a:isc:bind:*:*:*:*:-:*:*:*",
+          "versionStartIncluding": "9.21.0",
+          "versionEndIncluding": "9.21.23",
+          "matchCriteriaId": "769711AE-516A-4D05-997D-55E3DEF5697B"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

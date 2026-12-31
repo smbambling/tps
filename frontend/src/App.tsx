@@ -18,6 +18,7 @@ import { SummaryPage } from '@/pages/SummaryPage'
 import { PlatformsPage } from '@/pages/PlatformsPage'
 import { ServicesPage } from '@/pages/ServicesPage'
 import { SoftwarePage } from '@/pages/SoftwarePage'
+import { VulnerabilitiesPage } from '@/pages/VulnerabilitiesPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { PlatformDetailPage } from '@/pages/detail/PlatformDetailPage'
 import { ProductDetailPage } from '@/pages/detail/ProductDetailPage'
@@ -36,6 +37,7 @@ export const routes = createRoutesFromElements(
     <Route path="platforms" element={<PlatformsPage />} />
     <Route path="services" element={<ServicesPage />} />
     <Route path="software" element={<SoftwarePage />} />
+    <Route path="vulnerabilities" element={<VulnerabilitiesPage />} />
     <Route path="work" element={<CompletedWorkPage />} />
     <Route path="assessments" element={<AssessmentsPage />} />
     <Route path="inventory" element={<InventoryPage />} />

@@ -17,6 +17,7 @@ export const HELP_SECTIONS = {
   'unplanned-work': 'Unplanned work and By team',
   'customer-facing': 'Customer-facing exposure',
   assessments: 'Assessments',
+  vulnerabilities: 'Vulnerabilities',
   terms: 'Terms and abbreviations',
 } as const
 
@@ -40,7 +41,7 @@ export const HELP_GROUPS: { title: string; sections: (keyof typeof HELP_SECTIONS
   { title: 'Software and images', sections: ['software-sets', 'base-images'] },
   {
     title: 'Report pages',
-    sections: ['where-to-focus', 'support-roadmap', 'upgrades-due', 'unplanned-work', 'customer-facing', 'assessments'],
+    sections: ['where-to-focus', 'support-roadmap', 'upgrades-due', 'unplanned-work', 'customer-facing', 'assessments', 'vulnerabilities'],
   },
   { title: 'Reference', sections: ['terms'] },
 ]
@@ -355,5 +356,39 @@ export const TOOLTIPS = {
   },
   deprecatedChart: {
     text: "Artifact Hub lists this chart as deprecated by its publisher, a fact that changes neither Lifecycle nor Support ends. Opens the chart's Artifact Hub page.",
+  },
+  // D-89: the Vulnerabilities page.
+  vulnRunsOn: { text: 'The services and platforms that run the product, its contents of images and charts included. The names are in the hover.' },
+  vulnAdvisories: {
+    text: "CVEs NVD matches to the product's CPE, published in the last 12 months and rated High or Critical, plus any in CISA's KEV catalog. Not yet scored counts the others in the window that NVD has no CVSS v3 or v4 score for.",
+    help: 'vulnerabilities',
+  },
+  vulnHighest: {
+    text: 'The highest CVSS v4.0 or v3.x base score among the CVEs kept, from NVD or the CVE Numbering Authority, with its severity word.',
+    help: 'vulnerabilities',
+  },
+  vulnExploited: {
+    text: "CVEs in CISA's Known Exploited Vulnerabilities catalog: exploitation is known, not only possible. They are kept whatever their age or score.",
+    help: 'vulnerabilities',
+  },
+  vulnNewest: { text: 'The publication date of the newest CVE kept.' },
+  vulnLastRead: {
+    text: 'When NVD was last read cleanly for this product. A failed read keeps the CVEs from the read before.',
+  },
+  vulnEpss: {
+    text: "FIRST's EPSS: the probability the CVE is exploited in the next 30 days, and its percentile among all CVEs.",
+    help: 'vulnerabilities',
+  },
+  vulnAffected: {
+    text: "NVD's affected version ranges for the product, as text. TPS does not compare them with the versions you run.",
+    help: 'vulnerabilities',
+  },
+  vulnNotChecked: {
+    text: 'Software that runs here but has no CPE, so NVD was never asked. Not checked never means no vulnerabilities.',
+    help: 'vulnerabilities',
+  },
+  vulnCpe: {
+    text: "The vendor and product NVD files this software's CVEs under, such as isc:bind. Find searches NVD's CPE dictionary by the name; nothing is set until you pick one.",
+    help: 'vulnerabilities',
   },
 } as const satisfies Record<string, Tip>

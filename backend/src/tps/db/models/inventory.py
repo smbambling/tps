@@ -58,6 +58,7 @@ class SoftwareProductRow(AuditMixin, Base):
     chart_repo_url: Mapped[str | None] = mapped_column(Text)
     chart_name: Mapped[str | None] = mapped_column(String(200))
     image_repository: Mapped[str | None] = mapped_column(Text)  # D-65
+    nvd_cpe: Mapped[str | None] = mapped_column(String(200))  # D-89: vendor:product
     # D-73: external (pulled) or custom (built by the team); meaningful for images only.
     image_source: Mapped[str] = mapped_column(
         String(20), default="external", server_default="external"

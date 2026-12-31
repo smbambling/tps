@@ -15,6 +15,7 @@ import { RemoveDialog, SaveBar } from '@/components/inventory/editFlow'
 import { stripMeta, useEditorNav } from '@/components/inventory/editorState'
 import { ManualLifecycleTable, SourcePicker } from '@/components/inventory/EvidenceFields'
 import { FindSources } from '@/components/inventory/FindSources'
+import { NvdCpeField } from '@/components/inventory/NvdCpeField'
 import { TextField } from '@/components/inventory/fields'
 import { RecordPager } from '@/components/inventory/RecordPager'
 import { useEditFlow } from '@/components/inventory/useEditFlow'
@@ -49,6 +50,7 @@ const BLANK: SoftwareProductDraft = {
   chart_repo_url: null,
   chart_name: null,
   image_repository: null,
+  nvd_cpe: null,
   image_source: 'external',
   builds: [],
   chart_versions: [],
@@ -579,6 +581,9 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
           {draft.release_source && !draft.lifecycle_source && (
             <NewestLinePolicy draft={draft} set={set} isChart={isChart} />
           )}
+
+          {/* D-89: software only; an image's or chart's contents are looked up instead. */}
+          {!isChart && <NvdCpeField draft={draft} set={set} />}
 
           <Advanced defaultOpen={hasOverrides}>
             {draft.release_source && (

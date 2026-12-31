@@ -52,6 +52,10 @@ import type {
   PlatformsView,
   ProviderOption,
   RefreshRun,
+  CpeCandidates,
+  VulnerabilitiesParams,
+  VulnerabilitiesView,
+  VulnerabilityRun,
   RemoveBatchPreview,
   RemoveBatchRequest,
   RemoveBatchResult,
@@ -321,6 +325,38 @@ export function useRefreshEvidence() {
     },
   })
 }
+
+// --- D-89: Vulnerabilities ---
+
+/** The page; polled every 2 s while a refresh runs (here or in another tab), so its progress
+ *  and each product's rows show as they are read. */
+export const useVulnerabilities = (p: VulnerabilitiesParams, { polling = false } = {}) =>
+  useQuery({
+    queryKey: ['vulnerabilities', p],
+    queryFn: () =>
+      api<VulnerabilitiesView>('/vulnerabilities', {
+        query: { q: p.q, exploited: p.exploited ? 'true' : undefined, critical: p.critical ? 'true' : undefined },
+      }),
+    refetchInterval: (q) => (polling || q.state.data?.run?.status === 'running' ? 2000 : false),
+    ...keep,
+  })
+
+/** By hand only (D-89 §5). The request lasts the whole run (minutes: NVD's public limit). */
+export function useRefreshVulnerabilities() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (productIds?: string[]) =>
+      api<VulnerabilityRun>('/vulnerabilities/refresh', {
+        method: 'POST',
+        ...(productIds ? { body: { product_ids: productIds } } : {}),
+      }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['vulnerabilities'] }),
+  })
+}
+
+/** Find (D-89 §2): NVD's CPE dictionary searched by name; nothing is set. */
+export const findCpe = (productId: string, name: string) =>
+  api<CpeCandidates>('/vulnerabilities/cpe-candidates', { query: { product_id: productId || 'new', name } })
 
 export const previewChange = (req: ChangeRequest) =>
   api<ChangePreview>('/changes/preview', { method: 'POST', body: req })

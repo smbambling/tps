@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # D-85: distro reads stop while Docker Hub's remaining requests are at or under this
     # count, kept for tag lists and version reads.
     evidence_dockerhub_reserve: int = 40
+    # D-89: NVD's CVE pages (2,000 CVEs each) are large and slow to serve.
+    nvd_timeout_seconds: float = 90.0
 
 
 @lru_cache

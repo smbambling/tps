@@ -13,6 +13,7 @@ from .inventory import (
 )
 from .jira import JiraImportRow, JiraTicketRow, SettingRow
 from .report import ReportSnapshotRow
+from .vulnerabilities import VulnerabilityReadRow, VulnerabilityRecordRow, VulnerabilityRunRow
 
 __all__ = [
     "ChartInstallationRow",
@@ -31,4 +32,7 @@ __all__ = [
     "SoftwareInstallationRow",
     "SoftwareProductRow",
     "TeamRow",
+    "VulnerabilityReadRow",
+    "VulnerabilityRecordRow",
+    "VulnerabilityRunRow",
 ]

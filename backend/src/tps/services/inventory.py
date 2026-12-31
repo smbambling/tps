@@ -138,6 +138,7 @@ def product_schema(row: SoftwareProductRow) -> SoftwareProduct:
         chart_repo_url=row.chart_repo_url,
         chart_name=row.chart_name,
         image_repository=row.image_repository,
+        nvd_cpe=row.nvd_cpe,
         image_source=ImageSource(row.image_source),
         builds=[_build(b) for b in row.builds],
         chart_versions=[ChartVersion.model_validate(v) for v in row.chart_versions],

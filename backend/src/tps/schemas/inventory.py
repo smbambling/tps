@@ -146,6 +146,9 @@ class SoftwareProductDraft(StrictModel):
     chart_name: str | None = None
     # D-65: a container image product's repository, such as `docker.io/library/python`.
     image_repository: str | None = None
+    # D-89: the NVD CPE vendor and product (`isc:bind`) its vulnerabilities are read for;
+    # software only, set on the Sources tab.
+    nvd_cpe: str | None = None
     # D-73: an image product is external (pulled) or custom (built by the team), and holds
     # its builds, one per tag. Other package types keep the default and no builds.
     # D-76: a Helm chart product is external (published) or custom too, and holds its

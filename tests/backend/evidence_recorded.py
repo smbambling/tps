@@ -196,3 +196,25 @@ def run_with(transport: httpx.MockTransport, fn: Callable[[Http], object]):
             return await fn(Http(client))
 
     return asyncio.run(go())
+
+
+# D-89 (M77): NVD, CISA KEV and FIRST EPSS, recorded 2026-12-31 for BIND (`isc:bind`): six
+# CVEs on two pages of three (`nvd.PAGE_SIZE` set to 3), English descriptions only, without
+# references; the CPE search keeps 15 `isc:bind` entries and the other products; the KEV
+# catalog keeps CVE-2015-5477 and two others.
+NVD_CVES = (
+    "https://services.nvd.nist.gov/rest/json/cves/2.0?virtualMatchString=cpe:2.3:a:isc:bind:*"
+    "&noRejected&resultsPerPage=3&startIndex={start}"
+)
+NVD_KEPT = ["CVE-2015-5477", "CVE-2026-1519", "CVE-2026-3593", "CVE-2026-13321"]
+NVD_ROUTES: dict[str, str | Recorded] = {
+    NVD_CVES.format(start=0): "nvd_bind_cves_p1.json",
+    NVD_CVES.format(start=3): "nvd_bind_cves_p2.json",
+    "https://services.nvd.nist.gov/rest/json/cpes/2.0?keywordSearch=BIND&resultsPerPage=500": (
+        "nvd_cpe_bind.json"
+    ),
+    "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json": (
+        "cisa_kev.json"
+    ),
+    f"https://api.first.org/data/v1/epss?cve={','.join(NVD_KEPT)}&limit=4": "epss_bind.json",
+}

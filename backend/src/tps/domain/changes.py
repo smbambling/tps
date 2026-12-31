@@ -22,6 +22,7 @@ from tps.domain import (
     policy,
     service_builds,
     sources,
+    vulnerabilities,
 )
 from tps.domain.ids import unique_id
 from tps.schemas.changesets import (
@@ -815,6 +816,19 @@ def _image_name(
     ]
 
 
+def _nvd_cpe(product: SoftwareProductDraft) -> tuple[SoftwareProductDraft, list[ImpactWarning]]:
+    """D-89 §2: the CPE is stored as `vendor:product`, lowercased; a whole CPE 2.3 name
+    pasted from NVD keeps only those two. A bad format blocks (`nvd_cpe_invalid`)."""
+    text = (product.nvd_cpe or "").strip()
+    if not text:
+        return (product.model_copy(update={"nvd_cpe": None}) if product.nvd_cpe else product), []
+    try:
+        cpe = vulnerabilities.parse_cpe(text)
+    except vulnerabilities.InvalidCpe as exc:
+        return product, [_blocking("nvd_cpe_invalid", str(exc), [product.product_id])]
+    return product.model_copy(update={"nvd_cpe": cpe}), []
+
+
 def _source_impacts(product: SoftwareProductDraft) -> list[ImpactWarning]:
     blocking, advisory = sources.problems(product)
     out = [_blocking("invalid_evidence_source", m, [product.product_id]) for m in blocking]
@@ -1233,6 +1247,8 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
         )
         impacts.extend(name_impacts)
         proposed, removed = sources.normalize(proposed)
+        proposed, cpe_impacts = _nvd_cpe(proposed)
+        impacts.extend(cpe_impacts)
         proposed, dropped = builds.wrong_source_fields(proposed)
         if dropped:
             impacts.append(
