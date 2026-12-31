@@ -160,7 +160,7 @@ export function ComposeDialog({
                       </th>
                       <th className="w-28 py-1 font-medium">Service</th>
                       <th className="py-1 font-medium">Image</th>
-                      <th className="w-40 py-1 font-medium">Build</th>
+                      <th className="w-48 py-1 font-medium">Build</th>
                       <th className="w-[34%] py-1 font-medium">Status</th>
                     </tr>
                   </thead>

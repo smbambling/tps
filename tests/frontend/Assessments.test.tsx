@@ -81,6 +81,10 @@ test('Coverage counts link to Records filtered to the level; zeros are not links
   expect(within(panel).queryByRole('button', { name: /Observability: Basic/ })).not.toBeInTheDocument()
   const spof = within(panel).getByRole('row', { name: /Single point of failure/ })
   expect(spof).toHaveTextContent(/No.*Yes/)
+  // M69: a level word or rating cut to fit keeps its full text in a focusable hover.
+  expect(within(panel).getByLabelText('Complete and current')).toHaveAttribute('tabindex', '0')
+  expect(within(panel).getByLabelText('Complete and current')).toHaveClass('truncate')
+  expect(within(spof).getByLabelText('Single point of failure')).toHaveAttribute('tabindex', '0')
   await userEvent.click(within(panel).getByRole('button', { name: '1 record, Observability: None' }))
   await waitFor(() => {
     const last = api.find('GET', '/report/assessments').at(-1)!.params

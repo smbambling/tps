@@ -491,14 +491,14 @@ Requested after M45: the team's tool images (Ansible + Molecule; age) as image p
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Image platform, Base image, Build stage, Final stage), help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-65 built note
 - [x] Dev data: one image platform with two stages (for example `ops-age-image`: `golang:1.23-alpine3.20` build, `alpine:3.20` final, age 1.2.1) and one with a floating `-slim` base, then `scripts/db_dump.sh`. Done: `ops-age-image` and `ops-ansible-image` (`python:3.12.16-slim`, no distro); evidence refreshed
 - [x] Follow-up (D-66 note, user): base images on the Software page (listed, never counted), their product page, catalog Used counts, the Platforms Software filter; Container image labels and filters (Inventory chips, catalog Type, `lib/kinds.ts`, catalog `from_contents`). Tests
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the image editor's Base images section, a multi-stage platform page, the Missing data group), the same dev data before and after
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the image editor's Base images section, a multi-stage platform page, the Missing data group), the same dev data before and after (M69: the Base images editor and image platforms are superseded by M58; the Missing data group reviewed as it is now, PASS)
 
 ## M46b: Operating system flag (D-67)
 Requested after M46, before M47.
 - [x] Domain and data: `operating_system` on software products (Alembic autogenerate migration), dropped for non-software; `ChangeContext.os_products`; preview warnings `os_layer_not_os`, `os_as_layer` (warn, never block; added or changed entries only); `SoftwareRow.operating_system`, `CatalogEntry.operating_system`. Unit tests
 - [x] Frontend: catalog editor checkbox; OS-first pickers for a platform's Operating system and the Distro column (`ProductOptions`); "operating system" on Software rows; catalog Operating system chip. Tests
 - [x] Docs and dev data: SPEC, DESIGN, GLOSSARY, help and terms; RHEL, CentOS, Alpine and Debian marked, `scripts/db_dump.sh`
-- [ ] Review checklist (DESIGN.md §10) with screenshots of the catalog editor, the platform editor's OS picker and the Software page
+- [x] Review checklist (DESIGN.md §10) with screenshots of the catalog editor, the platform editor's OS picker and the Software page (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M47: Images as their own kind in reports (D-66)
 Requested after M46. Depends on M46's image platforms.
@@ -508,7 +508,7 @@ Requested after M46. Depends on M46's image platforms.
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-66 built note
 - [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Where to focus with Container images picked, the roadmap group, Summary with images, Completed work with the Kind filter), the same dev data. REVISE, fixed: the 2028+ chip ran 23 px out of its cell at 1024 (its name hidden); later chips now wrap the date under the name and between month and year. PASS after: no page or table scrolls sideways at 768, 1024 or 1440
 - [x] Added in the build: a Tools in images roadmap row (software outside the base images), `listHref` category; tests `test_image_kind.py`, `test_images_api.py`, `ImageKind.test.tsx`
-- [ ] Still open: the Platforms list cannot exclude images, so platforms-only counts link to a list that also holds images (D-66 built note)
+- [x] Still open: the Platforms list cannot exclude images, so platforms-only counts link to a list that also holds images (D-66 built note) (superseded: M58 removed image platforms)
 
 ## M48: Container images on service software (D-68)
 Requested after M46b. Depends on M47. Example: IRRd's PostgreSQL container (`postgres:16.4-bookworm`: PostgreSQL 16.4, Debian 12) on `irrd-iad-instance` and `irrd-sea-instance`.
@@ -560,7 +560,7 @@ Planned 2026-12-29 (split from M51 by the user). Depends on M51.
 - [x] Provider: the Docker official-images list (`library/<name>` from `docker-library/official-images`) for Docker Hub official images; the installed tag missing from it → "No longer rebuilt" (a note only). Tests (built: `providers/official_images.py`, `ImageTagsEvidence.official_tags`; an unreadable list drops only the note; recorded `library/postgres`)
 - [x] Domain and frontend: "No push date known" where a registry gives no dates; the No longer rebuilt note on reference rows. Tests (built: `image_tags.kept`, `no_longer_rebuilt`, `Upstream.official_name`; `EvaluatedBaseImage.no_longer_rebuilt`; `NoLongerRebuiltTag` beside Rebuilt in `ImageTagCell`)
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (not run: no browser tools in the build session; local data after Refresh evidence has IRRd's `postgres:14.3-bullseye` → `14.18-bullseye (17.5-bullseye)` with No longer rebuilt, checked through the API)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (not run: no browser tools in the build session; local data after Refresh evidence has IRRd's `postgres:14.3-bullseye` → `14.18-bullseye (17.5-bullseye)` with No longer rebuilt, checked through the API) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M52: Upgrade targets for products inside an image (D-72 amendment)
 Planned 2026-12-29 (user, after M51b). Depends on M51b. Where to focus's Support hover and record pages' findings (D-54) still say "upgrade to 12.15" for Debian 11 inside `postgres:14.3-bullseye`, though a product inside an image can only change with the image (D-72). No new stored data, no migration; no change to counts, bands, rules or the Support roadmap.
@@ -568,7 +568,7 @@ Planned 2026-12-29 (user, after M51b). Depends on M51b. Where to focus's Support
 - [x] API and snapshot: `Finding` gains the image reference and target fields; Where to focus's `FocusChip` / Support hover sentences, record pages' findings and Customer-facing exposure's hovers use them. Endpoint tests
 - [x] Frontend: renders the backend's sentences only (no wording built in TypeScript); types updated. Tests (the hover's accessible name)
 - [x] Docs: SPEC (Where to focus Support hover, findings), GLOSSARY if a term changes, help page `#base-images` and tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-72 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with IRRd's hover; the IRRd service page findings; not run: no browser tools in the build session; the dev data's IRRd hover and findings were checked through the API)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with IRRd's hover; the IRRd service page findings; not run: no browser tools in the build session; the dev data's IRRd hover and findings were checked through the API) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M53: Image builds in the catalog (D-73)
 Planned 2026-12-29 (user, after M52). Depends on M52. The catalog side only: builds are defined and edited but nothing runs them yet, so no report changes.
@@ -577,7 +577,7 @@ Planned 2026-12-29 (user, after M52). Depends on M52. The catalog side only: bui
 - [x] API: builds through preview → save with a revision check (409), impact warnings (a base build in use, a build removed while referenced, contents differing from what the tag names, D-70); saving rebuilds the report snapshot. Endpoint tests
 - [x] Frontend: the image product's Builds section in the Catalog (add, edit, remove each build; an external build's contents with D-70's "Suggested from the tag"; a custom build's Base build picker, Added software, Build stages, Build date); Read a Dockerfile… on a custom build (D-71's dialog: `FROM` lines give the base build and build stages). Tests (states per DESIGN §7)
 - [x] Docs: SPEC, GLOSSARY (build, external, custom), help page, tooltips, DESIGN, `.claude/rules/ui-design-system.md`; DECISIONS D-73 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Catalog with `python:3.12.16-slim` and `arin-irrd4:2026.12.1` / `2026.11.3`; not run: no browser tools in the build session; the dev data has both images' builds, saved through the API, and `GET /images/builds` shows arin-irrd4's contents from the base)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Catalog with `python:3.12.16-slim` and `arin-irrd4:2026.12.1` / `2026.11.3`; not run: no browser tools in the build session; the dev data has both images' builds, saved through the API, and `GET /images/builds` shows arin-irrd4's contents from the base) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M54: Services run builds; Local host (D-73)
 Planned 2026-12-29. Depends on M53. Old service container image rows (D-68) keep working until M57 migrates them.
@@ -586,7 +586,7 @@ Planned 2026-12-29. Depends on M53. Old service container image rows (D-68) keep
 - [x] API and snapshot: services save builds through preview → save (409), warnings for a build not in the catalog or an instance on an older build than the set's default; report views, record pages, Where to focus, Software page and Missing data read builds. Endpoint tests (built: a build not in the catalog blocks, as M53's `build_ref_unknown` does, rather than warns; `build_run_by_service` blocks removing a build a service runs; interim until M55, a custom image has no tag check and its contents keep their own updates)
 - [x] Frontend: the service editor's software set picks an image and build from the catalog (no contents typed); each instance's Build field; the OBOM shows the build over its contents, from the base or added; Local host in the platform editor's Category with no OS field required. Tests
 - [x] Docs: SPEC, GLOSSARY (Local host), help page, tooltips, DESIGN, `.claude/rules/ui-design-system.md`; DECISIONS D-73 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the IRRd service with IAD and SEA on different builds; a Local host platform; not run: no browser tools in the build session)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the IRRd service with IAD and SEA on different builds; a Local host platform; not run: no browser tools in the build session) (M69: reviewed as it is now, PASS after M69's fixes; the dev data has no Local host platform and IAD and SEA both run 2026.12.1, so Local host was seen in the platform editor with Category switched and not saved)
 
 ## M55: Upgrade rules for builds (D-73)
 Planned 2026-12-29. Depends on M54.
@@ -594,7 +594,7 @@ Planned 2026-12-29. Depends on M54.
 - [x] API and snapshot: Updates available, Upgrades due, Where to focus's Support hover and record pages use the new targets. Endpoint tests (built: `EvaluatedBaseImage.base` (`BuildBase`), `EvaluatedInstallation.through_base`, `UpdateItem.rebuild_of`; the base on the Software page; no migration)
 - [x] Frontend: the build row's Version indicator (`2026.11.3 → 2026.12.1`, no registry link for a custom image), the base's newer tag on the build's base row, added software with its own arrow. Tests (built: a "base" row between the build and its contents, `BuildBaseName`, `contentImage`; `tests/frontend/BuildUpgrades.test.tsx`)
 - [x] Docs: SPEC, help page `#base-images`, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-73 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with IRRd's hover; the IRRd service page; not run: no browser tools in the build session)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities with IRRd's hover; the IRRd service page; not run: no browser tools in the build session) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M56: Helm charts deploy builds (D-73)
 Planned 2026-12-29. Depends on M55.
@@ -603,7 +603,7 @@ Planned 2026-12-29. Depends on M55.
 - [x] API: chart installations save builds through preview → save (409); Helm discovery proposes builds from a chart's images, each a candidate with an explicit checkbox and provenance badge. Endpoint tests
 - [x] Frontend: chart components as builds in the chart installation (configured inside the chart, as today); discovered images listed apart from existing builds. Tests
 - [x] Docs: SPEC, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-73 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a service with an external chart and one with a custom chart; not run: no browser tools in the build session)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (a service with an external chart and one with a custom chart; not run: no browser tools in the build session) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M57: Migrate image platforms and copied contents (D-73)
 Planned 2026-12-29. Depends on M56. The user runs the dry run, reads it, and confirms before anything is written.
@@ -618,7 +618,7 @@ Planned 2026-12-29. Depends on M57 (run on the user's data first).
 - [x] Domain and API: remove image platforms (category `image`, D-65's base image rows on platforms), images as their own kind (D-66: `focus_kind` and Completed work's `kind` back to all / platform / service, "N container images" in counts and hovers, the Support roadmap's "Container images by base image" group), and service software sets that copy contents (D-68's owned content rows); a platform holding an image blocks. Alembic autogenerate migration for dropped columns. Tests updated
 - [x] Frontend: the Kind controls without Container images; Summary and Priorities counts; the platform editor without Base images; the Platforms Category filter without Container image; Missing data's Base image distro unknown reading builds. Tests updated
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md` (D-65, D-66, D-68 entries marked replaced by D-73); DECISIONS D-73 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities, Summary, Completed work, Platforms; not run: no browser tools in the build session)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Priorities, Summary, Completed work, Platforms; not run: no browser tools in the build session) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M59: A software set runs several containers; Helm release names (D-74)
 Planned 2026-12-29. Depends on M58.
@@ -627,7 +627,7 @@ Planned 2026-12-29. Depends on M58.
 - [x] Frontend: the set's Container section becomes Containers (one row per container: Name, Image, Default build, a trash icon; Add container), one Build select per instance per container ("Default (tag)" first); the service page and expanded rows name each container over its build's contents; Missing data's Container column; tooltips. Tests updated
 - [ ] Dev data: IRRd as one set running `irrd` (`arin-irrd4:2026.12.1`) and `postgres` (`postgresql-image:14.3-bullseye`) on IRRd IAD and IRRd SEA (SEA overriding `irrd` to `2026.11.3`); the "IRRd database" set and its two instances removed; nginx once its image is in the catalog (asked of the user). The user regenerates `data/dev_seed.sql` with `scripts/db_dump.sh` (done 2026-12-29 except nginx: its catalog image `nginx-official-image` has no build yet)
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Container, Helm release), help page, `.claude/rules/ui-design-system.md`; DECISIONS D-74 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Services with IRRd expanded, the service editor's Containers) (not run in the build session: no screenshots taken)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Services with IRRd expanded, the service editor's Containers) (not run in the build session: no screenshots taken) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M60: Read a compose file (D-74)
 Planned 2026-12-29. Depends on M59.
@@ -635,7 +635,7 @@ Planned 2026-12-29. Depends on M59.
 - [x] API: `POST /services/compose` (read-only; the draft's containers in, references out; a larger body 422). Tests
 - [x] Frontend: Read a compose file… in the Containers section, a dialog in Read a Dockerfile's style (file picker, text box, Read; a fixed-column table: checkbox only for new or differing tickable services, Service, Image (as written in its tooltip), Build, Status; links for an image not in the catalog and a tag not a build); Add ticked updates the draft's containers. Tests
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page, `.claude/rules/ui-design-system.md`; DECISIONS D-74 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the dialog with IRRd's compose file) (not run in the build session: no screenshots taken)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the dialog with IRRd's compose file) (not run in the build session: no screenshots taken) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M61: Chart versions in the catalog; services pick a version (D-76, D-75)
 Planned 2026-12-29. Depends on M60. Replaces the earlier M61 (D-75 alone), folded into D-76.
@@ -654,7 +654,7 @@ Planned 2026-12-29. Depends on M61.
 - [x] New build… / New chart version… dialog: the catalog's build (or chart version) editor for that image (or chart), the tag's suggestions included, its own preview → save with a revision check (409 says "This record changed. Reload it."); on save the service draft picks it, still unsaved
 - [x] Report: the service page and expanded rows show the chart's version over its images (each named, the build after it, "own build" for an override), the custom chart's update ("1.0.3 → 1.0.4", no registry link), "brings nginx 1.30.9" in the hover. Tests
 - [x] Docs: SPEC, DESIGN, GLOSSARY, help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-76 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP's Versions tab, a service's chart with an override, the New build… dialog) (not run in the build session: no screenshots taken; RRDP has no versions in the dev data yet)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP's Versions tab, a service's chart with an override, the New build… dialog) (not run in the build session: no screenshots taken; RRDP has no versions in the dev data yet) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M63: A clearer Software tab for services (layout only)
 Planned 2026-12-30 (user). Depends on M62. Frontend and docs only: no data, rule or API change. Mockup: "Service software editor mockup (M63)" canvas (private to the owner): https://claude.ai/artifact/EtCauv28x1D2s9exbhZDsD
@@ -665,7 +665,7 @@ Planned 2026-12-30 (user). Depends on M62. Frontend and docs only: no data, rule
 - [x] Containers: Builds per instance and each build's contents behind "Pick a build per instance" and "Show what is inside …" (open when an instance already runs its own build); Advanced closed by default
 - [x] Tests: the chooser (empty set, each Add, compose), section order and counts, split menu, Advanced closed; existing editor tests updated
 - [x] Docs: DESIGN (§6 service Software), `.claude/rules/ui-design-system.md`, help page, tooltips; DECISIONS built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP empty and filled, a split set) (not run in the build session: no browser available for screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP empty and filled, a split set) (not run in the build session: no browser available for screenshots) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M64: Services page fixes for chart images (user, 2026-12-30)
 Planned 2026-12-30 from RRDP's nginx on the Services page. Fixes only; points 4 (support with no end date) and 6 (registry tags for a custom chart's images) wait for a D-entry.
@@ -674,8 +674,8 @@ Planned 2026-12-30 from RRDP's nginx on the Services page. Fixes only; points 4 
 - [x] Frontend: build rows carry a muted "image" (as a chart's "chart"); a container or chart image named like its image shows the name once; with no update the newer line sits right after the version; the Version hover says the newer line is information only. Tests
 - [x] Report: no "from the base" / "added" tag on contents (user: not worth the space); a "tag" chip beside a build row's tag in Version. Tests
 - [x] Docs: SPEC, DESIGN, `.claude/rules/ui-design-system.md`
-- [ ] Data: nginx offical's Image repository set to `docker.io/library/nginx` (the user, in the Catalog)
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP expanded on Services) (not run: no browser in the build session)
+- [x] Data: nginx offical's Image repository set to `docker.io/library/nginx` (the user, in the Catalog) (done: seen in M69 through the API, with builds 1.30.9 and 1.30.7)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP expanded on Services) (not run: no browser in the build session) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M65: A custom chart's images show their updates (D-78); No end yet (D-79)
 Planned 2026-12-30 (user). Depends on M64. D-78 first (the bigger risk gap), then D-79. The user fixes nginx offical's repository (`docker.io/library/nginx`) and sets its tag source (`dockerhub:library/nginx`) before the review.
@@ -686,7 +686,7 @@ Planned 2026-12-30 (user). Depends on M64. D-78 first (the bigger risk gap), the
 - [x] D-79 Domain: `SupportEndsBand.OPEN` ("No end yet") when the lifecycle evidence says the line is supported with no end date and no other rule gives one; severity Red → Amber → Gray → No end yet → Green; out of Unknown cards and totals, Support unknown (Where to focus), findings, the Support roadmap and Roadmap at a glance; its own Risk by criticality column after Unknown. Unit tests (nginx 1.30 `eol: false`; a newest-line date winning; a stale chart context staying Gray; a rollup of Open and Green)
 - [x] D-79 Frontend: the No end yet badge (grey tone, solid circle, word), the hover "endoflife.date lists no end date for 1.30.", Risk by criticality's column, labels from the backend. Tests
 - [x] Docs: SPEC, DESIGN, GLOSSARY (No end yet), help page, tooltips, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md` (the support-ends bands); DECISIONS D-78, D-79 built notes
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP expanded on Services, the Software page's nginx rows, Summary's Risk by criticality) (not run in the build session: no browser for screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (RRDP expanded on Services, the Software page's nginx rows, Summary's Risk by criticality) (not run in the build session: no browser for screenshots) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M66: Updates available splits into same release line and newer release line (D-80)
 Planned 2026-12-30 (user). Depends on M65.
@@ -695,7 +695,7 @@ Planned 2026-12-30 (user). Depends on M65.
 - [x] API: `GET /report/overview/platforms`, `/services` and `/software` take `updates`; `/software` takes `kind`. Tests
 - [x] Frontend: the Updates available card's breakdown line, each part a link to the filtered page (the shortened wording at narrow widths); Updates (and on Software Kind) in each filter menu with removable chips, view state and URL; the "N updates" hover with newer-release-line-only items; tooltips (one sentence on the overlap, no patch or security wording) and the help page's Upgrade work section. Tests
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Same release line, Newer release line), help page, tooltips, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md` (what counts as an update); DECISIONS D-80 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (each list page's Updates available card with its breakdown, each filter, the narrow card wording) (not run in the build session: no browser for screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (each list page's Updates available card with its breakdown, each filter, the narrow card wording) (not run in the build session: no browser for screenshots) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M67: The Software page groups by kind and links images to what's inside them (D-81)
 Planned 2026-12-30 (user). Depends on M66.
@@ -703,7 +703,7 @@ Planned 2026-12-30 (user). Depends on M66.
 - [x] API: `GET /report/overview/software` returns `kind_counts`, rows with `kind_group`, usages with `contents`. Tests
 - [x] Frontend: section heading rows with counts (repeated on a continued page; column sorting within a section; Kind narrows to one); an image's expanded rows list "Python 3.12.16, Debian 13" (product links, lifecycle in the hover) with the instances muted; a product's row inside an image shows "in python:3.12.16-slim" with the instances in its hover; an image row's Lifecycle and Support ends add a muted "from Python 3.12.16". Tests (sections and counts, a continued section, both expanded-row forms, the "from" text, empty and filtered states)
 - [x] Docs: SPEC, DESIGN (§4 Software page), help page's Container images section, tooltips, `.claude/rules/ui-design-system.md` (Software rows); DECISIONS D-81 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the three sections, python and Python expanded, nginx's image and product expanded, a section continued on page 2) (not run in the build session: no browser for screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the three sections, python and Python expanded, nginx's image and product expanded, a section continued on page 2) (not run in the build session: no browser for screenshots) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M68: Assessments page (D-82)
 Decided 2026-12-30 (user) as an optional milestone; started 2026-12-30 at the user's request. Depends on M67. Facts only, every value computed in `domain/` (D-14).
@@ -711,14 +711,23 @@ Decided 2026-12-30 (user) as an optional milestone; started 2026-12-30 at the us
 - [x] API: `GET /report/assessments` (page, `team_id`, `kind`, `criticality`, `q`, `rating` + `level`, `sort=assessed`); bad values 422. Tests
 - [x] Frontend: Assessments in the Reports sidebar after Priorities, before Completed work (moved 2026-12-30, user); toolbar (search, Kind, + Filter Team and Criticality, chips, Clear all); Coverage count table (links to the filtered Records, zeros muted); Records table (warning tone only for thin Observability and Documentation, Not assessed muted, pencil to the Assessment tab); view state and URL; loading, empty, no matches and failed states. Tests
 - [x] Docs: SPEC, DESIGN (§4 and the Reports sidebar), GLOSSARY if a term is new, help page section, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-82 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Coverage, Records with each Kind, a Coverage link's filter, the empty and no-matches states) (not run in the build session: no browser for screenshots)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Coverage, Records with each Kind, a Coverage link's filter, the empty and no-matches states) (not run in the build session: no browser for screenshots) (M69: reviewed as it is now, PASS after M69's fixes)
 
 ## M69: Browser review of M46–M68
 Requested 2026-12-30 (user), after M68. Carries the unchecked browser review items of M46, M46b, M51b, M52–M60 and M62–M68; no new features. Same method as M45: headless Chromium (Playwright container on the compose network), light theme, 768, 1024 and 1440, the same dev data before and after each fix; screenshots in the session scratchpad. Pages that changed several times (Services with IRRd and RRDP expanded, Software, Priorities) are reviewed once as they are now, and an item a later milestone removed is noted as superseded.
-- [ ] Review checklist (DESIGN.md §10) with screenshots: Summary (Risk by criticality), Priorities (IRRd's hover), Assessments (Coverage, each Kind, a Coverage count's filter, empty and no matches), Completed work, Platforms (a Local host platform, a platform built in several stages), Services (IRRd and RRDP expanded, an external and a custom chart, each Updates card and filter), Software (the three sections, python, Python and nginx expanded, a section continued on page 2), Missing data, the IRRd service page, the Catalog (builds, chart versions, the OS flag), the service editor (Containers, a split set, RRDP empty and filled), the platform editor's OS picker, and the Dockerfile, compose and New build… dialogs
-- [ ] Fixes found, each with a test where it is behaviour
-- [ ] Check off the M46–M68 review items (or note them superseded)
-- [ ] Still open: what needs the user (M29's Jira error text, M57's migrated records, M59's dev data, M64's nginx repository)
+- [x] Review checklist (DESIGN.md §10) with screenshots: Summary (Risk by criticality), Priorities (IRRd's hover), Assessments (Coverage, each Kind, a Coverage count's filter, empty and no matches), Completed work, Platforms (a Local host platform, a platform built in several stages), Services (IRRd and RRDP expanded, an external and a custom chart, each Updates card and filter), Software (the three sections, python, Python and nginx expanded, a section continued on page 2), Missing data, the IRRd service page, the Catalog (builds, chart versions, the OS flag), the service editor (Containers, a split set, RRDP empty and filled), the platform editor's OS picker, and the Dockerfile, compose and New build… dialogs. Same dev data throughout, nothing saved; page 2, Assessments' empty state and RRDP's empty set by rewriting API responses in the browser only. REVISE, fixed below; PASS after: no page scrolls sideways at 768, 1024 or 1440; nothing scrolls inside its box at 1024 or 1440, expanded too; at 768 the list, record, Assessments, Completed work and Catalog tables reach fit step 5 and scroll as before (§4). Superseded: image platforms and their Base images editor (M58), so "a platform built in several stages" is a custom build's Build stages in the Catalog
+- [x] Fixes found:
+  - Summary, Risk by criticality: with No end yet (M65) the five band heads ran together ("Ends soonSupportedUnknown") and No end yet past the panel at 768 and 1024; heads wrap between words, Criticality 24%, the narrow padding applies (it sat outside an `@container`), and Risk and Customer-facing exposure sit side by side from 1280 (was 1024; exposure's heads and cells were cut there too)
+  - Software at 1024 scrolled 22 px (the pencil cut off): the one-icon actions column is 48 px (was 112), and "operating system" / "container image" after a name hide at fit step 1 (the section heading names the kind)
+  - Software expanded at 1024 scrolled 227 px: an image's contents line ("Python 3.12.16, Debian 12 IRRd IRRd IAD, IRRd SEA") widened the Product column; expanded rows truncate to the column the product rows set
+  - Services expanded at 1024 scrolled 106 px: Rebuilt / No longer rebuilt / Tags not checked keep an info icon at fit step 3 (word in the label and hover), "image" and "chart" after an expanded name hide at fit step 1, instance rows truncate with "on iad-okd-primary" naming the host in its hover and accessible name (it read only the generic host tooltip). Test
+  - Priorities at 1024: IRRd's "1 likely unsupported version" ran into Assessment; it wraps inside Support
+  - Catalog: "From its contents" ran 17 px into the actions column at every width; Last refresh is 152 px (fit test updated)
+  - Assessments Coverage at 768: level words cut to two letters ("Ba…") with no hover and Not assessed past the panel; when narrow the word sits above its count, truncated words and ratings are focusable hovers, the head wraps. Test
+  - Service editor at 1024: Containers' Read a compose file… and Add container wrapped to the left while every other section's Add sits right; they stay right
+  - Read a compose file: "Pick a custom build" was cut to "Pick a custom" (Build column 192 px)
+- [x] Check off the M46–M68 review items (or note them superseded)
+- [ ] Still open: what needs the user (M29's Jira error text; M57's migrated records, read as they are now but the dry run's output not re-run; M59's dev data: IRRd runs only `irrd`, no `postgres` container, and SEA has no `2026.11.3` override, so "IAD and SEA on different builds" was not seen; M64's nginx repository is done). Also: headless Chromium hides scrollbars (step 5 checked by class); native select menus can't be shot open, so the OS picker's "Operating systems" group was read from the DOM (CentOS, Debian, RHEL); the 2028+ roadmap chips at 1024 still truncate the name to three letters ("Deb…", name in the hover, M47's layout); keyboard paths not re-run
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

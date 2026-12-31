@@ -110,7 +110,7 @@ function Row({
               <span className="ml-1 text-xs text-text-muted">{inst.image_installation_id ? 'distro' : 'OS'}</span>
             )}
             {inst.kind === 'runtime_dependency' && <span className="ml-1 text-xs text-text-muted">runtime</span>}
-            {inst.kind === 'chart' && <span className="ml-1 text-xs text-text-muted">chart</span>}
+            {inst.kind === 'chart' && <span className="ml-1 text-xs text-text-muted group-data-[fit]/table:sr-only">chart</span>}
           </TableCell>
           {columns.map((c) =>
             c === 'version' ? (

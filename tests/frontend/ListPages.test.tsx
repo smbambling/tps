@@ -407,6 +407,10 @@ test('on Services, Expand all opens services and their instances; a shared set i
   await userEvent.click(screen.getByRole('button', { name: 'Expand all' }))
   expect(screen.getByRole('link', { name: 'SEA' }).closest('tr')).toHaveTextContent('1 EOL2 Supported')
   expect(screen.getByRole('link', { name: 'LAB' }).closest('tr')).toHaveTextContent('1 Supported')
+  // M69: the host hint truncates when narrow, so its hover and accessible name name the host.
+  const host = within(screen.getByRole('link', { name: 'LAB' }).closest('tr')!).getByLabelText(/^On VM\. /)
+  expect(host).toHaveTextContent('on VM')
+  expect(host).toHaveClass('truncate')
   // SEA and IAD share set p: one row naming both, its software once; LAB has its own row.
   expect(screen.getAllByText('PostgreSQL')).toHaveLength(2)
   const shared = screen.getByLabelText(/^2 instances run the same software set: SEA on VM, IAD on VM\./)

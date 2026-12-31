@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { useAssessments, useLabels } from '@/api/queries'
 import type { AssessmentRating, AssessmentRow, AssessmentSort, CoverageRow, FocusKind } from '@/api/types'
-import { NameLink } from '@/components/page/CellTip'
+import { CellTip, NameLink } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
@@ -267,8 +267,9 @@ export function AssessmentsPage() {
   )
 }
 
-const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted'
-const TD = 'h-10 border-t px-3'
+// @max-2xl (M69): tighter padding when the Coverage panel is narrow (768).
+const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-2xl:px-2'
+const TD = 'h-10 border-t px-3 @max-2xl:px-2'
 
 /** D-82: one row per rating, its levels weakest first, Not assessed in the last column; each
  *  count above zero opens Records at that level. Counts are the backend's. */
@@ -290,66 +291,71 @@ function CoveragePanel({
       tip={TOOLTIPS.assessmentsCoverage}
       aside={`${recordCount} ${recordCount === 1 ? 'record' : 'records'}`}
     >
-      <table className="w-full table-fixed text-[13px]">
-        <thead>
-          <tr>
-            <th scope="col" className={cn(TH, 'w-[22%]')}>
-              Rating
-            </th>
-            <th scope="colgroup" colSpan={width} className={TH}>
-              Rated levels, weakest first
-            </th>
-            <th scope="col" className={cn(TH, 'text-right')}>
-              Not assessed
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {coverage.map((row) => {
-            const meta = RATINGS[row.rating]
-            const rated = row.cells.filter((c) => c.level !== 'not_assessed')
-            const missing = row.cells.find((c) => c.level === 'not_assessed')
-            const cell = (level: string, count: number) => {
-              const name = `${meta.label}: ${label(meta.labels, level)}`
-              return count === 0 ? (
-                <span className="font-mono text-text-muted tabular-nums" aria-label={`0 records, ${name}`}>
-                  0
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="font-mono text-primary tabular-nums hover:underline"
-                  aria-label={`${count} ${count === 1 ? 'record' : 'records'}, ${name}`}
-                  onClick={() => onPick(row.rating, level)}
-                >
-                  {count}
-                </button>
+      <div className="@container">
+        <table className="w-full table-fixed text-[13px]">
+          <thead>
+            <tr>
+              <th scope="col" className={cn(TH, 'w-[22%]')}>
+                Rating
+              </th>
+              <th scope="colgroup" colSpan={width} className={TH}>
+                Rated levels, weakest first
+              </th>
+              <th scope="col" className={cn(TH, 'w-[12%] text-right leading-tight whitespace-normal')}>
+                Not assessed
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {coverage.map((row) => {
+              const meta = RATINGS[row.rating]
+              const rated = row.cells.filter((c) => c.level !== 'not_assessed')
+              const missing = row.cells.find((c) => c.level === 'not_assessed')
+              const cell = (level: string, count: number) => {
+                const name = `${meta.label}: ${label(meta.labels, level)}`
+                return count === 0 ? (
+                  <span className="font-mono text-text-muted tabular-nums" aria-label={`0 records, ${name}`}>
+                    0
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="font-mono text-primary tabular-nums hover:underline"
+                    aria-label={`${count} ${count === 1 ? 'record' : 'records'}, ${name}`}
+                    onClick={() => onPick(row.rating, level)}
+                  >
+                    {count}
+                  </button>
+                )
+              }
+              return (
+                <tr key={row.rating}>
+                  <th scope="row" className={cn(TD, 'text-left font-medium')}>
+                    <CellTip text={meta.label}>{meta.label}</CellTip>
+                  </th>
+                  {Array.from({ length: width }, (_, n) => {
+                    const c = rated[n]
+                    return (
+                      <td key={n} className={TD}>
+                        {c && (
+                          // Narrow (M69): the level above its count, so the word isn't cut to two letters.
+                          <span className="flex items-baseline justify-between gap-2 @max-2xl:flex-col @max-2xl:gap-0 @max-2xl:py-1">
+                            <CellTip text={label(meta.labels, c.level)} className="max-w-full text-xs text-text-muted">
+                              {label(meta.labels, c.level)}
+                            </CellTip>
+                            {cell(c.level, c.count)}
+                          </span>
+                        )}
+                      </td>
+                    )
+                  })}
+                  <td className={cn(TD, 'text-right')}>{missing && cell(missing.level, missing.count)}</td>
+                </tr>
               )
-            }
-            return (
-              <tr key={row.rating}>
-                <th scope="row" className={cn(TD, 'truncate text-left font-medium')}>
-                  {meta.label}
-                </th>
-                {Array.from({ length: width }, (_, n) => {
-                  const c = rated[n]
-                  return (
-                    <td key={n} className={TD}>
-                      {c && (
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-xs text-text-muted">{label(meta.labels, c.level)}</span>
-                          {cell(c.level, c.count)}
-                        </span>
-                      )}
-                    </td>
-                  )
-                })}
-                <td className={cn(TD, 'text-right')}>{missing && cell(missing.level, missing.count)}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+            })}
+          </tbody>
+        </table>
+      </div>
     </Panel>
   )
 }

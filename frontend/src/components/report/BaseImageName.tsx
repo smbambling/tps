@@ -31,7 +31,7 @@ export function BaseImageName({ image }: { image: EvaluatedBaseImage }) {
           <span>{short}</span>
         )}
         {/* Its kind beside the name, as a chart row's "chart". */}
-        <span className="ml-1 text-xs text-text-muted">image</span>
+        <span className="ml-1 text-xs text-text-muted group-data-[fit]/table:sr-only">image</span>
       </CellTip>
       {image.chart_override && (
         <CellTip inline text={TOOLTIPS.chartOwnBuild.text} help={TOOLTIPS.chartOwnBuild.help}>

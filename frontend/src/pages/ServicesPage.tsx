@@ -194,7 +194,8 @@ function InstanceGroupRows({
         <TableCell className="pr-0">
           {first.installations.length > 0 && <ExpandButton open={open} onToggle={onToggle} label={names} />}
         </TableCell>
-        <TableCell className="pl-6">
+        {/* max-w-0 (M69): instance names and the host truncate to the column the service rows set. */}
+        <TableCell className="max-w-0 pl-6">
           {shared ? (
             <span className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 truncate">
@@ -215,14 +216,18 @@ function InstanceGroupRows({
               />
             </span>
           ) : (
-            <>
-              <Link to={editHref(first)} className="hover:underline">
+            <span className="flex min-w-0 items-center">
+              <Link to={editHref(first)} className="min-w-0 shrink-0 truncate hover:underline">
                 {first.display_name}
               </Link>
-              <CellTip inline text={TOOLTIPS.host.text} className="ml-2 text-xs text-text-muted">
+              <CellTip
+                inline
+                text={`On ${first.hosting_platform_name}. ${TOOLTIPS.host.text}`}
+                className="ml-2 block min-w-0 truncate text-xs text-text-muted"
+              >
                 on {first.hosting_platform_name}
               </CellTip>
-            </>
+            </span>
           )}
         </TableCell>
         {show('team') && <TableCell />}

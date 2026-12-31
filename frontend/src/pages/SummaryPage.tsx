@@ -99,7 +99,8 @@ export function SummaryPage() {
             <UnplannedWorkPanel data={data.unplanned} team_id={state.team_id} />
           </div>
           <ByTeamPanel rows={data.by_team} team_id={state.team_id} />
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          {/* Side by side from 1280 (M69): at 1024 five band heads and the exposure cells had no room. */}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <RiskByCriticalityPanel rows={data.risk_by_criticality} team_id={state.team_id} />
             <CustomerFacingPanel data={data.customer_facing} team_id={state.team_id} />
           </div>

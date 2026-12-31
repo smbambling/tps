@@ -349,7 +349,7 @@ function RefreshBadge({ entry: e }: { entry: CatalogEntry }) {
   )
 }
 
-const FIXED = { select: 40, name: 184, type: 104, used: 64, refresh: 120, actions: 48 }
+const FIXED = { select: 40, name: 184, type: 104, used: 64, refresh: 152, actions: 48 }
 const SOURCE_MIN = 136
 
 const Muted = ({ children }: { children: React.ReactNode }) => <span className="text-text-muted">{children}</span>

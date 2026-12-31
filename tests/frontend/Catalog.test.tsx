@@ -426,7 +426,7 @@ test('a narrow catalog hides Type, and only Type, when that is enough; a table t
   // jsdom has no layout: the table is as wide as its min-width (fixed columns plus the source minimums).
   const container = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
   const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
-  let avail = 750
+  let avail = 780 // fixed columns 864 px wide with Type, 760 without (M69: Last refresh 152)
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get() {

@@ -248,54 +248,57 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
   const unassessed = rows.find((r) => r.business_criticality === 'not_assessed')
   return (
     <Panel id="home-risk" title="Risk by criticality" tip={TOOLTIPS.riskByCriticality} aside="Records by support ends">
-      <table className="w-full table-fixed text-[13px]">
-        <thead>
-          <tr>
-            <th scope="col" className={cn(TH, 'w-[28%]')}>
-              Criticality
-            </th>
-            {bands.map((b) => (
-              <th key={b} scope="col" className={cn(TH, 'text-right')}>
-                {label('SupportEndsBand', b)}
+      {/* @container (M69): the narrow padding applies here too; band heads wrap between words. */}
+      <div className="@container">
+        <table className="w-full table-fixed text-[13px]">
+          <thead>
+            <tr>
+              <th scope="col" className={cn(TH, 'w-[24%]')}>
+                Criticality
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const crit = label('BusinessCriticality', r.business_criticality)
-            return (
-              <tr key={r.business_criticality}>
-                <th scope="row" className={cn(TD, 'text-left font-medium')}>
-                  {crit}
+              {bands.map((b) => (
+                <th key={b} scope="col" className={cn(TH, 'text-right leading-tight whitespace-normal')}>
+                  {label('SupportEndsBand', b)}
                 </th>
-                {r.cells.map((c) => (
-                  <td key={c.band} className={cn(TD, 'text-right font-mono tabular-nums')}>
-                    {c.count === 0 ? (
-                      <span className="text-text-muted" aria-label={`0 ${crit} ${label('SupportEndsBand', c.band)}`}>
-                        0
-                      </span>
-                    ) : (
-                      <Link
-                        to={listHref(c.platform_count > 0 ? 'platforms' : 'services', {
-                          status: c.band,
-                          criticality: r.business_criticality,
-                          team_id,
-                        })}
-                        className={cn('hover:underline', RISK_TEXT[c.band])}
-                        aria-label={`${c.count} ${crit} ${label('SupportEndsBand', c.band)}: ${kindSplit(c)}`}
-                        title={kindSplit(c)}
-                      >
-                        {c.count}
-                      </Link>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const crit = label('BusinessCriticality', r.business_criticality)
+              return (
+                <tr key={r.business_criticality}>
+                  <th scope="row" className={cn(TD, 'text-left font-medium')}>
+                    {crit}
+                  </th>
+                  {r.cells.map((c) => (
+                    <td key={c.band} className={cn(TD, 'text-right font-mono tabular-nums')}>
+                      {c.count === 0 ? (
+                        <span className="text-text-muted" aria-label={`0 ${crit} ${label('SupportEndsBand', c.band)}`}>
+                          0
+                        </span>
+                      ) : (
+                        <Link
+                          to={listHref(c.platform_count > 0 ? 'platforms' : 'services', {
+                            status: c.band,
+                            criticality: r.business_criticality,
+                            team_id,
+                          })}
+                          className={cn('hover:underline', RISK_TEXT[c.band])}
+                          aria-label={`${c.count} ${crit} ${label('SupportEndsBand', c.band)}: ${kindSplit(c)}`}
+                          title={kindSplit(c)}
+                        >
+                          {c.count}
+                        </Link>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
       {unassessed && unassessed.count > 0 && (
         <p className="text-xs text-text-muted">
           Not assessed records are left out of Where to focus.{' '}

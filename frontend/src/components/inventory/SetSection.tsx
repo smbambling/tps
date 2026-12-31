@@ -44,7 +44,8 @@ export function SetSection({
             )}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        {/* ml-auto (M69): wrapped under the hint, the actions stay on the right like every other section. */}
+        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
       </div>
       {children}
     </section>

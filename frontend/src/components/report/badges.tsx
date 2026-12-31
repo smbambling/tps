@@ -534,10 +534,11 @@ function TagsNotChecked({ reason }: { reason: string }) {
     <Tooltip>
       <TooltipTrigger
         render={<span tabIndex={0} />}
-        className="inline-flex h-5 cursor-help items-center rounded-sm border px-1.5 font-sans text-text-muted"
+        className="inline-flex h-5 cursor-help items-center rounded-sm border px-1.5 font-sans text-text-muted group-data-[fit-icons]/table:px-1"
         aria-label={text}
       >
-        Tags not checked
+        <InfoIcon aria-hidden className="hidden size-3 group-data-[fit-icons]/table:inline" />
+        <span className="group-data-[fit-icons]/table:sr-only">Tags not checked</span>
       </TooltipTrigger>
       <TooltipContent className="max-w-sm">
         <TipBody text={text} help={TOOLTIPS.tagsNotChecked.help} />
@@ -561,10 +562,12 @@ function NoteChip({ tip, label }: { tip: Tip; label: string }) {
     <Tooltip>
       <TooltipTrigger
         render={<span tabIndex={0} />}
-        className="inline-flex h-5 cursor-help items-center rounded-sm border px-1.5 font-sans text-xs text-text-muted"
+        className="inline-flex h-5 cursor-help items-center rounded-sm border px-1.5 font-sans text-xs text-text-muted group-data-[fit-icons]/table:px-1"
         aria-label={tip.text}
       >
-        {label}
+        {/* Fit step 3 (M69): an info icon in place of the word, which stays in the label and hover. */}
+        <InfoIcon aria-hidden className="hidden size-3 group-data-[fit-icons]/table:inline" />
+        <span className="group-data-[fit-icons]/table:sr-only">{label}</span>
       </TooltipTrigger>
       <TooltipContent className="max-w-sm">
         <TipBody text={tip.text} help={tip.help} />

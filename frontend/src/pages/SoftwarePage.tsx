@@ -132,7 +132,7 @@ export function SoftwarePage() {
                   <TableHead>
                     <ColumnHeader tip={TOOLTIPS.supportEnds}>Support ends</ColumnHeader>
                   </TableHead>
-                  <TableHead className="w-28">
+                  <TableHead className="w-12">
                     <span className="sr-only">Actions</span>
                   </TableHead>
                 </TableRow>
@@ -154,10 +154,10 @@ export function SoftwarePage() {
                               <NameLink to={productHref(r.product_id)}>{r.display_name}</NameLink>
                               {r.chart_deprecated && <DeprecatedChartTag pageUrl={r.chart_page_url} />}
                               {r.operating_system && (
-                                <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">operating system</span>
+                                <span className="ml-2 shrink-0 text-xs font-normal text-text-muted group-data-[fit]/table:sr-only">operating system</span>
                               )}
                               {r.package_type === 'image' && (
-                                <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">container image</span>
+                                <span className="ml-2 shrink-0 text-xs font-normal text-text-muted group-data-[fit]/table:sr-only">container image</span>
                               )}
                             </span>
                           </TableCell>
@@ -218,7 +218,7 @@ export function SoftwarePage() {
                                 className="bg-surface-muted"
                               >
                                 <TableCell />
-                                <TableCell className="pl-6">
+                                <TableCell className="max-w-0 pl-6">
                                   {contents.length > 0 ? (
                                     <span className="flex min-w-0 items-center gap-2">
                                       <ImageContents contents={contents} />

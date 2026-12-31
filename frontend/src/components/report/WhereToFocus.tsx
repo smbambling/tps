@@ -339,8 +339,9 @@ function Why({ why: w }: { why: FocusWhy }) {
 /** "1 likely unsupported version" with the Likely unsupported diamond; the hover names each version (D-60). */
 function Likely({ likely: l }: { likely: FocusLikely }) {
   return (
-    <CellTip inline text={l.versions.join('; ')} className="inline-flex items-center gap-1 text-xs whitespace-nowrap">
-      <span className="text-warning">
+    // Wraps inside its cell rather than running into Assessment (M69, 1024).
+    <CellTip inline text={l.versions.join('; ')} className="inline-flex items-start gap-1 text-xs">
+      <span className="mt-0.5 shrink-0 text-warning">
         <DiamondIcon />
       </span>
       <span>{l.text}</span>
