@@ -746,6 +746,16 @@ Requested 2026-12-31 (user): Refresh evidence reads every product's sources; ref
 - [x] Docs: SPEC, DESIGN, DECISIONS D-83, `.claude/rules/ui-design-system.md`
 - [x] Review checklist (DESIGN.md §10), light theme at 768, 1024 and 1440: PASS (the bulk bar wraps its two actions at 768 and grows instead of overlapping the table)
 
+## M72: What an overwritten tag ships (D-84)
+Planned 2026-12-31 (user). Depends on M71. Example: bind9's `9.18` tag (`ARG BIND9_VERSION=9.18.50`) with bind9 9.18.20 recorded.
+- [ ] Domain (pure): `image_tags.needs_config_read` (D-84's three conditions: tag less precise than a content it prefixes or no version; no more precise tag in the line; digest differs from the last reading's); `image_config.version_variables` (`ARG`/`ENV` `<NAME>_VERSION` from build-step text, buildkit `RUN |4 …` prefixes ignored); `image_config.match` (named variable first, else name, product ID or source key, case and punctuation ignored); the build's same-line update and note from a reading newer / not newer than the recorded version, counted once (D-80), the content still with none. Unit tests (bind9 `9.18` + 9.18.20 reads; `python:3.12-slim` with `3.12.16-slim` listed doesn't and suggests the pin; `15.20-trixie` doesn't; same digest keeps the reading; `NGINX_VERSION` by ENV; a named variable beats a guess; an unmatched variable ignored; older reading a note only; counted once in Updates available)
+- [ ] Providers: Docker Hub layers API (`/v2/repositories/<repo>/tags/<tag>/images`, amd64), the standard registry API's manifest + config download for other registries; normalized to an `image_config` evidence record (digest, variables, read time, source URL); a 429 or failure keeps the last record and is named in the refresh results. Tests with recorded responses (bind9 9.18), no live calls
+- [ ] Refresh: the reading runs after the tags job for builds `needs_config_read` selects, scoped refresh too (D-83). Tests (no request for a unique tag or an unchanged digest)
+- [ ] Data: the image product's optional variable per content (Alembic autogenerate migration), preview → save with `created_by` / `updated_by`; preview warns on a variable name that isn't `<NAME>_VERSION`. Tests
+- [ ] Frontend: Builds editor suggestion "Read from the image: BIND 9.18.50 (BIND9_VERSION)" to tick (provenance `image-config`), the pin suggestion when a more precise tag exists, the variable field per content; report build row "Re-pull 9.18: ships BIND 9.18.50" with its hover; tooltips and the help page's tags and registries part. Tests
+- [ ] Docs: SPEC, GLOSSARY (Overwritten tag), help page, `.claude/rules/domain-invariants.md` (provenance `image-config`), `.claude/rules/ui-design-system.md`; DECISIONS D-84 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (bind9's build editor and its row on Services and Software)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
