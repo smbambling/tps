@@ -359,3 +359,22 @@ def test_missing_data(client, seeded):
         client.get("/api/v1/report/missing-data", params={"q": "x" * 201}).status_code
         == 422
     )
+
+
+def test_updates_and_kind_filters_on_the_list_pages(client, seeded):
+    """D-80: `updates` on all three list pages, `kind` on Software; the cards never move."""
+    for page in ("platforms", "services", "software"):
+        url = f"/api/v1/report/overview/{page}"
+        full = client.get(url).json()
+        card = next(c for c in full["summary"] if c["status"] == "update")
+        assert card["same_line_count"] is not None and card["newer_line_count"] is not None
+        for line, key in (("same_line", "same_line_count"), ("newer_line", "newer_line_count")):
+            got = client.get(url, params={"updates": line}).json()
+            assert got["updates"] == line and got["summary"] == full["summary"]
+            assert got["page"]["total"] == card[key]
+        assert client.get(url, params={"updates": "x"}).status_code == 422
+    url = "/api/v1/report/overview/software"
+    charts = client.get(url, params={"kind": "helm-chart"}).json()
+    assert charts["kind"] == "helm-chart"
+    assert all(r["package_type"] == "helm-chart" for r in charts["rows"])
+    assert client.get(url, params={"kind": "x"}).status_code == 422

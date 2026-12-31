@@ -268,13 +268,44 @@ def content_target(
     return f"no {tags} fixes it; the image needs {needs}"
 
 
+def update_lines(b: EvaluatedBaseImage) -> currency.UpdateLines:
+    """D-80 for an image row: its arrow's line against the installed tag's (a registry tag,
+    the team's build, or an external chart's default), and its parentheses. None for Gray
+    (tags not checked, no comparison) or a newer tag the custom chart's own update brings
+    (D-78: it counts through the chart)."""
+    if b.chart_comes_with is not None or b.currency_band == CurrencyBand.GRAY:
+        return currency.NO_UPDATE_LINES
+    arrow = b.update_to if b.currency_band == CurrencyBand.AMBER else None
+    return currency.tag_lines(b.tag, arrow, b.newer_line_tag)
+
+
+def classified(b: EvaluatedBaseImage) -> EvaluatedBaseImage:
+    """The image row and (M55) its base with their D-80 facts set."""
+    lines = update_lines(b)
+    base = b.base
+    if base is not None:
+        bl = build_upgrades.update_lines(base)
+        base = base.model_copy(
+            update={"same_line_update": bl.same_line, "newer_line_update": bl.newer_line}
+        )
+    return b.model_copy(
+        update={
+            "same_line_update": lines.same_line,
+            "newer_line_update": lines.newer_line,
+            "base": base,
+        }
+    )
+
+
 def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
-    """The image's entry in a rollup's updates list: its newer tag, or (tags not checked
-    while a content has a newer version) one unconfirmed entry. D-78: none when the custom
-    chart's own update already brings the newer tag (it counts through the chart)."""
+    """The image's entry in a rollup's updates list: its newer tag or newer line (D-80), or
+    (tags not checked while a content has a newer version) one unconfirmed entry. D-78: none
+    when the custom chart's own update already brings the newer tag (it counts through the
+    chart)."""
     if b.chart_comes_with is not None:
         return None
-    if b.currency_band != CurrencyBand.AMBER and not b.update_unconfirmed:
+    lines = update_lines(b)
+    if not any(lines) and not b.update_unconfirmed:
         return None
     return UpdateItem(
         installation_id=b.installation_id,
@@ -282,9 +313,11 @@ def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
         recorded_version=b.tag,
         update_to=b.update_to if b.currency_band == CurrencyBand.AMBER else None,
         newer_line_release=b.newer_line_tag,
-        unconfirmed=b.currency_band != CurrencyBand.AMBER,
+        unconfirmed=not any(lines),
         update_basis=b.update_basis,
         chart_version=b.chart_version,
+        same_line=lines.same_line,
+        newer_line=lines.newer_line,
     )
 
 
@@ -320,6 +353,8 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
         currency_note=b.currency_note,
         update_unconfirmed=b.update_unconfirmed and not b.chart_comes_with,
         tags_not_checked=b.tags_not_checked,
+        same_line_update=update_lines(b).same_line,
+        newer_line_update=update_lines(b).newer_line,
         sort_key=policy.installation_sort_key(
             lifecycle_status=b.lifecycle_status,
             is_os_layer=False,
@@ -364,6 +399,8 @@ def base_as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation | None:
         currency_note=base.currency_note,
         update_unconfirmed=base.update_unconfirmed and base.counted,
         tags_not_checked=base.tags_not_checked,
+        same_line_update=build_upgrades.update_lines(base).same_line,
+        newer_line_update=build_upgrades.update_lines(base).newer_line,
         sort_key=policy.installation_sort_key(
             lifecycle_status=base.lifecycle_status,
             is_os_layer=False,

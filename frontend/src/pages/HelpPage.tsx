@@ -87,8 +87,8 @@ function Versions() {
       </p>
       <Terms
         items={[
-          [<Mono key="a">4.2.7 → 4.2.9 (4.5.6)</Mono>, 'The installed line is maintained, so the update stays in the line. The newest release overall follows in grey parentheses, information only.'],
-          [<Mono key="b">8.10 (10.3)</Mono>, 'Already the newest in its line; a newer line exists.'],
+          [<Mono key="a">4.2.7 → 4.2.9 (4.5.6)</Mono>, 'The installed line is maintained, so the update stays in the line. The newest release overall follows in grey parentheses: a newer release line.'],
+          [<Mono key="b">8.10 (10.3)</Mono>, 'Already the newest in its line; a newer release line exists, so it counts in Updates available with no arrow.'],
           [<Mono key="c">4.13.20 → 4.20.55 (5.0.3)</Mono>, 'The installed line is no longer supported or maintained, so the update is the oldest newer line that still is.'],
           [<Mono key="d">3.17.0 → 3.18.0</Mono>, 'No newer line is supported or maintained, so the update is the newest release overall.'],
         ]}
@@ -474,9 +474,24 @@ function UpgradesDueSection() {
         own software, never its hosts', and a platform never counts the services it hosts.
       </p>
       <p>
-        A record whose only finding is a confirmed newer release has no upgrade work here; the Version column and the
-        Updates card show it. The Software page's Upgrades due filter lists each version instead, adding a fourth band:{' '}
-        {label('UpgradeBand', 'update')}, any other version with a confirmed newer stable release.
+        A record whose only finding is a newer release has no upgrade work here; the Version column and the Updates
+        available card show it. The Software page's Upgrades due filter lists each version instead, adding a fourth band:{' '}
+        {label('UpgradeBand', 'update')}, any other version with a newer release in its line or a newer release line.
+      </p>
+      <p>
+        Updates available counts each record (on Software, each product) with an update once, and splits it in two:
+      </p>
+      <Terms
+        items={[
+          ['Same release line', <>A newer release, tag or build in the installed line: <Mono key="s">4.2.7 → 4.2.9</Mono>, <Mono key="t">15.20-trixie → 15.21-trixie</Mono>. It counts even when the arrow leaves the line, as for an ended line with a newer release in it.</>],
+          ['Newer release line', <>A newer line than the installed one: the arrow when it leaves the line, or the grey parentheses, as in <Mono key="n">8.10 (10.3)</Mono>.</>],
+        ]}
+      />
+      <p>
+        One with both, such as <Mono>4.2.7 → 4.2.9 (4.5.6)</Mono>, counts in each, so the two parts can add up to more
+        than the total. Each part on the card filters the list to it, as the Updates filter does; on Software the Kind
+        filter narrows to software, Helm charts or container images. A product inside a container image or chart
+        counts through its image or chart, never on its own, and an update never implies EOL or a vulnerability.
       </p>
     </Section>
   )

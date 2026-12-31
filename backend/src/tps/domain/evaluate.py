@@ -308,7 +308,7 @@ def evaluate_installation(
         and not config.old_lines_maintained
         else None
     )
-    return EvaluatedInstallation(
+    row = EvaluatedInstallation(
         installation_id=installation_id,
         kind=kind,
         parent_installation_id=parent_installation_id,
@@ -340,6 +340,8 @@ def evaluate_installation(
         currency_note=currency_note if not stale else None,
         release_line_activity=activity,
         support_note=support_note,
+        same_line_update=False,
+        newer_line_update=False,
         sort_key=policy.installation_sort_key(
             lifecycle_status=status,
             is_os_layer=is_os_layer,
@@ -348,19 +350,21 @@ def evaluate_installation(
             name=f"{product_name} {version or ''}",
         ),
     )
+    return currency.classified(row)  # D-80
 
 
 def update_items(
     installations: Iterable[EvaluatedInstallation],
     base_images: Iterable[EvaluatedBaseImage] = (),
 ) -> list[UpdateItem]:
-    """Each installation with a confirmed update (Amber), once per installation ID, in
-    sort-key order (D-37); then (D-72) each image with a newer tag, or unconfirmed. A
-    content's newer version counts through its image, never on its own."""
+    """Each installation with a newer release in its line or a newer line (D-80), once per
+    installation ID, in sort-key order (D-37); then (D-72) each image with a newer tag, or
+    unconfirmed. A content's newer version counts through its image, never on its own. An
+    item with only a newer line has no arrow and reads in the parentheses style."""
     seen: set[str] = set()
     out: list[UpdateItem] = []
     for i in sorted(installations, key=lambda i: i.sort_key):
-        if not currency.counts_as_update(i) or not i.update_to or i.installation_id in seen:
+        if not currency.counts_as_update(i) or i.installation_id in seen:
             continue
         seen.add(i.installation_id)
         out.append(
@@ -372,6 +376,8 @@ def update_items(
                 update_basis=i.update_basis,
                 chart_version=i.chart_version,
                 newer_line_release=i.newer_line_release,
+                same_line=i.same_line_update,
+                newer_line=i.newer_line_update,
             )
         )
     for b in base_images:
@@ -929,7 +935,7 @@ def _team_name(team_id: str, teams: Mapping[str, str]) -> str:
 
 def evaluate_platform(p: Platform, ctx: _Ctx, teams: Mapping[str, str]) -> EvaluatedPlatform:
     """A platform's own software (D-73: it never holds a container image)."""
-    installations = ctx.installations(p.installations)
+    installations = [currency.classified(i) for i in ctx.installations(p.installations)]
     return EvaluatedPlatform(
         platform_id=p.platform_id,
         display_name=p.display_name,
@@ -1057,6 +1063,9 @@ def evaluate_service(
         installations = build_upgrades.mark(installations, base_images, ctx.builds)
         installations = ctx.image_targets(installations, base_images, items)
         installations = ctx.build_targets(installations, base_images, items)
+        # D-80: each row's same-line and newer-line facts from its final currency.
+        installations = [currency.classified(e) for e in installations]
+        base_images = [images.classified(b) for b in base_images]
         instances.append(
             EvaluatedInstance(
                 instance_id=i.instance_id,

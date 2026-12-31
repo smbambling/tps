@@ -229,6 +229,12 @@ def test_a_charts_images_come_from_its_catalog_version():
     assert [(u.product_display_name, u.update_basis) for u in i.updates] == [
         ("prometheus", "chart")
     ]
+    # D-80: an external chart's image by its target tag's line: v3.18.0 leaves 3.17.
+    assert (b.same_line_update, b.newer_line_update) == (False, True)
+    assert (i.updates[0].same_line, i.updates[0].newer_line) == (False, True)
+    assert not any(
+        e.same_line_update or e.newer_line_update for e in inside.values()
+    )  # its contents come with it
     assert (i.installations[0].installation_id, i.installations[0].kind) == ("mon", "chart")
 
 
@@ -423,6 +429,9 @@ def test_rrdp_1_0_5_bringing_1_30_10_carries_the_images_update():
     assert (chart.update_to, chart.currency_note) == ("1.0.5", "RRDP 1.0.5 brings nginx 1.30.10.")
     # The chart's update counts; the image's comes with it.
     assert [u.installation_id for u in s.services[0].updates] == ["rrdp-rel"]
+    # D-80: the image coming with the chart is neither; the chart's own update is.
+    assert (nginx.same_line_update, nginx.newer_line_update) == (False, False)
+    assert (chart.same_line_update, chart.newer_line_update) == (True, False)
     row = images.as_installation(nginx)
     assert (row.currency_band, row.update_to) == ("green", None)
 

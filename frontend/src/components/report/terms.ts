@@ -59,6 +59,8 @@ export const TERMS = [
   { id: 'extended-support', term: 'Extended support', text: 'A paid window after normal support. It counts only when the catalog marks it purchased.' },
   { id: 'version-currency', term: 'Version currency', text: 'Whether a newer stable release exists. An update never means EOL or a vulnerability.' },
   { id: 'maintained-line', term: 'Maintained line', text: 'An installed release line that still gets releases; its updates stay in the line.' },
+  { id: 'same-release-line', term: 'Same release line', text: 'Part of Updates available: a newer release, tag or build exists in the installed release line, as in 4.2.7 → 4.2.9.' },
+  { id: 'newer-release-line', term: 'Newer release line', text: 'Part of Updates available: a newer release line than the installed one exists, as in 8.10 (10.3). One with both counts in each part.' },
   { id: 'chart-upgrade', term: 'Chart upgrade', text: "For software a Helm chart installs, the version the chart's newest stable release brings. It is that software's update." },
   { id: 'no-end-yet', term: 'No end yet', text: 'A support-ends status: the source says the line is still supported and names no end date, such as endoflife.date for nginx 1.30. It is not Unknown and never a finding, but no runway is known.' },
   { id: 'release-line-activity', term: 'Release line activity', text: 'With no lifecycle evidence: Quiet line after 6 months with no release in the line, Likely unsupported after 12, when a newer line exists. Inferred facts, never a status.' },

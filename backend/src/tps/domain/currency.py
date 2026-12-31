@@ -9,6 +9,7 @@ never matters. Missing or unparseable data → None (Gray).
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
+from typing import NamedTuple
 
 from tps.domain import image_tags, policy, versions
 from tps.schemas.common import (
@@ -519,10 +520,81 @@ def image_currency(
     )
 
 
+# --- D-80: same release line and newer release line ---
+
+
+class UpdateLines(NamedTuple):
+    """D-80: a newer release in the installed line (`same_line`), and a newer line than the
+    installed one (`newer_line`). Both can hold; an update counts once either way."""
+
+    same_line: bool = False
+    newer_line: bool = False
+
+
+NO_UPDATE_LINES = UpdateLines()
+
+
+def release_lines(
+    recorded: str | None, line: str | None, targets: Iterable[str | None]
+) -> UpdateLines:
+    """Which lines the newer releases `targets` (the arrow, the newest in the line, the
+    parentheses) are in, against the installed line: the line D-39 decides with
+    (`line`, the lifecycle line else major.minor)."""
+    current = versions.parse(recorded)
+    if current is None:
+        return NO_UPDATE_LINES
+    prefix = versions.line_prefix(line) or current.numbers[:2]
+    same = newer = False
+    for t in targets:
+        v = versions.parse(t)
+        if v is None or v.key <= current.key:
+            continue
+        if versions.in_line(v, prefix):
+            same = True
+        else:
+            newer = True
+    return UpdateLines(same, newer)
+
+
+def update_lines(i: EvaluatedInstallation) -> UpdateLines:
+    """D-80 for an installation row: none for Gray currency or a content whose newer
+    version comes with its image (D-72, M55). A base image row (the Software page) carries
+    its image's facts, set from the image row (`images.as_installation`)."""
+    if i.kind == "base_image":
+        return UpdateLines(i.same_line_update, i.newer_line_update)
+    if i.currency_band == CurrencyBand.GRAY or i.image_update is not None:
+        return NO_UPDATE_LINES
+    return release_lines(
+        i.recorded_version, i.release_line, (i.update_to, i.latest_in_line, i.newer_line_release)
+    )
+
+
+def classified(i: EvaluatedInstallation) -> EvaluatedInstallation:
+    """The row with its D-80 facts set from its current currency fields."""
+    lines = update_lines(i)
+    if (i.same_line_update, i.newer_line_update) == lines:
+        return i
+    return i.model_copy(
+        update={"same_line_update": lines.same_line, "newer_line_update": lines.newer_line}
+    )
+
+
+def tag_lines(installed: str, update_to: str | None, newer_line: str | None) -> UpdateLines:
+    """D-80 for an image tag or build (D-72, M55): the arrow is in the installed line
+    unless its version leaves it; the parentheses are always a newer line."""
+    same = newer = False
+    if update_to:
+        if image_tags.same_line(installed, update_to):
+            same = True
+        else:
+            newer = True
+    return UpdateLines(same, newer or newer_line is not None)
+
+
 def counts_as_update(i: EvaluatedInstallation) -> bool:
-    """A confirmed update that counts on its own: a content's newer version comes with its
-    image and counts through the image instead (D-72)."""
-    return i.currency_band == CurrencyBand.AMBER and i.image_update is None
+    """D-80: a newer release in the installed line or a newer line that counts on its own:
+    a content's newer version comes with its image and counts through the image (D-72)."""
+    return i.same_line_update or i.newer_line_update
 
 
 def has_update(i: EvaluatedInstallation) -> bool:

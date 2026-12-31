@@ -51,7 +51,7 @@ test('platform rows group by OS and orchestration, open Platforms filtered to th
   sessionStorage.setItem('tps:view:priorities', JSON.stringify({ team_id: 'ops' }))
   const panel = await open()
   const rhel = within(panel).getByRole('link', { name: 'RHEL: open Platforms filtered to RHEL' })
-  expect(rhel).toHaveAttribute('href', '/platforms?status=&team_id=ops&q=&page=&criticality=&software=rhel&version=&category=&upgrades=')
+  expect(rhel).toHaveAttribute('href', '/platforms?status=&team_id=ops&q=&page=&criticality=&software=rhel&version=&category=&upgrades=&updates=')
   expect(rhel.closest('tr')).toHaveTextContent('OS, 3 platforms, 1 of 3 no date')
   const os = within(panel).getByRole('link', { name: 'OpenShift: open Platforms filtered to OpenShift' }).closest('tr')!
   expect(os).toHaveTextContent('Orchestration, 4 platforms')

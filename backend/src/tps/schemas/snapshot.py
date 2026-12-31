@@ -62,6 +62,10 @@ class UpdateItem(StrictModel):
     # D-73 (M55): a custom build's base with a newer tag or build: the image to rebuild on it
     # (`arin-irrd4`), so the line reads "python 3.12.16-slim → 3.12.17-slim, rebuild arin-irrd4".
     rebuild_of: str | None = None
+    # D-80: a newer release in the installed line, a newer line; either or both. An item
+    # with only a newer line has no arrow (`update_to` None) and reads `8.10 (10.3)`.
+    same_line: bool = False
+    newer_line: bool = False
 
 
 class EvaluatedInstallation(StrictModel):
@@ -132,6 +136,10 @@ class EvaluatedInstallation(StrictModel):
     # never a finding, a card, an Unknown or an installation-rollup band (its images'
     # contents already count).
     support_from_images: bool = False
+    # D-80: a newer release in the installed line, a newer line (`currency.update_lines`);
+    # either counts as an update, once. Required, so a snapshot stored before M66 is rebuilt.
+    same_line_update: bool
+    newer_line_update: bool
     sort_key: SortKey
 
 
@@ -164,6 +172,9 @@ class BuildBase(StrictModel):
     rebuild: str | None = None  # "rebuild arin-irrd4 on python 3.12.17-slim"
     comes_with: str | None = None  # the image's newer build already on it (`2026.12.1`)
     counted: bool = False  # counts in Updates available on its own
+    # D-80 (`build_upgrades.update_lines`): none when the image's newer build runs it.
+    same_line_update: bool = False
+    newer_line_update: bool = False
 
 
 class EvaluatedBaseImage(StrictModel):
@@ -224,6 +235,9 @@ class EvaluatedBaseImage(StrictModel):
     # D-78: a custom chart's image whose newer tag (or build) the chart's own update already
     # brings: the chart version (`1.0.5`); the image's update then doesn't count on its own.
     chart_comes_with: str | None = None
+    # D-80 (`images.update_lines`): none when the chart's own update brings it (D-78).
+    same_line_update: bool = False
+    newer_line_update: bool = False
 
 
 class RiskSummary(StrictModel):

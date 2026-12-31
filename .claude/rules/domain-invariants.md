@@ -22,6 +22,7 @@ paths:
   - Green: current.
   - Gray: unknown or incomplete.
   - Age alone never makes a version Red.
+  - What counts as an update (D-80): a row with a newer release in its installed line (Same release line) or a newer line (Newer release line, the arrow leaving the line or the grey parentheses, so `8.10 (10.3)` counts), set in `domain/` (`currency.update_lines`, `images.update_lines`, `build_upgrades.update_lines`), counted once. Contents that come with their image or a custom build's base, an image whose update comes with a custom chart's, and Gray rows have neither. Never call a same-line update a patch or security release.
 - **Assessments:**
   - Each dimension has its own scale, defaulting to "Not assessed".
   - Never default to false or 0.

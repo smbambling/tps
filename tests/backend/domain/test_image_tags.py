@@ -317,7 +317,20 @@ def test_a_newer_tag_is_the_images_update_and_contents_point_to_it():
     }
 
 
-def test_no_newer_tag_yet():
+def test_a_newer_tag_in_the_line_and_a_newer_line_are_both_and_contents_neither():
+    s = pg_snap(
+        pg_image(),
+        {"postgres-image": ev("postgres-image", *[t.name for t in POSTGRES])},
+    )
+    p = s.services[0].instances[0]
+    (b,) = p.base_images  # 15.20-trixie → 15.21-trixie (19.0-trixie)
+    assert (b.same_line_update, b.newer_line_update) == (True, True)
+    (item,) = p.updates
+    assert (item.same_line, item.newer_line) == (True, True)
+    assert not any(i.same_line_update or i.newer_line_update for i in p.installations)
+
+
+def test_no_newer_tag_in_the_line_but_a_newer_line_counts_once():
     s = pg_snap(
         pg_image(),
         {"postgres-image": ev("postgres-image", "15.20-trixie", "19.0-trixie")},
@@ -326,7 +339,18 @@ def test_no_newer_tag_yet():
     (b,) = p.base_images
     assert b.currency_band == "green" and b.newer_line_tag == "19.0-trixie"
     assert {i.image_update for i in p.installations} == {"no_newer_tag"}
-    assert p.update_count == 0 and not p.has_confirmed_update
+    # D-80: `15.20-trixie (19.0-trixie)` is a newer release line only, and now counts.
+    assert (b.same_line_update, b.newer_line_update) == (False, True)
+    assert p.update_count == 1 and p.has_confirmed_update
+    (item,) = p.updates
+    assert (item.update_to, item.newer_line_release, item.unconfirmed) == (
+        None,
+        "19.0-trixie",
+        False,
+    )
+    assert (item.same_line, item.newer_line) == (False, True)
+    # The contents never count on their own.
+    assert not any(i.same_line_update or i.newer_line_update for i in p.installations)
 
 
 def test_tags_not_checked_counts_the_image_once_unconfirmed():

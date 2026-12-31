@@ -202,6 +202,13 @@ class SummaryStatus(StrEnum):
     OPEN = "open"  # D-79: No end yet, a filter only (Risk by criticality's column)
 
 
+class UpdateLine(StrEnum):
+    """D-80: the list pages' Updates filter; `status=update` stays all updates."""
+
+    SAME_LINE = "same_line"  # a newer release in the installed release line
+    NEWER_LINE = "newer_line"  # a newer release line than the installed one
+
+
 class EvidenceProvider(StrEnum):
     """Evidence sources (SPEC §6). A catalog source reference is `provider[:key]`."""
 

@@ -51,10 +51,10 @@ test('Upgrades due is no panel of its own (D-56): Where to focus links every rec
   expect(section).toHaveTextContent('Every record with upgrade work: 9 platforms, 2 services')
   expect(within(section).getByRole('link', { name: '2 services' })).toHaveAttribute(
     'href',
-    '/services?status=&team_id=ops&q=&page=&criticality=&software=&version=&upgrades=1',
+    '/services?status=&team_id=ops&q=&page=&criticality=&software=&version=&upgrades=1&updates=',
   )
   const link = within(section).getByRole('link', { name: '9 platforms' })
-  expect(link).toHaveAttribute('href', '/platforms?status=&team_id=ops&q=&page=&criticality=&software=&version=&category=&upgrades=1')
+  expect(link).toHaveAttribute('href', '/platforms?status=&team_id=ops&q=&page=&criticality=&software=&version=&category=&upgrades=1&updates=')
   await userEvent.click(link)
   await waitFor(() => expect(api.find('GET', '/report/overview/platforms')).not.toHaveLength(0))
   const call = api.find('GET', '/report/overview/platforms')[0]

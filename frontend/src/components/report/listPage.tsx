@@ -19,7 +19,18 @@ import {
 import type { useTableSettings } from '@/components/table/tableState'
 import { Button } from '@/components/ui/button'
 import { TableHead } from '@/components/ui/table'
-import { CATEGORIES, CRITICALITIES, LIST_CLEARED, STATUSES, type ListSort, type ListState } from '@/components/report/listState'
+import {
+  CATEGORIES,
+  CRITICALITIES,
+  KIND_LABELS,
+  KINDS,
+  LIST_CLEARED,
+  STATUSES,
+  UPDATE_LINE_LABELS,
+  UPDATE_LINES,
+  type ListSort,
+  type ListState,
+} from '@/components/report/listState'
 
 // The Platforms, Services and Software pages (D-47): the pieces their tables share.
 
@@ -86,7 +97,7 @@ function ExpandAll({ t, keys }: { t: ListState; keys: string[] }) {
   )
 }
 
-/** Cards, then search, "+ Filter" (Team, Status, Criticality, Upgrades due), active filters with Clear all,
+/** Cards, then search, "+ Filter" (Team, Status, Criticality, Category, Kind, Updates, Upgrades due), active filters with Clear all,
  *  Expand all and table settings. */
 export function ListToolbar({
   t,
@@ -149,6 +160,18 @@ export function ListToolbar({
       label: `Category: ${label('PlatformCategory', t.category)}`,
       onRemove: () => t.update({ category: '', page: '1' }),
     })
+  if (t.kind)
+    filters.push({
+      key: 'kind',
+      label: `Kind: ${KIND_LABELS[t.kind]}`,
+      onRemove: () => t.update({ kind: '', page: '1' }),
+    })
+  if (t.updates)
+    filters.push({
+      key: 'updates',
+      label: `Updates: ${UPDATE_LINE_LABELS[t.updates]}`,
+      onRemove: () => t.update({ updates: '', page: '1' }),
+    })
   if (t.upgrades)
     filters.push({ key: 'upgrades', label: 'Upgrades due', onRemove: () => t.update({ upgrades: '', page: '1' }) })
   return (
@@ -159,6 +182,8 @@ export function ListToolbar({
           of={of}
           active={t.status ?? null}
           onSelect={(s) => t.update({ status: s ?? '', page: '1' })}
+          activeLine={t.updates ?? null}
+          onSelectLine={(line) => t.update({ updates: line ?? '', page: '1' })}
         />
       ) : (
         <SkeletonCards />
@@ -209,6 +234,27 @@ export function ListToolbar({
                   },
                 ]
               : []),
+            ...(t.page === 'software'
+              ? [
+                  {
+                    key: 'kind',
+                    label: 'Kind',
+                    value: t.state.kind,
+                    onChange: (v: string) => t.update({ kind: v, page: '1' }),
+                    options: [{ value: '', label: 'Any kind' }, ...KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }))],
+                  },
+                ]
+              : []),
+            {
+              key: 'updates',
+              label: 'Updates',
+              value: t.state.updates,
+              onChange: (v: string) => t.update({ updates: v, page: '1' }),
+              options: [
+                { value: '', label: 'Any' },
+                ...UPDATE_LINES.map((l) => ({ value: l, label: UPDATE_LINE_LABELS[l] })),
+              ],
+            },
             {
               key: 'upgrades',
               label: 'Upgrades due',
@@ -233,7 +279,7 @@ export function ListToolbar({
 
 /** Nothing yet vs no matches (DESIGN.md §7). */
 export function ListEmpty({ t, nothing }: { t: ListState; nothing: ReactNode }) {
-  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality || t.software || t.upgrades) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
+  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality || t.software || t.upgrades || t.updates || t.kind || t.category) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
   return <>{nothing}</>
 }
 

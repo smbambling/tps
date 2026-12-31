@@ -15,6 +15,7 @@ from tps.schemas.common import (
     PlatformCategory,
     SummaryStatus,
     SupportEndsBand,
+    UpdateLine,
     WorkFilter,
 )
 from tps.schemas.evidence import JiraWorkSummary
@@ -202,6 +203,16 @@ class StatusRecord(NamedTuple):
     # D-72: a base image product's row counts only in Updates available (its contents'
     # support bands count instead of its own).
     counts_band: bool = True
+    # D-80: a newer release in the installed line, a newer line (either or both).
+    same_line: bool = False
+    newer_line: bool = False
+
+
+def has_update_line(rec: StatusRecord, line: UpdateLine | None) -> bool:
+    """D-80: the Updates filter (None: every record)."""
+    if line is None:
+        return True
+    return rec.same_line if line is UpdateLine.SAME_LINE else rec.newer_line
 
 
 def has_status(rec: StatusRecord, status: SummaryStatus) -> bool:
@@ -211,11 +222,25 @@ def has_status(rec: StatusRecord, status: SummaryStatus) -> bool:
 
 
 def platform_record(p: EvaluatedPlatform) -> StatusRecord:
-    return StatusRecord("platform", p.display_name, p.support_ends_band, p.has_confirmed_update)
+    return StatusRecord(
+        "platform",
+        p.display_name,
+        p.support_ends_band,
+        p.has_confirmed_update,
+        same_line=any(u.same_line for u in p.updates),
+        newer_line=any(u.newer_line for u in p.updates),
+    )
 
 
 def service_record(s: EvaluatedService) -> StatusRecord:
-    return StatusRecord("service", s.display_name, s.support_ends_band, s.has_confirmed_update)
+    return StatusRecord(
+        "service",
+        s.display_name,
+        s.support_ends_band,
+        s.has_confirmed_update,
+        same_line=any(u.same_line for u in s.updates),
+        newer_line=any(u.newer_line for u in s.updates),
+    )
 
 
 def software_record(r: SoftwareRow) -> StatusRecord:
@@ -228,6 +253,8 @@ def software_record(r: SoftwareRow) -> StatusRecord:
         any(currency.has_update(u.installation) for u in r.installations),
         counts_band=not is_base_image_row(r)
         and not all(u.installation.support_from_images for u in r.installations),
+        same_line=any(u.installation.same_line_update for u in r.installations),
+        newer_line=any(u.installation.newer_line_update for u in r.installations),
     )
 
 
@@ -235,7 +262,9 @@ def summary_cards(records: Sequence[StatusRecord]) -> list[SummaryCard]:
     """One card per status (EOL, Ends soon, Updates available, Unknown), in report order.
 
     A record with an update also counts under its band, so cards can overlap; each
-    card's share is of all records that count a band (D-72: not base image rows).
+    card's share is of all records that count a band (D-72: not base image rows). D-80:
+    Updates available also counts its records with a newer release in the installed line
+    and with a newer line; a record with both counts in each, so the parts can exceed it.
     """
     total = sum(1 for r in records if r.counts_band)
     cards: list[SummaryCard] = []
@@ -257,17 +286,31 @@ def summary_cards(records: Sequence[StatusRecord]) -> list[SummaryCard]:
                 names=[r.name for r in hits[:SUMMARY_NAMES]],
                 more=max(0, len(hits) - SUMMARY_NAMES),
                 parts=[SummaryPart(kind=k, count=n) for k, n in kinds.items()],
+                **(
+                    {
+                        "same_line_count": sum(1 for r in hits if r.same_line),
+                        "newer_line_count": sum(1 for r in hits if r.newer_line),
+                    }
+                    if status is SummaryStatus.UPDATE
+                    else {}
+                ),
             )
         )
     return cards
 
 
 def filter_status[T](
-    rows: Sequence[T], records: Sequence[StatusRecord], status: SummaryStatus | None
+    rows: Sequence[T],
+    records: Sequence[StatusRecord],
+    status: SummaryStatus | None,
+    updates: UpdateLine | None = None,
 ) -> list[T]:
-    if status is None:
-        return list(rows)
-    return [row for row, rec in zip(rows, records, strict=True) if has_status(rec, status)]
+    """The status filter and (D-80) the Updates filter, both on the record."""
+    return [
+        row
+        for row, rec in zip(rows, records, strict=True)
+        if (status is None or has_status(rec, status)) and has_update_line(rec, updates)
+    ]
 
 
 # --- Findings (detail pages; Where to focus cites them) ---
@@ -411,6 +454,7 @@ def platforms_view(
     software: SoftwareFilter | None = None,
     due: Callable[[Iterable[EvaluatedInstallation]], bool] | None = None,
     category: PlatformCategory | None = None,
+    updates: UpdateLine | None = None,
 ) -> PlatformsView:
     """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only.
     `category` (D-65) narrows the whole page, like the team."""
@@ -422,7 +466,7 @@ def platforms_view(
     records = [platform_record(p) for p in platforms]
     shown = [
         p
-        for p in filter_status(platforms, records, status)
+        for p in filter_status(platforms, records, status, updates)
         if matches(q, *platform_texts(p))
         and _criticality_ok(p, criticality)
         and _software_ok(p.installations, software)
@@ -437,6 +481,7 @@ def platforms_view(
         software=software,
         upgrades=due is not None,
         category=category,
+        updates=updates,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
         focus_count=home_focus_count(snap, team_id=team_id),
@@ -472,13 +517,14 @@ def services_view(
     criticality: BusinessCriticality | None = None,
     software: SoftwareFilter | None = None,
     due: Callable[[Iterable[EvaluatedInstallation]], bool] | None = None,
+    updates: UpdateLine | None = None,
 ) -> ServicesView:
     """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only."""
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     records = [service_record(s) for s in services]
     shown = [
         s
-        for s in filter_status(services, records, status)
+        for s in filter_status(services, records, status, updates)
         if matches(q, *service_texts(s))
         and _criticality_ok(s, criticality)
         and _software_ok((i for inst in s.instances for i in _with_base_images(inst)), software)
@@ -492,6 +538,7 @@ def services_view(
         criticality=criticality,
         software=software,
         upgrades=due is not None,
+        updates=updates,
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
             (i for s in services for inst in s.instances for i in inst.installations),
@@ -604,26 +651,40 @@ def software_view(
     status: SummaryStatus | None = None,
     q: str | None = None,
     due: Callable[[EvaluatedInstallation], bool] | None = None,
+    updates: UpdateLine | None = None,
+    kind: PackageType | None = None,
 ) -> SoftwareView:
     """`due`: the Upgrades due filter (D-53, `upgrades.is_due`): each product keeps only
-    its installations that need upgrade work, and a product with none leaves the list."""
+    its installations that need upgrade work, and a product with none leaves the list.
+    `updates` (D-80) likewise keeps only the installations with an update in that line;
+    `kind` (D-80) keeps the products of one kind. Neither changes the cards."""
     rows = software_rows(snap, team_id=team_id)
     # D-66 note, amended by D-72: base image rows count only their newer tags (Updates
     # available, Upgrades due); their contents' support bands count instead of their own.
     records = [software_record(r) for r in rows]
     shown = [
         r
-        for r in (rows if status is None else filter_status(rows, records, status))
-        if matches(q, *software_texts(r))
+        for r in filter_status(rows, records, status, updates)
+        if matches(q, *software_texts(r)) and (kind is None or r.package_type == kind)
     ]
     if due is not None:
         shown = [n for r in shown if (n := _only(r, due)) is not None]
+    if updates is not None:
+        same = updates is UpdateLine.SAME_LINE
+        shown = [
+            n
+            for r in shown
+            if (n := _only(r, lambda i: i.same_line_update if same else i.newer_line_update))
+            is not None
+        ]
     pg, page_rows = paginate(shown, page, page_size)
     return SoftwareView(
         meta=meta(snap),
         summary=summary_cards(records),
         status=status,
         upgrades=due is not None,
+        updates=updates,
+        kind=kind,
         installation_rollup=installation_rollup(
             (u.installation for r in rows if not is_base_image_row(r) for u in r.installations),
             (u.installation for r in rows if is_base_image_row(r) for u in r.installations),

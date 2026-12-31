@@ -61,9 +61,9 @@ test('platform rows keep backend order, expand only when expandable, and show up
   expect(rows[1]).toHaveTextContent('4.14')
   // D-39: a single-product suite shows the version without the product name; `4.14 (4.18)`.
   expect(rows[1]).not.toHaveTextContent('OKD4.14')
-  expect(within(rows[1]).getByRole('img', { name: 'Newer line: 4.18, information only' })).toHaveTextContent('(4.18)')
+  expect(within(rows[1]).getByRole('img', { name: 'Newer release line: 4.18' })).toHaveTextContent('(4.18)')
   // With no update the newer line takes the target's place, beside the version (no gap).
-  expect(within(rows[1]).getByRole('img', { name: 'Newer line: 4.18, information only' }).parentElement).toHaveClass('min-w-[11ch]')
+  expect(within(rows[1]).getByRole('img', { name: 'Newer release line: 4.18' }).parentElement).toHaveClass('min-w-[11ch]')
   // Never colour alone: each status is a shape plus a word, named for screen readers.
   expect(await within(rows[0]).findByLabelText('Lifecycle: EOL')).toHaveTextContent('EOL')
   expect(within(rows[0]).getByLabelText('Support ends: EOL').querySelector('[data-shape="octagon"]')).not.toBeNull()

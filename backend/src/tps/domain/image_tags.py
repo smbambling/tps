@@ -190,6 +190,16 @@ def compare(installed_tag: str, tags: Iterable[ImageTag]) -> TagComparison:
     )
 
 
+def same_line(installed_tag: str, other_tag: str) -> bool:
+    """D-80: whether `other_tag`'s version is in `installed_tag`'s line (`15.21-trixie` is
+    in 15.20-trixie's; `19.0-trixie` isn't). A tag with no version leaves no line."""
+    me, other = parse(installed_tag), parse(other_tag)
+    if not me.comparable or me.numbers is None or other.numbers is None:
+        return True
+    width = len(me.line)
+    return _key(other.numbers)[:width] == _key(me.line)[:width]
+
+
 def no_longer_rebuilt(tag: str, official_tags: Iterable[str] | None) -> bool:
     """The official-images list no longer builds this tag (M51b): a note, never a finding."""
     return official_tags is not None and tag.strip() not in set(official_tags)

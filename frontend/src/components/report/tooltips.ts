@@ -36,7 +36,7 @@ export const TOOLTIPS = {
     help: 'base-images',
   },
   imageTag: {
-    text: "The image's tag, compared with the registry's tags in the same line and distro (\"15.20-trixie → 15.21-trixie\"). The grey parentheses are the newest line, information only.",
+    text: "The image's tag, compared with the registry's tags in the same line and distro (\"15.20-trixie → 15.21-trixie\"). The grey parentheses are the newest line, counted as a newer release line.",
     help: 'base-images',
   },
   chartBuild: {
@@ -116,11 +116,11 @@ export const TOOLTIPS = {
     help: 'statuses',
   },
   version: {
-    text: 'Recorded version; the arrow is a confirmed newer stable release ("4.2.7 → 4.2.9") and the grey parentheses the newest release overall, information only. Hover a version for the step that decided it and a link to the release.',
+    text: 'Recorded version; the arrow is a confirmed newer stable release ("4.2.7 → 4.2.9") and the grey parentheses a newer release line ("8.10 (10.3)"); both count in Updates available. Hover a version for the step that decided it and a link to the release.',
     help: 'versions',
   },
   softwareVersion: {
-    text: 'The version of the most-at-risk installation; expand the row for every installation. The arrow is a confirmed newer stable release and the grey parentheses the newest release overall.',
+    text: 'The version of the most-at-risk installation; expand the row for every installation. The arrow is a confirmed newer stable release and the grey parentheses a newer release line.',
     help: 'versions',
   },
   team: { text: 'Accountable team.' },
@@ -129,8 +129,12 @@ export const TOOLTIPS = {
     help: 'statuses',
   },
   updates: {
-    text: 'Installations with a confirmed update, worded as the Version column ("IRRd 4.2.7 → 4.2.9 (4.5.6)"). Hover or focus the count for each update.',
+    text: 'Installations with a newer release in their line or a newer release line, worded as the Version column ("IRRd 4.2.7 → 4.2.9 (4.5.6)", "RHEL 8.10 (10.3)"). Hover or focus the count for each update.',
     help: 'versions',
+  },
+  updateLines: {
+    text: 'Same release line counts updates in the installed line, newer release line counts a newer line; one with both counts in each, so the parts can add up to more than the total.',
+    help: 'upgrades-due',
   },
   whereToFocus: {
     text: 'Records grouped under the first rule that fires for them, from High or Critical records with lifecycle risk through thin observability to other upgrade work below High; no Jira counts. Platforms alike in rule, criticality and every column share one row; never effort or staffing.',

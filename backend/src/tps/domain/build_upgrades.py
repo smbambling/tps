@@ -316,11 +316,23 @@ def target(
 # --- Counting and the Software page ---
 
 
+def update_lines(base: BuildBase) -> currency.UpdateLines:
+    """D-80 for a custom build's base: none when Gray or when the image's newer build
+    already runs its newer tag (it comes with that build)."""
+    if base.comes_with is not None or base.currency_band == CurrencyBand.GRAY:
+        return currency.NO_UPDATE_LINES
+    arrow = base.update_to if base.currency_band == CurrencyBand.AMBER else None
+    return currency.tag_lines(base.tag, arrow, base.newer_line_tag)
+
+
 def base_update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
     """The base's entry in a rollup's updates list, once, unless the image's newer build
-    already runs it."""
+    already runs it. D-80: a newer line alone counts too."""
     base = b.base
-    if base is None or not base.counted:
+    if base is None:
+        return None
+    lines = update_lines(base)
+    if not base.counted and not any(lines):
         return None
     amber = base.currency_band == CurrencyBand.AMBER
     return UpdateItem(
@@ -329,8 +341,10 @@ def base_update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
         recorded_version=base.tag,
         update_to=base.update_to if amber else None,
         newer_line_release=base.newer_line_tag,
-        unconfirmed=not amber,
+        unconfirmed=not any(lines),
         rebuild_of=names_image(b),
+        same_line=lines.same_line,
+        newer_line=lines.newer_line,
     )
 
 

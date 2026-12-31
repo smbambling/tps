@@ -66,9 +66,11 @@ import type {
   SnapshotMeta,
   SoftwareProduct,
   SoftwareView,
+  PackageType,
   PlatformCategory,
   SummaryStatus,
   Team,
+  UpdateLine,
   WorkFilter,
 } from './types'
 
@@ -94,6 +96,10 @@ export interface PageParams {
   upgrades?: 'true'
   /** Platforms only (D-65): one category, such as Local host. */
   category?: PlatformCategory
+  /** D-80: updates in the installed release line or a newer release line only. */
+  updates?: UpdateLine
+  /** Software only (D-80): products of one kind. */
+  kind?: PackageType
 }
 
 const keep = { placeholderData: keepPreviousData }

@@ -49,6 +49,8 @@ export function listHref(
     upgrades?: boolean
     /** Platforms only: a category (D-65); links clear it when not given. */
     category?: string
+    /** D-80: same release line or newer release line; links clear it when not given. */
+    updates?: string
   } = {},
 ): string {
   // Empty values clear what the page had stored (usePreservedViewState).
@@ -60,6 +62,8 @@ export function listHref(
   }
   if (page === 'platforms') q.set('category', params.category ?? '')
   q.set('upgrades', params.upgrades ? '1' : '')
+  q.set('updates', params.updates ?? '')
+  if (page === 'software') q.set('kind', '')
   return `/${page}?${q}`
 }
 

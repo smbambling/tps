@@ -1,4 +1,4 @@
-import type { PlatformCategory, SummaryStatus } from '@/api/types'
+import type { PackageType, PlatformCategory, SummaryStatus, UpdateLine } from '@/api/types'
 import type { ColumnDef } from '@/components/table/toolkit'
 import { useExpandedRows, usePreservedViewState, type SharedViewState } from '@/hooks/usePreservedViewState'
 import type { ListPage } from '@/lib/routes'
@@ -20,6 +20,8 @@ export const LIST_DEFAULTS = {
   version: '',
   upgrades: '',
   category: '',
+  updates: '',
+  kind: '',
   page: '1',
   open: '',
   sort: '',
@@ -33,12 +35,27 @@ export const LIST_CLEARED = {
   version: '',
   upgrades: '',
   category: '',
+  updates: '',
+  kind: '',
   page: '1',
 }
 /** The status filter's values: the cards' four, then Supported and No end yet (no cards; D-53, D-79). */
 export const STATUSES: SummaryStatus[] = ['red', 'amber', 'update', 'gray', 'green', 'open']
 /** Business criticality, for the Platforms and Services filter (D-53). */
 export const CRITICALITIES = ['critical', 'high', 'moderate', 'low', 'not_assessed']
+/** D-80: the Updates filter, on all three list pages (`status=update` stays all updates). */
+export const UPDATE_LINES: UpdateLine[] = ['same_line', 'newer_line']
+export const UPDATE_LINE_LABELS: Record<UpdateLine, string> = {
+  same_line: 'Same release line',
+  newer_line: 'Newer release line',
+}
+/** D-80: the Software page's Kind filter. */
+export const KINDS: PackageType[] = ['software', 'helm-chart', 'image']
+export const KIND_LABELS: Record<PackageType, string> = {
+  software: 'Software',
+  'helm-chart': 'Helm charts',
+  image: 'Container images',
+}
 /** Platform categories, for the Platforms filter (D-65: hosts and images read apart). */
 export const CATEGORIES = PLATFORM_CATEGORIES
 
@@ -58,6 +75,9 @@ export function useListState(page: ListPage) {
     page === 'platforms' && CATEGORIES.includes(state.category as PlatformCategory)
       ? (state.category as PlatformCategory)
       : undefined
+  const updates = UPDATE_LINES.includes(state.updates as UpdateLine) ? (state.updates as UpdateLine) : undefined
+  // D-80: Software only.
+  const kind = page === 'software' && KINDS.includes(state.kind as PackageType) ? (state.kind as PackageType) : undefined
   const params = {
     team_id: state.team_id || undefined,
     page: Number(state.page) || 1,
@@ -68,8 +88,10 @@ export function useListState(page: ListPage) {
     version: software && state.version ? state.version : undefined,
     upgrades: upgrades ? ('true' as const) : undefined,
     category,
+    updates,
+    kind,
   }
-  return { state, update, open, toggle, params, status, criticality, software, upgrades, category, page }
+  return { state, update, open, toggle, params, status, criticality, software, upgrades, category, updates, kind, page }
 }
 
 export type ListState = ReturnType<typeof useListState>

@@ -26,6 +26,8 @@ export type WorkFilter = 'all' | 'feature' | 'maintenance' | 'unplanned' | 'main
 export type CompletedWorkSort = 'most_tickets' | 'fewest_tickets' | 'name'
 export type PlatformCategory = 'physical' | 'vm' | 'cluster' | 'managed' | 'appliance' | 'local_host' | 'other'
 export type PackageType = 'software' | 'helm-chart' | 'image'
+/** D-80: the list pages' Updates filter. */
+export type UpdateLine = 'same_line' | 'newer_line'
 /** D-65: a base image's stage in a multi-stage build. */
 export type BaseImageRole = 'final' | 'build'
 /** D-73: an image product is pulled from a registry (external) or built by the team (custom). */
@@ -414,6 +416,9 @@ export interface EvaluatedInstallation {
   support_note?: string | null
   /** D-78: a custom chart's Lifecycle and Support ends roll up from its images (display only). */
   support_from_images?: boolean
+  /** D-80: a newer release in the installed line, a newer line (either or both). */
+  same_line_update?: boolean
+  newer_line_update?: boolean
   sort_key: unknown[]
 }
 
@@ -435,7 +440,7 @@ export interface UpdateItem {
   installation_id: string
   product_display_name: string
   recorded_version: string | null
-  /** Null only on an unconfirmed image entry (D-72). */
+  /** Null on an unconfirmed image entry (D-72) and on a newer-line-only item (D-80). */
   update_to: string | null
   update_basis: 'upstream' | 'chart'
   chart_version: string | null
@@ -444,6 +449,9 @@ export interface UpdateItem {
   unconfirmed?: boolean
   /** M55: a custom build's base with a newer tag: the image to rebuild on it. */
   rebuild_of?: string | null
+  /** D-80: an update in the installed release line, a newer release line. */
+  same_line?: boolean
+  newer_line?: boolean
 }
 
 export interface RiskSummary {
@@ -522,6 +530,9 @@ export interface EvaluatedBaseImage {
   chart_override?: boolean
   /** D-78: the custom chart version whose update already brings this image's newer tag. */
   chart_comes_with?: string | null
+  /** D-80: same release line and newer release line facts (none when it comes with the chart). */
+  same_line_update?: boolean
+  newer_line_update?: boolean
 }
 
 /** M55 (D-73): the base under a custom build an instance runs. Counted once on its own
@@ -549,6 +560,8 @@ export interface BuildBase {
   rebuild: string | null
   comes_with: string | null
   counted: boolean
+  same_line_update?: boolean
+  newer_line_update?: boolean
 }
 
 /** D-72: what a content's newer version says about its image. */
@@ -747,6 +760,9 @@ export interface SummaryCard {
   names: string[]
   more: number
   parts: { kind: 'platform' | 'service' | 'software'; count: number }[]
+  /** D-80: Updates available's breakdown (null on the other cards); the parts overlap. */
+  same_line_count?: number | null
+  newer_line_count?: number | null
 }
 
 export interface Page {
@@ -772,6 +788,8 @@ export interface PlatformsView {
   upgrades: boolean
   /** D-65: platforms of one category only. */
   category?: PlatformCategory | null
+  /** D-80: updates in the installed line or a newer line only. */
+  updates?: UpdateLine | null
   platform_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -787,6 +805,8 @@ export interface ServicesView {
   software: SoftwareFilter | null
   /** Upgrades due only (D-54): records with upgrade work. */
   upgrades: boolean
+  /** D-80: updates in the installed line or a newer line only. */
+  updates?: UpdateLine | null
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -834,6 +854,10 @@ export interface SoftwareView {
   status: SummaryStatus | null
   /** Upgrades due only (D-53): each product keeps its installations that need upgrade work. */
   upgrades: boolean
+  /** D-80: each product keeps its installations with an update in that line. */
+  updates?: UpdateLine | null
+  /** D-80: products of one kind only. */
+  kind?: PackageType | null
   installation_rollup: ReportRollup
   focus_count: number
   page: Page

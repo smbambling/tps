@@ -63,6 +63,7 @@ export function ImageTagCell({
     | 'tags_not_checked'
     | 'rebuilt'
     | 'no_longer_rebuilt'
+    | 'newer_line_update'
   > &
     Partial<
       Pick<EvaluatedBaseImage, 'update_basis' | 'chart_version' | 'provenance' | 'stale' | 'owner_chart_installation_id'>
@@ -84,6 +85,7 @@ export function ImageTagCell({
           update_to: image.update_to,
           update_to_url: image.update_to ? image.tags_url : null,
           newer_line_release: image.newer_line_tag,
+          newer_line_update: image.newer_line_update,
           release_provider: image.tag_provider,
           version_complete: true,
           currency_band: image.currency_band,

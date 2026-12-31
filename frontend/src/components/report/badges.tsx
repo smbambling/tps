@@ -160,7 +160,12 @@ function updateLine(
   const chart = x.update_basis === 'chart'
   const from = `${x.product_display_name} ${x.recorded_version ? displayVersion(x.recorded_version) : ''}`
   // D-72: an image whose tags weren't checked while its contents have newer versions.
-  if (x.unconfirmed || !x.update_to) return `${from}: newer contents, tags not checked`
+  if (x.unconfirmed) return `${from}: newer contents, tags not checked`
+  // D-80: a newer release line only, in the parentheses style: "RHEL 8.10 (10.3)".
+  if (!x.update_to)
+    return x.newer_line_release
+      ? `${from} (${shortVersion(x.newer_line_release)})${x.rebuild_of ? `, rebuild ${x.rebuild_of}` : ''}`
+      : `${from}: newer contents, tags not checked`
   return `${from} → ${shortVersion(x.update_to)}${
     x.newer_line_release ? ` (${shortVersion(x.newer_line_release)})` : ''
   }${chart ? ` with chart ${x.chart_version}` : ''}${x.rebuild_of ? `, rebuild ${x.rebuild_of}` : ''}`
@@ -270,7 +275,7 @@ export function RunwayCell({
 
 /**
  * Version with the update inline, as the backend decided it (D-39): `4.2.7 → 4.2.9 (4.5.6)` on a
- * maintained line (the parentheses are the newer line, grey, information only), `8.10 (10.3)`
+ * maintained line (the parentheses are the newer release line, grey; D-80 counts it), `8.10 (10.3)`
  * on the newest of its line, `3.17.0 → 3.18.0` when the line isn't maintained. The hover names
  * the deciding step. A leading `v` is dropped for display. Fixed slot widths line versions and
  * arrows up down a column. Build metadata is dropped from release names; the hover has them in full.
@@ -308,6 +313,7 @@ export function VersionCell({
         | 'kind'
         | 'image_update'
         | 'tags_not_checked'
+        | 'newer_line_update'
       >
     >
 }) {
@@ -320,7 +326,7 @@ export function VersionCell({
   const tags = inst.kind === 'base_image'
   const noChart = chart && inst.currency_band === 'gray' && !stale
   const extraLabel = newer_line_release
-    ? `${chart ? 'Newest upstream release' : 'Newer line'}: ${shortVersion(newer_line_release)}, information only`
+    ? `${chart ? 'Newest upstream release' : 'Newer release line'}: ${shortVersion(newer_line_release)}`
     : null
   const newerLine = newer_line_release ? (
     <span role="img" aria-label={extraLabel ?? undefined} className="text-text-muted group-data-[fit]/table:hidden">
@@ -343,7 +349,7 @@ export function VersionCell({
       ? `${chart ? 'Upstream newest' : 'Newest'} release overall: ${displayVersion(newest_stable ?? latest_in_line ?? inst.recorded_version ?? '')}`
       : null,
     newer_line_release && !chart
-      ? `${shortVersion(newer_line_release)} is in a newer line: shown for information, not counted as an update`
+      ? `${shortVersion(newer_line_release)} is in a newer release line${inst.newer_line_update ? ': counted in Updates available' : ''}`
       : null,
     noChart && inst.releases_url ? `Check releases by hand: ${inst.releases_url}` : null,
     noChart && !inst.releases_url ? 'No releases page known: Find sources in the catalog.' : null,

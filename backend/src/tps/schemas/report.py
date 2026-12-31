@@ -13,11 +13,13 @@ from .common import (
     FocusRule,
     JiraWorkType,
     LifecycleStatus,
+    PackageType,
     PlatformCategory,
     StrictModel,
     SummaryStatus,
     SupportEndRule,
     SupportEndsBand,
+    UpdateLine,
     WorkFilter,
 )
 from .snapshot import (
@@ -218,6 +220,10 @@ class SummaryCard(StrictModel):
     names: list[str]
     more: int
     parts: list[SummaryPart]
+    # D-80: the Updates available card's breakdown (None on the other cards). The parts
+    # overlap: a record with both counts in each and once in `count`.
+    same_line_count: int | None = None
+    newer_line_count: int | None = None
 
 
 class Page(StrictModel):
@@ -247,6 +253,9 @@ class PlatformsView(StrictModel):
     category: PlatformCategory | None = Field(
         default=None, description="Platforms of this category only (D-65)."
     )
+    updates: UpdateLine | None = Field(
+        default=None, description="Updates in the installed line or a newer line only (D-80)."
+    )
     platform_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -270,6 +279,9 @@ class ServicesView(StrictModel):
     software: SoftwareFilter | None = None
     upgrades: bool = Field(
         default=False, description="Upgrades due only (D-54): records with upgrade work."
+    )
+    updates: UpdateLine | None = Field(
+        default=None, description="Updates in the installed line or a newer line only (D-80)."
     )
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
@@ -318,6 +330,10 @@ class SoftwareView(StrictModel):
         default=False,
         description="Upgrades due only (D-53): installations that need upgrade work.",
     )
+    updates: UpdateLine | None = Field(
+        default=None, description="Updates in the installed line or a newer line only (D-80)."
+    )
+    kind: PackageType | None = Field(default=None, description="Products of this kind only (D-80).")
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
     page: Page

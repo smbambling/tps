@@ -12,8 +12,10 @@ from tps.schemas.common import (
     LABELS,
     BusinessCriticality,
     FocusRule,
+    PackageType,
     PlatformCategory,
     SummaryStatus,
+    UpdateLine,
     WorkFilter,
 )
 from tps.schemas.report import (
@@ -45,6 +47,7 @@ StatusQ = Annotated[SummaryStatus | None, Query()]
 SearchQ = Annotated[str | None, Query(max_length=200)]
 CriticalityQ = Annotated[BusinessCriticality | None, Query()]
 SoftwareQ = Annotated[str | None, Query(max_length=200)]
+UpdatesQ = Annotated[UpdateLine | None, Query()]
 
 
 def _snapshot(session: SessionDep, user: UserDep) -> ReportSnapshot:
@@ -79,9 +82,11 @@ def overview_platforms(
     version: SoftwareQ = None,
     upgrades: bool = False,
     category: Annotated[PlatformCategory | None, Query()] = None,
+    updates: UpdatesQ = None,
 ) -> PlatformsView:
     """`upgrades`: Upgrades due only (D-54), the records Priorities lists. `category`:
-    platforms of one category only (D-65), such as images."""
+    platforms of one category only (D-65), such as images. `updates` (D-80): records with
+    an update in the installed release line, or a newer release line."""
     return report.platforms_view(
         snap,
         team_id=team_id,
@@ -93,6 +98,7 @@ def overview_platforms(
         software=report.software_filter(snap, software, version),
         due=upgrades_domain.is_record_due if upgrades else None,
         category=category,
+        updates=updates,
     )
 
 
@@ -108,8 +114,10 @@ def overview_services(
     software: SoftwareQ = None,
     version: SoftwareQ = None,
     upgrades: bool = False,
+    updates: UpdatesQ = None,
 ) -> ServicesView:
-    """`upgrades`: Upgrades due only (D-54), the records Priorities lists."""
+    """`upgrades`: Upgrades due only (D-54), the records Priorities lists. `updates`
+    (D-80): records with an update in the installed release line, or a newer one."""
     return report.services_view(
         snap,
         team_id=team_id,
@@ -120,6 +128,7 @@ def overview_services(
         criticality=criticality,
         software=report.software_filter(snap, software, version),
         due=upgrades_domain.is_record_due if upgrades else None,
+        updates=updates,
     )
 
 
@@ -132,8 +141,12 @@ def overview_software(
     status: StatusQ = None,
     q: SearchQ = None,
     upgrades: bool = False,
+    updates: UpdatesQ = None,
+    kind: Annotated[PackageType | None, Query()] = None,
 ) -> SoftwareView:
-    """`upgrades`: Upgrades due only (D-53): every version that needs upgrade work."""
+    """`upgrades`: Upgrades due only (D-53): every version that needs upgrade work.
+    `updates` (D-80): only the installations with an update in that line; `kind`: products
+    of one kind (software, Helm charts, container images)."""
     return report.software_view(
         snap,
         team_id=team_id,
@@ -142,6 +155,8 @@ def overview_software(
         status=status,
         q=q,
         due=upgrades_domain.is_due if upgrades else None,
+        updates=updates,
+        kind=kind,
     )
 
 
