@@ -27,7 +27,7 @@ paths:
   - Each dimension has its own scale, defaulting to "Not assessed".
   - Never default to false or 0.
   - Proficiency is a single team-level rating.
-- **Vulnerabilities (D-89):** their own dimension in `domain/vulnerabilities.py`. Never an input to lifecycle, Support ends, currency, Updates available, findings, Where to focus, Summary or cards; an update is never called a security release. Product-level only (no claim a recorded version is affected). Kept: 12 months, High or Critical (highest CVSS v4.0/v3.x from NVD or the CNA), KEV always; unscored non-KEV CVEs in the window are counted, never kept. A product's CVEs are replaced only on a clean read; unmapped products are Not checked, never "no vulnerabilities".
+- **Vulnerabilities (D-89):** their own dimension in `domain/vulnerabilities.py`. Never an input to lifecycle, Support ends, currency, Updates available, findings, Where to focus, Summary or cards; an update is never called a security release. Product-level only (no claim a recorded version is affected). Kept: 12 months, High or Critical (highest CVSS v4.0/v3.x from NVD or the CNA), KEV always; only CVEs where NVD marks the product itself vulnerable (not merely the platform underneath); unscored non-KEV CVEs in the window are counted, never kept. A product's CVEs are replaced only on a clean read; unmapped products are Not checked, never "no vulnerabilities".
 - **Platform risk:** never inherited from the services hosted on the platform. Layered OS and software layers keep their own evidence.
 - **Jira:**
   - Store tickets individually.

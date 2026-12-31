@@ -803,6 +803,16 @@ Planned 2026-12-31 (user), after M76. Example: BIND (`isc:bind`, runs on 2 servi
 - [ ] Data (user, in the app, before the review): set the CPE of the running products, run Refresh vulnerabilities, then `scripts/db_dump.sh`
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (rows with an exploited CVE, an expanded product, Not checked, a refresh in progress and its drawer, the Sources field with Find)
 
+## M78: Vulnerabilities for the versions you run (D-90)
+Planned 2026-12-31 (user), after M77; its own session. Example: python (1 service, 3.12.16): CVE-2026-7210 "before 3.13.14" In NVD's range; OpenShift 4.16 on 4 platforms: CVEs for 4.12 only Outside NVD's range, hidden; RHEL 9.4: `enterprise_linux:9.0` In range (major line, D-90 §3); K3s `v1.30.4+k3s1` Can't tell if it doesn't parse.
+- [ ] Domain (pure, `domain/vulnerabilities.py`): the range check per installation (In NVD's range / Outside NVD's range / Can't tell, D-90 §1-4) reusing `domain/versions`: the four bounds, an exact version, an OS product's exact version as its major line, a version less precise than a bound, "all versions", update/edition/target fields, unparseable or missing versions, an overwritten tag's read version; the product rollup ("In range on 2 of 5"), counts, Highest, Newest and order from what is shown, the outside count and KEV outside range (D-90 §5-6). Unit tests for each case
+- [ ] Data: store NVD's vulnerable matches structured on each kept record (criteria, bounds, the CPE version and its update/edition/target fields) from the provider; M77 records without them are Can't tell until refreshed; no migration beyond the payload if it stays JSONB (else Alembic autogenerate). Tests
+- [ ] API: `GET /vulnerabilities` adds `outside` (bool), each CVE's per-installation states with the record, version and state, the row's in-range and outside counts and KEV outside range; computed from the snapshot when read, so a saved version change shows without a refresh. Tests
+- [ ] Frontend: the Show outside range chip (view state and URL), the row's "In range on 2 of 5" and "N outside range" muted, "1 exploited, outside your versions" in the warning tone with the IDs in the hover, the expanded CVE table's state per installation (a compact list: record, version, state with its shape and word), the muted source line naming the comparison; no comparison in TypeScript. Tests
+- [ ] Docs: SPEC, DESIGN, GLOSSARY (In NVD's range, Outside NVD's range, Can't tell), the help page (how the comparison works, OS major lines, why distro backports make In range a lead), tooltips, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md`; DECISIONS D-90 built note
+- [ ] Data (user, in the app, before the review): Refresh vulnerabilities (to store the structured ranges), then `scripts/db_dump.sh`
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (rows with in-range and outside counts, KEV outside range, an expanded CVE with its installations, Show outside range on)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

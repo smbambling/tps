@@ -161,7 +161,8 @@ def test_refresh_scope_errors_and_one_at_a_time(client, bind, nvd_recorded, db):
 
 def test_cpe_candidates(client, bind, nvd_recorded):
     got = client.get("/api/v1/vulnerabilities/cpe-candidates", params={"product_id": "bind"}).json()
-    assert got["query"] == "BIND" and got["candidates"][0]["cpe"] == "isc:bind"
+    # The purpose ("DNS") is searched too; it adds nothing recorded.
+    assert got["query"] == "BIND or DNS" and got["candidates"][0]["cpe"] == "isc:bind"
     assert got["candidates"][0]["exact"] is True
     # Nothing recorded for another name: NVD's answer is the message, not an error.
     other = client.get(

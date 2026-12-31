@@ -25,12 +25,16 @@ ON = date(2026, 12, 31)
 READ_AT = datetime(2026, 12, 31, 12, tzinfo=UTC)
 
 
-def _cve(cve_id, published, *scores, status="Analyzed"):
+BIND_RANGE = CpeRange(criteria="cpe:2.3:a:isc:bind:*:*:*:*:*:*:*:*", end_excluding="9.18.28")
+
+
+def _cve(cve_id, published, *scores, status="Analyzed", ranges=(BIND_RANGE,)):
     return NvdCve(
         cve_id=cve_id,
         published=published,
         status=status,
         scores=[CvssScore(version=ver, score=s, primary=p) for ver, s, p in scores],
+        ranges=list(ranges),
     )
 
 
@@ -124,6 +128,28 @@ def test_cpe_candidates_group_and_rank():
     assert got[0].title == "ISC BIND"
 
 
+def test_cpe_candidates_exact_by_vendor_and_product_from_either_name():
+    # "RHEL" names nothing exactly; its purpose "Red Hat Enterprise Linux" does.
+    entries = [
+        CpeEntry(cpe_name="cpe:2.3:a:redhat:rhel_extras:6:*:*:*:*:*:*:*", title="Red Hat Extras 6"),
+        CpeEntry(cpe_name="cpe:2.3:a:redhat:rhel_extras:7:*:*:*:*:*:*:*", title="Red Hat Extras 7"),
+        CpeEntry(
+            cpe_name="cpe:2.3:o:redhat:enterprise_linux:9.0:*:*:*:*:*:*:*",
+            title="Red Hat Enterprise Linux 9.0",
+        ),
+        # The same entry from the second search counts once.
+        CpeEntry(
+            cpe_name="cpe:2.3:o:redhat:enterprise_linux:9.0:*:*:*:*:*:*:*",
+            title="Red Hat Enterprise Linux 9.0",
+        ),
+    ]
+    got = v.cpe_candidates(entries, ["RHEL", "Red Hat Enterprise Linux"])
+    assert [(c.cpe, c.entries, c.exact) for c in got] == [
+        ("redhat:enterprise_linux", 1, True),
+        ("redhat:rhel_extras", 2, False),
+    ]
+
+
 # --- 3, 4. The kept set ---
 
 
@@ -163,6 +189,18 @@ def test_keep_window_floor_kev_and_not_yet_scored():
     )
     assert [c.cve_id for c in kept.cves] == ["CVE-2015-5477", "CVE-2026-1", "CVE-2026-4"]
     assert kept.not_yet_scored == 1
+
+
+def test_a_cve_where_the_product_is_only_the_platform_is_dropped():
+    # CVE-2026-18169: IBM FTM "for Red Hat OpenShift"; OpenShift is a non-vulnerable match.
+    cves = [
+        _cve("CVE-2026-18169", date(2026, 9, 22), ("3.1", 9.9, False), ranges=()),
+        _cve("CVE-2026-1", date(2026, 9, 22), ("3.1", 9.9, False)),
+        _cve("CVE-2023-2", date(2023, 10, 10), ranges=()),  # in KEV, still not the product's
+        _cve("CVE-2026-3", date(2026, 11, 2), ranges=()),  # unscored: not counted either
+    ]
+    kept = v.keep(cves, {"CVE-2023-2": _kev("CVE-2023-2")}, ON)
+    assert [c.cve_id for c in kept.cves] == ["CVE-2026-1"] and kept.not_yet_scored == 0
 
 
 def test_affected_ranges_as_text():

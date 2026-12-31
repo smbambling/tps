@@ -784,7 +784,8 @@ function VulnerabilitiesSection() {
       <p>
         What is kept: CVEs published in the 12 months before the refresh whose highest CVSS v4.0 or v3.x base score is
         High (7.0) or Critical (9.0), whether NVD or the CVE Numbering Authority scored it, plus every CVE in CISA&apos;s
-        Known Exploited Vulnerabilities catalog whatever its age or score. A CVE in the window that has no v3 or v4
+        Known Exploited Vulnerabilities catalog whatever its age or score. Only CVEs where NVD marks the product itself
+        as vulnerable count: one that names it only as the platform the vulnerable software runs on is left out. A CVE in the window that has no v3 or v4
         score yet is counted as not yet scored, not kept. Rows put products with an exploited CVE first, then the
         highest score, then the newest; each CVE shows its EPSS, the probability of exploitation in the next 30 days.
       </p>

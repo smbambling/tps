@@ -348,19 +348,38 @@ def refresh(
 
 
 def cpe_candidates(session: Session, product_id: str, name: str | None = None) -> CpeCandidates:
+    """Find (D-89 §2): NVD's CPE dictionary searched by the name, and by the product's
+    purpose too when it says more ("RHEL", "Red Hat Enterprise Linux"); nothing is set."""
     product = session.get(SoftwareProductRow, product_id)
-    query = (name or (product.display_name if product else "")).strip()
     if product is None and not name:
         raise UnknownProduct(product_id)
-    if not query:
+    names: list[str] = []
+    for n in (
+        name,
+        product.display_name if product else None,
+        product.purpose if product else None,
+    ):
+        n = (n or "").strip()
+        if n and n.casefold() not in {x.casefold() for x in names}:
+            names.append(n)
+    names = names[:2]
+    query = " or ".join(names)
+    if not names:
         return CpeCandidates(query="", candidates=[])
 
-    async def fetch() -> list[CpeEntry]:
+    async def fetch() -> tuple[list[CpeEntry], list[str]]:
+        entries: list[CpeEntry] = []
+        errors: list[str] = []
         async with make_client() as client:
-            return await nvd.cpe_search(Http(client, per_host=1), nvd.Pacer(), query)
+            http, pacer = Http(client, per_host=1), nvd.Pacer()
+            for n in names:
+                try:
+                    entries += await nvd.cpe_search(http, pacer, n)
+                except ProviderError as exc:
+                    errors.append(str(exc))
+        return entries, errors
 
-    try:
-        entries = asyncio.run(fetch())
-    except ProviderError as exc:
-        return CpeCandidates(query=query, candidates=[], message=str(exc))
-    return CpeCandidates(query=query, candidates=vulnerabilities.cpe_candidates(entries, query))
+    entries, errors = asyncio.run(fetch())
+    if len(errors) == len(names):
+        return CpeCandidates(query=query, candidates=[], message=errors[0])
+    return CpeCandidates(query=query, candidates=vulnerabilities.cpe_candidates(entries, names))

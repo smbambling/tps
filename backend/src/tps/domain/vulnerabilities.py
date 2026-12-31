@@ -126,29 +126,38 @@ def match_string(cpe: str, operating_system: bool) -> str:
     return f"cpe:2.3:{'o' if operating_system else 'a'}:{cpe}:*"
 
 
-def cpe_candidates(entries: Iterable[CpeEntry], name: str, limit: int = 10) -> list[CpeCandidate]:
-    """Find: NVD dictionary entries grouped by part, vendor and product. Exact product
-    names first, then the most entries; deprecated entries count only when nothing else
-    names the product."""
+def _squash(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def cpe_candidates(
+    entries: Iterable[CpeEntry], names: str | Sequence[str], limit: int = 10
+) -> list[CpeCandidate]:
+    """Find: NVD dictionary entries grouped by part, vendor and product. Exact first (the
+    product, or vendor and product, spelled as one of the names: `RHEL`'s purpose "Red Hat
+    Enterprise Linux" is `redhat:enterprise_linux`), then the most entries; deprecated
+    entries count only when nothing else names the product."""
+    wanted = {_squash(n) for n in ([names] if isinstance(names, str) else names)} - {""}
     groups: dict[tuple[str, str], list[CpeEntry]] = {}
+    seen: set[str] = set()
     for e in entries:
         fields = e.cpe_name.split(":")
-        if len(fields) < 5 or fields[2] not in _PARTS:
+        if len(fields) < 5 or fields[2] not in _PARTS or e.cpe_name in seen:
             continue
+        seen.add(e.cpe_name)
         groups.setdefault((fields[2], f"{fields[3]}:{fields[4]}"), []).append(e)
-    wanted = re.sub(r"[^a-z0-9]+", "_", name.strip().lower()).strip("_")
     out: list[CpeCandidate] = []
     for (part, cpe), items in groups.items():
         live = [e for e in items if not e.deprecated] or items
         title = next((e.title for e in live if e.title), None) or cpe
-        product = cpe.split(":", 1)[1]
+        vendor, product = cpe.split(":", 1)
         out.append(
             CpeCandidate(
                 cpe=cpe,
                 part=cast(CpePart, part),
                 title=_strip_version(title),
                 entries=len(live),
-                exact=re.sub(r"[^a-z0-9]+", "_", product).strip("_") == wanted,
+                exact=bool({_squash(product), _squash(vendor + product)} & wanted),
             )
         )
     out.sort(key=lambda c: (not c.exact, c.part == "h", -c.entries, c.cpe))
@@ -215,8 +224,10 @@ class Kept:
 
 def keep(cves: Iterable[NvdCve], kev: Mapping[str, KevEntry], on: date) -> Kept:
     """D-89 §4: CVEs published in the window with a severity at or above the floor, plus any
-    in KEV whatever its age or score. Rejected CVEs are dropped. A CVE in the window with no
-    v3/v4 score and not in KEV is counted as not yet scored, never kept."""
+    in KEV whatever its age or score. Rejected CVEs are dropped, and so is a CVE where NVD
+    names the product only as where the vulnerable software runs (no vulnerable match for it,
+    `ranges` empty: IBM's FTM "for Red Hat OpenShift"). A CVE in the window with no v3/v4
+    score and not in KEV is counted as not yet scored, never kept."""
     start = window_start(on)
     kept: list[NvdCve] = []
     unscored = 0
@@ -225,6 +236,8 @@ def keep(cves: Iterable[NvdCve], kev: Mapping[str, KevEntry], on: date) -> Kept:
         if c.cve_id in seen or c.status.casefold() == "rejected":
             continue
         seen.add(c.cve_id)
+        if not c.ranges:
+            continue
         if c.cve_id in kev:
             kept.append(c)
             continue

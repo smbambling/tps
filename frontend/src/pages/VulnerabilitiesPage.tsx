@@ -557,7 +557,9 @@ function NotChecked({ items }: { items: NotCheckedRow[] }) {
 function runTone(run: VulnerabilityRun): StatusTone {
   if (run.status === 'stopped' || run.failed_count > 0) return 'error'
   if (run.note) return 'warning'
-  return run.status === 'running' ? 'neutral' : 'success'
+  // A run with nothing mapped read nothing: neutral, never a green success.
+  if (run.status === 'running' || !run.results.some((r) => r.status === 'ok')) return 'neutral'
+  return 'success'
 }
 
 /** The toolbar's Last refresh: its status opens the results drawer. */
