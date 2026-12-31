@@ -305,11 +305,16 @@ export const useEvidenceProviders = () =>
     staleTime: Infinity,
   })
 
-/** Manual only (O-2). Like rebuild, it only refetches: routes and view state stay. */
+/** Manual only (O-2). Like rebuild, it only refetches: routes and view state stay. M71: with
+ *  product IDs, only those products are refreshed. */
 export function useRefreshEvidence() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => api<RefreshRun>('/evidence/refresh', { method: 'POST' }),
+    mutationFn: (productIds?: string[]) =>
+      api<RefreshRun>('/evidence/refresh', {
+        method: 'POST',
+        ...(productIds ? { body: { product_ids: productIds } } : {}),
+      }),
     onSuccess: (run) => {
       qc.setQueryData([...keys.evidence, 'status'], run)
       return qc.invalidateQueries({ queryKey: keys.report })

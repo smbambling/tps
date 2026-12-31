@@ -12,6 +12,7 @@ from tps.schemas.evidence import (
     FindSourcesRequest,
     FindSourcesResult,
     ProviderOption,
+    RefreshRequest,
     RefreshRun,
     SourceCheck,
     SourceCheckRequest,
@@ -24,10 +25,13 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 @router.post("/refresh", response_model=RefreshRun)
 def refresh(
-    session: SessionDep, current_user: Annotated[CurrentUser, Depends(get_current_user)]
+    session: SessionDep,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    body: RefreshRequest | None = None,
 ) -> RefreshRun:
-    """Manual only (O-2): fetch every configured source, then rebuild the snapshot."""
-    return evidence.refresh(session, current_user)
+    """Manual only (O-2): fetch every configured source, then rebuild the snapshot. M71: a
+    body naming `product_ids` refreshes only those products (422 for one not in the catalog)."""
+    return evidence.refresh(session, current_user, body.product_ids if body else None)
 
 
 @router.get("/status", response_model=RefreshRun | None)

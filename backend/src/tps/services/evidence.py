@@ -8,7 +8,7 @@ import asyncio
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from tps.auth import CurrentUser
 from tps.config import get_settings
 from tps.db.models import EvidenceRecordRow, EvidenceRefreshRunRow
-from tps.domain import find_sources, image_tags, lifecycle, policy, sources
+from tps.domain import find_sources, image_tags, lifecycle, policy, refresh_scope, sources
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
 from tps.providers import anitya, artifacthub, endoflife, github, registry
@@ -56,6 +56,15 @@ class RefreshInProgress(ServiceError):
 
     def __init__(self) -> None:
         super().__init__("An evidence refresh is already running")
+
+
+class UnknownProducts(ServiceError):
+    """M71: a refresh of selected products named a product the catalog doesn't hold."""
+
+    status_code = 422
+
+    def __init__(self, ids: Sequence[str]) -> None:
+        super().__init__(f"Not in the catalog: {', '.join(ids)}")
 
 
 @dataclass(frozen=True)
@@ -247,12 +256,20 @@ def _results(outcomes: Sequence[Outcome], names: dict[str, str]) -> list[SourceR
     return out
 
 
-def _store(session: Session, outcomes: Sequence[Outcome], jobs: Sequence[Job]) -> None:
+def _store(
+    session: Session,
+    outcomes: Sequence[Outcome],
+    jobs: Sequence[Job],
+    scope: Collection[str] | None = None,
+) -> None:
     wanted: dict[tuple[str, str], set[str]] = defaultdict(set)
     for j in jobs:
         wanted[(j.product.product_id, j.kind)].add(str(j.ref))
-    # Drop evidence of sources a product no longer uses.
-    for row in session.scalars(select(EvidenceRecordRow)):
+    # Drop evidence of sources a product no longer uses: only the refreshed products' (M71).
+    stored = select(EvidenceRecordRow)
+    if scope is not None:
+        stored = stored.where(EvidenceRecordRow.product_id.in_(scope))
+    for row in session.scalars(stored):
         if row.source not in wanted.get((row.product_id, row.kind), set()):
             session.delete(row)
     for o in outcomes:
@@ -278,25 +295,45 @@ def _store(session: Session, outcomes: Sequence[Outcome], jobs: Sequence[Job]) -
         )
 
 
-def refresh(session: Session, user: CurrentUser) -> RefreshRun:
-    """Fetch every configured source, store what succeeded, rebuild the snapshot."""
+def refresh(
+    session: Session, user: CurrentUser, product_ids: Sequence[str] | None = None
+) -> RefreshRun:
+    """Fetch every configured source, store what succeeded, rebuild the snapshot. M71: with
+    `product_ids`, only those products' sources; every other product keeps its evidence and
+    its last outcome, which the stored run carries forward."""
     if not session.execute(select(func.pg_try_advisory_xact_lock(_LOCK_KEY))).scalar():
         session.rollback()
         raise RefreshInProgress()
     started = datetime.now(UTC)
     products = inventory.list_records(session, "software_product")
+    scope: list[str] | None = None
+    if product_ids is not None:
+        unknown = refresh_scope.unknown_ids(product_ids, {p.product_id for p in products})
+        if unknown:
+            session.rollback()
+            raise UnknownProducts(unknown)
+        scope = list(dict.fromkeys(product_ids))
+        products = [p for p in products if p.product_id in scope]
+    previous = last_run(session) if scope is not None else None
     jobs = plan(
         products,
         image_tags.tags_in_use(products),
     )
     outcomes, names = asyncio.run(fetch_all(jobs, started))
-    _store(session, outcomes, jobs)
-    results = _results(outcomes, names)
+    _store(session, outcomes, jobs, scope)
+    fresh = _results(outcomes, names)
+    kept = (
+        refresh_scope.kept_results(previous.results, previous.finished_at, scope)
+        if previous is not None and scope is not None
+        else []
+    )
+    results = fresh + kept
     run = RefreshRun(
         run_id=str(uuid.uuid4()),
         started_at=started,
         finished_at=datetime.now(UTC),
         created_by=user.id,
+        product_ids=scope,
         results=results,
         failed_count=sum(1 for r in results if not r.ok),
         advisory_count=sum(1 for r in results if r.advisory),
@@ -308,6 +345,7 @@ def refresh(session: Session, user: CurrentUser) -> RefreshRun:
             started_at=run.started_at,
             finished_at=run.finished_at,
             created_by=run.created_by,
+            product_ids=scope,
             results=[r.model_dump(mode="json") for r in results],
         )
     )
@@ -331,6 +369,7 @@ def last_run(session: Session) -> RefreshRun | None:
         started_at=row.started_at,
         finished_at=row.finished_at,
         created_by=row.created_by,
+        product_ids=row.product_ids,
         results=results,
         failed_count=sum(1 for r in results if not r.ok),
         advisory_count=sum(1 for r in results if r.advisory),

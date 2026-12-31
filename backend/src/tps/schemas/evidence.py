@@ -95,6 +95,15 @@ class SourceResult(StrictModel):
     message: str | None = None
     advisory: str | None = None  # e.g. endoflife.date also lists this product
     note: str | None = None  # how it was read, e.g. the GitHub releases feed (D-33)
+    # M71: when this source was last read, set on a result kept from an earlier run when a
+    # refresh of selected products left its products out; None means the run's own time.
+    refreshed_at: datetime | None = None
+
+
+class RefreshRequest(StrictModel):
+    """M71: refresh only these catalog products; leave it out to refresh the whole catalog."""
+
+    product_ids: list[str] | None = Field(default=None, min_length=1)
 
 
 class RefreshRun(StrictModel):
@@ -102,6 +111,8 @@ class RefreshRun(StrictModel):
     started_at: datetime
     finished_at: datetime
     created_by: str
+    # M71: the products this run refreshed; None when it refreshed the whole catalog.
+    product_ids: list[str] | None = None
     results: list[SourceResult] = Field(default_factory=list)
     failed_count: int = Field(ge=0, default=0)
     advisory_count: int = Field(ge=0, default=0)

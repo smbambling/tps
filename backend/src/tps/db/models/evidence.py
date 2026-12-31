@@ -36,3 +36,5 @@ class EvidenceRefreshRunRow(Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str] = mapped_column(String(200))
     results: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # M71: the products a refresh of selected products covered; NULL for the whole catalog.
+    product_ids: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True, default=None)

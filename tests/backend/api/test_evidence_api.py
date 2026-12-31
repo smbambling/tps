@@ -120,3 +120,31 @@ def test_find_sources_endpoint(client, monkeypatch):
         "unavailable": ["release-monitoring.org"],
     }  # unrecorded search: 404
     evidence.clear_product_list_cache()
+
+
+def test_refresh_selected_products(client, save, monkeypatch):
+    """M71: a body naming products refreshes only those; unknown or empty is 422."""
+    monkeypatch.setattr(
+        evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded())
+    )
+    save(
+        "software_product",
+        "rhel",
+        {
+            "product_id": "rhel",
+            "display_name": "RHEL",
+            "purpose": "",
+            "lifecycle_source": "endoflife:rhel",
+        },
+    )
+    run = client.post("/api/v1/evidence/refresh", json={"product_ids": ["rhel"]})
+    assert run.status_code == 200
+    assert run.json()["product_ids"] == ["rhel"]
+    assert [r["source"] for r in run.json()["results"]] == ["endoflife:rhel"]
+    assert client.get("/api/v1/evidence/status").json()["product_ids"] == ["rhel"]
+    unknown = client.post("/api/v1/evidence/refresh", json={"product_ids": ["nope"]})
+    assert unknown.status_code == 422
+    assert "nope" in str(unknown.json())
+    assert client.post("/api/v1/evidence/refresh", json={"product_ids": []}).status_code == 422
+    # No body: the whole catalog, as before.
+    assert client.post("/api/v1/evidence/refresh").json()["product_ids"] is None

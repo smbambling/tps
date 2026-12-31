@@ -950,6 +950,8 @@ export interface SourceResult {
   advisory: string | null
   /** How the source was read, e.g. the GitHub releases feed when the API quota ran out (D-33). */
   note: string | null
+  /** M71: when it was read, on a result kept from an earlier run; null means the run's own time. */
+  refreshed_at?: string | null
 }
 
 export interface RefreshRun {
@@ -957,6 +959,8 @@ export interface RefreshRun {
   started_at: string
   finished_at: string
   created_by: string
+  /** M71: the products a refresh of selected products covered; null for the whole catalog. */
+  product_ids?: string[] | null
   results: SourceResult[]
   failed_count: number
   advisory_count: number

@@ -1,4 +1,4 @@
-import { PlusIcon, Trash2Icon } from 'lucide-react'
+import { DatabaseIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 
@@ -6,6 +6,7 @@ import { useCatalogSummary, useLabels } from '@/api/queries'
 import type { CatalogEntry } from '@/api/types'
 import { CATALOG_VIEW, filterCatalog, REFRESH_FILTERS, sortCatalog } from '@/components/catalog/catalogRows'
 import { RemoveProductsDialog } from '@/components/catalog/RemoveProductsDialog'
+import { useRefreshProducts } from '@/components/catalog/useRefreshProducts'
 import { CellTip } from '@/components/page/CellTip'
 import { LinkButton } from '@/components/page/LinkButton'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
@@ -26,6 +27,7 @@ import {
 } from '@/components/table/toolkit'
 import { useTableSettings } from '@/components/table/tableState'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
@@ -72,6 +74,7 @@ function CatalogList() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [removing, setRemoving] = useState(false)
   const selected = rows.filter((e) => picked.has(e.product_id))
+  const refresh = useRefreshProducts()
 
   const typeCounts = filterCatalog(all, view, 'type')
   const refreshCounts = filterCatalog(all, view, 'refresh')
@@ -150,6 +153,11 @@ function CatalogList() {
         onSelectAll={() => setPicked(new Set(rows.map((e) => e.product_id)))}
         onClear={() => setPicked(new Set())}
       >
+        {/* M71: only the selected products' sources; the rest keep their evidence. */}
+        <Button size="sm" variant="outline" disabled={refresh.pending} onClick={() => refresh.run(selected)}>
+          <DatabaseIcon className={cn(refresh.pending && 'animate-pulse')} />
+          {refresh.pending ? 'Refreshing' : 'Refresh evidence'}
+        </Button>
         <Button size="sm" variant="outline" className="text-error" onClick={() => setRemoving(true)}>
           <Trash2Icon /> Remove…
         </Button>
@@ -188,6 +196,7 @@ function CatalogList() {
           settings={settings}
           picked={picked}
           onPick={setPicked}
+          onRefresh={refresh.pending ? undefined : (e) => refresh.run([e])}
         />
       )}
     </div>
@@ -201,6 +210,7 @@ function CatalogTable({
   settings,
   picked,
   onPick,
+  onRefresh,
 }: {
   rows: CatalogEntry[]
   sort: string
@@ -208,6 +218,8 @@ function CatalogTable({
   settings: ReturnType<typeof useTableSettings>
   picked: Set<string>
   onPick: (s: Set<string>) => void
+  /** M71: refresh this product's evidence; absent while a refresh runs. */
+  onRefresh?: (e: CatalogEntry) => void
 }) {
   const { label } = useLabels()
   const navigate = useNavigate()
@@ -320,6 +332,7 @@ function CatalogTable({
                   ...(e.refresh === 'no_sources'
                     ? [{ label: 'Find sources', onSelect: () => navigate(findSourcesHref(e.product_id)) }]
                     : []),
+                  ...(onRefresh ? [{ label: 'Refresh evidence', onSelect: () => onRefresh(e) }] : []),
                   { label: 'View in report', onSelect: () => navigate(productHref(e.product_id)) },
                 ]}
               />

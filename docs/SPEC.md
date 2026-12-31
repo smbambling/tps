@@ -230,6 +230,7 @@ Sort platforms by these keys in order:
   - for image products, the tags Docker Hub and Quay list for each tag line in use, with push dates and digests (anonymous; never a pull, D-72)
 - **Source order:** software: endoflife.date → release-monitoring.org → GitHub/GitLab; Helm charts: Artifact Hub → the repository index. Find sources suggests candidates in that order; the user confirms them (D-34). The catalog editor asks only for the fields the chosen type and sources use (D-35).
 - Refreshing evidence updates the stored evidence, only when the user clicks **Refresh evidence** (O-2). A source that fails keeps its previous evidence (D-25).
+- **Selected products (D-83, M71):** the Catalog's bulk bar and row ⋯ menu refresh only the chosen products' sources (`POST /evidence/refresh` with `{product_ids}`; 422 for an empty list or a product not in the catalog). Other products keep their evidence and their last results, carried into the stored run with the time each was read; the run records its scope.
 - Extended support counts only for products marked "Extended support purchased" (D-25).
 
 ## 7. Out of scope (stated)

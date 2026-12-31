@@ -250,7 +250,7 @@ export function BulkBar({
 }) {
   if (selected === 0) return null
   return (
-    <div role="status" className="flex h-9 flex-wrap items-center gap-3 rounded-lg bg-primary-subtle px-3 text-[13px]">
+    <div role="status" className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-primary-subtle px-3 py-1 text-[13px]">
       <span className="font-medium">
         <span className="font-mono">{selected}</span> selected
       </span>

@@ -6,7 +6,7 @@ import type { RefreshRun, SourceResult } from '@/api/types'
 import { StatusIcon, type StatusTone } from '@/components/report/Status'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { formatDate, formatDateTime } from '@/lib/format'
+import { formatDate, formatDateTime, plural } from '@/lib/format'
 import { catalogEditHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
@@ -25,7 +25,8 @@ export function EvidenceFooter({ open, onOpenChange }: { open: boolean; onOpenCh
   const status = useEvidenceStatus()
   const refresh = useRefreshEvidence()
   const report = useReportStatus()
-  const run = refresh.data ?? status.data ?? null
+  // The stored run first: a Catalog refresh of selected products replaces it too (M71).
+  const run = status.data ?? refresh.data ?? null
   const warnings = report.data?.build_warnings.length ?? 0
   const problems = (run ? run.failed_count + run.advisory_count : 0) + warnings
 
@@ -43,6 +44,7 @@ export function EvidenceFooter({ open, onOpenChange }: { open: boolean; onOpenCh
           {run ? (
             <>
               Evidence <span className="font-mono">{formatDateTime(run.finished_at)}</span>
+              {run.product_ids && <span>, {plural(run.product_ids.length, 'product')}</span>}
             </>
           ) : (
             'Evidence never refreshed'
@@ -59,7 +61,7 @@ export function EvidenceFooter({ open, onOpenChange }: { open: boolean; onOpenCh
         variant="outline"
         className="w-full bg-surface"
         disabled={refresh.isPending}
-        onClick={() => refresh.mutate()}
+        onClick={() => refresh.mutate(undefined)}
       >
         <DatabaseIcon className={cn(refresh.isPending && 'animate-pulse')} />
         {refresh.isPending ? 'Refreshing' : 'Refresh evidence'}
@@ -92,7 +94,13 @@ function EvidenceDrawer({
       <SheetContent
         className="max-w-md"
         title="Evidence and report"
-        description={run ? `Evidence refreshed ${formatDateTime(run.finished_at)}` : 'Evidence never refreshed'}
+        description={
+          !run
+            ? 'Evidence never refreshed'
+            : run.product_ids
+              ? `Evidence refreshed ${formatDateTime(run.finished_at)} for ${plural(run.product_ids.length, 'product')}; the others keep their last refresh`
+              : `Evidence refreshed ${formatDateTime(run.finished_at)}`
+        }
       >
         <div className="space-y-6 p-4">
           {run && failed.length === 0 && advised.length === 0 && noted.length === 0 && (
@@ -139,10 +147,15 @@ function SourceList({ results, text }: { results: SourceResult[]; text: (r: Sour
   return (
     <ul className="divide-y rounded-lg border">
       {results.map((r) => (
-        <li key={`${r.kind}:${r.source}`} className="space-y-1 p-3">
+        <li key={`${r.kind}:${r.source}:${r.product_ids.join(',')}`} className="space-y-1 p-3">
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-mono text-xs">{r.source}</span>
             <span className="text-xs text-text-muted">{r.kind}</span>
+            {r.refreshed_at && (
+              <span className="text-xs text-text-muted">
+                read <span className="font-mono">{formatDateTime(r.refreshed_at)}</span>
+              </span>
+            )}
           </p>
           <p className="text-xs">{text(r)}</p>
           <p className="flex flex-wrap gap-x-3 text-xs">

@@ -7,7 +7,7 @@ from tps.auth import get_current_user
 from tps.db.models import EvidenceRecordRow
 from tps.reporting import snapshot_builder
 from tps.services import evidence
-from tps.services.evidence import RefreshInProgress
+from tps.services.evidence import RefreshInProgress, UnknownProducts
 
 
 @pytest.fixture
@@ -136,6 +136,54 @@ def test_changed_source_drops_old_evidence(db, catalog, upstream):
     os = snapshot_builder.load(db).platforms[0].installations
     os = next(i for i in os if i.installation_id == "os")
     assert (os.lifecycle_provider, os.lifecycle_status) == ("Manual", "eol")
+
+
+def test_refresh_of_selected_products_fetches_only_theirs_and_keeps_the_rest(db, catalog, upstream):
+    """M71: K3s keeps its evidence and its last outcome while only RHEL is refreshed."""
+    first = evidence.refresh(db, get_current_user())
+    k3s_rows = _count(db, product_id="k3s")
+    assert k3s_rows > 0
+    # K3s's sources would fail now: a scoped refresh of RHEL never asks them.
+    del upstream["https://ranchergovernment.com/product-lifecycle-dates"]
+    run = evidence.refresh(db, get_current_user(), ["rhel"])
+    assert run.product_ids == ["rhel"]
+    assert run.failed_count == 0
+    fresh = {(r.kind, r.source) for r in run.results if r.refreshed_at is None}
+    assert fresh == {("lifecycle", "endoflife:rhel"), ("release", "endoflife:rhel")}
+    kept = [r for r in run.results if r.refreshed_at is not None]
+    assert {r.source for r in kept} == {"rgs:rke2-k3s", "kubernetes-fallback", "k3s-channels"}
+    assert all(r.product_ids == ["k3s"] and r.refreshed_at == first.finished_at for r in kept)
+    assert _count(db, product_id="k3s") == k3s_rows
+    stored = evidence.last_run(db)
+    assert stored.product_ids == ["rhel"] and len(stored.results) == len(run.results)
+
+
+def test_refresh_of_selected_products_leaves_other_products_unused_sources(db, catalog, upstream):
+    """M71: only a refreshed product's evidence of sources it no longer uses is dropped."""
+    evidence.refresh(db, get_current_user())
+    rhel_rows = _count(db, product_id="rhel")
+    catalog(
+        "software_product",
+        "rhel",
+        {
+            "product_id": "rhel",
+            "display_name": "RHEL",
+            "purpose": "os",
+            "lifecycle_source": "manual",
+            "manual_lifecycle": [{"version_line": "8", "support_end_date": "2020-01-01"}],
+        },
+        base=1,
+    )
+    evidence.refresh(db, get_current_user(), ["k3s"])
+    assert _count(db, product_id="rhel") == rhel_rows  # dropped at RHEL's own next refresh
+    evidence.refresh(db, get_current_user(), ["rhel"])
+    assert _count(db, product_id="rhel") == 0
+
+
+def test_refresh_of_a_product_not_in_the_catalog_is_refused(db, catalog, upstream):
+    with pytest.raises(UnknownProducts, match="Not in the catalog: nope"):
+        evidence.refresh(db, get_current_user(), ["rhel", "nope"])
+    assert evidence.last_run(db) is None
 
 
 def test_concurrent_refresh_is_409(db, db_engine, catalog, upstream):
