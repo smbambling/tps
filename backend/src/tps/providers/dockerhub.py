@@ -2,7 +2,8 @@
 digests, and one tag's current digest. Listing tags is not a pull (no manifest `GET`).
 
 The Hub API allows 180 requests a minute per IP; a 429 becomes a refresh failure naming
-Docker Hub, and the last tags fetched are kept.
+Docker Hub, and the last tags fetched are kept. Each reply's `x-ratelimit-remaining` is
+kept by `Http.remaining` for D-85's distro-read budget.
 """
 
 from dataclasses import dataclass
@@ -10,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
-from tps.providers.base import Http, HttpStatusError, ProviderError, parse_date
+from tps.providers.base import Http, HttpStatusError, ProviderError, RateLimited, parse_date
 from tps.schemas.evidence import ImageTag
 
 NAME = "Docker Hub"
@@ -43,7 +44,7 @@ def _error(
         when = (
             f" until {datetime.fromtimestamp(int(reset), UTC):%H:%M} UTC" if reset.isdigit() else ""
         )
-        return ProviderError(
+        return RateLimited(
             f"{NAME} {repository}: rate limit reached (180 requests a minute){when}; {kept}."
         )
     if exc.status_code == 404:

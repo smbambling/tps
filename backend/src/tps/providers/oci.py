@@ -216,11 +216,13 @@ IMAGE_TYPES = ", ".join(
 
 @dataclass(frozen=True)
 class Config:
-    """One platform's config file: its build steps (`history[].created_by`) and `Env`."""
+    """One platform's config file: its build steps (`history[].created_by`), `Env` and
+    `Labels` (D-85: an ubuntu base's version label)."""
 
     platform: str  # `linux/amd64`
     steps: list[str]
     env: list[str]
+    labels: dict[str, str] = field(default_factory=dict[str, str])
 
 
 def _json_of(resp: Any, what: str) -> dict[str, Any]:
@@ -279,8 +281,14 @@ async def config(http: Http, host: str, path: str, tag: str) -> Config | None:
     ]
     inner = blob.get("config")
     env = inner.get("Env") if isinstance(inner, dict) else None
+    labels = inner.get("Labels") if isinstance(inner, dict) else None
     return Config(
         platform=platform,
         steps=steps,
         env=[e for e in (env if isinstance(env, list) else []) if isinstance(e, str)],
+        labels={
+            str(k): v
+            for k, v in (labels.items() if isinstance(labels, dict) else ())
+            if isinstance(v, str)
+        },
     )

@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     evidence_concurrency: int = 8
     evidence_per_host_concurrency: int = 2  # endoflife.date drops bursts of connections
     evidence_retries: int = 1  # for dropped connections only, never HTTP errors
+    # D-85: distro reads stop while Docker Hub's remaining requests are at or under this
+    # count, kept for tag lists and version reads.
+    evidence_dockerhub_reserve: int = 40
 
 
 @lru_cache

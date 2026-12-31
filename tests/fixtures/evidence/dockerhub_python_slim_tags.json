@@ -1,0 +1,25 @@
+{
+ "count": 3,
+ "next": null,
+ "previous": null,
+ "results": [
+  {
+   "name": "3.12-slim",
+   "digest": "sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
+   "last_updated": "2026-12-23T20:07:03.32446Z",
+   "tag_last_pushed": "2026-12-23T20:07:03.32446Z"
+  },
+  {
+   "name": "3.12.16-slim",
+   "digest": "sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
+   "last_updated": "2026-12-23T20:07:16.919039Z",
+   "tag_last_pushed": "2026-12-23T20:07:16.919039Z"
+  },
+  {
+   "name": "3.12.15-slim",
+   "digest": "sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704",
+   "last_updated": "2026-10-22T23:07:20.86465Z",
+   "tag_last_pushed": "2026-10-22T23:07:20.86465Z"
+  }
+ ]
+}

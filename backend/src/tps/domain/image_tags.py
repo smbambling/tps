@@ -18,7 +18,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from tps.domain import versions
-from tps.domain.image_contents import DEBIAN_CODENAMES, UBUNTU_CODENAMES
+from tps.domain.image_contents import (
+    DEBIAN_CODENAMES,
+    UBUNTU_CODENAMES,
+    distro_from_official,
+    distro_release,
+)
 from tps.schemas.common import ImageSource, PackageType
 from tps.schemas.evidence import ImageTag, ImageTagsEvidence
 from tps.schemas.inventory import SoftwareProductDraft
@@ -289,6 +294,47 @@ def needs_config_read(
     if current is None or not current.digest:
         return False
     return not last_digest or last_digest.strip().lower() != current.digest.lower()
+
+
+def names_distro(tag: str) -> bool:
+    """D-85: the tag names its distro release (`-bookworm`, `-alpine3.20`, `-ubi9`): its
+    distro is fixed (D-72) and never read. A bare `-alpine` or `-slim` names none."""
+    for token in tag.strip().lower().split("-"):
+        if distro_release(token) is not None:
+            return True
+        if is_distro(token) and any(c.isdigit() for c in token):
+            return True
+    return False
+
+
+def current_digest(tag: str, evidence: ImageTagsEvidence | None) -> str | None:
+    """The tag's digest as the registry lists it now, or None."""
+    if evidence is None or evidence.not_checked:
+        return None
+    t = next((t for t in evidence.tags if t.name == tag.strip()), None)
+    return t.digest if t is not None and t.digest else None
+
+
+def needs_distro_read(
+    tag: str,
+    evidence: ImageTagsEvidence | None,
+    last_digest: str | None,
+    last_distro_checked: bool,
+) -> bool:
+    """D-85: read the tag's build steps for its distro only when it names no distro
+    release, Docker's official-images list doesn't resolve it (that costs no request), its
+    current digest is known, and the last reading was taken from another digest or holds no
+    distro reading yet (stored before M73). "Nothing readable" is remembered per digest."""
+    if names_distro(tag) or evidence is None:
+        return False
+    if distro_from_official(tag, evidence.official_entries) is not None:
+        return False
+    current = current_digest(tag, evidence)
+    if current is None:
+        return False
+    if not last_digest or last_digest.strip().lower() != current.lower():
+        return True
+    return not last_distro_checked
 
 
 def no_longer_rebuilt(tag: str, official_tags: Iterable[str] | None) -> bool:

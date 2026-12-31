@@ -2,7 +2,15 @@ import { CheckIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { useImageContents } from '@/api/queries'
-import type { ConfigProposal, ContentProposal, ImageContentsProposal, SoftwareInstallation } from '@/api/types'
+import type {
+  ConfigProposal,
+  ContentProposal,
+  DistroProposal,
+  ImageContentsProposal,
+  SoftwareInstallation,
+} from '@/api/types'
+import { CellTip } from '@/components/page/CellTip'
+import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 
 import { ProvenanceBadge } from './HelmDiscoveryDialog'
@@ -24,6 +32,7 @@ export function ImageTagSuggestions({
   takenIds,
   onChange,
   versionVariables,
+  digest = null,
   onPin,
 }: {
   imageProductId: string
@@ -37,6 +46,8 @@ export function ImageTagSuggestions({
   versionVariables?: Record<string, string>
   /** D-84: set the build's tag to the more precise one the backend suggests. */
   onPin?: (tag: string) => void
+  /** D-85: the draft build's recorded digest (a distro read from another digest is a note). */
+  digest?: string | null
 }) {
   const [debounced, setDebounced] = useState(tag)
   useEffect(() => {
@@ -54,6 +65,7 @@ export function ImageTagSuggestions({
       is_os_layer: c.is_os_layer,
     })),
     ...(versionVariables ? { version_variables: versionVariables } : {}),
+    ...(digest ? { digest } : {}),
   })
   const [ticked, setTicked] = useState<string[]>([])
   const data = query.data
@@ -186,27 +198,43 @@ function ImageReadSuggestions({
   onPin?: (tag: string) => void
 }) {
   const [ticked, setTicked] = useState<string[]>([])
+  const [distroTicked, setDistroTicked] = useState(false)
   const read = data.read_from_image ?? []
   const pin = data.pin ?? null
-  if (read.length === 0 && !pin) return null
+  const distro = data.distro ?? null
+  const note = data.distro_note ?? null
+  if (read.length === 0 && !pin && !distro && !note) return null
   const open = read.filter((p) => p.state === 'differs')
   const chosen = open.filter((p) => ticked.includes(configKey(p)))
+  const distroOpen = distro !== null && (distro.state === 'new' || distro.state === 'differs')
   const add = () => {
     const byRow = new Map(chosen.map((p) => [p.existing_installation_id, p]))
     setTicked([])
-    onChange(
-      inside.map((r) => {
-        const p = byRow.get(r.installation_id)
-        return p ? { ...r, recorded_version: p.version, provenance: 'image-config' } : r
-      }),
-    )
+    let rows = inside.map((r) => {
+      const p = byRow.get(r.installation_id)
+      return p ? { ...r, recorded_version: p.version, provenance: 'image-config' as const } : r
+    })
+    if (distro && distroOpen && distroTicked) rows = withDistro(rows, distro)
+    setDistroTicked(false)
+    onChange(rows)
   }
+  const count = chosen.length + (distroOpen && distroTicked ? 1 : 0)
   return (
     <div role="group" aria-label={`Read from the image ${data.tag}`} className="space-y-2 rounded-lg border bg-surface-muted p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h5 className="text-xs font-semibold">Read from the image</h5>
-        {read.length > 0 && <ProvenanceBadge provenance="image-config" />}
+        {(read.length > 0 || distro) && <ProvenanceBadge provenance="image-config" />}
       </div>
+      {distro && (
+        <DistroRow distro={distro} ticked={distroTicked} onTick={setDistroTicked} />
+      )}
+      {note && (
+        <p className="text-xs text-warning">
+          <CellTip inline text={data.distro_note_hover ? `${note} ${data.distro_note_hover}.` : note} help={TOOLTIPS.distroNote.help}>
+            <span>{note}</span>
+          </CellTip>
+        </p>
+      )}
       {read.length > 0 && (
         <ul className="space-y-1 text-sm">
           {read.map((p) => {
@@ -249,12 +277,14 @@ function ImageReadSuggestions({
           })}
         </ul>
       )}
-      {open.length > 0 && (
+      {(open.length > 0 || distroOpen) && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button size="sm" variant="outline" disabled={chosen.length === 0} onClick={add}>
-            {chosen.length > 1 ? `Set ${chosen.length} ticked` : 'Set ticked'}
+          <Button size="sm" variant="outline" disabled={count === 0} onClick={add}>
+            {count > 1 ? `Set ${count} ticked` : 'Set ticked'}
           </Button>
-          <span className="text-xs text-text-muted">The tag is overwritten on each release; its build steps name the version.</span>
+          {open.length > 0 && (
+            <span className="text-xs text-text-muted">The tag is overwritten on each release; its build steps name the version.</span>
+          )}
         </div>
       )}
       {pin && (
@@ -269,6 +299,74 @@ function ImageReadSuggestions({
             </Button>
           )}
         </div>
+      )}
+    </div>
+  )
+}
+
+/** D-85: the distro becomes the build's only distro: an existing row is marked and given the
+ * version, otherwise a row is added; provenance `image-config` either way. */
+function withDistro(rows: SoftwareInstallation[], d: DistroProposal): SoftwareInstallation[] {
+  const pid = d.product_id as string
+  const unmarked = rows.map((r) => (r.is_os_layer && r.installation_id !== d.existing_installation_id ? { ...r, is_os_layer: false } : r))
+  if (d.existing_installation_id)
+    return unmarked.map((r) =>
+      r.installation_id === d.existing_installation_id
+        ? { ...r, recorded_version: d.version, provenance: 'image-config', is_os_layer: true }
+        : r,
+    )
+  const id = freeId(pid, rows.map((r) => r.installation_id))
+  return [
+    ...unmarked,
+    { ...newInstallation(pid), installation_id: id, recorded_version: d.version, provenance: 'image-config', is_os_layer: true },
+  ]
+}
+
+/** D-85: the distro the tag ships, with its source in the hover; "add it to the catalog" when
+ * the distro product is missing. */
+function DistroRow({ distro, ticked, onTick }: { distro: DistroProposal; ticked: boolean; onTick: (on: boolean) => void }) {
+  const name = distro.product_name ?? distro.name
+  const what = `${name} ${distro.version} as the distro`
+  const open = distro.state === 'new' || distro.state === 'differs'
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      {open ? (
+        <label className="inline-flex items-center gap-2">
+          <input type="checkbox" aria-label={`Set ${what}`} checked={ticked} onChange={(e) => onTick(e.target.checked)} />
+          <span>
+            {name} <span className="font-mono text-xs tabular-nums">{distro.version}</span>
+          </span>
+        </label>
+      ) : (
+        <span className="inline-flex items-center gap-2">
+          <span className="size-4" />
+          <span>
+            {name} <span className="font-mono text-xs tabular-nums">{distro.version}</span>
+          </span>
+        </span>
+      )}
+      <span className="rounded border px-1 text-[11px] text-text-muted">Distro</span>
+      <CellTip inline text={`${distro.hover}. ${TOOLTIPS.distroRead.text}`} help={TOOLTIPS.distroRead.help}>
+        <span className="text-xs text-text-muted">{distro.reason}</span>
+      </CellTip>
+      {distro.state === 'differs' && (
+        <span className="text-xs text-text-muted">
+          Recorded <span className="font-mono tabular-nums">{distro.existing_version ?? 'no version'}</span>; ticking marks it
+          as the distro
+        </span>
+      )}
+      {distro.state === 'not_in_catalog' && (
+        <span className="text-xs">
+          <span className="text-text-muted">Not in the catalog. </span>
+          <a
+            href={`/catalog/new?name=${encodeURIComponent(distro.name)}&find=1`}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            Add {distro.name} to the catalog
+          </a>
+        </span>
       )}
     </div>
   )

@@ -160,9 +160,21 @@ def build_base(
         return None
     from_base = [e for e in inside if e.build_origin == "base"]
     source = cat.source(bk[0]) or ImageSource.EXTERNAL
+    note: str | None = None
+    hover: str | None = None
     if source == ImageSource.CUSTOM:
         cur = custom_currency(bk, cat)
     else:
+        distro = next((e for e in from_base if e.is_os_layer), None)
+        note, hover = configs.distro_note(
+            bk[0],
+            bk[1],
+            tags.get(bk[0]),
+            cat.builds[bk].digest,
+            (distro.product_id, distro.product_display_name, distro.recorded_version)
+            if distro
+            else None,
+        )
         reading, shipped = configs.read(
             bk[0],
             bk[1],
@@ -224,6 +236,8 @@ def build_base(
         update_unconfirmed=cur.update_unconfirmed and comes_with is None,
         ships=cur.ships,
         line_version=cur.line_version,
+        distro_note=note,
+        distro_note_hover=hover,
         rebuilt=cur.rebuilt,
         no_longer_rebuilt=cur.no_longer_rebuilt,
         currency_note="\n".join(

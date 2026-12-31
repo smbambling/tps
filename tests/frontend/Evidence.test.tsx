@@ -91,3 +91,38 @@ test('refresh evidence posts, refetches the report, keeps the view, and lists fa
   expect(within(other).getByText('github:acme/exporter')).toBeInTheDocument()
   expect(within(other).getByText(/releases feed/)).toBeInTheDocument()
 })
+
+// D-85: distro reads Docker Hub's budget left for a later refresh; listed, never a failure.
+test('distro reads not made this time are listed apart from failures', async () => {
+  const run = {
+    ...RUN,
+    failed_count: 0,
+    advisory_count: 0,
+    results: [
+      {
+        source: 'dockerhub:library/python',
+        kind: 'config',
+        product_ids: ['python-image'],
+        ok: true,
+        item_count: 0,
+        message: null,
+        advisory: null,
+        note: null,
+        distro_not_checked: ['python-image:3.12.15-slim'],
+        distro_not_checked_reason:
+          'Docker Hub had 12 requests left, at or under the 40 kept for tag lists and version reads; read at a later refresh',
+      },
+    ],
+  }
+  mockApi({ 'GET /report/overview/platforms': () => empty, 'POST /evidence/refresh': () => run })
+  renderApp('/platforms?team_id=ops')
+  await screen.findByText('No matches for these filters')
+  await userEvent.click(screen.getByRole('button', { name: /refresh evidence/i }))
+  await waitFor(() => expect(screen.getByLabelText('Evidence status')).not.toHaveTextContent('never'))
+  await userEvent.click(screen.getByRole('button', { name: 'Evidence status' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Evidence and report' })
+  const deferred = within(dialog).getByRole('region', { name: 'Distro not checked this time' })
+  expect(deferred).toHaveTextContent('python-image:3.12.15-slim')
+  expect(deferred).toHaveTextContent(/kept for tag lists and version reads/)
+  expect(within(dialog).queryByRole('region', { name: 'Failed sources' })).not.toBeInTheDocument()
+})

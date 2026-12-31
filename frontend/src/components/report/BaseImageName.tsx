@@ -65,7 +65,7 @@ export function ImageTagCell({
     | 'no_longer_rebuilt'
     | 'newer_line_update'
   > &
-    Partial<Pick<EvaluatedBaseImage | BuildBase, 'ships'>> &
+    Partial<Pick<EvaluatedBaseImage | BuildBase, 'ships' | 'distro_note' | 'distro_note_hover'>> &
     Partial<
       Pick<EvaluatedBaseImage, 'update_basis' | 'chart_version' | 'provenance' | 'stale' | 'owner_chart_installation_id'>
     >
@@ -105,6 +105,8 @@ export function ImageTagCell({
             .join('\n'),
           tags_not_checked: image.tags_not_checked,
           ships: image.ships ?? null,
+          distro_note: image.distro_note ?? null,
+          distro_note_hover: image.distro_note_hover ?? null,
           update_basis: image.update_basis ?? 'upstream',
           chart_version: image.chart_version ?? null,
           provenance: image.provenance ?? undefined,

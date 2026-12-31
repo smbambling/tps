@@ -29,6 +29,7 @@ from tps.schemas.evidence import (
     ImageTag,
     ImageTagsEvidence,
     LifecycleEvidence,
+    OfficialEntry,
     ReleaseEvidence,
 )
 from tps.schemas.inventory import SoftwareProductDraft
@@ -170,10 +171,14 @@ async def fetch_image_tags(
             if name not in found and (t := await mod.tag(http, ref.key, name)) is not None:
                 found[name] = t
     official: list[str] | None = None
+    entries: list[OfficialEntry] | None = None
     up = image_tags.upstream(product.image_repository)
     if ref.provider == P.DOCKERHUB and up is not None and up.official_name:
         try:
-            official = await official_images.tags(http, up.official_name)
+            entries = await official_images.read(http, up.official_name)
+            official = (
+                None if entries is None else list(dict.fromkeys(t for e in entries for t in e.tags))
+            )
         except ProviderError as exc:
             note = f"{exc}: No longer rebuilt is not shown until it can be read."
     return (
@@ -184,6 +189,7 @@ async def fetch_image_tags(
             filters=filters,
             not_checked=not_checked,
             official_tags=official,
+            official_entries=entries,
             source_url=source_url,
             retrieved_at=now,
         ),
@@ -195,6 +201,7 @@ async def fetch_image_config(
     http: Http, product: SoftwareProductDraft, ref: SourceRef, tag: str, digest: str, now: datetime
 ) -> ImageConfigEvidence | None:
     """D-84: what one overwritten tag's build steps say it ships, read once per `digest`
+    (D-85: and the distro its first steps name)
     (the tag's digest on its tags evidence). Docker Hub: its layers API (the site API, not
     a pull). Quay and any other registry: the standard registry API's manifest and config
     blob. None: the tag is gone. TPS never pulls a layer, builds or runs an image."""
@@ -205,13 +212,14 @@ async def fetch_image_config(
         if found is None:
             return None
         platform, steps, env, url = found.platform, found.steps, [], found.source_url
+        labels: dict[str, str] = {}
         provider_name = label(P.DOCKERHUB)
     else:
         host, path = ("quay.io", ref.key) if ref.provider == P.QUAY else ref.key.split("/", 1)
         cfg = await oci.config(http, host, path, tag)
         if cfg is None:
             return None
-        platform, steps, env = cfg.platform, cfg.steps, cfg.env
+        platform, steps, env, labels = cfg.platform, cfg.steps, cfg.env, cfg.labels
         url = quay.page_url(ref.key) if ref.provider == P.QUAY else oci.page_url(host, path)
         provider_name = label(P.QUAY) if ref.provider == P.QUAY else host
     return ImageConfigEvidence(
@@ -220,6 +228,8 @@ async def fetch_image_config(
         digest=digest,
         platform=platform,
         variables=image_config.version_variables(steps, env),
+        distro=image_config.distro_from_steps(steps, labels),
+        distro_checked=True,
         provider_name=provider_name,
         source_url=url,
         retrieved_at=now,

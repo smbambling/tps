@@ -167,6 +167,19 @@ def evaluated_base_images(
                 shipped=shipped,
             )
         )
+        note, hover = (
+            configs.distro_note(
+                ref.product_id,
+                b.tag,
+                (image_tags or {}).get(ref.product_id),
+                b.digest,
+                (distro.product_id, distro.product_display_name, distro.recorded_version)
+                if distro
+                else None,
+            )
+            if source != ImageSource.CUSTOM
+            else (None, None)
+        )
         out.append(
             EvaluatedBaseImage(
                 installation_id=ref.installation_id,
@@ -195,6 +208,8 @@ def evaluated_base_images(
                 update_unconfirmed=cur.update_unconfirmed,
                 ships=cur.ships,
                 line_version=cur.line_version,
+                distro_note=note,
+                distro_note_hover=hover,
                 rebuilt=cur.rebuilt,
                 no_longer_rebuilt=cur.no_longer_rebuilt,
                 currency_note=cur.note,
@@ -398,6 +413,8 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
         update_unconfirmed=b.update_unconfirmed and not b.chart_comes_with,
         tags_not_checked=b.tags_not_checked,
         ships=None if b.chart_comes_with else b.ships,
+        distro_note=b.distro_note,
+        distro_note_hover=b.distro_note_hover,
         same_line_update=update_lines(b).same_line,
         newer_line_update=update_lines(b).newer_line,
         sort_key=policy.installation_sort_key(
@@ -446,6 +463,8 @@ def base_as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation | None:
         update_unconfirmed=base.update_unconfirmed and base.counted,
         tags_not_checked=base.tags_not_checked,
         ships=base.ships if base.counted else None,
+        distro_note=base.distro_note,
+        distro_note_hover=base.distro_note_hover,
         same_line_update=build_upgrades.update_lines(base).same_line,
         newer_line_update=build_upgrades.update_lines(base).newer_line,
         sort_key=policy.installation_sort_key(

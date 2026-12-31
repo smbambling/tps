@@ -11,6 +11,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from tps.domain import image_names
+from tps.schemas.evidence import ImageDistro, OfficialEntry
 from tps.schemas.images import (
     ContentInside,
     ContentProposal,
@@ -216,3 +217,53 @@ def propose(
     return ImageContentsProposal(
         repository=repository, tag=text, known=True, proposals=proposals, notes=notes
     )
+
+
+# --- D-85: a build's distro from Docker's official-images list ---
+
+DISTROS: dict[str, Product] = {p.slugs[0]: p for p in (DEBIAN, UBUNTU, ALPINE)}
+
+
+def distro_release(token: str) -> tuple[Product, str] | None:
+    """A tag token that names a distro release: a Debian or Ubuntu codename (`trixie` →
+    Debian 13) or `alpine3.25` (Alpine Linux 3.25). A bare `alpine` names no release."""
+    t = token.strip().lower()
+    if t in DEBIAN_CODENAMES:
+        return DEBIAN, DEBIAN_CODENAMES[t]
+    if t in UBUNTU_CODENAMES:
+        return UBUNTU, UBUNTU_CODENAMES[t]
+    if m := _ALPINE.match(t):
+        return ALPINE, ".".join(m.group(1).split(".")[:2])
+    return None
+
+
+def _windows(entry: OfficialEntry) -> bool:
+    return bool(entry.architectures) and all(
+        a.strip().lower().startswith("windows-") for a in entry.architectures
+    )
+
+
+def distro_from_official(tag: str, entries: Sequence[OfficialEntry] | None) -> ImageDistro | None:
+    """The Linux entry whose tags hold the build's tag, then the first of its tags that
+    names a distro release (`3.12-slim` → `3.12-slim-trixie` → Debian 13). Windows entries
+    sharing the tag (`latest`) are skipped. None: the list no longer names the tag (a fixed
+    patch tag dropped when the next patch shipped), so the build steps are read."""
+    text = tag.strip()
+    if not text or not entries:
+        return None
+    entry = next((e for e in entries if text in e.tags and not _windows(e)), None)
+    if entry is None:
+        return None
+    for full in entry.tags:
+        for token in full.split("-"):
+            found = distro_release(token)
+            if found is not None:
+                product, version = found
+                return ImageDistro(
+                    name=product.name,
+                    version=version,
+                    slug=product.slugs[0],
+                    source="official_images",
+                    detail=full,
+                )
+    return None

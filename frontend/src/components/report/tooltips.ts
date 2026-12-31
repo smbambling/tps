@@ -97,6 +97,14 @@ export const TOOLTIPS = {
     text: 'Rebuilt since your digest was recorded: the registry republished this tag, usually with distro fixes. A note only, never an update.',
     help: 'image-tags',
   },
+  distroNote: {
+    text: "The tag now ships another distro than the one recorded, read from Docker's official-images list or the image's build steps. A note only: change the distro in the image's Builds if it is right.",
+    help: 'image-distro',
+  },
+  distroRead: {
+    text: "Read on Refresh evidence from Docker's official-images list, or from the image's build steps when the list no longer names the tag. Nothing changes until you tick it and save.",
+    help: 'image-distro',
+  },
   noLongerRebuilt: {
     text: "No longer rebuilt: the Docker official-images list no longer builds this tag, so it gets no distro fixes. A note only, never an update or finding.",
     help: 'image-tags',

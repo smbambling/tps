@@ -173,3 +173,71 @@ test("a reading from the image is set with the Image build steps provenance; the
   const sent = api.find("POST", "/images/contents").at(-1)?.body as { version_variables?: unknown };
   expect(sent.version_variables).toEqual({ bind9: "BIND9_VERSION" });
 });
+
+// D-85: the distro the tag ships, read from the official-images list, offered to tick.
+const PYTHON = product({
+  product_id: "python-image",
+  display_name: "python",
+  package_type: "image",
+  image_repository: "docker.io/library/python",
+  builds: [
+    {
+      tag: "3.12-slim",
+      contents: [{ product_id: "python", version: "3.12.16", distro: false, provenance: "manual" }],
+      base_build: null, added_software: [], build_stages: [], build_date: null, digest: "sha256:abc",
+    },
+  ],
+  version_variables: {},
+});
+const DISTRO = {
+  name: "Debian", version: "13", distro: true, reason: "From Docker's official-images list",
+  product_id: "debian", product_name: "Debian", state: "new", existing_installation_id: null,
+  existing_version: null, lifecycle_source: "endoflife:debian", source: "official_images",
+  hover: "Debian 13 from Docker's official-images list (3.12.16-slim-trixie at sha256:abc, read 2026-12-31)",
+};
+
+test("the distro read for the tag is set as the build's distro with the Image build steps provenance", async () => {
+  const api = mockApi({
+    "GET /products": () => [product({ product_id: "python", display_name: "Python" }), product({ product_id: "debian", display_name: "Debian", operating_system: true }), PYTHON],
+    "GET /images/builds": () => [],
+    "POST /images/contents": () => ({
+      repository: "docker.io/library/python", tag: "3.12-slim", known: true, proposals: [], notes: [],
+      read_from_image: [], pin: null, distro: DISTRO, distro_note: null, distro_note_hover: null,
+    }),
+    "POST /changes/preview": () => ({ ...PREVIEW, target_id: "python-image" }),
+  });
+  renderApp("/catalog/python-image?tab=builds");
+  const box = await screen.findByRole("group", { name: "Read from the image 3.12-slim" }, { timeout: 2000 });
+  expect(api.find("POST", "/images/contents")[0].body).toMatchObject({ digest: "sha256:abc" });
+  expect(within(box).getByText("From Docker's official-images list")).toBeInTheDocument();
+  expect(within(box).getByRole("button", { name: "Set ticked" })).toBeDisabled();
+  await userEvent.click(within(box).getByLabelText("Set Debian 13 as the distro"));
+  await userEvent.click(within(box).getByRole("button", { name: "Set ticked" }));
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.find("POST", "/changes/preview")).toHaveLength(1));
+  const builds = (api.find("POST", "/changes/preview")[0].body as { payload: { builds: { contents: unknown[] }[] } }).payload.builds;
+  expect(builds[0].contents).toEqual([
+    { product_id: "python", version: "3.12.16", distro: false, provenance: "manual" },
+    { product_id: "debian", version: "13", distro: true, provenance: "image-config" },
+  ]);
+});
+
+test("a missing distro product says to add it; a marked distro that differs is a note", async () => {
+  mockApi({
+    "GET /products": () => [product({ product_id: "python", display_name: "Python" }), PYTHON],
+    "GET /images/builds": () => [],
+    "POST /images/contents": () => ({
+      repository: "docker.io/library/python", tag: "3.12-slim", known: true, proposals: [], notes: [],
+      read_from_image: [], pin: null,
+      distro: { ...DISTRO, name: "Alpine Linux", version: "3.24", product_id: null, product_name: null, state: "not_in_catalog", source: "build_steps" },
+      distro_note: null, distro_note_hover: null,
+    }),
+  });
+  renderApp("/catalog/python-image?tab=builds");
+  const box = await screen.findByRole("group", { name: "Read from the image 3.12-slim" }, { timeout: 2000 });
+  expect(within(box).getByRole("link", { name: "Add Alpine Linux to the catalog" })).toHaveAttribute(
+    "href",
+    "/catalog/new?name=Alpine%20Linux&find=1",
+  );
+  expect(within(box).queryByRole("button", { name: "Set ticked" })).not.toBeInTheDocument();
+});

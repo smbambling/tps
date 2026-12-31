@@ -1,0 +1,40 @@
+[
+ {
+  "architecture": "amd64",
+  "features": "",
+  "variant": null,
+  "digest": "sha256:aa0fa572d0630601cc88d8f42cd617c4703cef2448bef4a1dbfdcd7c64c39e8a",
+  "layers": [
+   {
+    "digest": "sha256:c69fcdba014d4b1d4574e7be63ff74b9bc060f0d2ee3c0821ea21ac53bb11ef2",
+    "size": 2210832,
+    "instruction": "BusyBox 1.37.0 (glibc), Debian 13"
+   }
+  ],
+  "os": "linux",
+  "os_features": "",
+  "os_version": null,
+  "size": 2210832,
+  "status": "active",
+  "last_pushed": "2026-12-14T22:57:55.438271625Z"
+ },
+ {
+  "architecture": "arm64",
+  "features": "",
+  "variant": "v8",
+  "digest": "sha256:049bef498eca568213ceea298e0548f7c0fdf95aa5fd4e5e69688b8fc4b723a4",
+  "layers": [
+   {
+    "digest": "sha256:0ad42869f388c69e24f3cc2345a0ef2aec967d4344080ce13b768030672a614a",
+    "size": 1900545,
+    "instruction": "BusyBox 1.37.0 (glibc), Debian 13"
+   }
+  ],
+  "os": "linux",
+  "os_features": "",
+  "os_version": null,
+  "size": 1900545,
+  "status": "active",
+  "last_pushed": "2026-12-14T22:57:57.378626856Z"
+ }
+]

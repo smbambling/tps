@@ -32,7 +32,7 @@ from tps.domain import (
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
 from tps.providers import anitya, artifacthub, endoflife, github, registry
-from tps.providers.base import Http, ProviderError
+from tps.providers.base import Http, ProviderError, RateLimited
 from tps.schemas.common import EvidenceProvider, PackageType
 from tps.schemas.evidence import (
     ChartImagesEvidence,
@@ -99,10 +99,12 @@ class Job:
 @dataclass
 class Outcome:
     job: Job
-    items: list[Evidence] | None  # None: failed
+    items: list[Evidence] | None  # None: failed, or (D-85) a distro read not made
     message: str | None = None
     advisory: str | None = None
     note: str | None = None
+    deferred: str | None = None  # D-85: why the distro was not checked this time
+    limited: bool = False  # the provider refused for its rate limit
 
 
 def plan(
@@ -204,7 +206,7 @@ async def _fetch_job(http: Http, job: Job, now: datetime) -> Outcome:
         else:
             items = list(await registry.fetch_releases(http, job.product, job.ref, now))
     except ProviderError as exc:
-        return Outcome(job, None, str(exc))
+        return Outcome(job, None, str(exc), limited=isinstance(exc, RateLimited))
     except Exception as exc:  # a provider bug must not abort the whole refresh
         log.exception("evidence source %s failed", job.ref)
         return Outcome(job, None, f"Unexpected error ({type(exc).__name__})")
@@ -223,13 +225,28 @@ async def _endoflife_names(http: Http, jobs: Sequence[Job]) -> dict[str, str]:
         return {}
 
 
-async def fetch_all(jobs: Sequence[Job], now: datetime) -> tuple[list[Outcome], dict[str, str]]:
+@dataclass
+class Fetched:
+    outcomes: list[Outcome]
+    names: dict[str, str]
+    remaining: dict[str, int]  # D-85: each host's remaining-request count from its replies
+
+
+async def fetch_all(jobs: Sequence[Job], now: datetime) -> Fetched:
     async with make_client() as client:
         http = make_http(client)
         outcomes, names = await asyncio.gather(
             asyncio.gather(*(_run_job(http, j, now) for j in jobs)), _endoflife_names(http, jobs)
         )
-        return list(outcomes), names
+        return Fetched(list(outcomes), names, dict(http.remaining))
+
+
+def _lowest(*counts: Mapping[str, int]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for c in counts:
+        for host, n in c.items():
+            out[host] = min(n, out.get(host, n))
+    return out
 
 
 def _advisory(items: Sequence[Outcome], names: dict[str, str]) -> str | None:
@@ -267,17 +284,22 @@ def _results(outcomes: Sequence[Outcome], names: dict[str, str]) -> list[SourceR
         groups[(o.job.kind, str(o.job.ref))].append(o)
     out = []
     for (kind, source), items in sorted(groups.items()):
-        failed = [o for o in items if o.items is None]
+        failed = [o for o in items if o.items is None and o.deferred is None]
+        deferred = [o for o in items if o.deferred is not None]
         out.append(
             SourceResult(
                 source=source,
                 kind=kind,
-                product_ids=sorted(o.job.product.product_id for o in items),
+                product_ids=sorted({o.job.product.product_id for o in items}),
                 ok=not failed,
                 item_count=sum(len(o.items or ()) for o in items),
                 message=failed[0].message if failed else None,
                 advisory=_advisory(items, names),
                 note=_feed_note(items),
+                distro_not_checked=sorted(
+                    f"{o.job.product.product_id}:{o.job.tags[0]}" for o in deferred
+                ),
+                distro_not_checked_reason=deferred[0].deferred if deferred else None,
             )
         )
     return out
@@ -332,12 +354,13 @@ def _config_jobs(
     products: Sequence[SoftwareProduct],
     jobs: Sequence[Job],
     outcomes: Sequence[Outcome],
-) -> tuple[list[Job], list[tuple[str, str]]]:
-    """D-84: after the tags job, a reading for each build `needs_config_read` selects, from
-    the tags just fetched (else the stored ones); and the stored readings still in use."""
+) -> tuple[list[Job], list[tuple[Job, image_config.ConfigRead]], list[tuple[str, str]]]:
+    """After the tags job, from the tags just fetched (else the stored ones): D-84's version
+    reads (each gives the distro too), D-85's distro-only reads in the budget's order, and
+    the stored readings still in use."""
     tag_refs = {j.product.product_id: j for j in jobs if j.kind == "tags"}
     if not tag_refs:
-        return [], []
+        return [], [], []
     tags: dict[str, ImageTagsEvidence] = {}
     last: dict[tuple[str, str], ImageConfigEvidence] = {}
     for row in session.scalars(
@@ -358,16 +381,50 @@ def _config_jobs(
             tags[o.job.product.product_id] = fresh
     by_id = {p.product_id: p for p in products}
     reads = image_config.config_reads([by_id[pid] for pid in tag_refs if pid in by_id], tags, last)
-    out = [
-        Job("config", tag_refs[pid].ref, by_id[pid], (tag,), digest) for pid, tag, digest in reads
+    made = [
+        (Job("config", tag_refs[r.product_id].ref, by_id[r.product_id], (r.tag,), r.digest), r)
+        for r in reads
     ]
+    versions = [j for j, r in made if r.version]
+    distros = [(j, r) for j, r in made if not r.version]
     in_use = {
         (p.product_id, f"{tag_refs[p.product_id].ref}@{b.tag.strip()}")
         for p in products
         if p.product_id in tag_refs
         for b in p.builds
     }
-    return out, sorted(in_use)
+    return versions, distros, sorted(in_use)
+
+
+_HUB_HOST = "hub.docker.com"
+
+
+def _distro_reads(
+    reads: Sequence[tuple[Job, image_config.ConfigRead]],
+    remaining: Mapping[str, int],
+    now: datetime,
+) -> list[Outcome]:
+    """D-85: distro-only reads, a later step after the tags and version reads. Docker Hub's
+    are spent while its remaining-request count (from those replies) stays above the
+    reserve; the rest, and any its rate limit refuses, wait for a later refresh, named in
+    the results and never an error. Other registries' limits are looser: all are read."""
+    if not reads:
+        return []
+    reserve = get_settings().evidence_dockerhub_reserve
+    hub = [r for j, r in reads if j.ref.provider == EvidenceProvider.DOCKERHUB]
+    left = remaining.get(_HUB_HOST)
+    _, wait = image_config.spend(hub, left, reserve)
+    waiting = {(r.product_id, r.tag) for r in wait}
+    run = [j for j, r in reads if (r.product_id, r.tag) not in waiting]
+    reason = image_config.budget_reason("Docker Hub", left, reserve)
+    out = [Outcome(j, None, deferred=reason) for j, r in reads if (r.product_id, r.tag) in waiting]
+    if run:
+        fetched = asyncio.run(fetch_all(run, now)).outcomes
+        for o in fetched:
+            if o.items is None and o.message and o.limited:
+                o.deferred, o.message = f"{o.message.rstrip('.')}; read at a later refresh", None
+        out += fetched
+    return out
 
 
 def refresh(
@@ -394,11 +451,16 @@ def refresh(
         products,
         image_tags.tags_in_use(products),
     )
-    outcomes, names = asyncio.run(fetch_all(jobs, started))
-    config_jobs, kept_readings = _config_jobs(session, products, jobs, outcomes)
-    if config_jobs:
-        read, _ = asyncio.run(fetch_all(config_jobs, started))
-        outcomes, jobs = [*outcomes, *read], [*jobs, *config_jobs]
+    first = asyncio.run(fetch_all(jobs, started))
+    outcomes, names, remaining = first.outcomes, first.names, first.remaining
+    version_jobs, distro_reads, kept_readings = _config_jobs(session, products, jobs, outcomes)
+    if version_jobs:
+        read = asyncio.run(fetch_all(version_jobs, started))
+        outcomes, jobs = [*outcomes, *read.outcomes], [*jobs, *version_jobs]
+        remaining = _lowest(remaining, read.remaining)
+    if distro_reads:
+        outcomes = [*outcomes, *_distro_reads(distro_reads, remaining, started)]
+        jobs = [*jobs, *(j for j, _ in distro_reads)]
     _store(session, outcomes, jobs, scope, kept_readings)
     fresh = _results(outcomes, names)
     kept = (

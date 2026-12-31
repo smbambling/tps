@@ -175,3 +175,19 @@ test('an overwritten tag shows what a re-pull ships, with its hover, counted onc
     within(table).getAllByRole('button', { name: /1 update for PG: bind9 9\.18: re-pull, ships bind9 9\.18\.50 \(9\.21\)/ })[0],
   ).toBeInTheDocument()
 })
+
+// D-85: the tag ships another distro than the one marked: a note chip, nothing counted.
+test('a differing distro is a New distro note chip with its source', async () => {
+  const base = image({
+    currency_band: 'green',
+    update_to: null,
+    rebuilt: false,
+    distro_note: 'You recorded Debian 12; the tag now ships Debian 13.',
+    distro_note_hover: "Debian 13 from Docker's official-images list (3.12.16-slim-trixie, read 2026-12-31)",
+    currency_note: 'No newer -trixie tag in the 15 line on Docker Hub',
+  })
+  const { ref } = await expand(service(base, debian('no_newer_tag'), []))
+  expect(
+    within(ref).getByLabelText(/^You recorded Debian 12; the tag now ships Debian 13\. Debian 13 from Docker's official-images list/),
+  ).toHaveTextContent('New distro')
+})

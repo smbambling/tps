@@ -1,0 +1,72 @@
+[
+ {
+  "architecture": "amd64",
+  "features": "",
+  "variant": null,
+  "digest": "sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a",
+  "layers": [
+   {
+    "size": 0,
+    "instruction": " ARG RELEASE"
+   },
+   {
+    "size": 0,
+    "instruction": " ARG LAUNCHPAD_BUILD_ARCH"
+   },
+   {
+    "size": 0,
+    "instruction": " LABEL org.opencontainers.image.version=24.04"
+   },
+   {
+    "digest": "sha256:973cd1c1109b3f09e66de7df94ff94586a69c1363c6fa3ceee2dc99f975cdd55",
+    "size": 29795825,
+    "instruction": "ADD file:386e8095830c34a79fdb0d6c794ef42edc41f22d265be423b66bf5f7812db703 in / "
+   },
+   {
+    "size": 0,
+    "instruction": " CMD [\"/bin/bash\"]"
+   }
+  ],
+  "os": "linux",
+  "os_features": "",
+  "os_version": null,
+  "size": 29795825,
+  "status": "active",
+  "last_pushed": "2026-12-16T04:04:26.144378007Z"
+ },
+ {
+  "architecture": "arm64",
+  "features": "",
+  "variant": "v8",
+  "digest": "sha256:90aa95dc2dc1c90f4757324b71c82f19bcafc69e46b22ac44fa3aeef7541a563",
+  "layers": [
+   {
+    "size": 0,
+    "instruction": " ARG RELEASE"
+   },
+   {
+    "size": 0,
+    "instruction": " ARG LAUNCHPAD_BUILD_ARCH"
+   },
+   {
+    "size": 0,
+    "instruction": " LABEL org.opencontainers.image.version=24.04"
+   },
+   {
+    "digest": "sha256:db78941d81a270f80f15ffc644e865daabc6aad876ce406accb07346f1eebd5d",
+    "size": 28967716,
+    "instruction": "ADD file:4083c8fc46a7ac99a1dbd21c49b0aac6cbb5f4b22a18d9ea2e5006913a76784d in / "
+   },
+   {
+    "size": 0,
+    "instruction": " CMD [\"/bin/bash\"]"
+   }
+  ],
+  "os": "linux",
+  "os_features": "",
+  "os_version": null,
+  "size": 28967716,
+  "status": "active",
+  "last_pushed": "2026-12-16T04:04:27.231537665Z"
+ }
+]

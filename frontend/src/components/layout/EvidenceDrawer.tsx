@@ -89,6 +89,8 @@ function EvidenceDrawer({
   const failed = run?.results.filter((r) => !r.ok) ?? []
   const advised = run?.results.filter((r) => r.advisory) ?? []
   const noted = run?.results.filter((r) => r.ok && r.note) ?? []
+  // D-85: distro reads left for a later refresh (the budget or a rate limit); never a failure.
+  const deferred = run?.results.filter((r) => (r.distro_not_checked ?? []).length > 0) ?? []
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -103,7 +105,7 @@ function EvidenceDrawer({
         }
       >
         <div className="space-y-6 p-4">
-          {run && failed.length === 0 && advised.length === 0 && noted.length === 0 && (
+          {run && failed.length === 0 && advised.length === 0 && noted.length === 0 && deferred.length === 0 && (
             <p className="text-sm text-text-muted">Every source answered. No suggestions.</p>
           )}
           {failed.length > 0 && (
@@ -132,6 +134,29 @@ function EvidenceDrawer({
                 <span className="font-mono text-text-muted">{noted.length}</span>
               </h3>
               <SourceList results={noted} text={(r) => r.note} />
+            </section>
+          )}
+          {deferred.length > 0 && (
+            <section aria-label="Distro not checked this time" className="space-y-2">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                Distro not checked this time{' '}
+                <span className="font-mono text-text-muted">
+                  {deferred.reduce((n, r) => n + (r.distro_not_checked ?? []).length, 0)}
+                </span>
+              </h3>
+              <p className="text-xs text-text-muted">Read at a later refresh; every other result stands.</p>
+              <ul className="divide-y rounded-lg border">
+                {deferred.map((r) => (
+                  <li key={`${r.kind}:${r.source}`} className="space-y-1 p-3">
+                    <p className="flex flex-wrap gap-x-2 font-mono text-xs">
+                      {(r.distro_not_checked ?? []).map((t) => (
+                        <span key={t}>{t}</span>
+                      ))}
+                    </p>
+                    <p className="text-xs">{r.distro_not_checked_reason}</p>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
           <ReportStatus />

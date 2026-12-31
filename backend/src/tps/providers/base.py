@@ -18,6 +18,11 @@ class ProviderError(Exception):
     """A source could not be fetched or understood; its previous evidence is kept."""
 
 
+class RateLimited(ProviderError):
+    """D-85: the provider refused for its rate limit (a distro read then waits for a later
+    refresh instead of failing)."""
+
+
 class HttpStatusError(ProviderError):
     """An HTTP error response; providers may turn it into a clearer message."""
 
@@ -48,6 +53,9 @@ class Http:
         self._retries = retries
         self._retry_delay = retry_delay
         self._cache: dict[_Key, asyncio.Future[httpx.Response]] = {}
+        # D-85: each host's remaining-request count (`x-ratelimit-remaining`), the lowest
+        # a successful reply stated during this refresh (Docker Hub's site API sends it).
+        self.remaining: dict[str, int] = {}
 
     def _host_sem(self, url: str) -> asyncio.Semaphore:
         host = urlsplit(url).netloc.lower()
@@ -75,6 +83,10 @@ class Http:
                 raise ProviderError(f"{url}: not fetched")
         if resp.status_code >= 400:
             raise HttpStatusError(url, resp)
+        left = resp.headers.get("x-ratelimit-remaining", "").strip()
+        if left.isdigit():
+            host = urlsplit(url).netloc.lower()
+            self.remaining[host] = min(int(left), self.remaining.get(host, int(left)))
         return resp
 
     async def get(self, url: str, headers: Mapping[str, str] | None = None) -> httpx.Response:

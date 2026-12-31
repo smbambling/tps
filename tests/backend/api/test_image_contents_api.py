@@ -55,6 +55,9 @@ def test_contents_from_the_tag(client, save):
         "notes": [],
         "read_from_image": [],
         "pin": None,
+        "distro": None,
+        "distro_note": None,
+        "distro_note_hover": None,
     }
 
 
@@ -171,3 +174,71 @@ def test_the_builds_editor_offers_what_the_image_ships_and_a_pin(client, save, d
         },
     ).json()["pin"]
     assert pin["tag"] == "9.20.32" and "the same image" in pin["reason"]
+
+
+def test_the_builds_editor_offers_the_distro_from_the_list_or_notes_a_difference(client, save, db):
+    """D-85: python:3.12-slim's entry on the official-images list is Debian 13."""
+    from datetime import UTC, datetime
+
+    from tps.db.models import EvidenceRecordRow
+
+    _catalog(save)
+    save(
+        "software_product",
+        "python-image",
+        {
+            "product_id": "python-image",
+            "display_name": "python",
+            "purpose": "x",
+            "package_type": "image",
+            "image_repository": "docker.io/library/python",
+        },
+    )
+    now = datetime(2026, 12, 31, tzinfo=UTC)
+    tags = {
+        "product_id": "python-image",
+        "provider_name": "Docker Hub",
+        "tags": [{"name": "3.12-slim", "digest": "sha256:a"}],
+        "filters": ["slim"],
+        "official_entries": [
+            {
+                "tags": ["3.12.16-slim-trixie", "3.12-slim-trixie", "3.12.16-slim", "3.12-slim"],
+                "architectures": ["amd64"],
+            }
+        ],
+        "retrieved_at": now.isoformat(),
+    }
+    db.add(
+        EvidenceRecordRow(
+            product_id="python-image",
+            kind="tags",
+            source="dockerhub:library/python",
+            payload=tags,
+            retrieved_at=now,
+        )
+    )
+    db.commit()
+    body = {"product_id": "python-image", "tag": "3.12-slim"}
+    out = client.post("/api/v1/images/contents", json=body).json()
+    d = out["distro"]
+    assert (d["product_id"], d["version"], d["state"], d["source"]) == (
+        "debian",
+        "13",
+        "new",
+        "official_images",
+    )
+    assert "3.12.16-slim-trixie" in d["hover"] and out["distro_note"] is None
+    marked = [
+        {
+            "installation_id": "os",
+            "product_id": "debian",
+            "recorded_version": "12",
+            "is_os_layer": True,
+        }
+    ]
+    out = client.post("/api/v1/images/contents", json=body | {"contents": marked}).json()
+    assert out["distro"] is None
+    assert out["distro_note"].startswith("You recorded Debian 12; the tag now ships Debian 13.")
+    # Another digest recorded on the build: a note, never a suggestion.
+    out = client.post("/api/v1/images/contents", json=body | {"digest": "sha256:old"}).json()
+    assert out["distro"] is None and out["distro_note"].startswith("The tag now ships Debian 13.")

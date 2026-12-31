@@ -122,6 +122,9 @@ class EvaluatedInstallation(StrictModel):
     tags_not_checked: str | None = None  # D-72: a base image row's reason, for its hover
     # D-84: a build row's re-pull of the same tag ships this (`bind9 9.18.50`); no arrow.
     ships: str | None = None
+    # D-85: a build row's differing-distro note and its source, for the hover. A note only.
+    distro_note: str | None = None
+    distro_note_hover: str | None = None
     # M52 (D-72, amends D-54): a content's image (`postgres:14.3-bullseye`) and, when it
     # has a finding, its upgrade target through that image ("postgres 14.18-bullseye
     # brings 14.18"), from `images.content_target`.
@@ -177,6 +180,8 @@ class BuildBase(StrictModel):
     tags_not_checked: str | None = None
     update_unconfirmed: bool = False
     ships: str | None = None  # D-84: what a re-pull of the base's tag ships
+    distro_note: str | None = None  # D-85: the base's tag ships another distro (a note)
+    distro_note_hover: str | None = None
     line_version: str | None = None  # D-84: the content version its tag stands for
     rebuilt: bool = False
     no_longer_rebuilt: bool = False
@@ -227,6 +232,9 @@ class EvaluatedBaseImage(StrictModel):
     # 9.18.50`), and the content version a less precise tag stands for (its line).
     ships: str | None = None
     line_version: str | None = None
+    # D-85: "You recorded Debian 12; the tag now ships Debian 13." and its source. A note.
+    distro_note: str | None = None
+    distro_note_hover: str | None = None
     rebuilt: bool = False  # the tag's current digest differs from the recorded one
     # M51b: the Docker official-images list no longer builds this tag. A note only.
     no_longer_rebuilt: bool = False

@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from tps.schemas.common import BaseImageRole, ImageSource, StrictModel
+from tps.schemas.evidence import DistroSource
 from tps.schemas.inventory import BuildRef, SetContainer
 
 
@@ -27,6 +28,8 @@ class ImageContentsRequest(StrictModel):
     contents: list[ContentInside] = Field(default_factory=list[ContentInside])
     # D-84: the draft's build-step variable per content; omitted, the saved product's.
     version_variables: dict[str, str] | None = None
+    # D-85: the draft build's recorded digest (a distro reading of another digest is a note).
+    digest: str | None = None
 
 
 ProposalState = Literal["new", "inside", "differs", "not_in_catalog"]
@@ -64,6 +67,14 @@ class ConfigProposal(StrictModel):
     newer: bool = False  # newer than the recorded version
 
 
+class DistroProposal(ContentProposal):
+    """D-85: the distro the tag ships, read from Docker's official-images list or the
+    image's build steps, to tick (provenance `image-config`) when no distro is marked."""
+
+    source: DistroSource
+    hover: str  # "Debian 13 from Docker's official-images list (3.12-slim-trixie, …)"
+
+
 class PinSuggestion(StrictModel):
     """D-84: a more precise tag in the tag's line (`3.12.16-slim` for `3.12-slim`)."""
 
@@ -80,6 +91,11 @@ class ImageContentsProposal(StrictModel):
     # D-84: what the tag's build steps state of its contents, and a tag to pin instead.
     read_from_image: list[ConfigProposal] = Field(default_factory=list[ConfigProposal])
     pin: PinSuggestion | None = None
+    # D-85: the distro to tick, or the note when a marked distro differs (or the reading
+    # describes another digest than the build's), with its source for the hover.
+    distro: DistroProposal | None = None
+    distro_note: str | None = None
+    distro_note_hover: str | None = None
 
 
 class DraftBaseImage(StrictModel):

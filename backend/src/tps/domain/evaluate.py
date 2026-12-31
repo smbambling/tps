@@ -473,6 +473,7 @@ class _Ctx:
                 if p.package_type == PackageType.IMAGE and p.version_variables
             },
             source_keys={c.product_id: image_config.source_keys(c.sources) for c in self.catalog},
+            catalog=self.catalog,
         )
 
     def name(self, product_id: str) -> str:

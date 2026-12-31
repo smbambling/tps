@@ -100,6 +100,30 @@ CONFIG_ROUTES: dict[str, str | Recorded] = {
     f"{_GHCR}/blobs/{_DEX_CONFIG}": Recorded("ghcr_dex_config.json", bearer=_GHCR_CHALLENGE),
 }
 
+_PY = "https://hub.docker.com/v2/namespaces/library/repositories/python/tags"
+_LAYERS = "https://hub.docker.com/v2/repositories/library"
+_LEFT = {"x-ratelimit-remaining": "150"}
+# Recorded 2026-12-31 (M73, D-85): python's official-images list, three of its slim tags
+# (the listing trimmed to them), and the layers API's amd64 and arm64 entries of
+# python:3.12.15-slim (off the list since 3.12.16), ubuntu:24.04 and busybox:1.37.
+DISTRO_ROUTES: dict[str, str | Recorded] = {
+    "https://raw.githubusercontent.com/docker-library/official-images/master/library/python": (
+        "official_images_python.txt"
+    ),
+    f"{_PY}?name=slim&page_size=100&page=1": Recorded(
+        "dockerhub_python_slim_tags.json", headers=_LEFT
+    ),
+    f"{_LAYERS}/python/tags/3.12.15-slim/images": Recorded(
+        "dockerhub_python_3.12.15-slim_images.json", headers=_LEFT
+    ),
+    f"{_LAYERS}/ubuntu/tags/24.04/images": Recorded(
+        "dockerhub_ubuntu_24.04_images.json", headers=_LEFT
+    ),
+    f"{_LAYERS}/busybox/tags/1.37/images": Recorded(
+        "dockerhub_busybox_1.37_images.json", headers=_LEFT
+    ),
+}
+
 ROUTES: dict[str, str | Recorded] = {
     "https://endoflife.date/api/v1/products": "endoflife_products.json",
     "https://endoflife.date/api/v1/products/rhel": "endoflife_rhel.json",
@@ -135,6 +159,7 @@ ROUTES: dict[str, str | Recorded] = {
     f"{_QUAY}&specificTag=v3.0.0": "quay_prometheus_v3.0.0.json",
     **REGISTRY_ROUTES,
     **CONFIG_ROUTES,
+    **DISTRO_ROUTES,
 }
 
 

@@ -320,6 +320,8 @@ export function VersionCell({
         | 'tags_not_checked'
         | 'newer_line_update'
         | 'ships'
+        | 'distro_note'
+        | 'distro_note_hover'
       >
     >
 }) {
@@ -441,6 +443,7 @@ export function VersionCell({
       </VersionHover>
       {copy && update_to && <CopyVersion version={arrowTo} />}
       {(update_to || ships) && newerLine}
+      {tags && inst.distro_note && <DistroNoteTag note={inst.distro_note} source={inst.distro_note_hover ?? null} />}
       {noChart &&
         (inst.releases_url ? (
           <a
@@ -566,6 +569,17 @@ function TagsNotChecked({ reason }: { reason: string }) {
 /** D-72: the tag was republished since its digest was recorded (a note, never an update). */
 export function RebuiltTag() {
   return <NoteChip tip={TOOLTIPS.rebuiltTag} label="Rebuilt" />
+}
+
+/** D-85: the tag ships another distro than the build records (the backend's note, its source
+ * in the hover). A note only, never an update, finding or count. */
+export function DistroNoteTag({ note, source }: { note: string; source: string | null }) {
+  return (
+    <NoteChip
+      tip={{ text: source ? `${note} ${source}.` : note, help: TOOLTIPS.distroNote.help }}
+      label="New distro"
+    />
+  )
 }
 
 /** M51b: the official-images list no longer builds the tag (a note, never an update). */

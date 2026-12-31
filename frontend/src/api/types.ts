@@ -408,6 +408,9 @@ export interface EvaluatedInstallation {
   tags_not_checked?: string | null
   /** D-84: a build row's re-pull of the same tag ships this (`bind9 9.18.50`); no arrow. */
   ships?: string | null
+  /** D-85: the tag ships another distro than the one recorded (a note only), and its source. */
+  distro_note?: string | null
+  distro_note_hover?: string | null
   /** M52: a content's image reference, and with a finding its target through the image. */
   image_reference?: string | null
   image_target?: string | null
@@ -518,6 +521,9 @@ export interface EvaluatedBaseImage {
   update_unconfirmed: boolean
   /** D-84: what a re-pull of the same tag ships (`bind9 9.18.50`), from its build steps. */
   ships?: string | null
+  /** D-85: the tag ships another distro than the one recorded (a note only), and its source. */
+  distro_note?: string | null
+  distro_note_hover?: string | null
   line_version?: string | null
   rebuilt: boolean
   /** M51b: the Docker official-images list no longer builds this tag; a note only. */
@@ -569,6 +575,9 @@ export interface BuildBase {
   update_unconfirmed: boolean
   /** D-84: what a re-pull of the base's tag ships. */
   ships?: string | null
+  /** D-85: the tag ships another distro than the one recorded (a note only), and its source. */
+  distro_note?: string | null
+  distro_note_hover?: string | null
   line_version?: string | null
   rebuilt: boolean
   no_longer_rebuilt: boolean
@@ -965,6 +974,9 @@ export interface SourceResult {
   note: string | null
   /** M71: when it was read, on a result kept from an earlier run; null means the run's own time. */
   refreshed_at?: string | null
+  /** D-85: the tags (`product:tag`) whose distro was not read this time, and why; never a failure. */
+  distro_not_checked?: string[]
+  distro_not_checked_reason?: string | null
 }
 
 export interface RefreshRun {
@@ -1791,6 +1803,17 @@ export interface ImageContentsProposal {
   /** D-84: what the tag's build steps state of its contents, and a more precise tag to pin. */
   read_from_image?: ConfigProposal[]
   pin?: { tag: string; reason: string } | null
+  /** D-85: the distro the tag ships, to tick, or a note when a marked distro differs. */
+  distro?: DistroProposal | null
+  distro_note?: string | null
+  distro_note_hover?: string | null
+}
+
+/** D-85: the distro read from Docker's official-images list or the image's build steps. */
+export interface DistroProposal extends ContentProposal {
+  source: 'official_images' | 'build_steps'
+  /** "Debian 13 from Docker's official-images list (3.12.16-slim-trixie, …)" */
+  hover: string
 }
 
 /** D-71: one FROM line of a Dockerfile as a base image to tick (backend `domain/dockerfile.py`). */
@@ -1860,6 +1883,8 @@ export interface ImageContentsRequest {
   contents: { installation_id: string; product_id: string; recorded_version: string | null; is_os_layer: boolean }[]
   /** D-84: the draft's build-step variable per content; omitted, the saved product's. */
   version_variables?: Record<string, string>
+  /** D-85: the draft build's recorded digest (a reading of another digest is a note). */
+  digest?: string | null
 }
 
 // --- Assessments (D-82): counts and rows from domain/assessments.py; nothing computed here.

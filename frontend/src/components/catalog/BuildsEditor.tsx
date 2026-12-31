@@ -562,6 +562,7 @@ function TagSuggestions({
       inside={inside}
       takenIds={[]}
       versionVariables={versionVariables}
+      digest={build.digest ?? null}
       onPin={(tag) => patch({ tag })}
       onChange={(rows) =>
         patch({

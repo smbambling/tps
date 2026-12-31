@@ -426,6 +426,7 @@ function BaseImages() {
             ['Overwritten tag', 'A tag the publisher moves to every new release in its line, such as bind9 9.18. Its build steps, not its name, say which version it ships.'],
             ['Tags not checked', 'TPS couldn\'t compare the tag: a registry that needs a login, more tags than TPS reads, no tags fetched for its line yet, or a floating tag; the hover says which. The image still counts once in Updates available, unconfirmed, when a product inside it has a newer version.'],
             ['Rebuilt', 'The registry republished the tag since its digest was recorded, usually with distro fixes. A note only.'],
+            ['New distro', 'The tag now ships another distro than the build records, read from Docker\'s official-images list or the image\'s build steps. A note only.'],
             ['No longer rebuilt', 'A Docker official image\'s tag, such as postgres 14.3-bullseye, has left the official-images list, so it gets no more fixes. A note only.'],
           ]}
         />
@@ -492,6 +493,17 @@ function BaseImages() {
           external build&apos;s Inside suggests what the tag names: postgres:15.20-trixie suggests PostgreSQL 15.20 and
           Debian 13 as the distro. Nothing is added until you tick it. Added rows show the provenance Image tag until you
           type over the version, and saving asks you to check a build whose contents differ from its tag.
+        </p>
+        <p>
+          A tag that names no distro, such as python 3.12-slim or bind9 9.18, gets its distro on Refresh evidence. An
+          official image&apos;s tag is looked up in Docker&apos;s official-images list (3.12-slim is 3.12.16-slim-trixie,
+          so Debian 13) at no cost; a tag the list no longer names, or any other image, has its build steps read once
+          per digest (debian.sh &apos;trixie&apos;, alpine-minirootfs-3.24.1, an ubuntu version label). With no distro
+          marked, the build&apos;s Read from the image box offers it to tick, its source in the hover, and says to add
+          the distro to the Catalog when it is missing. A marked distro that differs shows New distro on the build:
+          &quot;You recorded Debian 12; the tag now ships Debian 13.&quot; It is a note only; nothing changes until you
+          save. When Docker Hub has few requests left, distro reads wait for a later refresh and the results say
+          Distro not checked this time.
         </p>
       </Part>
     </Section>

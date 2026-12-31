@@ -48,8 +48,14 @@ def propose(session: Session, req: ImageContentsRequest) -> ImageContentsProposa
     named = (
         req.version_variables if req.version_variables is not None else (saved[1] if saved else {})
     )
+    distro, note, hover = image_config.editor_distro(
+        tag, tags, reading, req.digest, req.contents, catalog
+    )
     return out.model_copy(
         update={
+            "distro": distro,
+            "distro_note": note,
+            "distro_note_hover": hover,
             "read_from_image": image_config.editor_proposals(
                 tag,
                 reading,

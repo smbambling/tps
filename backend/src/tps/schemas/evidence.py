@@ -50,6 +50,14 @@ class ImageTag(StrictModel):
     digest: str | None = None
 
 
+class OfficialEntry(StrictModel):
+    """D-85: one entry of the Docker official-images list: its `Tags` and `SharedTags`
+    together, and the architectures it builds (`windows-amd64` marks a Windows entry)."""
+
+    tags: list[str] = Field(default_factory=list[str])
+    architectures: list[str] = Field(default_factory=list[str])
+
+
 class ImageTagsEvidence(StrictModel):
     """D-72: the tags last fetched for an image product, for each tag line in use (kept when
     a later refresh fails). The installed tags are among them, with their current digests."""
@@ -66,6 +74,9 @@ class ImageTagsEvidence(StrictModel):
     # M51b: the tags the Docker official-images list still builds (None: not an official
     # image, or the list couldn't be read). An installed tag missing is "No longer rebuilt".
     official_tags: list[str] | None = None
+    # D-85: the same list's entries, each with its tags together (a build's full tag, so
+    # its distro). None: stored before M73, or not an official image.
+    official_entries: list[OfficialEntry] | None = None
     source_url: str | None = None
     retrieved_at: datetime
 
@@ -78,6 +89,19 @@ class ImageConfigVariable(StrictModel):
     instruction: Literal["ARG", "ENV"]
 
 
+DistroSource = Literal["official_images", "build_steps"]
+
+
+class ImageDistro(StrictModel):
+    """D-85: the distro an image tag ships, as a source states it."""
+
+    name: str  # "Debian", "Alpine Linux", "Ubuntu"
+    version: str  # "13", "3.24", "24.04"
+    slug: str  # the endoflife.date product: `debian`, `alpine-linux`, `ubuntu`
+    source: DistroSource
+    detail: str  # what was read: `3.12-slim-trixie`, `alpine-minirootfs-3.24.1`
+
+
 class ImageConfigEvidence(StrictModel):
     """D-84: what an image tag's build steps say it ships, read from its config (amd64),
     once per digest. Kept when a later reading fails."""
@@ -87,6 +111,10 @@ class ImageConfigEvidence(StrictModel):
     digest: str  # the tag's digest the reading was taken from (as the tags evidence lists it)
     platform: str | None = None  # `linux/amd64`
     variables: list[ImageConfigVariable] = Field(default_factory=list[ImageConfigVariable])
+    # D-85: the distro the build steps name. `distro_checked` False: stored before M73, so
+    # not yet read for the distro; True with no distro: nothing readable at this digest.
+    distro: ImageDistro | None = None
+    distro_checked: bool = False
     provider_name: str  # "Docker Hub" or the registry host
     source_url: str | None = None
     retrieved_at: datetime
@@ -117,6 +145,10 @@ class SourceResult(StrictModel):
     message: str | None = None
     advisory: str | None = None  # e.g. endoflife.date also lists this product
     note: str | None = None  # how it was read, e.g. the GitHub releases feed (D-33)
+    # D-85: the tags whose distro was not read this time (the budget, a rate limit), and
+    # why; never a failure: they are read at a later refresh.
+    distro_not_checked: list[str] = Field(default_factory=list[str])
+    distro_not_checked_reason: str | None = None
     # M71: when this source was last read, set on a result kept from an earlier run when a
     # refresh of selected products left its products out; None means the run's own time.
     refreshed_at: datetime | None = None
