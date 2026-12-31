@@ -161,7 +161,11 @@ export function AppShell() {
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-8 py-6">
-        <Outlet />
+        {/* One content width for every page (DESIGN §3): the window's width up to 1536 px,
+            left-aligned. Forms and prose keep their own narrower measure inside it. */}
+        <div className="max-w-[1536px]">
+          <Outlet />
+        </div>
       </main>
       <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
     </div>

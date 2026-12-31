@@ -255,7 +255,7 @@ export function MissingDataPage() {
       data.base_image_distro.count ===
       0
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <PageHeader title="Missing data" />
       <Toolbar>
         <DebouncedSearch value={state.q} onCommit={commit} label="Search missing data" placeholder="Search by name" />

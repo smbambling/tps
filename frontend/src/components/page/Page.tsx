@@ -33,7 +33,7 @@ export function PageHeader({
     <header className={cn('flex flex-wrap items-start justify-between gap-3', className)}>
       <div className="min-w-0">
         <h1 className="text-[26px] leading-8 font-semibold">{title}</h1>
-        {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
+        {description && <p className="mt-1 max-w-[72ch] text-sm text-text-muted">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </header>

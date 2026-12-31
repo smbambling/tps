@@ -38,9 +38,11 @@ export function HelpPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="How to read the report" />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,72ch)_15rem] xl:gap-10">
+      {/* The text takes the page's width, the contents pinned at the right from 1280;
+          paragraphs keep a readable 96ch measure, tables and term lists use the full width. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_16rem] xl:gap-10">
         <Contents current={current} />
-        <div className="flex max-w-[72ch] min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1">
+        <div className="flex min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1 [&_dd]:max-w-[96ch] [&_p]:max-w-[96ch]">
           <Versions />
           <Statuses />
           <Lifecycle />

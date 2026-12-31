@@ -131,7 +131,7 @@ function CatalogList() {
     })
 
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <PageHeader
         title="Catalog"
         actions={

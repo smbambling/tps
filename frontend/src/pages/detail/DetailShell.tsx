@@ -33,7 +33,7 @@ export function DetailState({
     )
   }
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <SkeletonBlock lines={2} />
       <SkeletonBlock lines={6} />
     </div>

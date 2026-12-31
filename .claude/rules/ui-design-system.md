@@ -17,6 +17,7 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
   - metric-card grids as a layout, decorative charts, badges without data;
   - hover transforms or bounce, sliding-pill tabs (use an underline), floating labels;
   - middle dots or em dashes as separators in new UI copy.
+- **Content width:** one width for every page: the window's width up to 1536 px (AppShell's `main`), left-aligned; pages never add their own `max-w-*` (forms and prose keep a narrower measure inside).
 - **Navigation:**
   - A Reports | Manage switch at the top of the sidebar; the sidebar shows only the current area's pages.
   - The sidebar footer holds the evidence status, Refresh evidence and Settings.
@@ -30,7 +31,7 @@ Full reference: `docs/DESIGN.md` (D-30). Read it before any new screen or restyl
 - **Badges:**
   - One status component: colour + shape + word (EOL octagon, Ends soon triangle, Supported circle, Unknown dashed circle, No end yet solid grey circle, D-79).
   - Explanations go in column tooltips plus an aria-label, never a legend on a report page.
-  - Tooltips are at most two sentences (a test checks `tooltips.ts`); more goes on the help page (`/help`, D-49), linked from the tooltip by its section or part name (M70: grouped contents, sticky beside the text from 1280; a short answer opening each section; Container images and builds in anchored parts; a Terms filter). The help page is the one place statuses are explained at length; it is reached from tooltips and the sidebar footer, not a sidebar item.
+  - Tooltips are at most two sentences (a test checks `tooltips.ts`); more goes on the help page (`/help`, D-49), linked from the tooltip by its section or part name (M70: grouped contents, sticky at the page's right edge from 1280, the text filling the width with paragraphs at 96ch; a short answer opening each section; Container images and builds in anchored parts; a Terms filter). The help page is the one place statuses are explained at length; it is reached from tooltips and the sidebar footer, not a sidebar item.
   - Never colour alone.
 - **Summary cards:** at most one row of four, on the Platforms, Services and Software pages only (Summary has none, D-46, D-53, D-55). Each holds a real number, what's behind it and an optional share bar, and links to the filter. D-80: Updates available adds one line "8 same release line, 6 newer release line" (short "8 same line, 6 newer line" below a 16rem card), each part toggling the Updates filter, with an info tooltip on the overlap; never patch or security wording.
 - **Updates and Kind filters (D-80):** Updates (Same release line / Newer release line, `updates`) on all three list pages, Kind (Software / Helm charts / Container images, `kind`) on Software; Updates is a filter-menu group, Kind a row of quick chips with counts after the search as on the Catalog (D-81), and Platforms' Category the same (only categories in use, `category_counts`; it still narrows the cards, D-65), and Services' Customer-facing the same (Yes, No, Not assessed under a muted label, `customer_facing`, `customer_facing_counts`; rows only); removable chips, view state and URL; they narrow rows, never the cards.

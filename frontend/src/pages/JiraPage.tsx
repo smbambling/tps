@@ -39,7 +39,7 @@ export function JiraPage() {
   const status = useJiraStatus()
   const guide = useJiraGuide()
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title="Jira import"
         description="Set Jira up the way TPS reads it, export completed tickets, then upload the files. Tickets already imported are updated, not counted twice."

@@ -29,7 +29,7 @@ export function PlatformDetailPage() {
   if (!d) return <DetailState error={q.error} back={`/platforms${preservedSearch('platforms', LIST_TEAM)}`} backLabel="Back to Platforms" onRetry={() => void q.refetch()} />
   const p = d.platform
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <BackLink to={`/platforms${preservedSearch('platforms', LIST_TEAM)}`}>Platforms</BackLink>
         <PageHeader

@@ -101,7 +101,7 @@ export function PrioritiesPage() {
     update({ focus_q: '', focus_rule: '', focus_page: '1' })
   }
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <PageHeader
         title="Priorities"
         description={

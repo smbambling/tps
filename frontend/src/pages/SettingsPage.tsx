@@ -21,7 +21,7 @@ export function SettingsPage() {
     if (ready && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' })
   }, [hash, ready])
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <PageHeader title="Settings" />
       <TeamsEditor />
       {environments.data && <EnvironmentsEditor key={`environments-${environments.data.revision}`} saved={environments.data} />}

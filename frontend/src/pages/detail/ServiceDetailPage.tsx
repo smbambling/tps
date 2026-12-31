@@ -38,7 +38,7 @@ export function ServiceDetailPage() {
   const s = d.service
   const editHref = `/edit/service/${encodeURIComponent(s.service_id)}`
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <BackLink to={`/services${preservedSearch('services', LIST_TEAM)}`}>Services</BackLink>
         <PageHeader

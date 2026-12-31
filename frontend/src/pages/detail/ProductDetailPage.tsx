@@ -36,7 +36,7 @@ export function ProductDetailPage() {
   if (!d) return <DetailState error={q.error} back={`/software${preservedSearch('software', LIST_TEAM)}`} backLabel="Back to Software" onRetry={() => void q.refetch()} />
   const p = d.product
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <BackLink to={`/software${preservedSearch('software', LIST_TEAM)}`}>Software</BackLink>
         <PageHeader
