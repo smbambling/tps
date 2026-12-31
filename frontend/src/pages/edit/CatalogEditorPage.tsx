@@ -185,6 +185,8 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
     ...BLANK,
     ...(params.get('type') === 'image' ? { package_type: 'image' as const } : {}),
     ...(params.get('name') ? { display_name: params.get('name') as string } : {}),
+    // D-85: a distro the image ships opens marked Operating system (`os=1`).
+    ...(params.get('os') === '1' ? { operating_system: true } : {}),
     // D-71: the Dockerfile dialog's "Add it" opens `/catalog/new?type=image&image=python`.
     ...(params.get('type') === 'image' && params.get('image')
       ? { image_repository: params.get('image') as string, display_name: params.get('name') ?? (params.get('image') as string).split('/').pop() ?? '' }

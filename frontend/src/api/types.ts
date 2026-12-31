@@ -1790,14 +1790,14 @@ export interface ContentProposal {
 
 /** D-84: a content's version as the tag's build steps state it, read on Refresh evidence. */
 export interface ConfigProposal {
-  product_id: string
+  product_id: string | null
   product_name: string
   version: string
   variable: string
   instruction: 'ARG' | 'ENV'
   reason: string
-  /** D-86: `new`, a catalog product not inside the build yet, which ticking adds. */
-  state: 'differs' | 'inside' | 'new'
+  /** D-86: `new`, a catalog product not inside the build yet, which ticking adds; `not_in_catalog`, a variable no product matches (no `product_id`), never ticked. */
+  state: 'differs' | 'inside' | 'new' | 'not_in_catalog'
   existing_installation_id: string | null
   existing_version: string | null
   newer: boolean

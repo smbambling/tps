@@ -21,7 +21,7 @@ const entry = (product_id: string, display_name: string, refresh = 'ok') => ({
 const ENTRIES = [entry('nginx', 'nginx'), entry('redis', 'Redis'), entry('rhel', 'RHEL', 'no_sources')]
 const result = (source: string, ids: string[], over: Record<string, unknown> = {}) => ({
   source,
-  kind: 'lifecycle',
+  kind: 'lifecycle' as const,
   product_ids: ids,
   ok: true,
   item_count: 3,

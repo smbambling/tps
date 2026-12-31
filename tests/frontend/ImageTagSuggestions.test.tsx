@@ -98,7 +98,7 @@ test("ticked suggestions are added to the build with the Image tag provenance an
   expect(api.find("POST", "/images/contents")[0].body).toMatchObject({ product_id: "postgres-image", tag: "15.20-trixie" });
   expect(within(box).getByLabelText("Provenance: Image tag")).toBeInTheDocument();
   expect(within(box).getByText("trixie is Debian 13")).toBeInTheDocument();
-  expect(within(box).getByRole("link", { name: "Add Go in the Catalog" })).toHaveAttribute("href", "/catalog/new?name=Go&find=1");
+  expect(within(box).getByRole("link", { name: "Add Go to the catalog" })).toHaveAttribute("href", "/catalog/new?name=Go&find=1");
 
   // Nothing is added until ticked.
   expect(within(box).getByRole("button", { name: "Add ticked" })).toBeDisabled();
@@ -235,9 +235,9 @@ test("a missing distro product says to add it; a marked distro that differs is a
   });
   renderApp("/catalog/python-image?tab=builds");
   const box = await screen.findByRole("group", { name: "Read from the image 3.12-slim" }, { timeout: 2000 });
-  expect(within(box).getByRole("link", { name: "Add Alpine Linux to the catalog" })).toHaveAttribute(
+  expect(within(box).getByRole("link", { name: "Add Alpine Linux to the catalog as an operating system" })).toHaveAttribute(
     "href",
-    "/catalog/new?name=Alpine%20Linux&find=1",
+    "/catalog/new?name=Alpine%20Linux&find=1&os=1",
   );
   expect(within(box).queryByRole("button", { name: "Set ticked" })).not.toBeInTheDocument();
 });

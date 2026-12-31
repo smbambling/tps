@@ -433,7 +433,8 @@ function BaseImages() {
           Read from image, on an external build in the Builds editor, reads that one tag now, before the image is
           saved: its current digest, then its build steps. It suggests the versions to set and, for a new build with
           nothing inside, the catalog products its NAME_VERSION variables name to add (bind9 9.18.50), with the distro;
-          variables that match no product, such as GOSU_VERSION, are ignored. It records the digest read on a build
+          a variable that matches no catalog product, such as GOSU_VERSION, is listed as not in the catalog with a link
+          to add it there; add it, then read again to tick it. It records the digest read on a build
           with none, so a new copy can be told apart. Nothing is stored; a refused read, such as Docker Hub&apos;s rate
           limit, shows in place.
         </p>

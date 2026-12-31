@@ -254,7 +254,8 @@ def test_the_image_counts_once_however_many_copies_need_a_repull():
     (row,) = rows
     assert sum(1 for u in row.installations if u.installation.same_line_update) == 2
     # Software rows name each copy by its digest, so copies never merge.
-    assert "9.18 @ sha256:aaa100000000…" in {u.installation.recorded_version for u in row.installations}
+    versions = {u.installation.recorded_version for u in row.installations}
+    assert "9.18 @ sha256:aaa100000000…" in versions
     records = [report.software_record(r) for r in report.software_rows(out, team_id=None)]
     cards = {c.status: c for c in report.summary_cards(records)}
     assert cards["update"].names.count("bind9") == 1
@@ -314,9 +315,16 @@ CATALOG = {
 }
 
 
-def test_bind9_version_suggests_adding_bind9_and_gosu_is_ignored():
+def test_bind9_version_suggests_adding_bind9_and_gosu_is_not_in_the_catalog():
     read = reading((("BIND9_VERSION", "9.18.50"), ("GOSU_VERSION", "1.17")))
-    (p,) = image_config.editor_proposals("9.18", read, [], CATALOG, {})
+    p, gosu = image_config.editor_proposals("9.18", read, [], CATALOG, {})
+    # D-86 (5, revised): a variable matching no product is listed to add in the Catalog.
+    assert (gosu.product_id, gosu.product_name, gosu.version, gosu.state) == (
+        None,
+        "gosu",
+        "1.17",
+        "not_in_catalog",
+    )
     assert (p.product_id, p.version, p.state, p.variable) == (
         "bind9",
         "9.18.50",
@@ -338,6 +346,20 @@ def test_contents_to_add_beside_versions_for_contents_inside():
     assert [(p.product_id, p.variable) for p in named] == [("bind9", "NAMED_VERSION")]
     twins = {**CATALOG, "bind-9": ("BIND 9", ())}
     assert image_config.editor_proposals("9.18", reading(), [], twins, {}) == []
+
+
+def test_a_new_image_lists_bind9_as_not_in_the_catalog_until_it_is_added():
+    read = reading((("BIND9_VERSION", "9.18.50"),))
+    (p,) = image_config.editor_proposals("9.18", read, [], {}, {})
+    assert (p.product_id, p.product_name, p.variable, p.state) == (
+        None,
+        "bind9",
+        "BIND9_VERSION",
+        "not_in_catalog",
+    )
+    # A variable the image names for a product, or one its name guesses, is never listed.
+    named = image_config.editor_proposals("9.18", read, [], CATALOG, {"bind9": "NAMED_VERSION"})
+    assert named == []
 
 
 def test_a_digest_pasted_as_the_hint_commands_print_it_is_stored_bare():

@@ -13,6 +13,7 @@ import type {
 import { CellTip } from '@/components/page/CellTip'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 import { ProvenanceBadge } from './HelmDiscoveryDialog'
 import { freeId, newInstallation } from './installation'
@@ -199,7 +200,8 @@ export function ImageTagSuggestions({
                     </span>
                   </label>
                 ) : (
-                  <span className="inline-flex items-center gap-2 text-text-muted">
+                  // Muted only when already inside; a product to add to the catalog still needs action.
+                  <span className={cn('inline-flex items-center gap-2', p.state === 'inside' && 'text-text-muted')}>
                     {p.state === 'inside' ? <CheckIcon className="size-4" aria-hidden /> : <span className="size-4" />}
                     <span>
                       {p.product_name ?? p.name} <span className="font-mono text-xs tabular-nums">{p.version}</span>
@@ -214,19 +216,7 @@ export function ImageTagSuggestions({
                     Recorded <span className="font-mono tabular-nums">{p.existing_version ?? 'no version'}</span>; adding replaces it
                   </span>
                 )}
-                {p.state === 'not_in_catalog' && (
-                  <span className="text-xs">
-                    <span className="text-text-muted">Not in the catalog. </span>
-                    <a
-                      href={`/catalog/new?name=${encodeURIComponent(p.name)}&find=1`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline"
-                    >
-                      Add {p.name} in the Catalog
-                    </a>
-                  </span>
-                )}
+                {p.state === 'not_in_catalog' && <NotInCatalog name={p.name} os={p.distro} />}
               </li>
             )
           })}
@@ -251,7 +241,28 @@ export function ImageTagSuggestions({
   )
 }
 
-const configKey = (p: ConfigProposal) => `${p.existing_installation_id ?? p.product_id}:${p.version}`
+/**
+ * D-70, D-85, D-86: one way to say a suggested product is missing from the catalog, in every
+ * suggestion box: "Not in the catalog. Add Alpine Linux to the catalog as an operating
+ * system, then read again." The link opens the new product in a new tab, its name filled and
+ * its sources searched; a distro opens with Operating system ticked (`os=1`). `readAgain`:
+ * the suggestion comes from a reading, which is not redone on its own.
+ */
+export function NotInCatalog({ name, os = false, readAgain = false }: { name: string; os?: boolean; readAgain?: boolean }) {
+  const href = `/catalog/new?name=${encodeURIComponent(name)}&find=1${os ? '&os=1' : ''}`
+  return (
+    <span className="text-xs">
+      <span className="text-text-muted">Not in the catalog. </span>
+      <a href={href} target="_blank" rel="noreferrer" className="underline">
+        Add {name} to the catalog{os ? ' as an operating system' : ''}
+      </a>
+      {readAgain && <span className="text-text-muted">, then read again</span>}
+      <span className="text-text-muted">.</span>
+    </span>
+  )
+}
+
+const configKey = (p: ConfigProposal) => `${p.existing_installation_id ?? p.product_id ?? p.variable}:${p.version}`
 
 /**
  * D-86: Read from image on an external build: reads the tag now (its current digest, then its
@@ -361,7 +372,8 @@ function ImageReadSuggestions({
     })
     // D-86: a catalog product the build steps name that is not inside yet is added.
     const ids = [...takenIds, ...rows.map((r) => r.installation_id)]
-    for (const p of chosen.filter((x) => x.state === 'new')) {
+    for (const p of chosen) {
+      if (p.state !== 'new' || !p.product_id) continue
       const id = freeId(p.product_id, ids)
       ids.push(id)
       rows.push({ ...newInstallation(p.product_id), installation_id: id, recorded_version: p.version, provenance: 'image-config' })
@@ -408,6 +420,15 @@ function ImageReadSuggestions({
                       <span className="font-mono text-xs text-text-muted">({p.variable})</span>
                     </span>
                   </label>
+                ) : p.state === 'not_in_catalog' ? (
+                  // Like a distro not in the catalog: not muted, it still needs action.
+                  <span className="inline-flex items-center gap-2">
+                    <span className="size-4" aria-hidden />
+                    <span>
+                      {p.product_name} <span className="font-mono text-xs tabular-nums">{p.version}</span>{' '}
+                      <span className="font-mono text-xs text-text-muted">({p.variable})</span>
+                    </span>
+                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-2 text-text-muted">
                     <CheckIcon className="size-4" aria-hidden />
@@ -418,6 +439,8 @@ function ImageReadSuggestions({
                 )}
                 <span className="text-xs text-text-muted">{p.reason}</span>
                 {p.state === 'inside' && <span className="text-xs text-text-muted">Already recorded</span>}
+                {/* D-86 (5, revised): a variable no catalog product matches: add it there first, then read again. */}
+                {p.state === 'not_in_catalog' && <NotInCatalog name={p.product_name} readAgain />}
                 {p.state === 'new' && <span className="text-xs text-text-muted">Not inside yet; ticking adds it</span>}
                 {p.state === 'differs' && (
                   <span className={p.newer ? 'text-xs text-warning' : 'text-xs text-text-muted'}>
@@ -508,19 +531,8 @@ function DistroRow({ distro, ticked, onTick }: { distro: DistroProposal; ticked:
           as the distro
         </span>
       )}
-      {distro.state === 'not_in_catalog' && (
-        <span className="text-xs">
-          <span className="text-text-muted">Not in the catalog. </span>
-          <a
-            href={`/catalog/new?name=${encodeURIComponent(distro.name)}&find=1`}
-            target="_blank"
-            rel="noreferrer"
-            className="underline"
-          >
-            Add {distro.name} to the catalog
-          </a>
-        </span>
-      )}
+      {distro.state === 'new' && <span className="text-xs text-text-muted">Not inside yet; ticking adds it as the distro</span>}
+      {distro.state === 'not_in_catalog' && <NotInCatalog name={distro.name} os readAgain />}
     </div>
   )
 }

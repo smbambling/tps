@@ -551,7 +551,8 @@ def editor_proposals(
     (display name, source references) of the catalog's software. Only for a tag less precise
     than its contents, or (D-86) a versioned tag with no version recorded inside. D-86: each
     variable matching a catalog product not inside (a named variable first) is offered as
-    content to add; one matching no product, or several, is ignored."""
+    content to add; one matching several is skipped; one matching no product is listed as
+    not in the catalog (named by its `<NAME>`, last), to add there first."""
     text = tag.strip()
     recorded = [c.recorded_version for c in inside]
     if reading is None or not image_tags.reads_steps(text, recorded):
@@ -606,6 +607,7 @@ def editor_proposals(
             by_variable.setdefault(v.name.casefold(), []).append((c, v))
     for name, hits in by_variable.items():
         chosen = [h for h in hits if wanted.get(h[0].product_id) == name] or hits
+        taken.add(name)  # matched a product, even when ambiguous: never "not in the catalog"
         if len(chosen) != 1:
             continue
         c, v = chosen[0]
@@ -618,6 +620,27 @@ def editor_proposals(
                 instruction=v.instruction,
                 reason=reason(v),
                 state="new",
+            )
+        )
+    # D-86 (5, revised): a variable matching no catalog product, to add there first. One a
+    # product's name guesses, or one the image names for a product, is never listed here.
+    everyone = [*contents, *outside]
+    taken |= {v.name.casefold() for v in match(reading.variables, everyone).values()}
+    taken |= set(wanted.values())
+    for v in reading.variables:
+        named_as = _NAME.match(v.name)
+        if v.name.casefold() in taken or named_as is None:
+            continue
+        taken.add(v.name.casefold())
+        out.append(
+            ConfigProposal(
+                product_id=None,
+                product_name=named_as.group(1).lower(),
+                version=v.value,
+                variable=v.name,
+                instruction=v.instruction,
+                reason=reason(v),
+                state="not_in_catalog",
             )
         )
     return out

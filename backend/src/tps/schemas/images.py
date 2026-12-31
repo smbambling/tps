@@ -54,15 +54,17 @@ class ConfigProposal(StrictModel):
     """D-84: a content's version as the tag's build steps state it (`ARG
     BIND9_VERSION=9.18.50`), read on Refresh evidence; ticking sets it (provenance
     `image-config`). `inside`: the recorded version already says it. D-86: `new`, a catalog
-    product not yet inside the build, which ticking adds."""
+    product not yet inside the build, which ticking adds; `not_in_catalog`, a variable that
+    matches no catalog product (no `product_id`; `product_name` is the variable's `<NAME>`,
+    `bind9`), never ticked: the editor links to add it in the Catalog."""
 
-    product_id: str
+    product_id: str | None
     product_name: str
     version: str
     variable: str  # `BIND9_VERSION`
     instruction: Literal["ARG", "ENV"]
     reason: str  # "BIND9_VERSION in 9.18's build steps, read 2026-12-31"
-    state: Literal["differs", "inside", "new"]
+    state: Literal["differs", "inside", "new", "not_in_catalog"]
     existing_installation_id: str | None = None
     existing_version: str | None = None
     newer: bool = False  # newer than the recorded version

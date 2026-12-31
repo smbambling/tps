@@ -1,3 +1,5 @@
+import { HashIcon } from 'lucide-react'
+
 import type { BuildBase, EvaluatedBaseImage } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { imageName } from '@/lib/installations'
@@ -120,8 +122,12 @@ export function ImageTagCell({
       {/* D-86: one copy of a tag the image records more than once, by its digest. */}
       {image.build_label && (
         <CellTip inline text={`${image.build_label}. ${TOOLTIPS.buildCopy.text}`} help={TOOLTIPS.buildCopy.help}>
-          <span className="shrink-0 font-mono text-xs text-text-muted">
-            {image.build_label.slice(image.tag.length).trim()}
+          <span className="inline-flex shrink-0 items-center font-mono text-xs text-text-muted">
+            {/* Fit step 3: a digest icon in place of the short digest, which stays in the hover. */}
+            <HashIcon aria-hidden className="hidden size-3 group-data-[fit-icons]/table:inline" />
+            <span className="group-data-[fit-icons]/table:sr-only">
+              {image.build_label.slice(image.tag.length).trim()}
+            </span>
           </span>
         </CellTip>
       )}
