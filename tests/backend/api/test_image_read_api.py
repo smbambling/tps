@@ -93,3 +93,11 @@ def test_no_repository_reads_nothing(client, bind9, monkeypatch):
     body = client.post(READ, json={**_request(), "repository": None}).json()
     assert body["image_read"]["message"] == "Nothing to read: the image names no repository."
     assert calls == []
+
+
+def test_the_image_field_as_typed_reads_docker_hub(client, bind9, monkeypatch):
+    # The new-product form sends the Image field as typed; it reads as the preview stores it.
+    calls = _client(monkeypatch, dict(ROUTES))
+    body = client.post(READ, json={**_request(), "repository": "internetsystemsconsortium/bind9"}).json()
+    assert calls == [TAG, LAYERS]
+    assert body["image_read"]["digest"] == CURRENT

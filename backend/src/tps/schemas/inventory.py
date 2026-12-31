@@ -1,6 +1,7 @@
 from datetime import date
+from typing import Annotated
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from .common import (
     AuditMeta,
@@ -43,6 +44,18 @@ class ManualLifecycleEntry(StrictModel):
     note: str | None = None
 
 
+def clean_digest(value: object) -> object:
+    """D-86: a digest as the hint commands print it is stored bare: `bind9@sha256:AB…`,
+    `docker.io/…@sha256:…` or `docker-pullable://…@sha256:…` → `sha256:ab…`; blank → None."""
+    if not isinstance(value, str):
+        return value
+    text = value.strip().rsplit("@", 1)[-1].strip().lower()
+    return text or None
+
+
+Digest = Annotated[str | None, BeforeValidator(clean_digest)]
+
+
 class BuildRef(StrictModel):
     """D-73: a catalog build, by its image product and tag (`python-image`, `3.12.16-slim`).
     D-86: `digest` picks one copy of a tag recorded more than once (an overwritten tag such
@@ -50,7 +63,7 @@ class BuildRef(StrictModel):
 
     product_id: str = Field(min_length=1)
     tag: str = Field(min_length=1)
-    digest: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    digest: Digest = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class BuildSoftware(StrictModel):
@@ -81,7 +94,7 @@ class ImageBuild(StrictModel):
     added_software: list[BuildSoftware] = Field(default_factory=list[BuildSoftware])  # custom
     build_stages: list[BuildStage] = Field(default_factory=list[BuildStage])  # custom
     build_date: date | None = None  # custom: orders a rebuild and tags with no version
-    digest: str | None = None  # `sha256:…`
+    digest: Digest = None  # `sha256:…`
 
 
 class ChartVersionImage(StrictModel):
@@ -177,7 +190,7 @@ class BaseImageRef(StrictModel):
     (`owner_image_installation_id`)."""
 
     tag: str = Field(min_length=1)
-    digest: str | None = None  # `sha256:…`
+    digest: Digest = None  # `sha256:…`
     # D-86: the image records this tag more than once; this row is the copy with `digest`.
     tag_repeated: bool = False
 

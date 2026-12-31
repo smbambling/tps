@@ -36,6 +36,8 @@ export function ImageTagSuggestions({
   digest = null,
   onPin,
   onDigest,
+  otherDigests = [],
+  missingDistro = false,
 }: {
   imageProductId: string
   /** The draft's typed repository; the saved product's is used when absent. */
@@ -52,6 +54,11 @@ export function ImageTagSuggestions({
   digest?: string | null
   /** D-86: offers Read from image (an external build); records the digest read. */
   onDigest?: (digest: string) => void
+  /** D-86: the digests other copies of this tag record; a read one of them holds is not taken. */
+  otherDigests?: string[]
+  /** D-85: the build has contents and none marked as the distro (the pin hint shows unless a
+   * reading offers the distro). */
+  missingDistro?: boolean
 }) {
   const [debounced, setDebounced] = useState(tag)
   useEffect(() => {
@@ -87,7 +94,7 @@ export function ImageTagSuggestions({
       const got = await readFromImage({ ...body, tag: tag.trim() })
       setReadNow({ tag: tag.trim(), data: got })
       const d = got.image_read?.digest
-      if (d && !digest && onDigest) onDigest(d)
+      if (d && !digest && onDigest && !otherDigests.includes(d.toLowerCase())) onDigest(d)
     } catch {
       setReadFailed('The read did not complete. Try again.')
     } finally {
@@ -95,7 +102,12 @@ export function ImageTagSuggestions({
     }
   }
   const data = query.data
-  if (!debounced.trim()) return null
+  if (!debounced.trim())
+    return missingDistro ? (
+      <p role="status" className="text-xs text-warning">
+        No content is marked as the distro. Pin the distro, such as -slim-bookworm, and mark it here.
+      </p>
+    ) : null
   const readBar = onDigest ? (
     <ReadFromImage
       tag={debounced.trim()}
@@ -103,12 +115,22 @@ export function ImageTagSuggestions({
       result={latest?.image_read ?? null}
       failed={readFailed}
       digest={digest}
+      taken={otherDigests}
       onRead={read}
       onDigest={onDigest}
     />
   ) : null
+  const shown = now ?? data
+  // The pin hint is for a tag that can name its distro; a reading that offers one says it.
+  const hint =
+    missingDistro && !shown?.distro ? (
+      <p role="status" className="text-xs text-warning">
+        No content is marked as the distro. Pin the distro, such as -slim-bookworm, and mark it here.
+      </p>
+    ) : null
   const fromImage = (
     <>
+      {hint}
       {readBar}
       {(now ?? data) && (
         <ImageReadSuggestions
@@ -242,6 +264,7 @@ function ReadFromImage({
   result,
   failed,
   digest,
+  taken,
   onRead,
   onDigest,
 }: {
@@ -250,11 +273,14 @@ function ReadFromImage({
   result: ImageRead | null
   failed: string | null
   digest: string | null
+  taken: string[]
   onRead: () => void
   onDigest: (digest: string) => void
 }) {
   const read = result?.digest ?? null
-  const other = read !== null && !!digest && digest.trim().toLowerCase() !== read.toLowerCase()
+  // D-86: the tag's current digest already on another copy: this copy is an older one.
+  const elsewhere = read !== null && taken.includes(read.toLowerCase())
+  const other = read !== null && !elsewhere && !!digest && digest.trim().toLowerCase() !== read.toLowerCase()
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
       <CellTip inline text={TOOLTIPS.readFromImage.text} help={TOOLTIPS.readFromImage.help}>
@@ -278,7 +304,12 @@ function ReadFromImage({
           <CellTip inline text={read}>
             <span className="font-mono">{read.slice(0, 19)}…</span>
           </CellTip>
-          {!other && digest ? ', the one recorded' : ''}
+          {!other && !elsewhere && digest ? ', the one recorded' : ''}
+        </span>
+      )}
+      {read && elsewhere && (
+        <span role="status" className="text-warning">
+          This is {tag}&apos;s current digest, already on another copy: give this copy the digest it runs.
         </span>
       )}
       {read && other && (

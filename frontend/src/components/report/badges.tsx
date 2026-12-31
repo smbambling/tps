@@ -662,11 +662,16 @@ function VersionHover({
 
 /** D-49: copies the target version as shown ("4.2.9"), with a "Copied" toast. */
 function CopyVersion({ version }: { version: string }) {
-  const name = `Copy ${version}`
+  return <CopyButton value={version} label={`Copy ${version}`} what={version} />
+}
+
+/** An icon button copying `value`, with a toast naming `what` (D-86: the hint commands). */
+export function CopyButton({ value, label, what = 'it' }: { value: string; label: string; what?: string }) {
+  const name = label
   const onClick = () => {
-    navigator.clipboard.writeText(version).then(
-      () => toast.success(`Copied ${version}`),
-      () => toast.error(`Couldn't copy ${version}`),
+    navigator.clipboard.writeText(value).then(
+      () => toast.success(`Copied ${what}`),
+      () => toast.error(`Couldn't copy ${what}`),
     )
   }
   return (

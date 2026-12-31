@@ -145,7 +145,7 @@ test("a repeated tag asks each copy for its digest", async () => {
   const tags = screen.getAllByLabelText("Tag");
   await userEvent.type(tags[1], "9.18");
   expect(screen.getAllByText("Digest (required: 9.18 is recorded more than once)")).toHaveLength(2);
-  expect(screen.getAllByText("Give each copy of 9.18 its digest, or use Read from image.")).toHaveLength(2);
+  expect(screen.getAllByText("Give each copy of 9.18 its digest, or use Read from image for the current one.")).toHaveLength(2);
 });
 
 const catalogBuild = (digest: string, label: string, version: string) => ({
@@ -214,4 +214,37 @@ test("a service picks a copy by its digest", async () => {
   expect(body.payload.component_profiles[0].containers).toEqual([
     { name: "named", image: { product_id: "bind9-image", tag: "9.18", digest: NEW } },
   ]);
+});
+
+test("an older copy lists the host commands, and a read of the current digest is not taken for it", async () => {
+  const api = mockApi({
+    "GET /products": () => [BIND, { ...IMAGE, builds: [build(null, [{ product_id: "bind9", version: "9.18.20", distro: false, provenance: "manual" }]), build(NEW)] }],
+    "GET /images/builds": () => [],
+    "POST /images/contents": () => EMPTY,
+    "POST /images/read": () => ({
+      ...EMPTY,
+      distro: {
+        name: "Alpine Linux", version: "3.24", distro: true, reason: "From the image's build steps",
+        product_id: null, product_name: null, state: "not_in_catalog", existing_installation_id: null,
+        existing_version: null, lifecycle_source: null, source: "build_steps", hover: "x",
+      },
+      image_read: { digest: NEW, provider_name: "Docker Hub", read_at: "2026-12-31T12:00:00Z", message: null },
+    }),
+  });
+  renderApp("/catalog/bind9-image?tab=builds");
+  const reads = await screen.findAllByRole("button", { name: "Read from image" }, { timeout: 2000 });
+  // The pin hint shows until a reading offers the distro.
+  expect(screen.getByText(/No content is marked as the distro/)).toBeInTheDocument();
+  await userEvent.click(screen.getByText("Read it on a host that runs this copy"));
+  expect(
+    screen.getByText("docker image inspect --format '{{index .RepoDigests 0}}' internetsystemsconsortium/bind9:9.18"),
+  ).toBeInTheDocument();
+  expect(screen.getByText("docker history --no-trunc --format '{{.CreatedBy}}' internetsystemsconsortium/bind9:9.18")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Reading a copy from a running deployment" })).toHaveAttribute("href", "/help#copies-from-a-host");
+
+  await userEvent.click(reads[0]);
+  await waitFor(() => expect(api.find("POST", "/images/read")).toHaveLength(1));
+  expect(await screen.findByText(/already on another copy: give this copy the digest it runs/)).toBeInTheDocument();
+  expect(screen.getAllByPlaceholderText("sha256:…")[0]).toHaveValue("");
+  expect(screen.queryByText(/No content is marked as the distro/)).toBeNull();
 });

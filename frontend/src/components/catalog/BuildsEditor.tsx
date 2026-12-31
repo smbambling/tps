@@ -1,5 +1,6 @@
 import { FileCodeIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { useId, useState } from 'react'
+import { Link } from 'react-router'
 
 import { useImageBuilds, useProducts } from '@/api/queries'
 import type {
@@ -16,8 +17,8 @@ import { newInstallation } from '@/components/inventory/installation'
 import { ProductOptions } from '@/components/inventory/ProductOptions'
 import { Advanced } from '@/components/page/Advanced'
 import { CellTip } from '@/components/page/CellTip'
-import { ColumnHeader } from '@/components/report/badges'
-import { TOOLTIPS } from '@/components/report/tooltips'
+import { ColumnHeader, CopyButton } from '@/components/report/badges'
+import { helpHref, helpTitle, TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -258,17 +259,15 @@ export function BuildGroup({
       ) : (
         <div className="space-y-2">
           <h3 className="text-xs font-semibold">Inside {shown}</h3>
-          {build.contents.length > 0 && !build.contents.some((c) => c.distro) && (
-            <p role="status" className="text-xs text-warning">
-              No content is marked as the distro. Pin the distro, such as -slim-bookworm, and mark it here.
-            </p>
-          )}
           <TagSuggestions
             productId={productId}
             repository={repository}
             build={build}
             patch={patch}
             versionVariables={versionVariables}
+            otherDigests={others
+              .filter((o) => o.tag.trim() === build.tag.trim() && o.digest)
+              .map((o) => (o.digest as string).trim().toLowerCase())}
           />
           <SoftwareRows
             label={`Contents of ${shown}`}
@@ -297,9 +296,12 @@ export function BuildGroup({
             onChange={(e) => patch({ digest: e.target.value || null })}
           />
           {!build.digest && (
-            <p role="status" className="text-xs text-warning">
-              Give each copy of {build.tag.trim()} its digest{custom ? '' : ', or use Read from image'}.
-            </p>
+            <>
+              <p role="status" className="text-xs text-warning">
+                Give each copy of {build.tag.trim()} its digest{custom ? '' : ', or use Read from image for the current one'}.
+              </p>
+              <HostCommands reference={`${commandImage(repository, imageName)}:${build.tag.trim()}`} />
+            </>
           )}
         </div>
       ) : (
@@ -567,12 +569,14 @@ function TagSuggestions({
   build,
   patch,
   versionVariables,
+  otherDigests,
 }: {
   productId: string
   repository: string | null
   build: ImageBuild
   patch: (p: Partial<ImageBuild>) => void
   versionVariables?: Record<string, string>
+  otherDigests: string[]
 }) {
   const inside: SoftwareInstallation[] = build.contents.map((c, i) => ({
     ...newInstallation(c.product_id),
@@ -592,6 +596,8 @@ function TagSuggestions({
       digest={build.digest ?? null}
       onPin={(tag) => patch({ tag })}
       onDigest={(digest) => patch({ digest })}
+      otherDigests={otherDigests}
+      missingDistro={build.contents.length > 0 && !build.contents.some((c) => c.distro)}
       onChange={(rows) =>
         patch({
           contents: rows.map((r) => ({
@@ -603,6 +609,51 @@ function TagSuggestions({
         })
       }
     />
+  )
+}
+
+/** D-86: the image as the hint commands name it (`internetsystemsconsortium/bind9`): Docker's
+ * own short form for Docker Hub, the repository in full elsewhere. */
+function commandImage(repository: string | null, imageName: string) {
+  const repo = (repository ?? '').trim()
+  if (!repo) return imageName || 'image'
+  return repo.replace(/^docker\.io\/(library\/)?/, '')
+}
+
+/** D-86: where an older copy's digest and contents can be read: commands to run on a host
+ * that runs it (TPS shows them and runs nothing); each is copied as written. */
+function HostCommands({ reference }: { reference: string }) {
+  const digest = `--format '{{index .RepoDigests 0}}'`
+  const items: [string, string][] = [
+    ['Docker host, the digest', `docker image inspect ${digest} ${reference}`],
+    ['Compose, the digest', `docker image inspect ${digest} $(docker compose images -q <service>)`],
+    ['Kubernetes, the digest', `kubectl get pod <pod> -n <namespace> -o jsonpath='{.status.containerStatuses[*].imageID}'`],
+    ['What is inside: versions (ARG …_VERSION=) and the distro (alpine-minirootfs-3.24.1)', `docker history --no-trunc --format '{{.CreatedBy}}' ${reference}`],
+  ]
+  return (
+    <Advanced title="Read it on a host that runs this copy">
+      <div className="space-y-2">
+        <p className="text-xs text-text-muted">
+          Paste the output as it is: the digest is kept from it.{' '}
+          <Link className="underline" to={helpHref('copies-from-a-host')}>
+            {helpTitle('copies-from-a-host')}
+          </Link>
+        </p>
+        <ul className="space-y-2">
+          {items.map(([what, command]) => (
+            <li key={what} className="space-y-1">
+              <p className="text-xs">{what}</p>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-md border bg-surface-muted px-2 py-1 font-mono text-xs" title={command}>
+                  {command}
+                </code>
+                <CopyButton value={command} label={`Copy: ${what}`} what="the command" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Advanced>
   )
 }
 

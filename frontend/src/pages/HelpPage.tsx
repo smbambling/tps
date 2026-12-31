@@ -448,6 +448,35 @@ function BaseImages() {
           ]}
         />
       </Part>
+      <Part id="copies-from-a-host">
+        <p>
+          The registry lists only a tag&apos;s current digest, so an older copy&apos;s digest and contents are read on a
+          host that still runs it. When a copy&apos;s Digest is empty, the Builds editor lists the commands with the
+          image filled in, each with Copy; TPS shows them and never runs them. Paste the digest as the command prints
+          it (<Mono>internetsystemsconsortium/bind9@sha256:…</Mono> or <Mono>docker-pullable://…@sha256:…</Mono>): only
+          the <Mono>sha256:…</Mono> part is kept.
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            A Docker host: <Mono>docker image inspect --format &apos;{'{{index .RepoDigests 0}}'}&apos; internetsystemsconsortium/bind9:9.18</Mono>
+          </li>
+          <li>
+            Compose: the same, with <Mono>$(docker compose images -q &lt;service&gt;)</Mono> as the image.
+          </li>
+          <li>
+            Kubernetes: <Mono>kubectl get pod &lt;pod&gt; -n &lt;namespace&gt; -o jsonpath=&apos;{'{.status.containerStatuses[*].imageID}'}&apos;</Mono>
+          </li>
+          <li>
+            What is inside: <Mono>docker history --no-trunc --format &apos;{'{{.CreatedBy}}'}&apos; internetsystemsconsortium/bind9:9.18</Mono>
+            prints the build steps TPS reads from Docker Hub: <Mono>ARG BIND9_VERSION=9.18.20</Mono> is BIND 9.18.20, and{' '}
+            <Mono>ADD alpine-minirootfs-3.24.1…</Mono> is Alpine Linux 3.24.
+          </li>
+        </ul>
+        <p>
+          Read from image reads only the current copy. Run on an older copy, it keeps the Digest empty and says the
+          digest is already on another copy.
+        </p>
+      </Part>
       <Part id="build-upgrades">
         <p>
           A product inside an image can&apos;t be upgraded apart from it, so a newer version, such as Debian 13 with

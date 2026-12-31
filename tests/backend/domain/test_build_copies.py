@@ -338,3 +338,17 @@ def test_contents_to_add_beside_versions_for_contents_inside():
     assert [(p.product_id, p.variable) for p in named] == [("bind9", "NAMED_VERSION")]
     twins = {**CATALOG, "bind-9": ("BIND 9", ())}
     assert image_config.editor_proposals("9.18", reading(), [], twins, {}) == []
+
+
+def test_a_digest_pasted_as_the_hint_commands_print_it_is_stored_bare():
+
+    d = "sha256:aaa1" + "0" * 60
+    for text in (
+        f"internetsystemsconsortium/bind9@{d.upper()}",
+        f"docker.io/internetsystemsconsortium/bind9@{d}",
+        f" docker-pullable://internetsystemsconsortium/bind9@{d} ",
+        d,
+    ):
+        assert ImageBuild(tag="9.18", digest=text).digest == d
+        assert BuildRef(product_id="bind9-image", tag="9.18", digest=text).digest == d
+    assert ImageBuild(tag="9.18", digest="  ").digest is None

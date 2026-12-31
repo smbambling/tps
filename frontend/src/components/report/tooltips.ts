@@ -27,6 +27,7 @@ export const HELP_SUBSECTIONS = {
   'read-a-file': { parent: 'base-images', title: 'Reading a Dockerfile or compose file' },
   'image-findings': { parent: 'base-images', title: 'Support and findings inside an image' },
   'image-tags': { parent: 'base-images', title: 'Image tags and registries' },
+  'copies-from-a-host': { parent: 'base-images', title: 'Reading a copy from a running deployment' },
   'build-upgrades': { parent: 'base-images', title: 'How images and builds upgrade' },
   'chart-builds': { parent: 'base-images', title: 'Helm charts and their images' },
   'images-on-software': { parent: 'base-images', title: 'Images on the Software page' },
@@ -107,7 +108,7 @@ export const TOOLTIPS = {
   },
   buildCopy: {
     text: 'One copy of a tag the image records more than once, told apart by its digest. Services that have not re-pulled run the older copy.',
-    help: 'image-tags',
+    help: 'copies-from-a-host',
   },
   distroRead: {
     text: "Read on Refresh evidence from Docker's official-images list, or from the image's build steps when the list no longer names the tag. Nothing changes until you tick it and save.",

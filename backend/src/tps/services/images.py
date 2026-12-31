@@ -48,7 +48,7 @@ def propose(
     """D-70's tag suggestions, D-84's build-step versions (the stored reading, or D-86's
     `reading` just read), D-85's distro and the tag to pin."""
     saved = _saved(session, req.product_id)
-    repository = req.repository or (saved[0] if saved else None)
+    repository = _repository(req.repository) or (saved[0] if saved else None)
     catalog = catalog_products(session)
     out = image_contents.propose(repository, req.tag, catalog, req.contents)
     # D-84: what the tag's build steps state (read on Refresh evidence) and a tag to pin.
@@ -95,12 +95,24 @@ def propose(
 _UNTIL = re.compile(r"until (\d\d:\d\d UTC)")
 
 
+def _repository(text: str | None) -> str | None:
+    """The draft's Image field as the preview stores it (`internetsystemsconsortium/bind9`
+    → `docker.io/internetsystemsconsortium/bind9`), so an unsaved product reads its real
+    registry; text that is no image name is kept for the caller's message."""
+    if not text or not text.strip():
+        return None
+    try:
+        return image_names.parse(text).repository
+    except image_names.InvalidImageName:
+        return text.strip()
+
+
 def read_from_image(session: Session, req: ImageContentsRequest) -> ImageContentsProposal:
     """D-86: read one external build's tag now (the repository from the draft, saved
     product or not): its current digest, then its build steps; the same suggestions as the
     stored reading's. Read-only: nothing is stored, and a failure is a message."""
     saved = _saved(session, req.product_id)
-    repository = req.repository or (saved[0] if saved else None)
+    repository = _repository(req.repository) or (saved[0] if saved else None)
     tag = req.tag.strip()
     now = datetime.now(UTC)
     draft = SoftwareProductDraft(
