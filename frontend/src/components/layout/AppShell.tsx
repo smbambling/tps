@@ -96,14 +96,16 @@ export function AppShell() {
         <div className="space-y-3 p-3">
           <div className="flex items-center gap-2 pt-1">
             <AppMark />
-            {/* With the 48 px mark the second line takes two lines, broken after "Portfolio". */}
-            <div className="min-w-0 leading-tight">
-              <p className="text-sm font-semibold">TPS</p>
-              <p className="text-xs text-text-muted">
-                <span className="block">Technology Portfolio </span>
-                <span className="block">& Strategy</span>
-              </p>
-            </div>
+            {/* The name spelled out on two lines, its initials larger, bold and in the mark's
+                row colours so they read as TPS. */}
+            <p className="min-w-0 text-sm leading-tight font-medium">
+              <span className="block">
+                <Initial className="text-primary">T</Initial>echnology <Initial className="text-success">P</Initial>ortfolio{' '}
+              </span>
+              <span className="block">
+                & <Initial className="text-warning">S</Initial>trategy
+              </span>
+            </p>
           </div>
           <AreaSwitch area={area} />
           <button
@@ -170,4 +172,10 @@ export function AppShell() {
       <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
   )
+}
+
+/** A large bold initial in the sidebar name ("Technology Portfolio & Strategy" → TPS), in
+ *  the tone of its row in the mark: primary, success, warning. */
+function Initial({ children, className }: { children: string; className: string }) {
+  return <span className={cn('text-[22px] leading-none font-bold', className)}>{children}</span>
 }
