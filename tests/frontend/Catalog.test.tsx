@@ -66,22 +66,86 @@ const ENTRY = {
   chart_page_url: null,
 }
 
-test('a container image reads from its contents, has a Type chip and never offers Find sources (D-65)', async () => {
-  mockApi({
-    'GET /catalog/summary': () => [
-      ENTRY,
-      { ...ENTRY, product_id: 'python-image', display_name: 'python', package_type: 'image', lifecycle_source: null, usage_count: 1, refresh: 'from_contents', refresh_message: null },
-    ],
-  })
+const IMAGE_ENTRY = {
+  ...ENTRY,
+  product_id: 'bind9-image',
+  display_name: 'bind9',
+  package_type: 'image',
+  lifecycle_source: null,
+  usage_count: 2,
+  refresh: 'from_contents',
+  refresh_message: null,
+  image_source: 'external',
+  image_repository: 'docker.io/internetsystemsconsortium/bind9',
+  build_count: 2,
+}
+const CHART_ENTRY = {
+  ...ENTRY,
+  product_id: 'rrdp-chart',
+  display_name: 'RRDP',
+  package_type: 'helm-chart',
+  lifecycle_source: null,
+  refresh: 'no_sources',
+  refresh_message: null,
+  usage_count: 1,
+  chart_source: 'custom',
+  chart_reference: null,
+  version_count: 3,
+}
+
+test('D-87: sections by kind, each with its count and own columns; the Kind chips pick one', async () => {
+  mockApi({ 'GET /catalog/summary': () => [IMAGE_ENTRY, CHART_ENTRY, ENTRY] })
   renderApp('/catalog')
   const table = await screen.findByRole('table', { name: 'Products' })
-  const row = (await within(table).findByRole('link', { name: 'python' })).closest('tr')!
-  expect(row).toHaveTextContent('Container image')
-  expect(within(row).getAllByText('Its contents')).toHaveLength(2)
+  await within(table).findByRole('link', { name: 'bind9' })
+  const headings = within(table).getAllByRole('columnheader').filter((h) => h.getAttribute('scope') === 'colgroup')
+  expect(headings.map((h) => h.textContent)).toEqual(['Software1', 'Helm charts1', 'Container images1'])
+  const images = within(table).getByRole('rowgroup', { name: 'Container images' })
+  const heads = within(images)
+    .getAllByRole('columnheader')
+    .filter((h) => h.getAttribute('scope') !== 'colgroup')
+    .map((h) => h.textContent)
+  expect(heads).toEqual(['', 'Name', 'Comes from', 'Repository', 'Builds', 'Used', 'Last refresh', 'Actions'])
+  const row = within(images).getByRole('link', { name: 'bind9' }).closest('tr')!
+  expect(row).toHaveTextContent('External')
+  expect(within(row).getByLabelText('docker.io/internetsystemsconsortium/bind9')).toBeInTheDocument()
+  expect(row).not.toHaveTextContent('Its contents')
   expect(within(row).queryByRole('link', { name: 'Find sources' })).toBeNull()
+  const charts = within(table).getByRole('rowgroup', { name: 'Helm charts' })
+  const chartRow = within(charts).getByRole('link', { name: 'RRDP' }).closest('tr')!
+  expect(chartRow).toHaveTextContent(/Custom.*Not recorded.*3/)
+  const software = within(table).getByRole('rowgroup', { name: 'Software' })
+  // The first section's heading and header row are the thead.
+  expect(within(table.querySelector('thead')!).getByRole('columnheader', { name: 'Support dates from' })).toBeInTheDocument()
+  expect(within(table).queryByRole('columnheader', { name: 'Type' })).toBeNull()
+  // Shared columns line up: each section's middle takes the same four grid columns.
+  for (const r of [row, chartRow, within(software).getByRole('link', { name: 'RHEL' }).closest('tr')!]) {
+    const cells = [...r.querySelectorAll('td')]
+    expect(cells.slice(2, -3).reduce((n, c) => n + c.colSpan, 0)).toBe(4)
+  }
   await userEvent.click(screen.getByRole('button', { name: /^Container image/ }))
-  expect(within(table).queryByRole('link', { name: 'RHEL' })).toBeNull()
+  expect(within(table).queryByRole('rowgroup', { name: 'Software' })).toBeNull()
+  expect(within(table).queryByRole('rowgroup', { name: 'Helm charts' })).toBeNull()
   expect(screen.getByLabelText('Active filters')).toHaveTextContent('Type: Container image')
+})
+
+test('D-87: search finds an image by repository; selection spans sections; hiding a column widens its neighbour', async () => {
+  mockApi({ 'GET /catalog/summary': () => [IMAGE_ENTRY, CHART_ENTRY, ENTRY] })
+  renderApp('/catalog')
+  const table = await screen.findByRole('table', { name: 'Products' })
+  await userEvent.click(await within(table).findByLabelText('Select all shown Software'))
+  await userEvent.click(within(table).getByLabelText('Select bind9'))
+  expect(screen.getByText('selected').parentElement).toHaveTextContent('2 selected')
+  await userEvent.click(screen.getByRole('button', { name: /^Table settings/ }))
+  await userEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Repository' }))
+  await userEvent.keyboard('{Escape}')
+  const images = within(table).getByRole('rowgroup', { name: 'Container images' })
+  expect(within(images).queryByRole('columnheader', { name: 'Repository' })).toBeNull()
+  const row = within(images).getByRole('link', { name: 'bind9' }).closest('tr')!
+  expect([...row.querySelectorAll('td')].slice(2, -3).map((c) => c.colSpan)).toEqual([1, 3])
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search catalog' }), 'internetsystems')
+  await waitFor(() => expect(within(table).queryByRole('link', { name: 'RHEL' })).toBeNull())
+  expect(within(table).getByRole('link', { name: 'bind9' })).toBeInTheDocument()
 })
 
 test('list shows sources, usage and refresh status; chips and search filter; Clear all resets', async () => {
@@ -422,11 +486,11 @@ test('a release-monitoring.org candidate links to its entry there and to its hom
   )
 })
 
-test('a narrow catalog hides Type, and only Type, when that is enough; a table that still overflows shows its scrollbar (M22)', async () => {
+test('a narrow catalog hides Used when that is enough; a table that still overflows shows its scrollbar (M22, D-87)', async () => {
   // jsdom has no layout: the table is as wide as its min-width (fixed columns plus the source minimums).
   const container = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
   const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
-  let avail = 780 // fixed columns 864 px wide with Type, 760 without (M69: Last refresh 152)
+  let avail = 760 // D-87: 780 px wide with Used, 716 without
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
     configurable: true,
     get() {
@@ -444,10 +508,8 @@ test('a narrow catalog hides Type, and only Type, when that is enough; a table t
     mockApi({ 'GET /catalog/summary': () => [ENTRY] })
     renderApp('/catalog')
     const table = await screen.findByRole('table', { name: 'Products' })
-    await waitFor(() => expect(within(table).queryByRole('columnheader', { name: 'Type' })).toBeNull())
-    // The next column waits until Type is gone, so Used stays.
-    expect(within(table).getByRole('columnheader', { name: /Used/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Table settings (Type hidden to fit)' })).toBeInTheDocument()
+    await waitFor(() => expect(within(table).queryByRole('columnheader', { name: /Used/ })).toBeNull())
+    expect(screen.getByRole('button', { name: 'Table settings (Used hidden to fit)' })).toBeInTheDocument()
     expect(table.parentElement!.className).toContain('overflow-x-clip')
   } finally {
     if (container) Object.defineProperty(HTMLElement.prototype, 'clientWidth', container)

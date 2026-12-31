@@ -37,7 +37,7 @@ test('select products, preview, remove the free ones and keep the installed one'
     'POST /changes/remove-batch/save': () => ({ results: [] }),
   })
   renderApp('/catalog')
-  await userEvent.click(await screen.findByLabelText('Select all shown products'))
+  await userEvent.click(await screen.findByLabelText('Select all shown Software'))
   expect(screen.getByText('selected').parentElement).toHaveTextContent('3 selected')
   await userEvent.click(screen.getByRole('button', { name: /Remove…/ }))
 

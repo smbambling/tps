@@ -178,6 +178,19 @@ export interface ColumnDef {
   label: string
   /** Name-like columns stay visible. */
   hideable?: boolean
+  /** D-87: the section a column belongs to; the menu lists each group under its name. */
+  group?: string
+}
+
+/** Columns by group, in first-seen order (ungrouped ones form one unnamed group). */
+function columnGroups(columns: ColumnDef[]): [string | undefined, ColumnDef[]][] {
+  const out: [string | undefined, ColumnDef[]][] = []
+  for (const c of columns) {
+    const last = out.at(-1)
+    if (last && last[0] === c.group) last[1].push(c)
+    else out.push([c.group, [c]])
+  }
+  return out
 }
 
 export function TableSettings({
@@ -203,11 +216,11 @@ export function TableSettings({
         <TooltipContent>{settingsLabel}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Columns</DropdownMenuLabel>
-          {columns
-            .filter((c) => c.hideable !== false)
-            .map((c) => (
+        {columnGroups(columns.filter((c) => c.hideable !== false)).map(([group, cols], i) => (
+          <DropdownMenuGroup key={group ?? ''}>
+            {i > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel>{group ?? 'Columns'}</DropdownMenuLabel>
+            {cols.map((c) => (
               <DropdownMenuCheckboxItem key={c.key} checked={settings.show(c.key)} onCheckedChange={() => settings.toggle(c.key)}>
                 {c.label}
                 {settings.autoHidden.has(c.key) && (
@@ -215,7 +228,8 @@ export function TableSettings({
                 )}
               </DropdownMenuCheckboxItem>
             ))}
-        </DropdownMenuGroup>
+          </DropdownMenuGroup>
+        ))}
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Density</DropdownMenuLabel>

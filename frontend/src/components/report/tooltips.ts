@@ -326,6 +326,18 @@ export const TOOLTIPS = {
   },
   drivers: { text: 'Ticket counts by Jira driver.' },
   installCount: { text: 'Number of installations of this product across platforms and service instances.' },
+  catalogBuilds: {
+    text: "Builds recorded on the image's Builds tab. Each copy of an overwritten tag, told apart by its digest, counts once.",
+    help: 'image-builds',
+  },
+  catalogVersions: {
+    text: "Chart versions recorded on the chart's Versions tab, each with the image builds it deploys.",
+    help: 'chart-builds',
+  },
+  catalogComesFrom: {
+    text: 'External: pulled or published upstream, so TPS checks upstream for newer versions. Custom: built by your team, so its newest is your own newest in the Catalog.',
+    help: 'image-builds',
+  },
   softwareSection: {
     text: 'Products of this kind matching the filters, on every page. Rows keep their risk order within the section.',
   },

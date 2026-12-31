@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from tps.domain import report, sources
-from tps.schemas.common import PackageType
+from tps.schemas.common import EvidenceProvider, PackageType
 from tps.schemas.evidence import CatalogEntry, RefreshRun
 from tps.schemas.inventory import SoftwareProduct
 from tps.schemas.snapshot import ReportSnapshot
@@ -28,6 +28,16 @@ def _refresh(product: SoftwareProduct, run: RefreshRun | None) -> tuple[str, str
     return "ok", None
 
 
+def _chart_reference(product: SoftwareProduct) -> str | None:
+    """D-87: the chart's repository and name, else its Artifact Hub package."""
+    if product.chart_repo_url and product.chart_name:
+        return f"{product.chart_name} in {product.chart_repo_url}"
+    ref = sources.configured(product, "release")
+    if ref and ref.provider == EvidenceProvider.ARTIFACTHUB and ref.key:
+        return f"Artifact Hub {ref.key}"
+    return None
+
+
 def summary(
     products: Sequence[SoftwareProduct], snap: ReportSnapshot, run: RefreshRun | None
 ) -> list[CatalogEntry]:
@@ -37,6 +47,8 @@ def summary(
     for p in sorted(products, key=lambda p: p.display_name.casefold()):
         refresh, message = _refresh(p, run)
         fact = facts.get(p.product_id)
+        image = p.package_type == PackageType.IMAGE
+        chart = p.package_type == PackageType.HELM_CHART
         out.append(
             CatalogEntry(
                 product_id=p.product_id,
@@ -51,6 +63,14 @@ def summary(
                 chart_deprecated=bool(fact and fact.chart_deprecated),
                 chart_page_url=fact.chart_page_url if fact else None,
                 operating_system=p.operating_system,
+                # D-87: each section's middle columns; none for software. D-76: a chart's
+                # External / Custom is the same field as an image's.
+                image_source=p.image_source if image else None,
+                image_repository=p.image_repository if image else None,
+                build_count=len(p.builds) if image else 0,  # D-86: each copy of a tag counts
+                chart_source=p.image_source if chart else None,
+                chart_reference=_chart_reference(p) if chart else None,
+                version_count=len(p.chart_versions) if chart else 0,
             )
         )
     return out

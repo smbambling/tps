@@ -1079,6 +1079,14 @@ export interface CatalogEntry {
   chart_page_url: string | null
   /** D-67: the catalog marks it Operating system. */
   operating_system?: boolean
+  /** D-87: a container image's section columns (null / 0 otherwise). Copies of a tag count each. */
+  image_source?: ImageSource | null
+  image_repository?: string | null
+  build_count?: number
+  /** D-87: a Helm chart's section columns (null / 0 otherwise). */
+  chart_source?: ImageSource | null
+  chart_reference?: string | null
+  version_count?: number
 }
 
 // --- Jira (schemas/jira.py) ---

@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .common import JiraWorkType, LifecycleStatus, StrictModel
+from .common import ImageSource, JiraWorkType, LifecycleStatus, StrictModel
 from .inventory import SoftwareProductDraft
 
 
@@ -296,3 +296,13 @@ class CatalogEntry(StrictModel):
     refresh_message: str | None = None
     chart_deprecated: bool = False  # Artifact Hub marks the chart deprecated (D-33)
     chart_page_url: str | None = None
+    # D-87: each section's own columns. Images: where it comes from, its repository and
+    # builds recorded (copies of a tag count each, D-86). Charts: where it comes from, the
+    # repository and chart name (or the Artifact Hub package) and versions recorded.
+    # None (and 0) for software.
+    image_source: ImageSource | None = None
+    image_repository: str | None = None
+    build_count: int = 0
+    chart_source: ImageSource | None = None
+    chart_reference: str | None = None
+    version_count: int = 0
