@@ -1,18 +1,30 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 
 import { useLabels } from '@/api/queries'
 import type { SupportEndsBand } from '@/api/types'
-import { PageHeader } from '@/components/page/Page'
+import { PageHeader, SearchInput } from '@/components/page/Page'
 import { StatusBadge } from '@/components/report/Status'
 import { BAND_TONE } from '@/components/report/statusTone'
 import { ABBREVIATIONS, TERMS, termAnchor, type TermId } from '@/components/report/terms'
-import { HELP_SECTIONS, type HelpSection } from '@/components/report/tooltips'
+import {
+  HELP_GROUPS,
+  HELP_SECTIONS,
+  HELP_SUBSECTIONS,
+  type HelpSection,
+  type HelpSubsection,
+  type HelpTopic,
+} from '@/components/report/tooltips'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 /**
  * "How to read the report" (D-49): the rest of what the tooltips leave out, one section per
  * topic with an anchor the tooltips link to. It describes the backend's rules in words and
  * computes nothing. Reached from tooltips and the sidebar footer, never the sidebar itself.
+ * M70: each section opens with a short answer; Container images and builds is split into
+ * anchored parts; the contents are grouped and, from 1280, stay in view beside the text with
+ * the section being read marked; Terms can be filtered.
  */
 export function HelpPage() {
   const { hash } = useLocation()
@@ -21,44 +33,138 @@ export function HelpPage() {
     const id = decodeURIComponent(hash.replace(/^#/, ''))
     if (id) document.getElementById(id)?.scrollIntoView?.()
   }, [hash])
+  const current = useCurrentSection()
 
   return (
-    <div className="flex max-w-[72ch] flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <PageHeader title="How to read the report" />
-      <nav aria-label="On this page">
-        <ul className="flex flex-col gap-1 text-sm">
-          {(Object.keys(HELP_SECTIONS) as HelpSection[]).map((id) => (
-            <li key={id}>
-              <a href={`#${id}`} className="text-primary hover:underline">
-                {HELP_SECTIONS[id]}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <Versions />
-      <Statuses />
-      <Lifecycle />
-      <ReleaseLine />
-      <SoftwareSets />
-      <BaseImages />
-      <WhereToFocus />
-      <SupportRoadmapSection />
-      <UpgradesDueSection />
-      <UnplannedWorkSection />
-      <CustomerFacingSection />
-      <AssessmentsSection />
-      <TermsSection />
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,72ch)_15rem] xl:gap-10">
+        <Contents current={current} />
+        <div className="flex max-w-[72ch] min-w-0 flex-col gap-6 xl:col-start-1 xl:row-start-1">
+          <Versions />
+          <Statuses />
+          <Lifecycle />
+          <ReleaseLine />
+          <SoftwareSets />
+          <BaseImages />
+          <WhereToFocus />
+          <SupportRoadmapSection />
+          <UpgradesDueSection />
+          <UnplannedWorkSection />
+          <CustomerFacingSection />
+          <AssessmentsSection />
+          <TermsSection />
+        </div>
+      </div>
     </div>
   )
 }
 
-function Section({ id, children }: { id: HelpSection; children: ReactNode }) {
+const SUBSECTIONS_OF = (id: HelpTopic) =>
+  (Object.keys(HELP_SUBSECTIONS) as HelpSubsection[]).filter((k) => HELP_SUBSECTIONS[k].parent === id)
+
+/** M70: the grouped contents; a plain list above the text, beside it and sticky from 1280. */
+function Contents({ current }: { current: HelpSection | null }) {
+  const parent = current && current in HELP_SUBSECTIONS ? HELP_SUBSECTIONS[current as HelpSubsection].parent : current
+  const link = (id: HelpSection, title: string, sub = false) => {
+    const on = id === current || id === parent
+    return (
+      <a
+        href={`#${id}`}
+        aria-current={id === current ? 'location' : undefined}
+        className={cn(
+          'block text-primary hover:underline xl:border-l-2 xl:pl-2',
+          on ? 'xl:border-primary xl:font-medium' : 'xl:border-transparent',
+          sub && 'text-xs',
+        )}
+      >
+        {title}
+      </a>
+    )
+  }
+  return (
+    <nav
+      aria-label="On this page"
+      className="text-sm xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1 xl:max-h-[calc(100vh-3rem)] xl:self-start xl:overflow-y-auto"
+    >
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+        {HELP_GROUPS.map((g) => (
+          <div key={g.title} className="flex flex-col gap-1">
+            <p id={`toc-${g.title.toLowerCase().replaceAll(' ', '-')}`} className="text-xs font-medium text-text-muted">
+              {g.title}
+            </p>
+            <ul aria-labelledby={`toc-${g.title.toLowerCase().replaceAll(' ', '-')}`} className="flex flex-col gap-1">
+              {g.sections.map((id) => {
+                const subs = SUBSECTIONS_OF(id)
+                return (
+                  <li key={id}>
+                    {link(id, HELP_SECTIONS[id])}
+                    {subs.length > 0 && (
+                      // The parts show beside the text, where there is room; above it they'd double the list.
+                      <ul className="mt-1 hidden flex-col gap-1 pl-3 xl:flex">
+                        {subs.map((k) => (
+                          <li key={k}>{link(k, HELP_SUBSECTIONS[k].title, true)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </nav>
+  )
+}
+
+/** M70: the section or part being read: the last one whose top has passed the top third. */
+function useCurrentSection(): HelpSection | null {
+  const [current, setCurrent] = useState<HelpSection | null>(null)
+  useEffect(() => {
+    const ids = [...(Object.keys(HELP_SECTIONS) as HelpSection[]), ...(Object.keys(HELP_SUBSECTIONS) as HelpSection[])]
+    const update = () => {
+      const line = window.innerHeight / 3
+      let best: { id: HelpSection; top: number } | null = null
+      for (const id of ids) {
+        const top = document.getElementById(id)?.getBoundingClientRect().top
+        if (top === undefined || top > line) continue
+        // The latest heading above the line wins; a part beats its section when both have passed.
+        if (!best || top >= best.top) best = { id, top }
+      }
+      setCurrent(best?.id ?? null)
+    }
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
+  return current
+}
+
+/** A section: its heading, the short answer in one or two sentences, then the detail. */
+function Section({ id, lead, children }: { id: HelpTopic; lead: ReactNode; children?: ReactNode }) {
   return (
     <section aria-labelledby={`${id}-heading`} id={id} className="scroll-mt-6 flex flex-col gap-2 border-t pt-4 text-sm">
       <h2 id={`${id}-heading`} className="text-base font-semibold">
         {HELP_SECTIONS[id]}
       </h2>
+      <p className="font-medium">{lead}</p>
+      {children}
+    </section>
+  )
+}
+
+/** M70: one anchored part of a long section. */
+function Part({ id, children }: { id: HelpSubsection; children: ReactNode }) {
+  return (
+    <section aria-labelledby={`${id}-heading`} id={id} className="scroll-mt-6 flex flex-col gap-2 pt-2">
+      <h3 id={`${id}-heading`} className="font-medium">
+        {HELP_SUBSECTIONS[id].title}
+      </h3>
       {children}
     </section>
   )
@@ -81,11 +187,10 @@ const Mono = ({ children }: { children: ReactNode }) => <span className="font-mo
 
 function Versions() {
   return (
-    <Section id="versions">
-      <p>
-        The Version column shows the recorded version and, after an arrow, a confirmed newer stable release. An update
-        never implies EOL or a vulnerability.
-      </p>
+    <Section
+      id="versions"
+      lead="The Version column shows the recorded version and, after an arrow, a confirmed newer stable release; grey parentheses name a newer release line. An update never implies EOL or a vulnerability."
+    >
       <Terms
         items={[
           [<Mono key="a">4.2.7 → 4.2.9 (4.5.6)</Mono>, 'The installed line is maintained, so the update stays in the line. The newest release overall follows in grey parentheses: a newer release line.'],
@@ -139,8 +244,10 @@ const BANDS: [SupportEndsBand, string][] = [
 function Statuses() {
   const { label } = useLabels()
   return (
-    <Section id="statuses">
-      <p>Support ends, and the counts rolled up from it, use five statuses. Each has its own shape as well as its colour.</p>
+    <Section
+      id="statuses"
+      lead="Support ends, and the counts rolled up from it, use five statuses. Each has its own shape as well as its colour."
+    >
       <Terms
         items={BANDS.map(([band, desc]) => [
           <StatusBadge key={band} tone={BAND_TONE[band]} word={label('SupportEndsBand', band)} />,
@@ -164,8 +271,7 @@ function Statuses() {
 function Lifecycle() {
   const { label } = useLabels()
   return (
-    <Section id="lifecycle">
-      <p>Lifecycle is the upstream support phase, separate from Support ends.</p>
+    <Section id="lifecycle" lead="Lifecycle is the upstream support phase, separate from Support ends.">
       <Terms
         items={[
           [label('LifecycleStatus', 'supported'), 'Upstream supports the line.'],
@@ -183,12 +289,11 @@ function Lifecycle() {
 function ReleaseLine() {
   const { label } = useLabels()
   return (
-    <Section id="release-line">
-      <p>
-        With no lifecycle evidence, TPS reads the release history of the installed line when a newer stable line exists.
-        Both are inferred facts, not vendor dates, and never change Lifecycle, Support ends or the counts; add support
-        dates to confirm.
-      </p>
+    <Section
+      id="release-line"
+      lead="With no lifecycle evidence, TPS reads the release history of the installed line when a newer stable line exists. Both results are inferred, not vendor dates, and never change Lifecycle, Support ends or the counts."
+    >
+      <p>Add support dates to the product in the Catalog to confirm either way.</p>
       <Terms
         items={[
           [label('ReleaseLineTier', 'likely_unsupported'), 'No stable release in the line for 12 months or more (diamond badge). Shown everywhere, because a Where to focus rule acts on it.'],
@@ -206,11 +311,11 @@ function ReleaseLine() {
 
 function SoftwareSets() {
   return (
-    <Section id="software-sets">
-      <p>
-        A software set is the software, versions and Helm charts an instance runs. Instances that run the same versions
-        share one set, so a change to it changes each of them; an instance whose versions differ gets its own set.
-      </p>
+    <Section
+      id="software-sets"
+      lead="A software set is the software, containers and Helm charts an instance runs. Instances that run the same versions share one set, so a change to it changes each of them."
+    >
+      <p>An instance whose versions differ gets its own set.</p>
       <p>
         Lists mark a shared set with a layers tag and the number of instances; hover it for their names. Tickets shared
         across instances are counted once and never multiplied.
@@ -235,148 +340,148 @@ function SoftwareSets() {
 
 function BaseImages() {
   return (
-    <Section id="base-images">
-      <p>
-        In the Catalog, a container image is External, pulled from Docker Hub, Quay or another registry, or Custom,
-        built by your team. Its Builds tab holds one build per tag. An external build records what the tag contains,
-        such as Python 3.12.16 and Debian 12 as the distro inside python:3.12.16-slim, and the tag's suggestions fill
-        most of it in. A custom build, such as arin-irrd4:2026.12.1, names its base build (an external build or another
-        custom one), the software your team adds, such as IRRd 4.2.9, its build stages and an optional build date. The
-        base's contents come from the base build and are never copied, so a newer base is recorded once. Read a
-        Dockerfile on a custom build sets the base build from the final FROM line and build stages from the others.
-      </p>
-      <p>
-        Builds are compared by version first, such as 2026.12.1 after 2026.11.3. An instance's update is the newest
-        build in its tag line, else the newest overall: 2026.11.3 → 2026.12.1, or, once a hotfix 2026.11.4 is built,
-        2026.11.3 → 2026.11.4 with 2026.12.1 in grey parentheses, while 2026.12.1 stays current. The build date only
-        decides between two builds of one version and orders tags with no version, such as latest. A custom image's
-        newest build is the newest your catalog holds; TPS never asks a registry for it, so its arrow has no tags page.
-        A build is never a record in the reports.
-      </p>
-      <p>
-        A service runs builds in containers: each software set lists the containers its instances run, each a name
-        (its Compose service, such as irrd or postgres), an image and a default build, and an instance that runs
-        another build of a container's image, such as IRRd SEA on arin-irrd4:2026.11.3 for irrd while IRRd IAD runs
-        2026.12.1, records its own. Each container's software is then its build's contents, through the base chain, each
-        with its own support dates; the service page names the container over them, its tag marked "tag".
-        Instances on one build count once for the set, and list together only while they run the same builds;
-        instances on different builds count apart, and a finding names the build, such as IRRd 4.2.8 in
-        arin-irrd4:2026.11.3. A container counts once however many replicas run. A custom image's
-        tags are never asked of a registry. Tool images run on a Local host platform, such as a workstation or a CI
-        runner, which needs no operating system or orchestration layer recorded.
-      </p>
-      <p>
-        Read a compose file in the Containers section lists each service of a docker-compose.yml as a container to
-        tick, its name the service's key and its image matched to the catalog's builds. Variables take their defaults,
-        such as <Mono>{'postgres:${PG_TAG:-14.3-bullseye}'}</Mono>; one with no default leaves the service unread, since no .env
-        file is read. A service with build and no image is built here: pick its custom build. An image not in the
-        catalog, or a tag that is not a build yet, has a link to add it first. Nothing is pulled or run, and the text
-        is not kept.
-      </p>
-      <p>
-        Each layer of a custom build upgrades its own way. The build's row shows your team's newer build. Under it, the
-        base row shows the base's newer tag (or, for a custom base, its newer build): the products from the base come
-        with it, so they show their version alone and the base counts once, as "rebuild arin-irrd4 on python
-        3.12.17-slim". It doesn't count when your newer build already runs that base. Software your team added, such as
-        IRRd, has its own arrow and counts on its own, unless your newer build already carries a newer version of it,
-        such as arin-irrd4 2026.12.1 with IRRd 4.2.9: then it comes with that build and counts once. A finding's
-        upgrade target looks first for your newer build that fixes it ("arin-irrd4 2026.12.1 brings 4.2.9"), then the
-        product's own layer: its own release for added software ("upgrade to 4.5.6"), a rebuild on a newer base for
-        the base's products. The image's support still comes only from its contents, and never reads Unknown because
-        added software has no support date.
-      </p>
-      <p>
-        The Software page lists software, Helm charts and container images in their own sections, each with its count
-        across every page. An image, such as python, and the product inside it, such as Python, are different rows: the
-        image is what you upgrade (its tag), the product holds the support dates and findings. Expanding an image lists
-        what each of its builds holds, such as Python 3.12.16, Debian 13, and expanding the product shows the image it
-        runs in, such as in python:3.12.16-slim. An image&apos;s Lifecycle and Support ends add which product sets them,
-        such as from Python 3.12.16: the one with the earliest end in the worst band, or, when Unknown, the first with no
-        date.
-      </p>
-      <p>
-        A Helm chart deploys builds too. Each version of a chart in the catalog names the image builds it deploys, such
-        as prometheus:v3.17.0 in kube-prometheus-stack 58.6.1, recorded once for every service running it. A service
-        picks the chart&apos;s version and may pick another build of an image when its values override the tag. Each
-        build&apos;s contents come with it, and it sits in the chart on the service page. Under an external chart its tag
-        compares with what the newest chart version brings, counted once; under a custom chart (RRDP) with its own
-        registry tags, so a newer nginx on Docker Hub shows even while RRDP has no newer version. That needs the
-        image&apos;s repository (docker.io/library/nginx); without it the image shows Tags not checked. A custom image
-        under a chart follows your team&apos;s builds. A custom chart has no support dates of its own: its Lifecycle and
-        Support ends are its images&apos;, shown on its row and never counted again. Discover components proposes each image a catalog image names as one of
-        its builds: a chart default is saved to the chart&apos;s version in the Catalog, another tag is the
-        service&apos;s own build. An image whose tag isn&apos;t a build yet, or software that is not an image, is listed
-        apart, to add in the Catalog first. When the chart&apos;s version changes, a build you picked asks for a check.
-      </p>
-      <p>
-        A chart in the Catalog is External (published on Artifact Hub or a chart repository) or Custom (built by your
-        team, such as RRDP). Its Versions tab holds each version and the builds it deploys. For an external chart, Read
-        the chart suggests each version&apos;s images from the chart archive and Artifact Hub, each to tick; a custom
-        chart&apos;s versions are typed, and its newest version there is the update services are compared with. In a
-        service, the chart&apos;s Version select ends with New chart version… and each Build select with New build…:
-        the dialog saves to the Catalog first, then the service picks it, still unsaved. On the service page a build
-        marked own build is the service&apos;s own, set by its values.
-      </p>
-      <p>
-        Image platforms, images as their own kind in reports, and software sets that copied an image&apos;s contents
-        are gone: a platform never holds a container image, and a software set names the build it runs. Tool images
-        are custom images run by services on a Local host platform.
-      </p>
-      <p>
-        On the Software page each image a service runs, such as postgres, is a row marked container image, listing
-        the instances that run its builds. Its status comes from the products inside it, so it never counts in the
-        EOL, Ends soon or Unknown cards: those products count instead. Only a newer tag counts for it, in Updates
-        available and Upgrades due.
-      </p>
-      <p>
-        The image is what gets upgraded, so its tag is its version. On Refresh evidence TPS asks Docker Hub or Quay for
-        the tags in each tag line in use, and any other public registry, such as ghcr.io, registry.k8s.io or
-        public.ecr.aws, through the standard registry API; nothing is pulled and no login is used. Most registries
-        give no push dates, so the hover then says No push date known. postgres 15.20-trixie → 15.21-trixie
-        (19.0-trixie) means 15.21-trixie is the newest tag in the 15 line and 19.0-trixie the newest line, information
-        only. The distro never changes: a -trixie tag compares only with -trixie tags. A suffix the tag names, such as
-        -slim, must match; one it doesn't name is ignored, and the plain form is suggested when it exists. A floating
-        tag such as latest or 15 names no version to compare. A newer tag is never a finding: support still comes from
-        the products inside the image.
-      </p>
-      <p>
-        A finding on a product inside an image names the image, such as Debian 11 in postgres:14.3-bullseye, and its
-        upgrade target is the image, never the product on its own. Where the tag names the product's version or distro
-        (14.18 is PostgreSQL 14.18, bullseye is Debian 11), TPS checks whether a newer tag clears the finding:
-        postgres 14.18-bullseye brings 14.18. When no tag of that variant does, it says so and that the image needs a
-        newer line or distro; TPS never picks another distro for you. When the tag says nothing about the product, the
-        target is to upgrade the image, naming the newest tag in its line, without claiming a fix. Tags not checked
-        means the image's tags weren't compared.
-      </p>
-      <p>
-        A product inside an image with a newer version, such as Debian 13 with 13.8 out, can't be upgraded apart from
-        the image, so its row shows only its version, with no arrow: the image row carries the upgrade. Its hover gives
-        the newer version and the image's newer tag, if any. It is not counted as an update of its own, so a container
-        counts once. Tags not checked means TPS couldn't compare the tag: a registry that needs a login, more tags
-        than TPS reads, no tags fetched for its line yet, or a floating tag; the hover says which. The image then counts once
-        in Updates available, unconfirmed, when a product inside it has a newer version.
-        Rebuilt means the registry republished the tag since its digest was recorded, usually with distro fixes; it is
-        a note only. No longer rebuilt means a Docker official image's tag, such as postgres 14.3-bullseye, is no
-        longer in the official-images list, so it gets no more fixes; also a note only. A registry that refuses (for example Docker Hub's limit of 180 requests a minute) is listed in the
-        Refresh evidence results, and the last tags fetched are kept.
-      </p>
-      <p>
-        Products the catalog marks Operating system, such as RHEL, Debian or Alpine, are offered first when you pick a
-        platform's operating system or a build's distro. Picking another product there, or recording an operating
-        system as an ordinary layer, asks you to confirm before saving.
-      </p>
-      <p>
-        A floating tag such as -slim or -alpine hides which distro it is; TPS never pulls an image to look. Missing data
-        lists a build a service runs with no content marked as its distro. Record the distro on the build in the
-        Catalog, or pin the codename, such as -slim-bookworm.
-      </p>
-      <p>
-        For Docker Hub's official python, postgres, golang, node, nginx, debian, ubuntu and alpine images, an external
-        build's Inside reads the tag and suggests what it names: postgres:15.20-trixie suggests PostgreSQL 15.20 and Debian 13 as the distro.
-        Nothing is added until you tick a suggestion and add it. Added rows show the provenance Image tag; typing over
-        the version makes it entered by hand. Saving asks you to check a build whose contents differ from what its tag
-        names. A suggestion whose product is not in the catalog links to adding it there.
-      </p>
+    <Section
+      id="base-images"
+      lead="A container image is what you upgrade, by its tag; the products inside it hold the support dates and findings. Services run builds of catalog images, and a build's contents come with it."
+    >
+      <Part id="image-builds">
+        <p>
+          In the Catalog an image is External, pulled from a registry such as Docker Hub or Quay, or Custom, built by
+          your team. Its Builds tab holds one build per tag. An external build records what the tag contains, such as
+          Python 3.12.16 with Debian 12 as the distro inside python:3.12.16-slim. A custom build, such as
+          arin-irrd4:2026.12.1, names its base build (external or custom), the software your team adds, such as IRRd
+          4.2.9, its build stages and an optional build date. The base&apos;s contents come from the base build, never
+          copied, so a newer base is recorded once.
+        </p>
+        <p>
+          Builds compare by version, then by build date (for two builds of one version, or tags such as latest). A
+          custom image&apos;s newest build is the newest in your catalog, never asked of a registry. A build is never a
+          record in the reports.
+        </p>
+      </Part>
+      <Part id="service-containers">
+        <p>
+          Each software set lists its containers: a name (its Compose service, such as irrd or postgres), an image and a
+          default build; an instance can record its own, such as IRRd SEA on arin-irrd4:2026.11.3. A container&apos;s
+          software is its build&apos;s contents, through the base chain, each with its own support dates.
+        </p>
+        <p>
+          Instances on one build count once for the set; instances on different builds count apart, and a finding
+          names the build, such as IRRd 4.2.8 in arin-irrd4:2026.11.3. A container counts once however many replicas
+          run. Tool images run on a Local host platform, such as a workstation or CI runner, which needs no operating
+          system or orchestration layer recorded.
+        </p>
+      </Part>
+      <Part id="read-a-file">
+        <p>
+          Read a Dockerfile, on a custom build, sets the base build from the final FROM line and build stages from the
+          others. Read a compose file, in a set&apos;s Containers, lists each service of a docker-compose.yml to tick,
+          its image matched to the catalog&apos;s builds. Variables take their defaults, such as{' '}
+          <Mono>{'postgres:${PG_TAG:-14.3-bullseye}'}</Mono>; one with no default leaves the service unread, since no
+          .env file is read. A service with build and no image is built here: pick its custom build. An image or tag not
+          in the catalog links to adding it first. Nothing is pulled, built or run, and the text is not kept.
+        </p>
+      </Part>
+      <Part id="image-findings">
+        <p>
+          An image has no support dates of its own: its Lifecycle and Support ends come from the products inside it, so
+          it never counts in the EOL, Ends soon or Unknown cards; those products count instead. It never reads Unknown
+          because added software has no support date.
+        </p>
+        <p>
+          A finding on a product inside an image names the image, such as Debian 11 in postgres:14.3-bullseye, and its
+          upgrade target is the image, never the product alone. Where the tag names the product&apos;s version or distro
+          (14.18 is PostgreSQL 14.18, bullseye is Debian 11), TPS checks whether a newer tag clears the finding:
+          postgres 14.18-bullseye brings 14.18. When no tag of that variant does, it says the image needs a newer line
+          or distro; TPS never picks another distro for you. When the tag says nothing about the product, the target is
+          the newest tag in its line, with no claim of a fix.
+        </p>
+      </Part>
+      <Part id="image-tags">
+        <p>
+          The image is what gets upgraded, so its tag is its version. On Refresh evidence TPS reads the tags in each tag
+          line in use from Docker Hub, Quay or any other public registry (such as ghcr.io or registry.k8s.io) through
+          the standard registry API; nothing is pulled and no login is used. In postgres 15.20-trixie → 15.21-trixie
+          (19.0-trixie), 19.0-trixie is the newest line.
+        </p>
+        <p>
+          The distro never changes: a -trixie tag compares only with -trixie tags. A suffix the tag names, such as
+          -slim, must match; the plain form is suggested when it exists. A floating tag such as latest or 15 names no
+          version to compare. A newer tag is never a finding. A registry that refuses (Docker Hub allows 180 requests a
+          minute) is listed in the Refresh evidence results, and the last tags fetched are kept.
+        </p>
+        <Terms
+          items={[
+            ['Tags not checked', 'TPS couldn\'t compare the tag: a registry that needs a login, more tags than TPS reads, no tags fetched for its line yet, or a floating tag; the hover says which. The image still counts once in Updates available, unconfirmed, when a product inside it has a newer version.'],
+            ['Rebuilt', 'The registry republished the tag since its digest was recorded, usually with distro fixes. A note only.'],
+            ['No longer rebuilt', 'A Docker official image\'s tag, such as postgres 14.3-bullseye, has left the official-images list, so it gets no more fixes. A note only.'],
+          ]}
+        />
+      </Part>
+      <Part id="build-upgrades">
+        <p>
+          A product inside an image can&apos;t be upgraded apart from it, so a newer version, such as Debian 13 with
+          13.8 out, shows only its version, with no arrow; its hover gives the newer version and the image&apos;s newer
+          tag. It is not an update of its own, so a container counts once.
+        </p>
+        <p>
+          A custom build upgrades layer by layer. Its row shows your team&apos;s newer build. The base row under it shows
+          the base&apos;s newer tag (or newer build): the base&apos;s products come with it, counted once as
+          &quot;rebuild arin-irrd4 on python 3.12.17-slim&quot;, and not when your newer build already runs that base.
+          Software your team added, such as IRRd, has its own arrow and counts on its own, unless your newer build
+          already carries a newer version of it. A finding&apos;s target looks first for your newer build that fixes it
+          (&quot;arin-irrd4 2026.12.1 brings 4.2.9&quot;), then the product&apos;s own layer.
+        </p>
+      </Part>
+      <Part id="chart-builds">
+        <p>
+          A chart in the Catalog is External (Artifact Hub or a chart repository) or Custom (built by your team, such as
+          RRDP). Its Versions tab holds each version and the builds it deploys, such as prometheus:v3.17.0 in
+          kube-prometheus-stack 58.6.1. For an external chart, Read the chart suggests each version&apos;s images to
+          tick; a custom chart&apos;s versions are typed, and its newest version is the update services compare with.
+        </p>
+        <p>
+          A service picks the chart&apos;s version and may pick another build of an image when its values override the
+          tag; that build is marked own build, and changing the chart&apos;s version asks for a check of it. Under an
+          external chart an image compares with what the newest chart version brings. Under a custom chart it compares
+          with its own registry tags, so a newer nginx on Docker Hub shows even while RRDP has no newer version; that
+          needs the image&apos;s repository (docker.io/library/nginx). A custom chart has no support dates of its own:
+          its Lifecycle and Support ends are its images&apos;, never counted again.
+        </p>
+        <p>
+          Discover components proposes each image as a build: a chart default is saved to the chart&apos;s version, any
+          other tag is the service&apos;s own build, and anything not yet in the Catalog is listed apart to add there
+          first. New chart version… and New build… save to the Catalog, then the service picks the result, still unsaved.
+        </p>
+      </Part>
+      <Part id="images-on-software">
+        <p>
+          The Software page lists software, Helm charts and container images in their own sections. An image, such as
+          python, and the product inside it, such as Python, are different rows; only a newer tag counts for the image,
+          in Updates available and Upgrades due.
+        </p>
+        <p>
+          Expanding an image lists what each build holds, such as Python 3.12.16, Debian 13; expanding the product shows
+          the image it runs in, such as in python:3.12.16-slim. An image&apos;s Lifecycle and Support ends add which
+          product sets them, such as from Python 3.12.16: the earliest end in the worst band, or, when Unknown, the first
+          with no date.
+        </p>
+      </Part>
+      <Part id="image-distro">
+        <p>
+          Products the catalog marks Operating system, such as RHEL or Debian, are offered first when you pick a
+          platform&apos;s operating system or a build&apos;s distro; picking another, or recording an operating system
+          as an ordinary layer, asks you to confirm. A floating tag such as -slim hides its distro, and TPS never pulls
+          an image to look: Missing data lists a build with no content marked as its distro. Record the distro on the
+          build, or pin the codename, such as -slim-bookworm.
+        </p>
+        <p>
+          For Docker Hub&apos;s official python, postgres, golang, node, nginx, debian, ubuntu and alpine images, an
+          external build&apos;s Inside suggests what the tag names: postgres:15.20-trixie suggests PostgreSQL 15.20 and
+          Debian 13 as the distro. Nothing is added until you tick it. Added rows show the provenance Image tag until you
+          type over the version, and saving asks you to check a build whose contents differ from its tag.
+        </p>
+      </Part>
     </Section>
   )
 }
@@ -384,19 +489,23 @@ function BaseImages() {
 function WhereToFocus() {
   const { label } = useLabels()
   return (
-    <Section id="where-to-focus">
+    <Section
+      id="where-to-focus"
+      lead="Where to focus, on Priorities, lists the records that need attention, grouped under the first rule below that fires for each, most critical first. Facts only, never effort or staffing."
+    >
       <p>
-        Where to focus, on Priorities, is a table of records grouped under the first rule below that fires for each,
-        most critical first, with the number of records in each group. It shows the first five; Show all lists every
-        record, ten a page. A row reads across: the record's business criticality; Support, its findings counted by kind,
+        Each group shows the number of records in it. The table shows the first five; Show all lists every record, ten
+        a page. A row reads across: the record's business criticality; Support, its findings counted by kind,
         such as "2 past end", most severe first, then "1 likely unsupported version" when a rule cites one (hover a count
         for the versions and what to upgrade each to); Documentation, the record's assessed level on every row (None and
         Basic in the warning tone; no rule uses it); Observability, filled only when a rule uses it (None or Basic on a
         High or Critical record), "—" otherwise; and the oldest support end with the months past or until it. On a
-        narrow screen Documentation and Observability share one Assessment cell. Facts only, never effort or staffing. Every rule is always on view. The list
-        pages show how many records match a rule and link to Priorities. Assessment gaps are not a rule here: Missing
-        data lists them. Jira tickets are not a rule either: Completed work, By team on Summary and each record page's
-        Jira section show them.
+        narrow screen Documentation and Observability share one Assessment cell.
+      </p>
+      <p>
+        Every rule is always on view. The list pages show how many records match a rule and link to Priorities.
+        Assessment gaps are not a rule here: Missing data lists them. Jira tickets are not a rule either: Completed
+        work, By team on Summary and each record page&apos;s Jira section show them.
       </p>
       <p>
         Kind, in the heading, narrows the table to platforms or services (All by default). The order stays the same;
@@ -432,11 +541,12 @@ function WhereToFocus() {
 
 function SupportRoadmapSection() {
   return (
-    <Section id="support-roadmap">
+    <Section
+      id="support-roadmap"
+      lead="The Support roadmap, on Priorities, shows which support ends fall in each of the next four calendar quarters, then later. Software already past its support end is in Where to focus instead."
+    >
       <p>
-        The Support roadmap, on Priorities, shows which support ends fall in the next four calendar quarters, then later:
-        what ends next, and when. Software already past its support end is listed in Where to focus, and a row with no
-        support end ahead is left out. Each service is a row of its own, counting only its own
+        A row with no support end ahead is left out. Each service is a row of its own, counting only its own
         software, never its hosts'. Platforms are grouped by their OS and by their orchestration software (products the
         catalog marks Orchestration, such as OpenShift or Docker); a platform with neither sits under Other platforms, and
         a platform can sit in several rows. A platform row counts only the platforms' own software, never the services
@@ -464,10 +574,12 @@ function SupportRoadmapSection() {
 function UpgradesDueSection() {
   const { label } = useLabels()
   return (
-    <Section id="upgrades-due">
+    <Section
+      id="upgrades-due"
+      lead="A record has upgrade work when its own software is past its support end, ends within 6 months, or is on a Likely unsupported line. Updates available is separate: it counts newer releases."
+    >
       <p>
-        A record has upgrade work when its own software is in one of these bands; each installation sits in the first
-        band that holds it, and nothing new is ranked. High or Critical records with it are under Critical with lifecycle
+        Each installation sits in the first of these bands that holds it, and nothing new is ranked. High or Critical records with it are under Critical with lifecycle
         risk (or Support unknown, version likely unsupported) in Where to focus; the others under Other upgrade
         work.
       </p>
@@ -509,11 +621,13 @@ function UpgradesDueSection() {
 
 function UnplannedWorkSection() {
   return (
-    <Section id="unplanned-work">
+    <Section
+      id="unplanned-work"
+      lead="Unplanned work, on Summary, is the share of resolved Jira tickets whose work type is Unplanned in the latest three months. Counts only, never effort, capacity or staffing."
+    >
       <p>
-        Unplanned work, on Summary, is the share of resolved Jira tickets whose work type is Unplanned in the latest
-        three-month group of Completed work by month (the assessment month and the two before), with the group before it
-        for comparison. Each ticket counts once, however many records it is attributed to; tickets with no matching
+        The three months are the latest group of Completed work by month (the assessment month and the two before),
+        shown with the group before it for comparison. Each ticket counts once, however many records it is attributed to; tickets with no matching
         component or no resolved date are left out. It opens Completed work for the same team.
       </p>
       <p>
@@ -529,11 +643,14 @@ function UnplannedWorkSection() {
 
 function CustomerFacingSection() {
   return (
-    <Section id="customer-facing">
+    <Section
+      id="customer-facing"
+      lead="Customer-facing exposure, on Summary, lists the services marked customer-facing, most critical first. A service's own software and its host platforms are shown side by side, never combined."
+    >
       <p>
         Customer-facing is a service field (Yes, No or Not assessed, on the service's Details tab), Not assessed until
-        someone answers it. Customer-facing exposure, on Summary, lists the services marked Yes, most critical first,
-        then by their own support-ends status. Services still Not assessed are listed on Missing data.
+        someone answers it. Services marked Yes are ordered most critical first, then by their own support-ends
+        status; services still Not assessed are listed on Missing data.
       </p>
       <p>
         Each row has two columns that are never combined. Own software is the service's own installations, each product
@@ -548,16 +665,19 @@ function CustomerFacingSection() {
 
 function AssessmentsSection() {
   return (
-    <Section id="assessments">
+    <Section
+      id="assessments"
+      lead="Each platform and service has one assessment of five ratings, and the Assessments page shows them all in one table. Ratings are compared one at a time and never added into a score."
+    >
       <p>
-        Each platform and service has one assessment on its Assessment tab: Business criticality, Observability,
-        Documentation, Staff proficiency and Single point of failure, each Not assessed until someone rates it. The
-        Assessments page shows every record's ratings in one table, and Coverage counts the records at each level of
-        each rating, Not assessed included. Each count opens Records filtered to that level.
+        The five ratings, on each record&apos;s Assessment tab, are Business criticality, Observability,
+        Documentation, Staff proficiency and Single point of failure, each Not assessed until someone rates it.
+        Coverage counts the records at each level of each rating, Not assessed included; each count opens Records
+        filtered to that level.
       </p>
       <p>
         Records are listed most critical first, then by the weakest ratings: Observability, then Documentation, then
-        Proficiency, then Single point of failure, each compared on its own and never added into a score. Observability
+        Proficiency, then Single point of failure. Observability
         and Documentation at None or Basic show in the warning tone, the levels Where to focus treats as thin.
         Proficiency is the team's skill on that one record; it is never added up per team. Assessed shows the date of
         the last assessment, or Never; sort by it to see the oldest first. No date is called overdue. The page is
@@ -567,8 +687,22 @@ function AssessmentsSection() {
   )
 }
 
-/** D-50: every term and abbreviation the site uses, each with its own anchor. */
+/** D-50: every term and abbreviation the site uses, each with its own anchor. M70: a filter
+ *  narrows both lists by the term, its full name or its explanation. */
 function TermsSection() {
+  // A link to another term shows it, even when the filter had hidden it: the filter belongs
+  // to the hash it was typed under.
+  const { hash } = useLocation()
+  const [filter, setFilter] = useState({ q: '', hash })
+  const q = filter.hash === hash || !hash.startsWith('#term-') ? filter.q : ''
+  const setQ = (value: string) => setFilter({ q: value, hash })
+  const needle = q.trim().toLowerCase()
+  const match = (t: { term: string; full?: string; text: string }) =>
+    !needle || [t.term, t.full ?? '', t.text].some((x) => x.toLowerCase().includes(needle))
+  const abbreviations = ABBREVIATIONS.filter(match)
+  const terms = TERMS.filter(match)
+  const total = ABBREVIATIONS.length + TERMS.length
+  const shown = abbreviations.length + terms.length
   const list = (items: readonly { id: TermId; term: string; full?: string; text: string }[], label: string) => (
     <dl aria-label={label} className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2">
       {items.map((t) => (
@@ -591,11 +725,36 @@ function TermsSection() {
     </dl>
   )
   return (
-    <Section id="terms">
-      <h3 className="font-medium">Abbreviations</h3>
-      {list(ABBREVIATIONS, 'Abbreviations')}
-      <h3 className="font-medium">Terms</h3>
-      {list(TERMS, 'Terms')}
+    <Section id="terms" lead="Every term and abbreviation the report uses, each with its own link. Type to narrow the list.">
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchInput value={q} onChange={setQ} label="Filter terms" placeholder="Filter terms, such as build or SPOF" className="w-72" />
+        <span aria-live="polite" className="font-mono text-xs text-text-muted tabular-nums">
+          {needle ? `${shown} of ${total}` : `${total} terms`}
+        </span>
+      </div>
+      {shown === 0 ? (
+        <div className="flex items-center gap-3 rounded-lg border p-4">
+          <span>No term matches &quot;{q.trim()}&quot;.</span>
+          <Button size="sm" variant="outline" onClick={() => setQ('')}>
+            Clear filter
+          </Button>
+        </div>
+      ) : (
+        <>
+          {abbreviations.length > 0 && (
+            <>
+              <h3 className="font-medium">Abbreviations</h3>
+              {list(abbreviations, 'Abbreviations')}
+            </>
+          )}
+          {terms.length > 0 && (
+            <>
+              <h3 className="font-medium">Terms</h3>
+              {list(terms, 'Terms')}
+            </>
+          )}
+        </>
+      )}
     </Section>
   )
 }

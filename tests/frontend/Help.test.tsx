@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
 
 import { ABBREVIATIONS, TERMS, termAnchor } from '@/components/report/terms'
-import { HELP_SECTIONS, TOOLTIPS, type Tip } from '@/components/report/tooltips'
+import { TipBody } from '@/components/report/TipBody'
+import { HELP_GROUPS, HELP_SECTIONS, HELP_SUBSECTIONS, TOOLTIPS, type Tip } from '@/components/report/tooltips'
 
 import { ASSESSMENT, inst, META, mockApi, renderApp, ROLLUP, SUMMARY } from './helpers'
 
@@ -16,7 +18,7 @@ test('every tooltip is at most two sentences and names a real help section', () 
   for (const [key, tip] of Object.entries(TOOLTIPS) as [string, Tip][]) {
     expect(sentences(tip.text), `${key}: "${tip.text}"`).toBeLessThanOrEqual(2)
     expect(tip.text, key).not.toMatch(/\be\.g\./) // would hide a sentence break
-    if (tip.help) expect(Object.keys(HELP_SECTIONS)).toContain(tip.help)
+    if (tip.help) expect([...Object.keys(HELP_SECTIONS), ...Object.keys(HELP_SUBSECTIONS)]).toContain(tip.help)
   }
 })
 
@@ -36,6 +38,59 @@ test('the help page has one anchored section per topic, reached from the sidebar
   // The five statuses, worded as the badges are.
   const statuses = screen.getByRole('region', { name: 'The five statuses' })
   for (const word of ['EOL', 'Ends soon', 'Supported', 'Unknown', 'No end yet']) expect(await within(statuses).findByRole('img', { name: word })).toBeInTheDocument()
+})
+
+test('the contents group every section once; images are split into anchored parts the tooltips link to (M70)', async () => {
+  expect(HELP_GROUPS.flatMap((g) => g.sections).sort()).toEqual(Object.keys(HELP_SECTIONS).sort())
+  // No tooltip links to the top of the long images section any more: each names its part.
+  expect(Object.values(TOOLTIPS as Record<string, Tip>).filter((t) => t.help === 'base-images')).toEqual([])
+  mockApi({})
+  renderApp('/help')
+  const toc = await screen.findByRole('navigation', { name: 'On this page' })
+  for (const g of HELP_GROUPS) expect(within(toc).getByRole('list', { name: g.title })).toBeInTheDocument()
+  const images = screen.getByRole('region', { name: 'Container images and builds' })
+  for (const [id, { title }] of Object.entries(HELP_SUBSECTIONS)) {
+    const part = within(images).getByRole('region', { name: title })
+    expect(part).toHaveAttribute('id', id)
+    expect(within(toc).getByRole('link', { name: title })).toHaveAttribute('href', `#${id}`)
+  }
+  // Every section opens with its short answer.
+  for (const title of Object.values(HELP_SECTIONS)) {
+    const section = screen.getByRole('region', { name: title })
+    expect(section.querySelector(':scope > h2 + p')).toHaveClass('font-medium')
+  }
+})
+
+test('a tooltip links to its part of the images section (M70)', () => {
+  const tip = TOOLTIPS.rebuiltTag
+  expect(tip.help).toBe('image-tags')
+  render(
+    <MemoryRouter>
+      <TipBody text={tip.text} help={tip.help} />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('link', { name: 'Image tags and registries' })).toHaveAttribute('href', '/help#image-tags')
+})
+
+test('Terms filter by term, full name or explanation; no match offers Clear filter (M70)', async () => {
+  mockApi({})
+  renderApp('/help')
+  const section = await screen.findByRole('region', { name: 'Terms and abbreviations' })
+  const total = ABBREVIATIONS.length + TERMS.length
+  expect(within(section).getByText(`${total} terms`)).toBeInTheDocument()
+  const box = within(section).getByRole('searchbox', { name: 'Filter terms' })
+  await userEvent.type(box, 'bill of materials')
+  const shown = within(section).getAllByRole('term')
+  expect(shown.length).toBeGreaterThan(0)
+  expect(shown.length).toBeLessThan(total)
+  expect(section.querySelector('#term-obom')).not.toBeNull()
+  expect(within(section).getByText(`${shown.length} of ${total}`)).toBeInTheDocument()
+  await userEvent.clear(box)
+  await userEvent.type(box, 'zzzz')
+  expect(within(section).queryAllByRole('term')).toHaveLength(0)
+  expect(within(section).getByText('No term matches "zzzz".')).toBeInTheDocument()
+  await userEvent.click(within(section).getByRole('button', { name: 'Clear filter' }))
+  expect(within(section).getAllByRole('term')).toHaveLength(total)
 })
 
 const platformRow = {

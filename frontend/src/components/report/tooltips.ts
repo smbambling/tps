@@ -20,7 +20,40 @@ export const HELP_SECTIONS = {
   terms: 'Terms and abbreviations',
 } as const
 
-export type HelpSection = keyof typeof HELP_SECTIONS
+/** M70: the parts of Container images and builds, each with its own anchor a tooltip can link to. */
+export const HELP_SUBSECTIONS = {
+  'image-builds': { parent: 'base-images', title: 'Builds in the Catalog' },
+  'service-containers': { parent: 'base-images', title: 'Containers on a service' },
+  'read-a-file': { parent: 'base-images', title: 'Reading a Dockerfile or compose file' },
+  'image-findings': { parent: 'base-images', title: 'Support and findings inside an image' },
+  'image-tags': { parent: 'base-images', title: 'Image tags and registries' },
+  'build-upgrades': { parent: 'base-images', title: 'How images and builds upgrade' },
+  'chart-builds': { parent: 'base-images', title: 'Helm charts and their images' },
+  'images-on-software': { parent: 'base-images', title: 'Images on the Software page' },
+  'image-distro': { parent: 'base-images', title: 'Distros and suggestions from the tag' },
+} as const satisfies Record<string, { parent: keyof typeof HELP_SECTIONS; title: string }>
+
+/** M70: the help page's contents, grouped. Every top-level section sits in exactly one group. */
+export const HELP_GROUPS: { title: string; sections: (keyof typeof HELP_SECTIONS)[] }[] = [
+  { title: 'Reading the numbers', sections: ['versions', 'statuses', 'lifecycle', 'release-line'] },
+  { title: 'Software and images', sections: ['software-sets', 'base-images'] },
+  {
+    title: 'Report pages',
+    sections: ['where-to-focus', 'support-roadmap', 'upgrades-due', 'unplanned-work', 'customer-facing', 'assessments'],
+  },
+  { title: 'Reference', sections: ['terms'] },
+]
+
+export type HelpTopic = keyof typeof HELP_SECTIONS
+export type HelpSubsection = keyof typeof HELP_SUBSECTIONS
+export type HelpSection = HelpTopic | HelpSubsection
+
+/** A section's or subsection's title, as its heading and every link to it read. */
+export function helpTitle(section: HelpSection): string {
+  return section in HELP_SUBSECTIONS
+    ? HELP_SUBSECTIONS[section as HelpSubsection].title
+    : HELP_SECTIONS[section as HelpTopic]
+}
 
 export const HELP_PATH = '/help'
 
@@ -34,51 +67,51 @@ export type Tip = { text: string; help?: HelpSection }
 export const TOOLTIPS = {
   baseImage: {
     text: 'A container image has no support dates of its own: its support end is the earliest of the products inside the build, and it never counts as a finding.',
-    help: 'base-images',
+    help: 'image-findings',
   },
   imageTag: {
     text: "The image's tag, compared with the registry's tags in the same line and distro (\"15.20-trixie → 15.21-trixie\"). The grey parentheses are the newest line, counted as a newer release line.",
-    help: 'base-images',
+    help: 'image-tags',
   },
   chartBuild: {
     text: "A build an external chart's version deploys: its tag compares with what the chart's newest version brings (\"kube-prometheus-stack 96.10.0 brings prometheus:v3.18.0.\"), so upgrade the chart. A custom chart's images compare with their own registry tags or builds instead.",
-    help: 'base-images',
+    help: 'chart-builds',
   },
   customChartImage: {
     text: "An image a custom chart deploys compares with its registry's tags, as a container's does (\"1.30.9 → 1.30.10\"). The hover says which chart version brings the newer tag, if any.",
-    help: 'base-images',
+    help: 'chart-builds',
   },
   chartOwnBuild: {
     text: "The service runs its own build of this image, set by its values, not the chart version's default. Changing the chart version prompts a check of it.",
-    help: 'base-images',
+    help: 'chart-builds',
   },
   tagsNotChecked: {
     text: "TPS couldn't compare this image's tag with its registry's tags (a login needed, too many tags, none fetched yet, or a floating tag). Its contents' newer versions still count, once, for the image.",
-    help: 'base-images',
+    help: 'image-tags',
   },
   rebuiltTag: {
     text: 'Rebuilt since your digest was recorded: the registry republished this tag, usually with distro fixes. A note only, never an update.',
-    help: 'base-images',
+    help: 'image-tags',
   },
   noLongerRebuilt: {
     text: "No longer rebuilt: the Docker official-images list no longer builds this tag, so it gets no distro fixes. A note only, never an update or finding.",
-    help: 'base-images',
+    help: 'image-tags',
   },
   upgradeImage: {
     text: 'A newer version comes with the image: upgrade the image to its newer tag to get it. It counts once, as the image\'s update.',
-    help: 'base-images',
+    help: 'build-upgrades',
   },
   noNewerTag: {
     text: 'A newer version comes with the image, which has no newer tag yet. It is not counted as an update of its own.',
-    help: 'base-images',
+    help: 'build-upgrades',
   },
   checkTheImage: {
     text: "A newer version comes with the image; check the image for a newer tag. Its tags weren't checked, so the image counts once, unconfirmed.",
-    help: 'base-images',
+    help: 'build-upgrades',
   },
   serviceBuild: {
     text: "Each container has a name (its Compose service, such as irrd or postgres), a catalog image and a default build, whose contents come with it, each with its own support dates. An instance that runs another build of a container's image picks it under Pick a build per instance.",
-    help: 'base-images',
+    help: 'service-containers',
   },
   serviceCharts: {
     text: "Each Helm chart is a release (its name and namespace) of a catalog chart version, and the images it deploys come from that version. Pick another build of an image only when your values override its tag.",
@@ -90,23 +123,23 @@ export const TOOLTIPS = {
   },
   buildBase: {
     text: 'The base build under this custom build. A newer base tag means rebuilding the image on it; it counts once, and not when your newer build already runs it.',
-    help: 'base-images',
+    help: 'build-upgrades',
   },
   customImageTag: {
     text: "Built by your team: TPS never asks a registry for its tags. The arrow is your newest build in this line, else your newest build in the catalog.",
-    help: 'base-images',
+    help: 'image-builds',
   },
   localHost: {
     text: 'A workstation or CI runner where tool images run. It needs no operating system or orchestration layer recorded.',
-    help: 'base-images',
+    help: 'service-containers',
   },
   buildDistro: {
     text: "Tick the product that is the build's operating system, such as Debian 12 inside python:3.12.16-slim. Custom builds on this one get it from their base build.",
-    help: 'base-images',
+    help: 'image-distro',
   },
   distro: {
     text: "Tick the product that is the image's operating system, such as Debian 12 inside postgres:16.4-bookworm: it is shown as the image's distro. An image with no distro ticked is listed in Missing data, because its OS support date is unknown.",
-    help: 'base-images',
+    help: 'image-distro',
   },
   lifecycle: {
     text: 'Upstream support phase: Supported, Maintenance, Extended, EOL, or Unknown when no lifecycle evidence exists. Beside Unknown, Likely unsupported (and on a record page Quiet line) is inferred from the release history, never a vendor date.',
@@ -249,7 +282,7 @@ export const TOOLTIPS = {
   },
   missingBaseImageDistro: {
     text: 'Builds services run with no content marked as the distro, such as a floating -slim tag whose distro TPS cannot see without pulling the image. Record the distro on the build in the Catalog, or pin the codename (-slim-bookworm).',
-    help: 'base-images',
+    help: 'image-distro',
   },
   missingCustomerFacing: {
     text: "Customer-facing is Not assessed, so Summary's Customer-facing exposure cannot list the service. Set it on the service's Details tab.",
@@ -277,15 +310,15 @@ export const TOOLTIPS = {
   },
   imageContents: {
     text: 'The products inside this build, each with its own support evidence. The image is the upgrade unit; its support comes from them.',
-    help: 'base-images',
+    help: 'images-on-software',
   },
   inImage: {
     text: 'Installed inside this image, which carries its upgrade.',
-    help: 'base-images',
+    help: 'images-on-software',
   },
   supportFrom: {
     text: "The product inside the image that sets its Lifecycle and Support ends: the earliest end in the worst band, or the first with no date when Unknown.",
-    help: 'base-images',
+    help: 'images-on-software',
   },
   deprecatedChart: {
     text: "Artifact Hub lists this chart as deprecated by its publisher, a fact that changes neither Lifecycle nor Support ends. Opens the chart's Artifact Hub page.",

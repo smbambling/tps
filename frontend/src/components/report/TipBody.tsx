@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 
-import { HELP_SECTIONS, helpHref, type HelpSection } from './tooltips'
+import { helpHref, helpTitle, type HelpSection } from './tooltips'
 
 /**
  * A tooltip's body (D-49): the short text, then a link to the help page section with the
@@ -12,7 +12,7 @@ export function TipBody({ text, help }: { text: string; help?: HelpSection }) {
     <span className="flex flex-col items-start gap-1">
       <span>{text}</span>
       <Link to={helpHref(help)} className="font-medium underline underline-offset-2">
-        {HELP_SECTIONS[help]}
+        {helpTitle(help)}
       </Link>
     </span>
   )

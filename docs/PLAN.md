@@ -729,6 +729,16 @@ Requested 2026-12-30 (user), after M68. Carries the unchecked browser review ite
 - [x] Check off the M46–M68 review items (or note them superseded)
 - [ ] Still open: what needs the user (M29's Jira error text; M57's migrated records, read as they are now but the dry run's output not re-run; M59's dev data: IRRd runs only `irrd`, no `postgres` container, and SEA has no `2026.11.3` override, so "IAD and SEA on different builds" was not seen; M64's nginx repository is done). Also: headless Chromium hides scrollbars (step 5 checked by class); native select menus can't be shot open, so the OS picker's "Operating systems" group was read from the DOM (CentOS, Debian, RHEL); the 2028+ roadmap chips at 1024 still truncate the name to three letters ("Deb…", name in the hover, M47's layout); keyboard paths not re-run
 
+## M70: A more digestible help page (layout and wording)
+Requested 2026-12-31 (user), after M69: the help page had grown to about 6,150 words in one column, a third of it Container images and builds in 16 paragraphs with no headings. No rule changes; the text still describes the backend.
+- [x] Container images and builds split into nine anchored parts (`HELP_SUBSECTIONS`: builds in the Catalog, containers on a service, reading a file, support and findings, tags and registries, upgrades, Helm charts, the Software page, distros); the 21 image tooltips link to their part, none to the section top. Tests
+- [x] Every section opens with a one- or two-sentence short answer, then the detail
+- [x] Contents grouped (Reading the numbers, Software and images, Report pages, Reference; `HELP_GROUPS`); from 1280 beside the text, sticky, with the parts and the section being read marked. Tests (every section in one group, parts linked)
+- [x] Terms filter (term, full name or explanation; "N of M"; "No term matches" with Clear filter; a term link shows its term). Tests
+- [x] Editing pass: repetition cut (Tags not checked and "never a finding" once each, the removed image-platform history dropped, leads not repeated below); Container images and builds about 25% shorter (1,932 → 1,457 words)
+- [x] Docs: DESIGN §5b, `.claude/rules/ui-design-system.md`
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440: PASS (no sideways scroll; the contents stay in view and mark the part being read at 1440; a tooltip link lands on its part; the Terms filter and its no-match state)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
