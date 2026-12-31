@@ -94,11 +94,15 @@ export function AppShell() {
     <div className="flex min-h-screen bg-background text-text">
       <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r bg-sidebar">
         <div className="space-y-3 p-3">
-          <div className="flex items-center gap-2 px-2 pt-1">
+          <div className="flex items-center gap-2 pt-1">
             <AppMark />
+            {/* With the 48 px mark the second line takes two lines, broken after "Portfolio". */}
             <div className="min-w-0 leading-tight">
               <p className="text-sm font-semibold">TPS</p>
-              <p className="text-xs text-text-muted">Technology Portfolio & Strategy</p>
+              <p className="text-xs text-text-muted">
+                <span className="block">Technology Portfolio </span>
+                <span className="block">& Strategy</span>
+              </p>
             </div>
           </div>
           <AreaSwitch area={area} />

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { currentLocation, META, mockApi, renderApp, ROLLUP, SUMMARY } from './helpers'
@@ -38,5 +38,7 @@ test('rebuild calls the API and keeps the section and filters', async () => {
 test('the sidebar spells out what TPS stands for', async () => {
   mockApi({ 'GET /report/overview/services': () => ({ ...empty, service_rollup: ROLLUP }) })
   renderApp('/services')
-  expect(await screen.findByText('Technology Portfolio & Strategy')).toBeInTheDocument()
+  // Two lines beside the 48 px mark; read as one phrase.
+  const line = await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'Technology Portfolio & Strategy')
+  expect(within(line).getByText('& Strategy')).toBeInTheDocument()
 })
