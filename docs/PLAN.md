@@ -713,6 +713,13 @@ Decided 2026-12-30 (user) as an optional milestone; started 2026-12-30 at the us
 - [x] Docs: SPEC, DESIGN (§4 and the Reports sidebar), GLOSSARY if a term is new, help page section, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-82 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Coverage, Records with each Kind, a Coverage link's filter, the empty and no-matches states) (not run in the build session: no browser for screenshots)
 
+## M69: Browser review of M46–M68
+Requested 2026-12-30 (user), after M68. Carries the unchecked browser review items of M46, M46b, M51b, M52–M60 and M62–M68; no new features. Same method as M45: headless Chromium (Playwright container on the compose network), light theme, 768, 1024 and 1440, the same dev data before and after each fix; screenshots in the session scratchpad. Pages that changed several times (Services with IRRd and RRDP expanded, Software, Priorities) are reviewed once as they are now, and an item a later milestone removed is noted as superseded.
+- [ ] Review checklist (DESIGN.md §10) with screenshots: Summary (Risk by criticality), Priorities (IRRd's hover), Assessments (Coverage, each Kind, a Coverage count's filter, empty and no matches), Completed work, Platforms (a Local host platform, a platform built in several stages), Services (IRRd and RRDP expanded, an external and a custom chart, each Updates card and filter), Software (the three sections, python, Python and nginx expanded, a section continued on page 2), Missing data, the IRRd service page, the Catalog (builds, chart versions, the OS flag), the service editor (Containers, a split set, RRDP empty and filled), the platform editor's OS picker, and the Dockerfile, compose and New build… dialogs
+- [ ] Fixes found, each with a test where it is behaviour
+- [ ] Check off the M46–M68 review items (or note them superseded)
+- [ ] Still open: what needs the user (M29's Jira error text, M57's migrated records, M59's dev data, M64's nginx repository)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 
