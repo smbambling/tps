@@ -8,13 +8,14 @@ import { EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/State
 import { ColumnHeader, DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
 import { ExpandButton, FocusCounts, Pager, SharedSetTag } from '@/components/report/controls'
 import { ListEmpty, ListPageFrame, ListToolbar, NameHead } from '@/components/report/listPage'
-import { useListState, useSort } from '@/components/report/listState'
+import { KIND_LABELS, useListState, useSort } from '@/components/report/listState'
 import { ImageContents, InImageChip, SectionHeading, SupportFrom } from '@/components/report/softwareRows'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { IconAction, SortableHead, type ColumnDef } from '@/components/table/toolkit'
 import { sortRows, useTableSettings } from '@/components/table/tableState'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedScroll } from '@/hooks/usePreservedViewState'
+import { cn } from '@/lib/utils'
 import { catalogEditHref, productHref } from '@/lib/routes'
 
 /** Software usages, one per installation; instances of one service sharing a
@@ -53,6 +54,43 @@ const SOFTWARE_COLUMNS: ColumnDef[] = [
   { key: 'lifecycle', label: 'Lifecycle' },
   { key: 'support', label: 'Support ends', hideable: false },
 ]
+
+/** D-88: a section's column header row, the same in every section. Only the first sticks. */
+function SoftwareHeadRow({ s, show, first }: { s: ReturnType<typeof useSort>; show: (c: string) => boolean; first: boolean }) {
+  const head = cn(!first && 'static rounded-none')
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableHead className={cn('w-8 pr-0', head)} />
+      <NameHead label="Product" s={s} className={head} />
+      {show('installs') &&
+        (s.enabled ? (
+          <SortableHead column="installs" sort={s.sort} onSort={s.onSort} className={head}>
+            <ColumnHeader tip={TOOLTIPS.installCount}>Installs</ColumnHeader>
+          </SortableHead>
+        ) : (
+          <TableHead className={head}>
+            <ColumnHeader tip={TOOLTIPS.installCount}>Installs</ColumnHeader>
+          </TableHead>
+        ))}
+      {show('version') && (
+        <TableHead className={head}>
+          <ColumnHeader tip={TOOLTIPS.softwareVersion}>Version</ColumnHeader>
+        </TableHead>
+      )}
+      {show('lifecycle') && (
+        <TableHead className={head}>
+          <ColumnHeader tip={TOOLTIPS.lifecycle}>Lifecycle</ColumnHeader>
+        </TableHead>
+      )}
+      <TableHead className={head}>
+        <ColumnHeader tip={TOOLTIPS.supportEnds}>Support ends</ColumnHeader>
+      </TableHead>
+      <TableHead className={cn('w-12', head)}>
+        <span className="sr-only">Actions</span>
+      </TableHead>
+    </TableRow>
+  )
+}
 
 /** Software (D-47): each product once, at its most-at-risk installation. */
 export function SoftwarePage() {
@@ -105,41 +143,21 @@ export function SoftwarePage() {
             />
           ) : (
             <Table density={settings.density} {...settings.fit(['installs'])}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-8 pr-0" />
-                  <NameHead label="Product" s={s} />
-                  {show('installs') &&
-                    (s.enabled ? (
-                      <SortableHead column="installs" sort={s.sort} onSort={s.onSort}>
-                        <ColumnHeader tip={TOOLTIPS.installCount}>Installs</ColumnHeader>
-                      </SortableHead>
-                    ) : (
-                      <TableHead>
-                        <ColumnHeader tip={TOOLTIPS.installCount}>Installs</ColumnHeader>
-                      </TableHead>
-                    ))}
-                  {show('version') && (
-                    <TableHead>
-                      <ColumnHeader tip={TOOLTIPS.softwareVersion}>Version</ColumnHeader>
-                    </TableHead>
-                  )}
-                  {show('lifecycle') && (
-                    <TableHead>
-                      <ColumnHeader tip={TOOLTIPS.lifecycle}>Lifecycle</ColumnHeader>
-                    </TableHead>
-                  )}
-                  <TableHead>
-                    <ColumnHeader tip={TOOLTIPS.supportEnds}>Support ends</ColumnHeader>
-                  </TableHead>
-                  <TableHead className="w-12">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              {sections.map((sec) => (
-                <TableBody key={sec.kind}>
-                  <SectionHeading kind={sec.kind} count={data.kind_counts?.[sec.kind] ?? sec.rows.length} colSpan={colSpan} />
+              {sections.map((sec, i) => {
+                // D-88: each section repeats the column header row under its heading. The
+                // first section's pair is the thead (fit to width counts its cells) and sticks;
+                // later ones scroll with their rows.
+                const head = (
+                  <>
+                    <SectionHeading kind={sec.kind} count={data.kind_counts?.[sec.kind] ?? sec.rows.length} colSpan={colSpan} />
+                    <SoftwareHeadRow s={s} show={show} first={i === 0} />
+                  </>
+                )
+                return (
+                  <Fragment key={sec.kind}>
+                    {i === 0 && <TableHeader>{head}</TableHeader>}
+                    <TableBody aria-label={KIND_LABELS[sec.kind]}>
+                      {i > 0 && head}
                   {sec.rows.map((r) => {
                     const isOpen = t.open.has(r.product_id)
                     const m = r.most_at_risk
@@ -278,8 +296,10 @@ export function SoftwarePage() {
                       </Fragment>
                     )
                   })}
-                </TableBody>
-              ))}
+                    </TableBody>
+                  </Fragment>
+                )
+              })}
             </Table>
           )}
           <Pager page={data.page} onPage={(n) => t.update({ page: String(n) })} />

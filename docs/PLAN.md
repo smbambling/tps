@@ -785,6 +785,13 @@ Planned 2026-12-31 (user), after M74. Example: Software 24, Helm charts 3, Conta
 - [x] Docs: SPEC, DESIGN (Catalog), `.claude/rules/ui-design-system.md`, help page if the Catalog is described there; DECISIONS D-87 built note
 - [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (all three sections; Container images picked; a narrow width): REVISE, fixed; PASS after. Seen with the dev data (Software 20, Helm charts 3, Container images 10): sections in order with counts, each its own header row, Name, Used, Last refresh and ⋯ aligned; Container images picked leaves one section; at 1440 nothing hides. Fixed: at 1024 the first layout scrolled (888 px of 718) and then squeezed Repository and Chart to ~84 px; the middle minimum dropped to 42 px per flexible column and Comes from / the count tighten at fit step 2, so 1024 fits with Used hidden and Repository keeps ~130 px. Left: at fit step 2 the Comes from and count headers truncate (full name in their focusable tooltip); at 768 the table scrolls at step 5, as before M75 (716 px of 462)
 
+## M76: The Software page repeats its column header row per section (D-88)
+Planned and built 2026-12-31 (user), after M75.
+- [x] Frontend: `SoftwareHeadRow` under each section heading (Product, Installs, Version, Lifecycle, Support ends; only the first sticks), the first section's heading and header row as the `thead`, each `tbody` named by its section; columns, tooltips, sorting within sections, Expand all, Kind, paging and fit to width unchanged. Tests (`SoftwareSections.test.tsx`: every section repeats the same header row; the existing section tests on named row groups)
+- [x] Docs: DECISIONS D-88 with its built note, SPEC (Software sections; "no repeated headers" exception), DESIGN (Images on Software), `.claude/rules/ui-design-system.md`
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 against the M75 page with the same data: PASS. Seen: three sections, each heading then the same header row; widths and fit steps unchanged (1440 at step 2 and 1024 at step 3 as before; 768 scrolls at 710 px of 462 as before); every header row uses the same sort handler (not clicked in the browser)
+- Left: none
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

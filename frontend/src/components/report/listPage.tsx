@@ -329,13 +329,13 @@ export function ListEmpty({ t, nothing }: { t: ListState; nothing: ReactNode }) 
 }
 
 
-export function NameHead({ label, s }: { label: string; s: ListSort }) {
+export function NameHead({ label, s, className }: { label: string; s: ListSort; className?: string }) {
   return s.enabled ? (
-    <SortableHead column="name" sort={s.sort} onSort={s.onSort}>
+    <SortableHead column="name" sort={s.sort} onSort={s.onSort} className={className}>
       {label}
     </SortableHead>
   ) : (
-    <TableHead>{label}</TableHead>
+    <TableHead className={className}>{label}</TableHead>
   )
 }
 

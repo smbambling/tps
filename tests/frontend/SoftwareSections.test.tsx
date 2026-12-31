@@ -113,21 +113,38 @@ test('sections in the backend order with their counts', async () => {
   renderApp('/software')
   await screen.findByRole('table')
   expect(headings()).toEqual(['Software2', 'Helm charts1', 'Container images1'])
-  const groups = screen.getAllByRole('rowgroup').slice(1) // after the header
-  expect(within(groups[0]).getAllByRole('row').map((r) => r.textContent?.split(/\d/)[0])).toEqual([
-    'Software',
-    'zlib',
-    'Python',
-  ])
-  expect(within(groups[2]).getByRole('link', { name: 'python' })).toBeInTheDocument()
+  // The first section's heading and header row are the thead; its rows follow.
+  const thead = document.querySelector('thead')!
+  expect(within(thead).getAllByRole('row').map((r) => r.textContent?.split(/\d/)[0])).toEqual(['Software', 'ProductInstallsVersionLifecycleSupport endsActions'])
+  const software = screen.getByRole('rowgroup', { name: 'Software' })
+  expect(within(software).getAllByRole('row').map((r) => r.textContent?.split(/\d/)[0])).toEqual(['zlib', 'Python'])
+  expect(within(screen.getByRole('rowgroup', { name: 'Container images' })).getByRole('link', { name: 'python' })).toBeInTheDocument()
+})
+
+test('D-88: every section repeats the same column header row under its heading; only the first sticks', async () => {
+  mockApi({ 'GET /report/overview/software': () => view() })
+  renderApp('/software')
+  await screen.findByRole('table')
+  const heads = (el: HTMLElement) =>
+    within(el)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent)
+  const first = heads(document.querySelector('thead')!)
+  expect(first).toEqual(['', 'Product', 'Installs', 'Version', 'Lifecycle', 'Support ends', 'Actions'])
+  for (const name of ['Helm charts', 'Container images']) {
+    const group = screen.getByRole('rowgroup', { name })
+    const rows = within(group).getAllByRole('row')
+    expect(rows[0]).toHaveTextContent(name)
+    expect(heads(rows[1])).toEqual(first)
+    expect(within(rows[1]).getByRole('columnheader', { name: /Product/ })).toHaveClass('static')
+  }
 })
 
 test('column sorting sorts within each section', async () => {
   mockApi({ 'GET /report/overview/software': () => view() })
   renderApp('/software?sort=name')
   await screen.findByRole('table')
-  const groups = screen.getAllByRole('rowgroup').slice(1)
-  const names = within(groups[0])
+  const names = within(screen.getByRole('rowgroup', { name: 'Software' }))
     .getAllByRole('link')
     .map((a) => a.textContent)
     .filter(Boolean)
@@ -211,8 +228,8 @@ test('an image row adds a muted "from" after Lifecycle and Support ends', async 
   mockApi({ 'GET /report/overview/software': () => view() })
   renderApp('/software')
   await screen.findByRole('table')
-  const r = screen.getAllByRole('rowgroup')[3].querySelectorAll('tr')[1]
+  const r = screen.getByRole('rowgroup', { name: 'Container images' }).querySelectorAll('tr')[2]
   expect(within(r as HTMLElement).getAllByText('from Python 3.12.16')).toHaveLength(2)
   // A product row has none.
-  expect(within(screen.getAllByRole('rowgroup')[1]).queryByText(/^from /)).toBeNull()
+  expect(within(screen.getByRole('rowgroup', { name: 'Software' })).queryByText(/^from /)).toBeNull()
 })
