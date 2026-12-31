@@ -1064,7 +1064,7 @@ def evaluate_service(
         installations = ctx.image_targets(installations, base_images, items)
         installations = ctx.build_targets(installations, base_images, items)
         # D-80: each row's same-line and newer-line facts from its final currency.
-        installations = [currency.classified(e) for e in installations]
+        installations = images.classified_installations(installations, base_images)
         base_images = [images.classified(b) for b in base_images]
         instances.append(
             EvaluatedInstance(

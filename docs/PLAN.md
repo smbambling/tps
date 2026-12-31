@@ -697,6 +697,14 @@ Planned 2026-12-30 (user). Depends on M65.
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Same release line, Newer release line), help page, tooltips, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md` (what counts as an update); DECISIONS D-80 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (each list page's Updates available card with its breakdown, each filter, the narrow card wording) (not run in the build session: no browser for screenshots)
 
+## M67: The Software page groups by kind and links images to what's inside them (D-81)
+Planned 2026-12-30 (user). Depends on M66.
+- [ ] Domain: `software_rows` orders rows by section (Software, Helm charts, Container images; `SoftwareRow.kind_group` from the package type) before paging, risk order within; `SoftwareView.kind_counts` per section for the filtered list; `SoftwareUsage.contents` for an image's usages (product, name, version, lifecycle, support band, from `content_ids`; a custom build's base and added contents as one list); `EvaluatedBaseImage.support_from` (the content setting the support band; Unknown: the first content with no date), copied to the image's Software rows. Unit tests (section order and counts across pages with filters; contents of an external image, a custom build and a chart's image; `support_from` for EOL, No end yet and Unknown; nothing counted changes)
+- [ ] API: `GET /report/overview/software` returns `kind_counts`, rows with `kind_group`, usages with `contents`. Tests
+- [ ] Frontend: section heading rows with counts (repeated on a continued page; column sorting within a section; Kind narrows to one); an image's expanded rows list "Python 3.12.16, Debian 13" (product links, lifecycle in the hover) with the instances muted; a product's row inside an image shows "in python:3.12.16-slim" with the instances in its hover; an image row's Lifecycle and Support ends add a muted "from Python 3.12.16". Tests (sections and counts, a continued section, both expanded-row forms, the "from" text, empty and filtered states)
+- [ ] Docs: SPEC, DESIGN (§4 Software page), help page's Container images section, tooltips, `.claude/rules/ui-design-system.md` (Software rows); DECISIONS D-81 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the three sections, python and Python expanded, nginx's image and product expanded, a section continued on page 2)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

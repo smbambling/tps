@@ -330,6 +330,23 @@ def test_a_newer_tag_in_the_line_and_a_newer_line_are_both_and_contents_neither(
     assert not any(i.same_line_update or i.newer_line_update for i in p.installations)
 
 
+def test_a_contents_newer_line_alone_comes_with_its_image_and_never_counts_on_its_own():
+    # postgresql 15.20 (19.0) inside postgres:15.20-trixie, which has no newer tag at all.
+    evidence = EvidenceIndex(
+        lifecycle=LIFECYCLE,
+        releases={**RELEASES, "postgresql": [release("postgresql", "15.20"), release("postgresql", "19.0")]},
+        image_tags={"postgres-image": ev("postgres-image", "15.20-trixie")},
+    )
+    s = snap(
+        [platform("vm")], [pg_service(pg_image())], evidence=evidence, products=_products(pg_image())
+    )
+    p = s.services[0].instances[0]
+    pg = next(i for i in p.installations if i.product_id == "postgresql")
+    assert (pg.currency_band, pg.newer_line_release, pg.image_update) == ("green", "19.0", None)
+    assert (pg.same_line_update, pg.newer_line_update) == (False, False)
+    assert p.update_count == 0 and not p.has_confirmed_update
+
+
 def test_no_newer_tag_in_the_line_but_a_newer_line_counts_once():
     s = pg_snap(
         pg_image(),

@@ -279,6 +279,31 @@ def update_lines(b: EvaluatedBaseImage) -> currency.UpdateLines:
     return currency.tag_lines(b.tag, arrow, b.newer_line_tag)
 
 
+def comes_through_image(e: EvaluatedInstallation, b: EvaluatedBaseImage | None) -> bool:
+    """D-80: a content whose newer versions come only with its image: inside an external
+    image (D-72), or from a custom build's base (M55). Software a custom build adds keeps
+    its own updates (D-73)."""
+    if b is None:
+        return False
+    return b.image_source != ImageSource.CUSTOM or e.build_origin == "base"
+
+
+def classified_installations(
+    installations: Sequence[EvaluatedInstallation], base_images: Sequence[EvaluatedBaseImage]
+) -> list[EvaluatedInstallation]:
+    """Each row with its D-80 facts; a content that comes through its image has neither,
+    whether its newer version is the arrow or only a newer line (`1.30.9 (1.31.11)`)."""
+    by_ref = {b.installation_id: b for b in base_images}
+    out: list[EvaluatedInstallation] = []
+    for e in installations:
+        if comes_through_image(e, by_ref.get(e.image_installation_id or "")):
+            e = e.model_copy(update={"same_line_update": False, "newer_line_update": False})
+        else:
+            e = currency.classified(e)
+        out.append(e)
+    return out
+
+
 def classified(b: EvaluatedBaseImage) -> EvaluatedBaseImage:
     """The image row and (M55) its base with their D-80 facts set."""
     lines = update_lines(b)
