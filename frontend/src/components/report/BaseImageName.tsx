@@ -65,6 +65,7 @@ export function ImageTagCell({
     | 'no_longer_rebuilt'
     | 'newer_line_update'
   > &
+    Partial<Pick<EvaluatedBaseImage | BuildBase, 'ships'>> &
     Partial<
       Pick<EvaluatedBaseImage, 'update_basis' | 'chart_version' | 'provenance' | 'stale' | 'owner_chart_installation_id'>
     >
@@ -103,6 +104,7 @@ export function ImageTagCell({
             .filter(Boolean)
             .join('\n'),
           tags_not_checked: image.tags_not_checked,
+          ships: image.ships ?? null,
           update_basis: image.update_basis ?? 'upstream',
           chart_version: image.chart_version ?? null,
           provenance: image.provenance ?? undefined,

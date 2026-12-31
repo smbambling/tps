@@ -202,6 +202,8 @@ export interface SoftwareProductDraft {
   builds?: ImageBuild[]
   /** D-76: a Helm chart's versions (charts only). */
   chart_versions?: ChartVersion[]
+  /** D-84: an image's build-step variable per content product (`{bind9: 'BIND9_VERSION'}`). */
+  version_variables?: Record<string, string>
   candidate_product_ids: string[]
 }
 export interface SoftwareProduct extends SoftwareProductDraft {
@@ -404,6 +406,8 @@ export interface EvaluatedInstallation {
   update_unconfirmed?: boolean
   /** D-72: a base image row whose tags were not checked, and why. */
   tags_not_checked?: string | null
+  /** D-84: a build row's re-pull of the same tag ships this (`bind9 9.18.50`); no arrow. */
+  ships?: string | null
   /** M52: a content's image reference, and with a finding its target through the image. */
   image_reference?: string | null
   image_target?: string | null
@@ -454,6 +458,8 @@ export interface UpdateItem {
   /** D-80: an update in the installed release line, a newer release line. */
   same_line?: boolean
   newer_line?: boolean
+  /** D-84: no newer tag; a re-pull of the same tag ships this (`bind9 9.18.50`). */
+  ships?: string | null
 }
 
 export interface RiskSummary {
@@ -510,6 +516,9 @@ export interface EvaluatedBaseImage {
   newer_line_pushed_on: string | null
   tags_not_checked: string | null
   update_unconfirmed: boolean
+  /** D-84: what a re-pull of the same tag ships (`bind9 9.18.50`), from its build steps. */
+  ships?: string | null
+  line_version?: string | null
   rebuilt: boolean
   /** M51b: the Docker official-images list no longer builds this tag; a note only. */
   no_longer_rebuilt?: boolean
@@ -558,6 +567,9 @@ export interface BuildBase {
   newer_line_tag: string | null
   tags_not_checked: string | null
   update_unconfirmed: boolean
+  /** D-84: what a re-pull of the base's tag ships. */
+  ships?: string | null
+  line_version?: string | null
   rebuilt: boolean
   no_longer_rebuilt: boolean
   currency_note: string | null
@@ -941,8 +953,9 @@ export type SourceKind = 'lifecycle' | 'release'
 
 export interface SourceResult {
   source: string
-  /** `chart`: the newest chart version's declared images (D-34). */
-  kind: SourceKind | 'chart' | 'tags'
+  /** `chart`: the newest chart version's declared images (D-34); `config`: what overwritten
+   * tags ship, from their build steps (D-84). */
+  kind: SourceKind | 'chart' | 'tags' | 'config'
   product_ids: string[]
   ok: boolean
   item_count: number
@@ -1755,12 +1768,29 @@ export interface ContentProposal {
   lifecycle_source: string
 }
 
+/** D-84: a content's version as the tag's build steps state it, read on Refresh evidence. */
+export interface ConfigProposal {
+  product_id: string
+  product_name: string
+  version: string
+  variable: string
+  instruction: 'ARG' | 'ENV'
+  reason: string
+  state: 'differs' | 'inside'
+  existing_installation_id: string
+  existing_version: string | null
+  newer: boolean
+}
+
 export interface ImageContentsProposal {
   repository: string | null
   tag: string
   known: boolean
   proposals: ContentProposal[]
   notes: string[]
+  /** D-84: what the tag's build steps state of its contents, and a more precise tag to pin. */
+  read_from_image?: ConfigProposal[]
+  pin?: { tag: string; reason: string } | null
 }
 
 /** D-71: one FROM line of a Dockerfile as a base image to tick (backend `domain/dockerfile.py`). */
@@ -1828,6 +1858,8 @@ export interface ImageContentsRequest {
   repository?: string | null
   tag: string
   contents: { installation_id: string; product_id: string; recorded_version: string | null; is_os_layer: boolean }[]
+  /** D-84: the draft's build-step variable per content; omitted, the saved product's. */
+  version_variables?: Record<string, string>
 }
 
 // --- Assessments (D-82): counts and rows from domain/assessments.py; nothing computed here.

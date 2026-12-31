@@ -5,6 +5,7 @@ The Hub API allows 180 requests a minute per IP; a 429 becomes a refresh failure
 Docker Hub, and the last tags fetched are kept.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
@@ -34,15 +35,16 @@ def page_url(repository: str) -> str:
     return f"{SITE}/_/{repo}/tags" if ns == "library" else f"{SITE}/r/{ns}/{repo}/tags"
 
 
-def _error(exc: HttpStatusError, repository: str) -> ProviderError:
+def _error(
+    exc: HttpStatusError, repository: str, kept: str = "the last tags fetched are kept"
+) -> ProviderError:
     if exc.status_code == 429:
         reset = exc.headers.get("x-ratelimit-reset", "")
         when = (
             f" until {datetime.fromtimestamp(int(reset), UTC):%H:%M} UTC" if reset.isdigit() else ""
         )
         return ProviderError(
-            f"{NAME} {repository}: rate limit reached (180 requests a minute){when}; "
-            "the last tags fetched are kept."
+            f"{NAME} {repository}: rate limit reached (180 requests a minute){when}; {kept}."
         )
     if exc.status_code == 404:
         return ProviderError(f"{NAME} lists no repository {repository}")
@@ -102,3 +104,60 @@ async def tag(http: Http, repository: str, name: str) -> ImageTag | None:
     if found is None:
         raise ProviderError(f"{NAME} {repository}:{name}: unexpected response")
     return found
+
+
+# --- D-84: an overwritten tag's build steps ---
+
+LAYERS_API = "https://hub.docker.com/v2/repositories"
+PLATFORM = ("linux", "amd64")
+
+
+@dataclass(frozen=True)
+class Steps:
+    """One platform's build steps as Docker Hub's layers page lists them."""
+
+    platform: str  # `linux/amd64`
+    digest: str | None  # that platform's image digest
+    steps: list[str]
+    source_url: str
+
+
+def layers_url(repository: str, tag: str, digest: str | None = None) -> str:
+    ns, repo = _split(repository)
+    url = f"{SITE}/layers/{ns}/{repo}/{tag}"
+    return f"{url}/images/{digest.replace(':', '-')}" if digest else url
+
+
+async def build_steps(http: Http, repository: str, tag: str) -> Steps | None:
+    """The tag's build steps for `linux/amd64` (else the first platform listed), from the
+    layers API Docker Hub's layers page uses: the site API, not a pull. None: the tag is
+    gone or lists no image."""
+    ns, repo = _split(repository)
+    url = f"{LAYERS_API}/{quote(ns)}/{quote(repo)}/tags/{quote(tag)}/images"
+    try:
+        data = await http.json(url)
+    except HttpStatusError as exc:
+        if exc.status_code == 404:
+            return None
+        raise _error(exc, repository, "the last reading is kept") from exc
+    if not isinstance(data, list):
+        raise ProviderError(f"{NAME} {repository}:{tag}: unexpected layers response")
+    images = [i for i in data if isinstance(i, dict)]
+    pick = next(
+        (i for i in images if (i.get("os"), i.get("architecture")) == PLATFORM), None
+    ) or next(iter(images), None)
+    if pick is None:
+        return None
+    layers = pick.get("layers")
+    steps = [
+        str(x.get("instruction"))
+        for x in (layers if isinstance(layers, list) else [])
+        if isinstance(x, dict) and isinstance(x.get("instruction"), str)
+    ]
+    digest = pick.get("digest") if isinstance(pick.get("digest"), str) else None
+    return Steps(
+        platform=f"{pick.get('os')}/{pick.get('architecture')}",
+        digest=digest,
+        steps=steps,
+        source_url=layers_url(repository, tag, digest),
+    )

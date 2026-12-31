@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 
-from tps.domain import currency, image_tags
+from tps.domain import currency, image_config, image_tags
 from tps.domain.sources import KUBERNETES_FALLBACK_KEY, SourceRef
 from tps.providers import (
     anitya,
@@ -25,6 +25,7 @@ from tps.schemas.common import EvidenceProvider as P
 from tps.schemas.common import label
 from tps.schemas.evidence import (
     ChartImagesEvidence,
+    ImageConfigEvidence,
     ImageTag,
     ImageTagsEvidence,
     LifecycleEvidence,
@@ -187,4 +188,39 @@ async def fetch_image_tags(
             retrieved_at=now,
         ),
         note,
+    )
+
+
+async def fetch_image_config(
+    http: Http, product: SoftwareProductDraft, ref: SourceRef, tag: str, digest: str, now: datetime
+) -> ImageConfigEvidence | None:
+    """D-84: what one overwritten tag's build steps say it ships, read once per `digest`
+    (the tag's digest on its tags evidence). Docker Hub: its layers API (the site API, not
+    a pull). Quay and any other registry: the standard registry API's manifest and config
+    blob. None: the tag is gone. TPS never pulls a layer, builds or runs an image."""
+    if not ref.key or ref.provider not in (P.DOCKERHUB, P.QUAY, P.REGISTRY):
+        raise ProviderError(f"{ref} is not an image tag source")
+    if ref.provider == P.DOCKERHUB:
+        found = await dockerhub.build_steps(http, ref.key, tag)
+        if found is None:
+            return None
+        platform, steps, env, url = found.platform, found.steps, [], found.source_url
+        provider_name = label(P.DOCKERHUB)
+    else:
+        host, path = ("quay.io", ref.key) if ref.provider == P.QUAY else ref.key.split("/", 1)
+        cfg = await oci.config(http, host, path, tag)
+        if cfg is None:
+            return None
+        platform, steps, env = cfg.platform, cfg.steps, cfg.env
+        url = quay.page_url(ref.key) if ref.provider == P.QUAY else oci.page_url(host, path)
+        provider_name = label(P.QUAY) if ref.provider == P.QUAY else host
+    return ImageConfigEvidence(
+        product_id=product.product_id,
+        tag=tag,
+        digest=digest,
+        platform=platform,
+        variables=image_config.version_variables(steps, env),
+        provider_name=provider_name,
+        source_url=url,
+        retrieved_at=now,
     )

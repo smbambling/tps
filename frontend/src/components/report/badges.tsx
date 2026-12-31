@@ -155,12 +155,16 @@ export function ReleaseLineMark({ activity }: { activity: ReleaseLineActivity })
 /** One update as a line, worded as the Version column (D-39): "IRRd 4.2.7 → 4.2.9 (4.5.6)",
  * with the chart for chart-owned software (D-34): "Prometheus 3.17.0 → 3.18.0 (3.19.0) with chart 96.10.0". */
 function updateLine(
-  x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release' | 'unconfirmed' | 'rebuild_of'>,
+  x: Pick<UpdateItem, 'product_display_name' | 'recorded_version' | 'update_to' | 'update_basis' | 'chart_version' | 'newer_line_release' | 'unconfirmed' | 'rebuild_of'> &
+    Partial<Pick<UpdateItem, 'ships'>>,
 ): string {
   const chart = x.update_basis === 'chart'
   const from = `${x.product_display_name} ${x.recorded_version ? displayVersion(x.recorded_version) : ''}`
   // D-72: an image whose tags weren't checked while its contents have newer versions.
   if (x.unconfirmed) return `${from}: newer contents, tags not checked`
+  // D-84: no newer tag; a re-pull of the same tag ships a newer content.
+  if (!x.update_to && x.ships)
+    return `${from}: re-pull, ships ${x.ships}${x.newer_line_release ? ` (${shortVersion(x.newer_line_release)})` : ''}${x.rebuild_of ? `, rebuild ${x.rebuild_of}` : ''}`
   // D-80: a newer release line only, in the parentheses style: "RHEL 8.10 (10.3)".
   if (!x.update_to)
     return x.newer_line_release
@@ -179,7 +183,7 @@ export function UpdatesCount({
   compact = false,
 }: {
   count: number
-  items: Pick<
+  items: (Pick<
     UpdateItem,
     | 'installation_id'
     | 'product_display_name'
@@ -190,7 +194,8 @@ export function UpdatesCount({
     | 'newer_line_release'
     | 'unconfirmed'
     | 'rebuild_of'
-  >[]
+  > &
+    Partial<Pick<UpdateItem, 'ships'>>)[]
   name: string
   /** Just the number (compact cells). */
   compact?: boolean
@@ -314,6 +319,7 @@ export function VersionCell({
         | 'image_update'
         | 'tags_not_checked'
         | 'newer_line_update'
+        | 'ships'
       >
     >
 }) {
@@ -367,11 +373,14 @@ export function VersionCell({
   // D-49: the backend's link for the target; the frontend never builds one from a version.
   const url = update_to ? (inst.update_to_url ?? null) : null
   const noChartChip = 'inline-flex h-5 items-center rounded-sm border px-1.5 font-sans text-text-muted'
+  // D-84: no newer tag, but a re-pull of the same tag ships a newer content (its build steps).
+  const ships = tags && !update_to && inst.ships ? inst.ships : null
+  const shipsLabel = ships ? `Re-pull ${inst.recorded_version ?? ''}: ships ${ships}` : null
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-xs">
       <VersionHover
         title={title}
-        label={`${inst.recorded_version ? displayVersion(inst.recorded_version) : 'Not recorded'}${update_to ? `, ${arrowLabel}` : ''}`}
+        label={`${inst.recorded_version ? displayVersion(inst.recorded_version) : 'Not recorded'}${update_to ? `, ${arrowLabel}` : ''}${shipsLabel ? `, ${shipsLabel}` : ''}`}
         link={
           url
             ? { href: url, text: tags ? `Open the ${inst.release_provider ?? 'registry'} tags page` : `Open the ${arrowTo} release page` }
@@ -403,8 +412,15 @@ export function VersionCell({
           )}
         </span>
         <span className="min-w-[11ch] group-data-[fit-tight]/table:min-w-0">
+          {/* D-84: what a re-pull of the same tag ships takes the target's place. */}
+          {ships && (
+            <span className="text-primary" aria-label={shipsLabel ?? undefined}>
+              <span className="font-sans">Re-pull: ships </span>
+              {ships}
+            </span>
+          )}
           {/* No update: the newer line takes the target's place, so it sits by the version. */}
-          {!update_to && newerLine}
+          {!update_to && !ships && newerLine}
           {update_to &&
             (url ? (
               <a
@@ -424,7 +440,7 @@ export function VersionCell({
         </span>
       </VersionHover>
       {copy && update_to && <CopyVersion version={arrowTo} />}
-      {update_to && newerLine}
+      {(update_to || ships) && newerLine}
       {noChart &&
         (inst.releases_url ? (
           <a

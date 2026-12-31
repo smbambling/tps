@@ -17,6 +17,7 @@ from tps.domain import (
     chart_versions,
     currency,
     helm,
+    image_config,
     image_contents,
     images,
     jira,
@@ -38,6 +39,7 @@ from tps.schemas.common import (
 )
 from tps.schemas.evidence import (
     ChartImagesEvidence,
+    ImageConfigEvidence,
     ImageTagsEvidence,
     JiraTicket,
     JiraWorkSummary,
@@ -94,6 +96,10 @@ class EvidenceIndex:
     # D-72: per image product, the tags last fetched from its registry.
     image_tags: Mapping[str, ImageTagsEvidence] = field(
         default_factory=dict[str, ImageTagsEvidence]
+    )
+    # D-84: per (image product, tag), what its build steps state, read once per digest.
+    image_configs: Mapping[tuple[str, str], ImageConfigEvidence] = field(
+        default_factory=dict[tuple[str, str], ImageConfigEvidence]
     )
 
     def minor_dates(self, product_id: str) -> Mapping[tuple[int, int], date]:
@@ -458,6 +464,16 @@ class _Ctx:
             for p in products
             if p.package_type == PackageType.IMAGE
         }
+        # D-84: what overwritten tags ship, matched to the contents by variable.
+        self.image_configs = image_config.Index(
+            readings=self.evidence.image_configs,
+            variables={
+                p.product_id: p.version_variables
+                for p in products
+                if p.package_type == PackageType.IMAGE and p.version_variables
+            },
+            source_keys={c.product_id: image_config.source_keys(c.sources) for c in self.catalog},
+        )
 
     def name(self, product_id: str) -> str:
         return self.names.get(product_id, product_id)
@@ -473,6 +489,7 @@ class _Ctx:
             image_tags=self.evidence.image_tags,
             sources=self.builds.sources,
             catalog=self.builds,
+            configs=self.image_configs,
         )
 
     def build_bases(
@@ -490,6 +507,7 @@ class _Ctx:
                     names=self.image_names,
                     repositories={pid: prod.image_repository for pid, prod in self.by_id.items()},
                     tags=self.evidence.image_tags,
+                    configs=self.image_configs,
                 )
                 b = b.model_copy(update={"base": base})
             out.append(b)

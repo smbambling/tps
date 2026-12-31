@@ -41,23 +41,20 @@ def test_contents_from_the_tag(client, save):
     }
     out = client.post("/api/v1/images/contents", json=body).json()
     assert out["known"] and out["repository"] == "docker.io/library/postgres"
-    assert [
-        (p["product_id"], p["version"], p["distro"], p["state"])
-        for p in out["proposals"]
-    ] == [
+    assert [(p["product_id"], p["version"], p["distro"], p["state"]) for p in out["proposals"]] == [
         ("postgresql", "15.20", False, "differs"),
         ("debian", "13", True, "new"),
     ]
     assert out["proposals"][1]["reason"] == "trixie is Debian 13"
-    other = client.post(
-        "/api/v1/images/contents", json={"product_id": "debian", "tag": "12"}
-    )
+    other = client.post("/api/v1/images/contents", json={"product_id": "debian", "tag": "12"})
     assert other.json() == {
         "repository": None,
         "tag": "12",
         "known": False,
         "proposals": [],
         "notes": [],
+        "read_from_image": [],
+        "pin": None,
     }
 
 
@@ -83,3 +80,94 @@ def test_invalid_image_name_names_the_image_field(client):
     ).json()["impacts"]
     (bad,) = [i for i in impacts if i["code"] == "invalid_image_name"]
     assert bad["message"].startswith("The Image field holds nginx 1.30.9:")
+
+
+def test_the_builds_editor_offers_what_the_image_ships_and_a_pin(client, save, db):
+    """D-84: the last reading of the tag's build steps, to tick; a more precise tag to pin."""
+    from datetime import UTC, datetime
+
+    from tps.db.models import EvidenceRecordRow
+
+    save(
+        "software_product", "bind9", {"product_id": "bind9", "display_name": "BIND", "purpose": "x"}
+    )
+    save(
+        "software_product",
+        "bind9-image",
+        {
+            "product_id": "bind9-image",
+            "display_name": "bind9",
+            "purpose": "x",
+            "package_type": "image",
+            "image_repository": "docker.io/internetsystemsconsortium/bind9",
+        },
+    )
+    now = datetime(2026, 12, 31, tzinfo=UTC)
+    tags = {
+        "product_id": "bind9-image",
+        "provider_name": "Docker Hub",
+        "tags": [
+            {"name": "9.18", "digest": "sha256:a"},
+            {"name": "9.20", "digest": "sha256:b"},
+            {"name": "9.20.32", "digest": "sha256:b"},
+        ],
+        "filters": [""],
+        "retrieved_at": now.isoformat(),
+    }
+    reading = {
+        "product_id": "bind9-image",
+        "tag": "9.18",
+        "digest": "sha256:a",
+        "variables": [{"name": "BIND9_VERSION", "value": "9.18.50", "instruction": "ARG"}],
+        "provider_name": "Docker Hub",
+        "retrieved_at": now.isoformat(),
+    }
+    for kind, payload in (("tags", tags), ("config", reading)):
+        db.add(
+            EvidenceRecordRow(
+                product_id="bind9-image",
+                kind=kind,
+                source="dockerhub:x",
+                payload=payload,
+                retrieved_at=now,
+            )
+        )
+    db.commit()
+    inside = [{"installation_id": "c0", "product_id": "bind9", "recorded_version": "9.18.20"}]
+    out = client.post(
+        "/api/v1/images/contents",
+        json={"product_id": "bind9-image", "tag": "9.18", "contents": inside},
+    ).json()
+    assert not out["known"] and out["pin"] is None
+    (p,) = out["read_from_image"]
+    assert (p["product_name"], p["version"], p["variable"], p["state"], p["newer"]) == (
+        "BIND",
+        "9.18.50",
+        "BIND9_VERSION",
+        "differs",
+        True,
+    )
+    assert p["reason"] == "ARG BIND9_VERSION=9.18.50 in 9.18's build steps, read 2026-12-31"
+    # A draft naming another variable: the reading names nothing for it.
+    named = client.post(
+        "/api/v1/images/contents",
+        json={
+            "product_id": "bind9-image",
+            "tag": "9.18",
+            "contents": inside,
+            "version_variables": {"bind9": "NAMED_VERSION"},
+        },
+    ).json()
+    assert named["read_from_image"] == []
+    # 9.20 with 9.20.32 listed: no reading, pin it.
+    pin = client.post(
+        "/api/v1/images/contents",
+        json={
+            "product_id": "bind9-image",
+            "tag": "9.20",
+            "contents": [
+                {"installation_id": "c0", "product_id": "bind9", "recorded_version": "9.20.30"}
+            ],
+        },
+    ).json()["pin"]
+    assert pin["tag"] == "9.20.32" and "the same image" in pin["reason"]

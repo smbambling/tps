@@ -6,12 +6,12 @@ line is maintained, else the newest overall. Release age or count of releases be
 never matters. Missing or unparseable data → None (Gray).
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import NamedTuple
 
-from tps.domain import image_tags, policy, versions
+from tps.domain import image_config, image_tags, policy, versions
 from tps.schemas.common import (
     CurrencyBand,
     EvidenceProvider,
@@ -19,7 +19,12 @@ from tps.schemas.common import (
     ReleaseLineTier,
     label,
 )
-from tps.schemas.evidence import ImageTag, ImageTagsEvidence, ReleaseEvidence
+from tps.schemas.evidence import (
+    ImageConfigEvidence,
+    ImageTag,
+    ImageTagsEvidence,
+    ReleaseEvidence,
+)
 from tps.schemas.snapshot import EvaluatedInstallation, ReleaseLineActivity
 
 # D-33: a GitHub source read from its releases feed lists only recent releases.
@@ -440,6 +445,12 @@ class ImageCurrency:
     rebuilt: bool = False
     no_longer_rebuilt: bool = False  # M51b: the official-images list no longer builds it
     note: str | None = None
+    # D-84: what a re-pull of the same tag brings, read from its build steps
+    # (`bind9 9.18.50`): the build's same-line update when no newer tag is the arrow.
+    ships: str | None = None
+    # D-84: the content version a less precise tag stands for (`9.18` → 9.18.20): the tag
+    # is that content's line.
+    line_version: str | None = None
 
 
 def image_currency(
@@ -449,10 +460,16 @@ def image_currency(
     repository: str | None,
     evidence: ImageTagsEvidence | None,
     contents_have_update: bool,
+    contents: Sequence[str | None] = (),
+    reading: ImageConfigEvidence | None = None,
+    shipped: Sequence[image_config.Shipped] = (),
 ) -> ImageCurrency:
     """`contents_have_update`: a content of this image has a confirmed newer version. When
     the tags can't be compared the image then counts once, unconfirmed, so no update is lost
-    and a container still counts once."""
+    and a container still counts once. D-84: `contents`, the recorded versions inside it
+    (a less precise tag stands for a content's line); `reading`, its tag's build steps and
+    `shipped`, what they state of its contents: a newer one is the build's same-line update
+    ("Re-pull 9.18: ships bind9 9.18.50") unless a newer tag is the arrow."""
 
     def unchecked(
         reason: str, provider: str | None = None, tags_url: str | None = None
@@ -479,17 +496,36 @@ def image_currency(
             evidence.provider_name,
             evidence.source_url,
         )
-    cmp = image_tags.compare(tag, evidence.tags)
+    lv = image_tags.line_version(tag, contents)
+    cmp = image_tags.compare(tag, evidence.tags, lv)
     gone = image_tags.no_longer_rebuilt(tag, evidence.official_tags)
+    applies = reading is not None and image_tags.less_precise(tag, contents)
+    read_note = image_config.note(tag, reading, shipped) if applies and reading else None
+    ships = image_config.ships_text(shipped) if applies and cmp.update_to is None else None
     if not cmp.comparable:
+        if ships:
+            return ImageCurrency(
+                band=CurrencyBand.AMBER,
+                provider=evidence.provider_name,
+                tags_url=evidence.source_url,
+                rebuilt=image_tags.rebuilt(recorded_digest, cmp.installed),
+                no_longer_rebuilt=gone,
+                note=read_note,
+                ships=ships,
+            )
         floating = unchecked(
             f"{tag} is a floating tag: it names no version to compare",
             evidence.provider_name,
             evidence.source_url,
         )
-        return replace(floating, no_longer_rebuilt=gone)
+        return replace(
+            floating,
+            no_longer_rebuilt=gone,
+            note="\n".join(x for x in (floating.note, read_note) if x) or None,
+        )
     parsed = image_tags.parse(tag)
-    line = ".".join(str(n) for n in parsed.line)
+    line_numbers = parsed.numbers if cmp.as_line and parsed.numbers else parsed.line
+    line = ".".join(str(n) for n in line_numbers)
     kind = f"-{parsed.distro} tag" if parsed.distro else "tag"
     where = evidence.provider_name
 
@@ -506,10 +542,11 @@ def image_currency(
         pushed(cmp.update_to)
         if cmp.update_to
         else f"No newer {kind} in the {line} line on {where}",
+        read_note,
         pushed(cmp.newer_line),
     ]
     return ImageCurrency(
-        band=CurrencyBand.AMBER if cmp.update_to else CurrencyBand.GREEN,
+        band=CurrencyBand.AMBER if cmp.update_to or ships else CurrencyBand.GREEN,
         provider=evidence.provider_name,
         tags_url=evidence.source_url,
         update_to=cmp.update_to,
@@ -517,6 +554,8 @@ def image_currency(
         rebuilt=image_tags.rebuilt(recorded_digest, cmp.installed),
         no_longer_rebuilt=gone,
         note="\n".join(x for x in lines if x),
+        ships=ships,
+        line_version=lv if cmp.as_line else None,
     )
 
 
@@ -579,12 +618,22 @@ def classified(i: EvaluatedInstallation) -> EvaluatedInstallation:
     )
 
 
-def tag_lines(installed: str, update_to: str | None, newer_line: str | None) -> UpdateLines:
+def tag_lines(
+    installed: str,
+    update_to: str | None,
+    newer_line: str | None,
+    *,
+    line_version: str | None = None,
+    ships: str | None = None,
+) -> UpdateLines:
     """D-80 for an image tag or build (D-72, M55): the arrow is in the installed line
-    unless its version leaves it; the parentheses are always a newer line."""
-    same = newer = False
+    unless its version leaves it; the parentheses are always a newer line. D-84: what a
+    re-pull of the same tag ships (`ships`) is in its line; `line_version`, the content
+    version a less precise tag stands for."""
+    same = ships is not None
+    newer = False
     if update_to:
-        if image_tags.same_line(installed, update_to):
+        if image_tags.same_line(installed, update_to, line_version):
             same = True
         else:
             newer = True

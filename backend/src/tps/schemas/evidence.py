@@ -70,6 +70,28 @@ class ImageTagsEvidence(StrictModel):
     retrieved_at: datetime
 
 
+class ImageConfigVariable(StrictModel):
+    """D-84: one `ARG` or `ENV` named `<NAME>_VERSION` in an image's build steps."""
+
+    name: str  # `BIND9_VERSION`
+    value: str  # `9.18.50`
+    instruction: Literal["ARG", "ENV"]
+
+
+class ImageConfigEvidence(StrictModel):
+    """D-84: what an image tag's build steps say it ships, read from its config (amd64),
+    once per digest. Kept when a later reading fails."""
+
+    product_id: str
+    tag: str
+    digest: str  # the tag's digest the reading was taken from (as the tags evidence lists it)
+    platform: str | None = None  # `linux/amd64`
+    variables: list[ImageConfigVariable] = Field(default_factory=list[ImageConfigVariable])
+    provider_name: str  # "Docker Hub" or the registry host
+    source_url: str | None = None
+    retrieved_at: datetime
+
+
 class ChartImagesEvidence(StrictModel):
     """Images Artifact Hub declares for a chart product's newest stable chart version (D-34).
     Chart-owned components compare with these, not with their upstream releases."""
@@ -85,10 +107,10 @@ class ChartImagesEvidence(StrictModel):
 class SourceResult(StrictModel):
     """Outcome of one catalog source during a refresh. A failure keeps prior evidence.
     Kind `chart` is the newest chart version's declared images (D-34); `tags` an image
-    product's registry tags (D-72)."""
+    product's registry tags (D-72); `config` what its overwritten tags ship (D-84)."""
 
     source: str  # the source reference, e.g. "endoflife:rhel"
-    kind: Literal["lifecycle", "release", "chart", "tags"]
+    kind: Literal["lifecycle", "release", "chart", "tags", "config"]
     product_ids: list[str]
     ok: bool
     item_count: int = Field(ge=0, default=0)

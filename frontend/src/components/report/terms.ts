@@ -37,6 +37,7 @@ export const TERMS = [
   { id: 'image-build', term: 'Build', text: 'One tag of a catalog container image. An external build records what it contains; a custom build its base build and the software the team adds.' },
   { id: 'external-image', term: 'External image', text: 'A container image pulled from a registry such as Docker Hub or Quay; TPS checks there for newer tags.' },
   { id: 'custom-image', term: 'Custom image', text: 'A container image the team builds, such as arin-irrd4. The team records its builds; TPS never asks a registry.' },
+  { id: 'overwritten-tag', term: 'Overwritten tag', text: "A tag the publisher moves to every new release in its line, such as bind9 9.18. TPS reads the image's build steps to say what a re-pull ships, such as bind9 9.18.50." },
   { id: 'local-host', term: 'Local host', text: 'A platform for where tool images run, such as a workstation or a CI runner. It hosts services as any platform does and needs no OS or orchestration layer.' },
   { id: 'base-build', term: 'Base build', text: 'The build a custom build starts from, such as python:3.12.16-slim. Its contents come with it, never copied.' },
   { id: 'build-stage', term: 'Build stage', text: 'A build a custom build uses only to compile what ships, from the Dockerfile\'s other FROM lines. Its contents never ship with the build.' },

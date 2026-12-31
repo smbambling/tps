@@ -136,6 +136,9 @@ class SoftwareProductDraft(StrictModel):
     # versions, each naming the image builds it deploys.
     image_source: ImageSource = ImageSource.EXTERNAL
     builds: list[ImageBuild] = Field(default_factory=list[ImageBuild])
+    # D-84: an image product's build-step variable per content product, when the guess
+    # (`<NAME>_VERSION` matched by name) is wrong or missing: content product ID → name.
+    version_variables: dict[str, str] = Field(default_factory=dict[str, str])
     chart_versions: list[ChartVersion] = Field(default_factory=list[ChartVersion])
     candidate_product_ids: list[str] = Field(default_factory=list)
 

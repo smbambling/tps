@@ -25,6 +25,8 @@ class ImageContentsRequest(StrictModel):
     repository: str | None = None
     tag: str
     contents: list[ContentInside] = Field(default_factory=list[ContentInside])
+    # D-84: the draft's build-step variable per content; omitted, the saved product's.
+    version_variables: dict[str, str] | None = None
 
 
 ProposalState = Literal["new", "inside", "differs", "not_in_catalog"]
@@ -45,12 +47,39 @@ class ContentProposal(StrictModel):
     lifecycle_source: str  # the endoflife.date source a new catalog product would use
 
 
+class ConfigProposal(StrictModel):
+    """D-84: a content's version as the tag's build steps state it (`ARG
+    BIND9_VERSION=9.18.50`), read on Refresh evidence; ticking sets it (provenance
+    `image-config`). `inside`: the recorded version already says it."""
+
+    product_id: str
+    product_name: str
+    version: str
+    variable: str  # `BIND9_VERSION`
+    instruction: Literal["ARG", "ENV"]
+    reason: str  # "BIND9_VERSION in 9.18's build steps, read 2026-12-31"
+    state: Literal["differs", "inside"]
+    existing_installation_id: str
+    existing_version: str | None = None
+    newer: bool = False  # newer than the recorded version
+
+
+class PinSuggestion(StrictModel):
+    """D-84: a more precise tag in the tag's line (`3.12.16-slim` for `3.12-slim`)."""
+
+    tag: str
+    reason: str
+
+
 class ImageContentsProposal(StrictModel):
     repository: str | None
     tag: str
     known: bool  # a repository whose tags TPS reads; unknown ones propose nothing
     proposals: list[ContentProposal] = Field(default_factory=list[ContentProposal])
     notes: list[str] = Field(default_factory=list[str])
+    # D-84: what the tag's build steps state of its contents, and a tag to pin instead.
+    read_from_image: list[ConfigProposal] = Field(default_factory=list[ConfigProposal])
+    pin: PinSuggestion | None = None
 
 
 class DraftBaseImage(StrictModel):

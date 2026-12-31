@@ -61,6 +61,8 @@ class VersionProvenance(StrEnum):
     HELM_VALUES = "helm-values"
     HELM_MANIFEST = "helm-manifest"
     IMAGE_TAG = "image-tag"  # D-70: read from a known base image's tag, ticked by the user
+    # D-84: read from an image's build steps (`ARG BIND9_VERSION=9.18.50`), ticked by the user
+    IMAGE_CONFIG = "image-config"
 
 
 class EvidenceValidity(StrEnum):
@@ -363,6 +365,7 @@ LABELS: dict[type[StrEnum], dict[str, str]] = {
         "helm-values": "Imported values",
         "helm-manifest": "Imported manifest",
         "image-tag": "Image tag",
+        "image-config": "Image build steps",
     },
     EvidenceValidity: {
         "valid": "Current chart context",

@@ -114,3 +114,62 @@ test("ticked suggestions are added to the build with the Image tag provenance an
     { product_id: "debian", version: "13", distro: true, provenance: "image-tag" },
   ]);
 });
+
+// D-84: an overwritten tag's build steps, read on Refresh evidence, offered to tick; a pin; the variable field.
+const BIND = product({
+  product_id: "bind9-image",
+  display_name: "bind9",
+  package_type: "image",
+  image_repository: "docker.io/internetsystemsconsortium/bind9",
+  builds: [
+    {
+      tag: "9.18",
+      contents: [{ product_id: "bind9", version: "9.18.20", distro: false, provenance: "manual" }],
+      base_build: null, added_software: [], build_stages: [], build_date: null, digest: null,
+    },
+  ],
+  version_variables: {},
+});
+
+test("a reading from the image is set with the Image build steps provenance; the variable is sent on save", async () => {
+  const api = mockApi({
+    "GET /products": () => [product({ product_id: "bind9", display_name: "BIND" }), BIND],
+    "GET /images/builds": () => [],
+    "POST /images/contents": () => ({
+      repository: "docker.io/internetsystemsconsortium/bind9", tag: "9.18", known: false, proposals: [], notes: [],
+      read_from_image: [
+        {
+          product_id: "bind9", product_name: "BIND", version: "9.18.50", variable: "BIND9_VERSION", instruction: "ARG",
+          reason: "ARG BIND9_VERSION=9.18.50 in 9.18's build steps, read 2026-12-31", state: "differs",
+          existing_installation_id: "c0", existing_version: "9.18.20", newer: true,
+        },
+      ],
+      pin: { tag: "9.18.50", reason: "Docker Hub lists 9.18.50, the same image: pin it so the tag names its version." },
+    }),
+    "POST /changes/preview": () => ({ ...PREVIEW, target_id: "bind9-image" }),
+  });
+  renderApp("/catalog/bind9-image?tab=builds");
+  const box = await screen.findByRole("group", { name: "Read from the image 9.18" }, { timeout: 2000 });
+  expect(within(box).getByLabelText("Provenance: Image build steps")).toBeInTheDocument();
+  expect(within(box).getByText("ARG BIND9_VERSION=9.18.50 in 9.18's build steps, read 2026-12-31")).toBeInTheDocument();
+  expect(within(box).getByRole("button", { name: "Set ticked" })).toBeDisabled();
+  await userEvent.click(within(box).getByLabelText("Set BIND 9.18.50 (BIND9_VERSION)"));
+  await userEvent.click(within(box).getByRole("button", { name: "Set ticked" }));
+  expect(screen.getByLabelText("Version of BIND")).toHaveValue("9.18.50");
+
+  await userEvent.click(screen.getByText("Version variables"));
+  await userEvent.type(screen.getByLabelText("Version variable of BIND"), "BIND9_VERSION");
+  await userEvent.click(within(box).getByRole("button", { name: "Use 9.18.50" }));
+  expect(screen.getByLabelText("Tag")).toHaveValue("9.18.50");
+
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(api.find("POST", "/changes/preview")).toHaveLength(1));
+  const payload = (api.find("POST", "/changes/preview")[0].body as { payload: { builds: { tag: string; contents: unknown[] }[]; version_variables: unknown } }).payload;
+  expect(payload.builds[0]).toMatchObject({
+    tag: "9.18.50",
+    contents: [{ product_id: "bind9", version: "9.18.50", distro: false, provenance: "image-config" }],
+  });
+  expect(payload.version_variables).toEqual({ bind9: "BIND9_VERSION" });
+  const sent = api.find("POST", "/images/contents").at(-1)?.body as { version_variables?: unknown };
+  expect(sent.version_variables).toEqual({ bind9: "BIND9_VERSION" });
+});

@@ -13,7 +13,7 @@ the build it runs.
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal
 
-from tps.domain import build_upgrades, currency, image_tags, policy
+from tps.domain import build_upgrades, currency, image_config, image_tags, policy
 from tps.domain.builds import Catalog
 from tps.schemas.common import (
     CurrencyBand,
@@ -124,6 +124,7 @@ def evaluated_base_images(
     image_tags: Mapping[str, ImageTagsEvidence] | None = None,
     sources: Mapping[str, ImageSource] | None = None,
     catalog: Catalog | None = None,
+    configs: image_config.Index = image_config.EMPTY,
 ) -> list[EvaluatedBaseImage]:
     """One row per reference: its support end is the earliest of its contents' (the
     contents' worst band and that band's date, as a platform rollup), never a finding. Its
@@ -144,6 +145,12 @@ def evaluated_base_images(
         distro = next((e for e in inside if e.is_os_layer), None)
         repo = repositories.get(ref.product_id)
         b = ref.base_image
+        contents = [e for e in inside if e.kind != "runtime_dependency"]
+        reading, shipped = configs.read(
+            ref.product_id,
+            b.tag,
+            ((e.product_id, e.product_display_name, e.recorded_version) for e in contents),
+        )
         cur = (
             build_upgrades.custom_currency((ref.product_id, b.tag.strip()), catalog)
             if source == ImageSource.CUSTOM and catalog is not None
@@ -155,6 +162,9 @@ def evaluated_base_images(
                 repository=repo,
                 evidence=(image_tags or {}).get(ref.product_id),
                 contents_have_update=any(e.currency_band == CurrencyBand.AMBER for e in inside),
+                contents=[e.recorded_version for e in contents],
+                reading=reading,
+                shipped=shipped,
             )
         )
         out.append(
@@ -183,6 +193,8 @@ def evaluated_base_images(
                 newer_line_pushed_on=cur.newer_line.pushed_on if cur.newer_line else None,
                 tags_not_checked=cur.tags_not_checked,
                 update_unconfirmed=cur.update_unconfirmed,
+                ships=cur.ships,
+                line_version=cur.line_version,
                 rebuilt=cur.rebuilt,
                 no_longer_rebuilt=cur.no_longer_rebuilt,
                 currency_note=cur.note,
@@ -253,6 +265,8 @@ def content_target(
     if named(b.tag) is None:
         if b.update_to:
             return f"upgrade the image (newest in its line: {b.update_to})"
+        if b.ships:  # D-84: the build steps say what a re-pull brings; never claimed a fix
+            return f"re-pull {image_name(b)}:{b.tag} (ships {b.ships})"
         return "no newer tag in the image's line"
     name = image_name(b)
     for tag in (b.update_to, b.newer_line_tag):
@@ -277,7 +291,9 @@ def update_lines(b: EvaluatedBaseImage) -> currency.UpdateLines:
     if b.chart_comes_with is not None or b.currency_band == CurrencyBand.GRAY:
         return currency.NO_UPDATE_LINES
     arrow = b.update_to if b.currency_band == CurrencyBand.AMBER else None
-    return currency.tag_lines(b.tag, arrow, b.newer_line_tag)
+    return currency.tag_lines(
+        b.tag, arrow, b.newer_line_tag, line_version=b.line_version, ships=b.ships
+    )
 
 
 def comes_through_image(e: EvaluatedInstallation, b: EvaluatedBaseImage | None) -> bool:
@@ -344,6 +360,7 @@ def update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
         chart_version=b.chart_version,
         same_line=lines.same_line,
         newer_line=lines.newer_line,
+        ships=b.ships,
     )
 
 
@@ -380,6 +397,7 @@ def as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation:
         currency_note=b.currency_note,
         update_unconfirmed=b.update_unconfirmed and not b.chart_comes_with,
         tags_not_checked=b.tags_not_checked,
+        ships=None if b.chart_comes_with else b.ships,
         same_line_update=update_lines(b).same_line,
         newer_line_update=update_lines(b).newer_line,
         sort_key=policy.installation_sort_key(
@@ -427,6 +445,7 @@ def base_as_installation(b: EvaluatedBaseImage) -> EvaluatedInstallation | None:
         currency_note=base.currency_note,
         update_unconfirmed=base.update_unconfirmed and base.counted,
         tags_not_checked=base.tags_not_checked,
+        ships=base.ships if base.counted else None,
         same_line_update=build_upgrades.update_lines(base).same_line,
         newer_line_update=build_upgrades.update_lines(base).newer_line,
         sort_key=policy.installation_sort_key(

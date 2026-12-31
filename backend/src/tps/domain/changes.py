@@ -15,6 +15,7 @@ from tps.domain import (
     chart_versions,
     environments,
     helm,
+    image_config,
     image_contents,
     image_names,
     images,
@@ -854,6 +855,23 @@ def _build_impacts(
         for p in builds.base_in_use(current, proposed, ctx.builds_catalog, names)
     ]
     out += _tag_contents_impacts(current, proposed, ctx, names)
+    odd = sorted(
+        f"{v.strip()} ({ctx.product_names.get(pid, pid)})"
+        for pid, v in proposed.version_variables.items()
+        if v.strip() and not image_config.well_named(v)
+    )
+    if odd:
+        out.append(
+            ImpactWarning(
+                code="version_variable_name",
+                severity="warning",
+                message=(
+                    f"TPS reads only variables named <NAME>_VERSION from an image's build "
+                    f"steps, so {', '.join(odd)} is never read."
+                ),
+                affected_ids=[proposed.product_id],
+            )
+        )
     if proposed.image_source == ImageSource.EXTERNAL:
         before = {b.tag: b for b in current.builds} if current else {}
         no_distro = [  # builds this save adds or changes

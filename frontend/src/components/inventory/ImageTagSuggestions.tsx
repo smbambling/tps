@@ -2,7 +2,7 @@ import { CheckIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { useImageContents } from '@/api/queries'
-import type { ContentProposal, SoftwareInstallation } from '@/api/types'
+import type { ConfigProposal, ContentProposal, ImageContentsProposal, SoftwareInstallation } from '@/api/types'
 import { Button } from '@/components/ui/button'
 
 import { ProvenanceBadge } from './HelmDiscoveryDialog'
@@ -23,6 +23,8 @@ export function ImageTagSuggestions({
   inside,
   takenIds,
   onChange,
+  versionVariables,
+  onPin,
 }: {
   imageProductId: string
   /** The draft's typed repository; the saved product's is used when absent. */
@@ -31,6 +33,10 @@ export function ImageTagSuggestions({
   inside: SoftwareInstallation[]
   takenIds: string[]
   onChange: (rows: SoftwareInstallation[]) => void
+  /** D-84: the draft's build-step variable per content (the saved product's when absent). */
+  versionVariables?: Record<string, string>
+  /** D-84: set the build's tag to the more precise one the backend suggests. */
+  onPin?: (tag: string) => void
 }) {
   const [debounced, setDebounced] = useState(tag)
   useEffect(() => {
@@ -47,10 +53,15 @@ export function ImageTagSuggestions({
       recorded_version: c.recorded_version,
       is_os_layer: c.is_os_layer,
     })),
+    ...(versionVariables ? { version_variables: versionVariables } : {}),
   })
   const [ticked, setTicked] = useState<string[]>([])
   const data = query.data
-  if (!data?.known || !debounced.trim() || (data.proposals.length === 0 && data.notes.length === 0)) return null
+  if (!data || !debounced.trim()) return null
+  const fromImage = (
+    <ImageReadSuggestions data={data} inside={inside} onChange={onChange} onPin={onPin} />
+  )
+  if (!data.known || (data.proposals.length === 0 && data.notes.length === 0)) return fromImage
   const open = data.proposals.filter((p) => p.state === 'new' || p.state === 'differs')
   const chosen = open.filter((p) => ticked.includes(key(p)))
 
@@ -77,6 +88,7 @@ export function ImageTagSuggestions({
   }
 
   return (
+    <>
     <div role="group" aria-label={`Suggested from the tag ${data.tag}`} className="space-y-2 rounded-lg border bg-surface-muted p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h5 className="text-xs font-semibold">Suggested from the tag</h5>
@@ -147,6 +159,115 @@ export function ImageTagSuggestions({
             {chosen.length > 1 ? `Add ${chosen.length} ticked` : 'Add ticked'}
           </Button>
           <span className="text-xs text-text-muted">Read from the tag only; check what the image really holds.</span>
+        </div>
+      )}
+    </div>
+    {fromImage}
+    </>
+  )
+}
+
+const configKey = (p: ConfigProposal) => `${p.existing_installation_id}:${p.version}`
+
+/**
+ * D-84: what an overwritten tag ships, as its build steps state it (`ARG BIND9_VERSION=9.18.50`),
+ * read on Refresh evidence; ticking sets the content's version with the provenance "Image build
+ * steps". And D-84's pin: a more precise tag listed in the tag's line. Nothing changes until saved.
+ */
+function ImageReadSuggestions({
+  data,
+  inside,
+  onChange,
+  onPin,
+}: {
+  data: ImageContentsProposal
+  inside: SoftwareInstallation[]
+  onChange: (rows: SoftwareInstallation[]) => void
+  onPin?: (tag: string) => void
+}) {
+  const [ticked, setTicked] = useState<string[]>([])
+  const read = data.read_from_image ?? []
+  const pin = data.pin ?? null
+  if (read.length === 0 && !pin) return null
+  const open = read.filter((p) => p.state === 'differs')
+  const chosen = open.filter((p) => ticked.includes(configKey(p)))
+  const add = () => {
+    const byRow = new Map(chosen.map((p) => [p.existing_installation_id, p]))
+    setTicked([])
+    onChange(
+      inside.map((r) => {
+        const p = byRow.get(r.installation_id)
+        return p ? { ...r, recorded_version: p.version, provenance: 'image-config' } : r
+      }),
+    )
+  }
+  return (
+    <div role="group" aria-label={`Read from the image ${data.tag}`} className="space-y-2 rounded-lg border bg-surface-muted p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h5 className="text-xs font-semibold">Read from the image</h5>
+        {read.length > 0 && <ProvenanceBadge provenance="image-config" />}
+      </div>
+      {read.length > 0 && (
+        <ul className="space-y-1 text-sm">
+          {read.map((p) => {
+            const what = `${p.product_name} ${p.version} (${p.variable})`
+            return (
+              <li key={configKey(p)} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {p.state === 'differs' ? (
+                  <label className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Set ${what}`}
+                      checked={ticked.includes(configKey(p))}
+                      onChange={(e) =>
+                        setTicked((t) => (e.target.checked ? [...t, configKey(p)] : t.filter((k) => k !== configKey(p))))
+                      }
+                    />
+                    <span>
+                      {p.product_name} <span className="font-mono text-xs tabular-nums">{p.version}</span>{' '}
+                      <span className="font-mono text-xs text-text-muted">({p.variable})</span>
+                    </span>
+                  </label>
+                ) : (
+                  <span className="inline-flex items-center gap-2 text-text-muted">
+                    <CheckIcon className="size-4" aria-hidden />
+                    <span>
+                      {p.product_name} <span className="font-mono text-xs tabular-nums">{p.version}</span>
+                    </span>
+                  </span>
+                )}
+                <span className="text-xs text-text-muted">{p.reason}</span>
+                {p.state === 'inside' && <span className="text-xs text-text-muted">Already recorded</span>}
+                {p.state === 'differs' && (
+                  <span className={p.newer ? 'text-xs text-warning' : 'text-xs text-text-muted'}>
+                    Recorded <span className="font-mono tabular-nums">{p.existing_version ?? 'no version'}</span>; ticking
+                    replaces it
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {open.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="sm" variant="outline" disabled={chosen.length === 0} onClick={add}>
+            {chosen.length > 1 ? `Set ${chosen.length} ticked` : 'Set ticked'}
+          </Button>
+          <span className="text-xs text-text-muted">The tag is overwritten on each release; its build steps name the version.</span>
+        </div>
+      )}
+      {pin && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span>
+            Pin <span className="font-mono text-xs">{pin.tag}</span>
+          </span>
+          <span className="text-xs text-text-muted">{pin.reason}</span>
+          {onPin && (
+            <Button size="sm" variant="outline" onClick={() => onPin(pin.tag)}>
+              Use {pin.tag}
+            </Button>
+          )}
         </div>
       )}
     </div>

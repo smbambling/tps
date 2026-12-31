@@ -70,7 +70,11 @@ export const TOOLTIPS = {
     help: 'image-findings',
   },
   imageTag: {
-    text: "The image's tag, compared with the registry's tags in the same line and distro (\"15.20-trixie → 15.21-trixie\"). The grey parentheses are the newest line, counted as a newer release line.",
+    text: "The image's tag, compared with the registry's tags in the same line and distro (\"15.20-trixie → 15.21-trixie\"), the grey parentheses being the newest line. An overwritten tag such as 9.18 is its contents' line, and its build steps say what a re-pull ships (\"Re-pull: ships bind9 9.18.50\").",
+    help: 'image-tags',
+  },
+  versionVariable: {
+    text: "The ARG or ENV in the image's build steps that names this product's version, such as BIND9_VERSION. Left empty, TPS matches <NAME>_VERSION with the product's name, ID or source.",
     help: 'image-tags',
   },
   chartBuild: {

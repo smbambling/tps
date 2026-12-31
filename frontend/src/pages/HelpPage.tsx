@@ -410,8 +410,20 @@ function BaseImages() {
           version to compare. A newer tag is never a finding. A registry that refuses (Docker Hub allows 180 requests a
           minute) is listed in the Refresh evidence results, and the last tags fetched are kept.
         </p>
+        <p>
+          Some publishers keep one tag per release line and overwrite it on every release: ISC publishes bind9 only as
+          9.18, 9.20 and 9.21. A tag less precise than a product inside it, such as 9.18 with BIND 9.18.20, stands for
+          that product&apos;s line, so 9.21 is the newer line in parentheses. When the registry lists no more precise
+          tag, TPS reads the image&apos;s build steps once per digest (Docker Hub&apos;s layers page, or the
+          registry&apos;s config file elsewhere; never a pull): ARG BIND9_VERSION=9.18.50 reads as &quot;Re-pull: ships
+          bind9 9.18.50&quot;, the image&apos;s update in the same release line, counted once. An older reading is a
+          note only. The Builds editor offers the reading to tick, and a more precise tag to pin when one is listed,
+          such as 3.12.16-slim for 3.12-slim. TPS matches each ARG or ENV named NAME_VERSION with a product&apos;s
+          name, ID or source; name the variable under Version variables when the guess is wrong.
+        </p>
         <Terms
           items={[
+            ['Overwritten tag', 'A tag the publisher moves to every new release in its line, such as bind9 9.18. Its build steps, not its name, say which version it ships.'],
             ['Tags not checked', 'TPS couldn\'t compare the tag: a registry that needs a login, more tags than TPS reads, no tags fetched for its line yet, or a floating tag; the hover says which. The image still counts once in Updates available, unconfirmed, when a product inside it has a newer version.'],
             ['Rebuilt', 'The registry republished the tag since its digest was recorded, usually with distro fixes. A note only.'],
             ['No longer rebuilt', 'A Docker official image\'s tag, such as postgres 14.3-bullseye, has left the official-images list, so it gets no more fixes. A note only.'],

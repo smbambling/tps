@@ -17,9 +17,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
+from tps.domain import versions
 from tps.domain.image_contents import DEBIAN_CODENAMES, UBUNTU_CODENAMES
 from tps.schemas.common import ImageSource, PackageType
-from tps.schemas.evidence import ImageTag
+from tps.schemas.evidence import ImageTag, ImageTagsEvidence
 from tps.schemas.inventory import SoftwareProductDraft
 
 Registry = Literal["dockerhub", "quay", "registry"]
@@ -144,6 +145,7 @@ class TagComparison:
     update_to: ImageTag | None = None
     newer_line: ImageTag | None = None
     installed: ImageTag | None = None
+    as_line: bool = False  # D-84: the tag stands for a content's line (`9.18` with 9.18.20)
 
 
 def _matches(installed: ParsedTag, candidate: ParsedTag) -> bool:
@@ -161,12 +163,30 @@ def _key(numbers: tuple[int, ...]) -> tuple[int, ...]:
     return numbers + (0,) * (8 - len(numbers))
 
 
-def compare(installed_tag: str, tags: Iterable[ImageTag]) -> TagComparison:
+def _line_of(me: ParsedTag, line_version: str | None) -> tuple[int, ...] | None:
+    """D-84: the content version a less precise tag stands for, as its numbers, when the
+    tag's version prefixes it (`9.18` with BIND 9.18.20 → 9.18.20), else None."""
+    v = versions.parse(line_version) if line_version else None
+    if me.numbers is None or me.prerelease or v is None or v.prerelease:
+        return None
+    n = len(me.numbers)
+    return v.numbers if len(v.numbers) > n and v.numbers[:n] == me.numbers else None
+
+
+def compare(
+    installed_tag: str, tags: Iterable[ImageTag], line_version: str | None = None
+) -> TagComparison:
+    """`line_version` (D-84): a content's recorded version. When the tag is less precise
+    than it and prefixes it, the tag is that content's line (`9.18`'s line is 9.18, so
+    9.20 is a newer line), and a tag is newer only past the content's version (`3.12-slim`
+    with Python 3.12.10 inside: `3.12.16-slim` is the update; with 3.12.16, nothing)."""
     listed = list(tags)
     current = next((t for t in listed if t.name == installed_tag), None)
     me = parse(installed_tag)
-    if not me.comparable or me.numbers is None:
+    content = _line_of(me, line_version)
+    if content is None and (not me.comparable or me.numbers is None):
         return TagComparison(False, installed=current)
+    assert me.numbers is not None
     best: dict[tuple[int, ...], tuple[int, ImageTag]] = {}  # version → (extra suffixes, tag)
     for t in listed:
         p = parse(t.name)
@@ -176,10 +196,11 @@ def compare(installed_tag: str, tags: Iterable[ImageTag]) -> TagComparison:
         key = _key(p.numbers)
         if key not in best or extra < best[key][0]:
             best[key] = (extra, t)
-    mine = _key(me.numbers)
+    mine = _key(content if content is not None else me.numbers)
+    line = me.numbers if content is not None else me.line
     newer = sorted((k for k in best if k > mine), reverse=True)
-    width = len(me.line)
-    in_line = next((k for k in newer if k[:width] == _key(me.line)[:width]), None)
+    width = len(line)
+    in_line = next((k for k in newer if k[:width] == _key(line)[:width]), None)
     update_to = best[in_line][1] if in_line is not None else None
     newest = best[newer[0]][1] if newer else None
     return TagComparison(
@@ -187,17 +208,87 @@ def compare(installed_tag: str, tags: Iterable[ImageTag]) -> TagComparison:
         update_to=update_to,
         newer_line=newest if newest is not None and newest is not update_to else None,
         installed=current,
+        as_line=content is not None,
     )
 
 
-def same_line(installed_tag: str, other_tag: str) -> bool:
+def same_line(installed_tag: str, other_tag: str, line_version: str | None = None) -> bool:
     """D-80: whether `other_tag`'s version is in `installed_tag`'s line (`15.21-trixie` is
-    in 15.20-trixie's; `19.0-trixie` isn't). A tag with no version leaves no line."""
+    in 15.20-trixie's; `19.0-trixie` isn't). A tag with no version leaves no line. D-84: a
+    tag that stands for a content's line (`9.18`) is its own line."""
     me, other = parse(installed_tag), parse(other_tag)
-    if not me.comparable or me.numbers is None or other.numbers is None:
+    as_line = _line_of(me, line_version) is not None
+    if (not me.comparable and not as_line) or me.numbers is None or other.numbers is None:
         return True
-    width = len(me.line)
-    return _key(other.numbers)[:width] == _key(me.line)[:width]
+    line = me.numbers if as_line else me.line
+    width = len(line)
+    return _key(other.numbers)[:width] == _key(line)[:width]
+
+
+# --- D-84: an overwritten tag's build steps ---
+
+
+def line_version(tag: str, contents: Iterable[str | None]) -> str | None:
+    """The first content version the tag is less precise than and prefixes (`9.18` with
+    BIND 9.18.20 → 9.18.20), or None."""
+    me = parse(tag)
+    return next((v for v in contents if v and _line_of(me, v) is not None), None)
+
+
+def less_precise(tag: str, contents: Iterable[str | None]) -> bool:
+    """D-84 (1): the tag names fewer version parts than a content whose version it
+    prefixes, or no version at all (`latest`)."""
+    me = parse(tag)
+    if me.prerelease:
+        return False
+    return me.numbers is None or line_version(tag, contents) is not None
+
+
+def precise_tag(tag: str, tags: Iterable[ImageTag]) -> ImageTag | None:
+    """D-84 (2): a more precise tag in the tag's line with the same suffixes (`3.12.16-slim`
+    for `3.12-slim`), to pin: the one with the tag's current digest, else the newest."""
+    me = parse(tag)
+    if me.numbers is None or me.prerelease:
+        return None
+    listed = list(tags)
+    n = len(me.numbers)
+    found = [
+        (p.numbers, t)
+        for t in listed
+        if (p := parse(t.name)).numbers is not None
+        and not p.prerelease
+        and len(p.numbers) > n
+        and p.numbers[:n] == me.numbers
+        and p.distro == me.distro
+        and p.variants == me.variants
+    ]
+    if not found:
+        return None
+    current = next((t for t in listed if t.name == tag), None)
+    same = [t for _, t in found if current and current.digest and t.digest == current.digest]
+    if same:
+        return same[0]
+    return max(found, key=lambda x: _key(x[0]))[1]
+
+
+def needs_config_read(
+    tag: str,
+    contents: Iterable[str | None],
+    evidence: ImageTagsEvidence | None,
+    last_digest: str | None,
+) -> bool:
+    """D-84: read the tag's build steps only when all three hold: (1) it is less precise
+    than what is recorded inside it; (2) the registry lists no more precise tag in its line
+    (then the editor suggests pinning that one); (3) its current digest differs from the
+    one the last reading was taken from. A tag whose digest is unknown is not read."""
+    if not less_precise(tag, contents) or evidence is None or evidence.not_checked:
+        return False
+    if precise_tag(tag, evidence.tags) is not None:
+        return False
+    current = next((t for t in evidence.tags if t.name == tag), None)
+    if current is None or not current.digest:
+        return False
+    return not last_digest or last_digest.strip().lower() != current.digest.lower()
 
 
 def no_longer_rebuilt(tag: str, official_tags: Iterable[str] | None) -> bool:

@@ -509,6 +509,8 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
           source={draft.image_source ?? 'external'}
           builds={draft.builds ?? []}
           onChange={(builds) => set({ builds })}
+          versionVariables={draft.version_variables ?? {}}
+          onVersionVariablesChange={(version_variables) => set({ version_variables })}
         />
       )}
       {tab === 'versions' && isChart && (

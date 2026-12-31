@@ -66,6 +66,9 @@ class UpdateItem(StrictModel):
     # with only a newer line has no arrow (`update_to` None) and reads `8.10 (10.3)`.
     same_line: bool = False
     newer_line: bool = False
+    # D-84: what a re-pull of the same tag ships (`bind9 9.18.50`), read from its build
+    # steps; the line reads "bind9 9.18: re-pull, ships bind9 9.18.50". No arrow.
+    ships: str | None = None
 
 
 class EvaluatedInstallation(StrictModel):
@@ -117,6 +120,8 @@ class EvaluatedInstallation(StrictModel):
     # has a newer version: counted once in Updates available, unconfirmed.
     update_unconfirmed: bool = False
     tags_not_checked: str | None = None  # D-72: a base image row's reason, for its hover
+    # D-84: a build row's re-pull of the same tag ships this (`bind9 9.18.50`); no arrow.
+    ships: str | None = None
     # M52 (D-72, amends D-54): a content's image (`postgres:14.3-bullseye`) and, when it
     # has a finding, its upgrade target through that image ("postgres 14.18-bullseye
     # brings 14.18"), from `images.content_target`.
@@ -171,6 +176,8 @@ class BuildBase(StrictModel):
     newer_line_tag: str | None = None
     tags_not_checked: str | None = None
     update_unconfirmed: bool = False
+    ships: str | None = None  # D-84: what a re-pull of the base's tag ships
+    line_version: str | None = None  # D-84: the content version its tag stands for
     rebuilt: bool = False
     no_longer_rebuilt: bool = False
     currency_note: str | None = None
@@ -216,6 +223,10 @@ class EvaluatedBaseImage(StrictModel):
     newer_line_pushed_on: date | None = None
     tags_not_checked: str | None = None  # why, for the hover ("ghcr.io needs a login …")
     update_unconfirmed: bool = False  # tags not checked and a content has a newer version
+    # D-84: what a re-pull of the same tag ships, read from its build steps (`bind9
+    # 9.18.50`), and the content version a less precise tag stands for (its line).
+    ships: str | None = None
+    line_version: str | None = None
     rebuilt: bool = False  # the tag's current digest differs from the recorded one
     # M51b: the Docker official-images list no longer builds this tag. A note only.
     no_longer_rebuilt: bool = False

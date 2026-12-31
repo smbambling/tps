@@ -50,7 +50,8 @@ paths:
   - Never run templates or hooks, and never contact clusters.
   - Discard uploaded documents after parsing.
 - Adding a chart installation creates no installations and never links existing ones automatically.
-- Track the provenance of each version: `manual`, `chart-default`, `helm-values`, or `helm-manifest` (and `image-tag` for base image contents read from a tag, D-70).
+- Track the provenance of each version: `manual`, `chart-default`, `helm-values`, or `helm-manifest` (and `image-tag` for base image contents read from a tag, D-70; `image-config` for a version read from an overwritten tag's build steps, D-84).
 - A chart's images come from its catalog chart version (D-76): changing the version changes them, and a kept override prompts a check (`chart_override_check`).
+- An overwritten tag (D-84): a tag less precise than a content it prefixes is that content's line; with no more precise tag listed, its build steps are read once per digest (`domain/image_config.py`, `image_tags.needs_config_read`). A newer reading is the build's same-line update (`ships`), counted once; an older one a note; never a finding, band or lifecycle rule. TPS never pulls, builds or runs an image.
 - A custom chart's images compare as a container's build does (D-78): registry tags or the team's builds, never the chart's newest version; an external chart's follow the chart (D-34).
 - Manual overrides persist.

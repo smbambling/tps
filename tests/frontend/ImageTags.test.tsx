@@ -152,3 +152,26 @@ test('no longer rebuilt is a note chip beside the tag', async () => {
   expect(within(ref).getByLabelText(/No longer rebuilt: the Docker official-images list no longer builds this tag/)).toHaveTextContent('No longer rebuilt')
   expect(ref).not.toHaveTextContent(/Rebuilt(?! )/)
 })
+
+// D-84: an overwritten tag (bind9's 9.18) has no newer tag; its build steps say what a re-pull ships.
+test('an overwritten tag shows what a re-pull ships, with its hover, counted once', async () => {
+  const base = image({
+    tag: '9.18',
+    reference: 'bind9:9.18',
+    currency_band: 'amber',
+    update_to: null,
+    newer_line_tag: '9.21',
+    rebuilt: false,
+    ships: 'bind9 9.18.50',
+    currency_note:
+      "No newer tag in the 9.18 line on Docker Hub\nRe-pull 9.18: ships bind9 9.18.50 (ARG BIND9_VERSION=9.18.50 in its build steps, sha256:1ffb29c718ee, read 2026-12-31 from Docker Hub)",
+  })
+  const update = { installation_id: 'pg', product_display_name: 'bind9', recorded_version: '9.18', update_to: null, update_basis: 'upstream', chart_version: null, newer_line_release: '9.21', unconfirmed: false, ships: 'bind9 9.18.50', same_line: true, newer_line: true }
+  const { table, ref } = await expand(service(base, debian('upgrade_image'), [update]))
+  expect(ref).toHaveTextContent(/9\.18.*Re-pull: ships bind9 9\.18\.50.*\(9\.21\)/)
+  expect(ref).not.toHaveTextContent('→')
+  expect(within(ref).getByLabelText(/^9\.18, Re-pull 9\.18: ships bind9 9\.18\.50\..*BIND9_VERSION=9\.18\.50/)).toBeInTheDocument()
+  expect(
+    within(table).getAllByRole('button', { name: /1 update for PG: bind9 9\.18: re-pull, ships bind9 9\.18\.50 \(9\.21\)/ })[0],
+  ).toBeInTheDocument()
+})

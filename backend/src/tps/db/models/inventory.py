@@ -68,6 +68,10 @@ class SoftwareProductRow(AuditMixin, Base):
     chart_versions: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default="[]"
     )
+    # D-84: an image product's build-step variable per content product (`{bind9: BIND9_VERSION}`).
+    version_variables: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
 
     builds: Mapped[list[ImageBuildRow]] = relationship(
         back_populates="product",

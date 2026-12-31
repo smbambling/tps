@@ -22,7 +22,7 @@ software has no support date (`rollup_contents`).
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 
-from tps.domain import builds, currency, image_tags, policy, versions
+from tps.domain import builds, currency, image_config, image_tags, policy, versions
 from tps.domain.builds import Catalog, Key
 from tps.schemas.common import CurrencyBand, ImageSource, ImageUpdate, SupportEndsBand
 from tps.schemas.evidence import ImageTag, ImageTagsEvidence
@@ -150,6 +150,7 @@ def build_base(
     names: Mapping[str, str],
     repositories: Mapping[str, str | None],
     tags: Mapping[str, ImageTagsEvidence],
+    configs: image_config.Index = image_config.EMPTY,
 ) -> BuildBase | None:
     """The base under a custom build an instance runs, with its currency. `inside`: the
     build's evaluated contents (`build_origin` set)."""
@@ -162,16 +163,25 @@ def build_base(
     if source == ImageSource.CUSTOM:
         cur = custom_currency(bk, cat)
     else:
+        reading, shipped = configs.read(
+            bk[0],
+            bk[1],
+            ((e.product_id, e.product_display_name, e.recorded_version) for e in from_base),
+        )
         cur = currency.image_currency(
             tag=bk[1],
             recorded_digest=cat.builds[bk].digest,
             repository=repositories.get(bk[0]),
             evidence=tags.get(bk[0]),
             contents_have_update=any(e.currency_band == CurrencyBand.AMBER for e in from_base),
+            contents=[e.recorded_version for e in from_base],
+            reading=reading,
+            shipped=shipped,
         )
     image = names.get(row.product_id, row.product_id)
     base_name = names.get(bk[0], bk[0])
     to = cur.update_to.name if cur.update_to else None
+    repull = f"re-pull {base_name}:{bk[1]} (ships {cur.ships})" if cur.ships else None
     # The image's newer build already runs this base (or a newer one of it): the rebuild
     # comes with that build.
     comes_with: str | None = None
@@ -212,6 +222,8 @@ def build_base(
         newer_line_tag=cur.newer_line.name if cur.newer_line else None,
         tags_not_checked=cur.tags_not_checked,
         update_unconfirmed=cur.update_unconfirmed and comes_with is None,
+        ships=cur.ships,
+        line_version=cur.line_version,
         rebuilt=cur.rebuilt,
         no_longer_rebuilt=cur.no_longer_rebuilt,
         currency_note="\n".join(
@@ -220,11 +232,18 @@ def build_base(
                 cur.note,
                 f"Comes with {image} {comes_with}, which already runs it" if comes_with else None,
                 f"Rebuild {image} on {base_name} {to}" if amber and to and not comes_with else None,
+                f"Rebuild {image} after a {repull}" if repull else None,
             )
             if x
         )
         or None,
-        rebuild=f"rebuild {image} on {base_name} {to}" if amber and to else None,
+        rebuild=(
+            f"rebuild {image} on {base_name} {to}"
+            if amber and to
+            else f"rebuild {image} after a {repull}"
+            if amber and repull
+            else None
+        ),
         comes_with=comes_with,
         counted=(amber or cur.update_unconfirmed) and comes_with is None,
     )
@@ -314,6 +333,8 @@ def target(
     if named(base.tag) is None:
         if base.update_to:
             return f"rebuild {image} on {base.image_name} {base.update_to} (newest in its line)"
+        if base.ships:  # D-84
+            return f"rebuild {image} after a re-pull of {base.reference} (ships {base.ships})"
         return f"no newer {base.image_name} tag in its line"
     for t in (base.update_to, base.newer_line_tag):
         v = named(t) if t else None
@@ -341,7 +362,9 @@ def update_lines(base: BuildBase) -> currency.UpdateLines:
     if base.comes_with is not None or base.currency_band == CurrencyBand.GRAY:
         return currency.NO_UPDATE_LINES
     arrow = base.update_to if base.currency_band == CurrencyBand.AMBER else None
-    return currency.tag_lines(base.tag, arrow, base.newer_line_tag)
+    return currency.tag_lines(
+        base.tag, arrow, base.newer_line_tag, line_version=base.line_version, ships=base.ships
+    )
 
 
 def base_update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
@@ -364,6 +387,7 @@ def base_update_item(b: EvaluatedBaseImage) -> UpdateItem | None:
         rebuild_of=names_image(b),
         same_line=lines.same_line,
         newer_line=lines.newer_line,
+        ships=base.ships,
     )
 
 

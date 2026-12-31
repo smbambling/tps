@@ -44,6 +44,8 @@ export function BuildsEditor({
   source,
   builds,
   onChange,
+  versionVariables = {},
+  onVersionVariablesChange,
 }: {
   productId: string
   /** The draft's Image field, so the tag's suggestions work before the first save. */
@@ -53,6 +55,9 @@ export function BuildsEditor({
   source: ImageSource
   builds: ImageBuild[]
   onChange: (v: ImageBuild[]) => void
+  /** D-84: the build-step variable per content product (external images). */
+  versionVariables?: Record<string, string>
+  onVersionVariablesChange?: (v: Record<string, string>) => void
 }) {
   const custom = source === 'custom'
   const set = (idx: number, next: ImageBuild | null) =>
@@ -82,12 +87,80 @@ export function BuildsEditor({
           build={b}
           others={builds.filter((_, i) => i !== idx)}
           onChange={(next) => set(idx, next)}
+          versionVariables={versionVariables}
         />
       ))}
       <Button size="sm" variant="outline" onClick={() => onChange([...builds, { ...BLANK_BUILD }])}>
         <PlusIcon /> Add build
       </Button>
+      {!custom && onVersionVariablesChange && (
+        <VersionVariables builds={builds} value={versionVariables} onChange={onVersionVariablesChange} />
+      )}
     </section>
+  )
+}
+
+/**
+ * D-84: the build-step variable that names each content's version (`BIND9_VERSION`), for an
+ * overwritten tag such as bind9's `9.18`. Empty: TPS matches `<NAME>_VERSION` with the product's
+ * name; the backend does the matching and the preview warns on a name it can't read.
+ */
+function VersionVariables({
+  builds,
+  value,
+  onChange,
+}: {
+  builds: ImageBuild[]
+  value: Record<string, string>
+  onChange: (v: Record<string, string>) => void
+}) {
+  const products = useProducts()
+  const ids = [...new Set([...builds.flatMap((b) => b.contents.map((c) => c.product_id)), ...Object.keys(value)])].filter(
+    Boolean,
+  )
+  if (ids.length === 0) return null
+  const name = (pid: string) => products.data?.find((p) => p.product_id === pid)?.display_name ?? pid
+  const set = (pid: string, v: string) => {
+    const next = { ...value }
+    if (v.trim()) next[pid] = v
+    else delete next[pid]
+    onChange(next)
+  }
+  return (
+    <Advanced title="Version variables" defaultOpen={Object.keys(value).length > 0}>
+      <div className="space-y-2">
+        <p className="text-xs text-text-muted">
+          When a tag is overwritten on each release, such as 9.18, TPS reads the version from the image’s build steps.
+          Name the variable only when the guess from the product’s name is wrong.
+        </p>
+        <table aria-label="Version variables" className="text-sm">
+          <thead className="text-left text-xs text-text-muted">
+            <tr>
+              <th className="py-1 pr-4 font-medium">Product</th>
+              <th className="py-1 font-medium">
+                <ColumnHeader tip={TOOLTIPS.versionVariable}>Variable</ColumnHeader>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ids.map((pid) => (
+              <tr key={pid} className="border-t">
+                <td className="py-1.5 pr-4">{name(pid)}</td>
+                <td className="py-1.5">
+                  <Input
+                    aria-label={`Version variable of ${name(pid)}`}
+                    className="h-8 w-56 font-mono text-xs"
+                    placeholder="NAME_VERSION"
+                    value={value[pid] ?? ''}
+                    onChange={(e) => set(pid, e.target.value)}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Advanced>
   )
 }
 
@@ -101,6 +174,7 @@ export function BuildGroup({
   others,
   onChange,
   removable = true,
+  versionVariables,
 }: {
   productId: string
   repository: string | null
@@ -110,6 +184,7 @@ export function BuildGroup({
   others: ImageBuild[]
   onChange: (next: ImageBuild | null) => void
   removable?: boolean
+  versionVariables?: Record<string, string>
 }) {
   const uid = `b${useId().replace(/:/g, '')}`
   const shown = `${imageName || 'image'}${build.tag ? `:${build.tag}` : ''}`
@@ -182,7 +257,13 @@ export function BuildGroup({
               No content is marked as the distro. Pin the distro, such as -slim-bookworm, and mark it here.
             </p>
           )}
-          <TagSuggestions productId={productId} repository={repository} build={build} patch={patch} />
+          <TagSuggestions
+            productId={productId}
+            repository={repository}
+            build={build}
+            patch={patch}
+            versionVariables={versionVariables}
+          />
           <SoftwareRows
             label={`Contents of ${shown}`}
             rows={build.contents}
@@ -458,11 +539,13 @@ function TagSuggestions({
   repository,
   build,
   patch,
+  versionVariables,
 }: {
   productId: string
   repository: string | null
   build: ImageBuild
   patch: (p: Partial<ImageBuild>) => void
+  versionVariables?: Record<string, string>
 }) {
   const inside: SoftwareInstallation[] = build.contents.map((c, i) => ({
     ...newInstallation(c.product_id),
@@ -478,6 +561,8 @@ function TagSuggestions({
       tag={build.tag}
       inside={inside}
       takenIds={[]}
+      versionVariables={versionVariables}
+      onPin={(tag) => patch({ tag })}
       onChange={(rows) =>
         patch({
           contents: rows.map((r) => ({

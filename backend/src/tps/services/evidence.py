@@ -20,7 +20,15 @@ from sqlalchemy.orm import Session
 from tps.auth import CurrentUser
 from tps.config import get_settings
 from tps.db.models import EvidenceRecordRow, EvidenceRefreshRunRow
-from tps.domain import find_sources, image_tags, lifecycle, policy, refresh_scope, sources
+from tps.domain import (
+    find_sources,
+    image_config,
+    image_tags,
+    lifecycle,
+    policy,
+    refresh_scope,
+    sources,
+)
 from tps.domain.evaluate import EvidenceIndex
 from tps.domain.sources import SourceKind, SourceRef
 from tps.providers import anitya, artifacthub, endoflife, github, registry
@@ -30,6 +38,7 @@ from tps.schemas.evidence import (
     ChartImagesEvidence,
     EndoflifeMatch,
     FindSourcesResult,
+    ImageConfigEvidence,
     ImageTagsEvidence,
     LifecycleEvidence,
     RefreshRun,
@@ -46,8 +55,14 @@ log = logging.getLogger(__name__)
 _LOCK_KEY = 0x7495_0002  # one refresh at a time
 FALLBACK = SourceRef(EvidenceProvider.KUBERNETES_FALLBACK, None)
 
-Evidence = LifecycleEvidence | ReleaseEvidence | ChartImagesEvidence | ImageTagsEvidence
-JobKind = Literal["lifecycle", "release", "chart", "tags"]
+Evidence = (
+    LifecycleEvidence
+    | ReleaseEvidence
+    | ChartImagesEvidence
+    | ImageTagsEvidence
+    | ImageConfigEvidence
+)
+JobKind = Literal["lifecycle", "release", "chart", "tags", "config"]
 CHART_SOURCES = frozenset({EvidenceProvider.ARTIFACTHUB, EvidenceProvider.HELM})
 
 
@@ -73,6 +88,12 @@ class Job:
     ref: SourceRef
     product: SoftwareProduct
     tags: tuple[str, ...] = ()  # kind `tags`: the image product's tags in use (D-72)
+    digest: str | None = None  # kind `config`: the one tag's digest to read (D-84)
+
+    @property
+    def source(self) -> str:
+        """The stored evidence's source: one per tag for a `config` reading (D-84)."""
+        return f"{self.ref}@{self.tags[0]}" if self.kind == "config" else str(self.ref)
 
 
 @dataclass
@@ -172,6 +193,12 @@ async def _fetch_job(http: Http, job: Job, now: datetime) -> Outcome:
         if job.kind == "tags":
             found, note = await registry.fetch_image_tags(http, job.product, job.ref, job.tags, now)
             return Outcome(job, [found], note=note)
+        if job.kind == "config":
+            assert job.digest is not None
+            read = await registry.fetch_image_config(
+                http, job.product, job.ref, job.tags[0], job.digest, now
+            )
+            return Outcome(job, [read] if read else [])
         if job.kind == "lifecycle":
             items = list(await registry.fetch_lifecycle(http, job.product.product_id, job.ref, now))
         else:
@@ -261,10 +288,15 @@ def _store(
     outcomes: Sequence[Outcome],
     jobs: Sequence[Job],
     scope: Collection[str] | None = None,
+    readings_kept: Collection[tuple[str, str]] = (),
 ) -> None:
+    """`readings_kept` (D-84): the (product, source) of each tag reading that still applies
+    though it was not read again (its digest is unchanged): kept, never dropped."""
     wanted: dict[tuple[str, str], set[str]] = defaultdict(set)
     for j in jobs:
-        wanted[(j.product.product_id, j.kind)].add(str(j.ref))
+        wanted[(j.product.product_id, j.kind)].add(j.source)
+    for pid, source in readings_kept:
+        wanted[(pid, "config")].add(source)
     # Drop evidence of sources a product no longer uses: only the refreshed products' (M71).
     stored = select(EvidenceRecordRow)
     if scope is not None:
@@ -275,7 +307,7 @@ def _store(
     for o in outcomes:
         if o.items is None:
             continue  # keep the previous evidence of a failed source
-        pid, source = o.job.product.product_id, str(o.job.ref)
+        pid, source = o.job.product.product_id, o.job.source
         session.execute(
             delete(EvidenceRecordRow).where(
                 EvidenceRecordRow.product_id == pid,
@@ -293,6 +325,49 @@ def _store(
             )
             for item in o.items
         )
+
+
+def _config_jobs(
+    session: Session,
+    products: Sequence[SoftwareProduct],
+    jobs: Sequence[Job],
+    outcomes: Sequence[Outcome],
+) -> tuple[list[Job], list[tuple[str, str]]]:
+    """D-84: after the tags job, a reading for each build `needs_config_read` selects, from
+    the tags just fetched (else the stored ones); and the stored readings still in use."""
+    tag_refs = {j.product.product_id: j for j in jobs if j.kind == "tags"}
+    if not tag_refs:
+        return [], []
+    tags: dict[str, ImageTagsEvidence] = {}
+    last: dict[tuple[str, str], ImageConfigEvidence] = {}
+    for row in session.scalars(
+        select(EvidenceRecordRow).where(
+            EvidenceRecordRow.product_id.in_(tag_refs),
+            EvidenceRecordRow.kind.in_(("tags", "config")),
+        )
+    ):
+        if row.kind == "tags":
+            tags[row.product_id] = ImageTagsEvidence.model_validate(row.payload)
+        else:
+            c = ImageConfigEvidence.model_validate(row.payload)
+            last[(c.product_id, c.tag)] = c
+    for o in outcomes:
+        if o.job.kind == "tags" and o.items:
+            fresh = o.items[0]
+            assert isinstance(fresh, ImageTagsEvidence)
+            tags[o.job.product.product_id] = fresh
+    by_id = {p.product_id: p for p in products}
+    reads = image_config.config_reads([by_id[pid] for pid in tag_refs if pid in by_id], tags, last)
+    out = [
+        Job("config", tag_refs[pid].ref, by_id[pid], (tag,), digest) for pid, tag, digest in reads
+    ]
+    in_use = {
+        (p.product_id, f"{tag_refs[p.product_id].ref}@{b.tag.strip()}")
+        for p in products
+        if p.product_id in tag_refs
+        for b in p.builds
+    }
+    return out, sorted(in_use)
 
 
 def refresh(
@@ -320,7 +395,11 @@ def refresh(
         image_tags.tags_in_use(products),
     )
     outcomes, names = asyncio.run(fetch_all(jobs, started))
-    _store(session, outcomes, jobs, scope)
+    config_jobs, kept_readings = _config_jobs(session, products, jobs, outcomes)
+    if config_jobs:
+        read, _ = asyncio.run(fetch_all(config_jobs, started))
+        outcomes, jobs = [*outcomes, *read], [*jobs, *config_jobs]
+    _store(session, outcomes, jobs, scope, kept_readings)
     fresh = _results(outcomes, names)
     kept = (
         refresh_scope.kept_results(previous.results, previous.finished_at, scope)
@@ -381,6 +460,7 @@ def load_index(session: Session) -> EvidenceIndex:
     releases: dict[str, list[ReleaseEvidence]] = defaultdict(list)
     charts: dict[str, ChartImagesEvidence] = {}
     tags: dict[str, ImageTagsEvidence] = {}
+    configs: dict[tuple[str, str], ImageConfigEvidence] = {}
     for row in session.scalars(select(EvidenceRecordRow).order_by(EvidenceRecordRow.pk)):
         if row.kind == "lifecycle":
             lifecycle[row.product_id].append(LifecycleEvidence.model_validate(row.payload))
@@ -390,8 +470,15 @@ def load_index(session: Session) -> EvidenceIndex:
             charts[row.product_id] = ChartImagesEvidence.model_validate(row.payload)
         elif row.kind == "tags":
             tags[row.product_id] = ImageTagsEvidence.model_validate(row.payload)
+        elif row.kind == "config":
+            c = ImageConfigEvidence.model_validate(row.payload)
+            configs[(c.product_id, c.tag)] = c
     return EvidenceIndex(
-        lifecycle=dict(lifecycle), releases=dict(releases), charts=charts, image_tags=tags
+        lifecycle=dict(lifecycle),
+        releases=dict(releases),
+        charts=charts,
+        image_tags=tags,
+        image_configs=configs,
     )
 
 

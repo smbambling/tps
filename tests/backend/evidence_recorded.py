@@ -34,14 +34,18 @@ class Recorded:
 
 
 _GHCR = "https://ghcr.io/v2/dexidp/dex"
-_GHCR_CHALLENGE = 'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:dexidp/dex:pull"'
+_GHCR_CHALLENGE = (
+    'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:dexidp/dex:pull"'
+)
 _DEX_PAGES = [
     "n=1000",
     "last=sha256-a1a6ef1799dac316809ff9601815430631433e18b5aa9aa237ae9fb8518e476a.sig&n=1000",
     "last=sha256-d54e978dece4343a3854493d2ea353f51ec92f2a048e35202ca1de2137837934&n=1000",
     "last=sha256-a677c7f1a8d741aa8abc860f72c2aba4b65cbf7968a9a5567c52ac351f18bc5a&n=1000",
 ]
-_APP_CHALLENGE = 'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:owner/app:pull"'
+_APP_CHALLENGE = (
+    'Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:owner/app:pull"'
+)
 # Recorded 2026-12-29 (M51b). The ghcr.io dex pages keep the Link chain as served; their
 # cosign signature tags (`sha256-….sig`, about 3,300) were trimmed, and pause's manifest map
 # keeps the tagged manifests only.
@@ -80,6 +84,22 @@ REGISTRY_ROUTES: dict[str, str | Recorded] = {
     ),
 }
 
+_BIND = "https://hub.docker.com/v2/namespaces/internetsystemsconsortium/repositories/bind9/tags"
+_DEX_AMD64 = "sha256:bdf1b97afc58a4b5696348d9f15f02654688a9620cf4ca510ff36fcbbf54a86e"
+_DEX_CONFIG = "sha256:8ff1b28fdd563039995430889928c0307f1735eb5287891bda9031e756803b40"
+# Recorded 2026-12-31 (M72, D-84): bind9's tags (9.18, 9.20, 9.21 only) and tag 9.18's
+# build steps from Docker Hub's layers API; dex's index, amd64 manifest and config blob
+# from ghcr.io (the standard registry API's config read).
+CONFIG_ROUTES: dict[str, str | Recorded] = {
+    f"{_BIND}?name=&page_size=100&page=1": "dockerhub_bind9_tags.json",
+    "https://hub.docker.com/v2/repositories/internetsystemsconsortium/bind9/tags/9.18/images": (
+        "dockerhub_bind9_918_images.json"
+    ),
+    f"{_GHCR}/manifests/v2.41.1-alpine": Recorded("ghcr_dex_index.json", bearer=_GHCR_CHALLENGE),
+    f"{_GHCR}/manifests/{_DEX_AMD64}": Recorded("ghcr_dex_amd64.json", bearer=_GHCR_CHALLENGE),
+    f"{_GHCR}/blobs/{_DEX_CONFIG}": Recorded("ghcr_dex_config.json", bearer=_GHCR_CHALLENGE),
+}
+
 ROUTES: dict[str, str | Recorded] = {
     "https://endoflife.date/api/v1/products": "endoflife_products.json",
     "https://endoflife.date/api/v1/products/rhel": "endoflife_rhel.json",
@@ -114,6 +134,7 @@ ROUTES: dict[str, str | Recorded] = {
     f"{_QUAY}&page=1&filter_tag_name=like%3A-distroless": "quay_prometheus_distroless.json",
     f"{_QUAY}&specificTag=v3.0.0": "quay_prometheus_v3.0.0.json",
     **REGISTRY_ROUTES,
+    **CONFIG_ROUTES,
 }
 
 
@@ -134,9 +155,7 @@ def recorded(
         if entry is None:
             return httpx.Response(404, text="not recorded")
         rec = Recorded(entry) if isinstance(entry, str) else entry
-        if rec.bearer and not request.headers.get("authorization", "").startswith(
-            "Bearer "
-        ):
+        if rec.bearer and not request.headers.get("authorization", "").startswith("Bearer "):
             return httpx.Response(401, headers={"www-authenticate": rec.bearer})
         body = (FIXTURES / rec.file).read_bytes() if rec.file else b""
         return httpx.Response(rec.status, content=body, headers=dict(rec.headers))

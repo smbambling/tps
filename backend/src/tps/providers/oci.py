@@ -91,15 +91,16 @@ async def _token(http: Http, challenge: str, host: str, path: str) -> str:
 class _Session:
     """One repository's requests: the anonymous token, fetched once when challenged."""
 
-    def __init__(self, http: Http, host: str, path: str) -> None:
-        self.http, self.host, self.path = http, host, path
+    def __init__(
+        self, http: Http, host: str, path: str, kept: str = "the last tags fetched are kept"
+    ) -> None:
+        self.http, self.host, self.path, self.kept = http, host, path, kept
         self.headers: dict[str, str] = {}
 
     def _error(self, exc: HttpStatusError) -> ProviderError:
         if exc.status_code == 429:
             return ProviderError(
-                f"{self.host} {self.path}: rate limit reached (HTTP 429); "
-                "the last tags fetched are kept."
+                f"{self.host} {self.path}: rate limit reached (HTTP 429); {self.kept}."
             )
         if exc.status_code == 404:
             return ProviderError(f"{self.host} lists no repository {self.path}")
@@ -200,3 +201,86 @@ async def tagged(
             continue
         digests[name] = t.digest or await digest(http, host, path, name)
     return listing, digests
+
+
+# --- D-84: an overwritten tag's config (its build steps), never its layers ---
+
+PLATFORM = ("linux", "amd64")
+IMAGE_TYPES = ", ".join(
+    (
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    )
+)
+
+
+@dataclass(frozen=True)
+class Config:
+    """One platform's config file: its build steps (`history[].created_by`) and `Env`."""
+
+    platform: str  # `linux/amd64`
+    steps: list[str]
+    env: list[str]
+
+
+def _json_of(resp: Any, what: str) -> dict[str, Any]:
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise ProviderError(f"{what}: response is not JSON") from exc
+    if not isinstance(data, dict):
+        raise ProviderError(f"{what}: unexpected response")
+    return data
+
+
+async def config(http: Http, host: str, path: str, tag: str) -> Config | None:
+    """The tag's manifest (an index picks `linux/amd64`, else the first platform), then
+    that image's manifest and its config blob: three small requests, no layer is
+    downloaded. None: the tag is gone."""
+    s = _Session(http, host, path, kept="the last reading is kept")
+    base = f"{_base(host)}/v2/{quote(path)}"
+    what = f"{host} {path}:{tag}"
+    try:
+        top = _json_of(
+            await s.request("GET", f"{base}/manifests/{quote(tag)}", MANIFEST_TYPES), what
+        )
+    except ProviderError as exc:
+        if str(exc).startswith(f"{host} lists no repository"):
+            return None
+        raise
+    platform = "/".join(PLATFORM)
+    manifest = top
+    if isinstance(top.get("manifests"), list):
+        entries = [m for m in top["manifests"] if isinstance(m, dict)]
+
+        def plat(m: dict[str, Any]) -> tuple[Any, Any]:
+            p = m.get("platform")
+            return (p.get("os"), p.get("architecture")) if isinstance(p, dict) else (None, None)
+
+        pick = next((m for m in entries if plat(m) == PLATFORM), None) or next(
+            (m for m in entries if plat(m)[0] not in (None, "unknown")), None
+        )
+        if pick is None or not isinstance(pick.get("digest"), str):
+            raise ProviderError(f"{what}: the index names no image")
+        platform = "/".join(str(x) for x in plat(pick))
+        manifest = _json_of(
+            await s.request("GET", f"{base}/manifests/{pick['digest']}", IMAGE_TYPES), what
+        )
+    cfg = manifest.get("config")
+    digest = cfg.get("digest") if isinstance(cfg, dict) else None
+    if not isinstance(digest, str):
+        raise ProviderError(f"{what}: the manifest names no config")
+    blob = _json_of(await s.request("GET", f"{base}/blobs/{digest}"), what)
+    history = blob.get("history")
+    steps = [
+        h["created_by"]
+        for h in (history if isinstance(history, list) else [])
+        if isinstance(h, dict) and isinstance(h.get("created_by"), str)
+    ]
+    inner = blob.get("config")
+    env = inner.get("Env") if isinstance(inner, dict) else None
+    return Config(
+        platform=platform,
+        steps=steps,
+        env=[e for e in (env if isinstance(env, list) else []) if isinstance(e, str)],
+    )
