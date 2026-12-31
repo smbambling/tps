@@ -54,6 +54,7 @@ export function ServicesPage() {
                   .map((g) => setKey(sv.service_id, g)),
               ],
         )}
+        customerFacingCounts={data?.customer_facing_counts}
       />
       {!data ? (
         q.error ? (

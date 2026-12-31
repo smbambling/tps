@@ -121,6 +121,24 @@ def _support(inside: Sequence[EvaluatedInstallation]) -> tuple[SupportEndsBand, 
     return band, min((d for d in dates if d), default=None)
 
 
+def content_label(e: EvaluatedInstallation) -> str:
+    """`Python 3.12.16`: a content's name and version."""
+    return f"{e.product_display_name} {e.recorded_version or ''}".strip()
+
+
+def support_from(rolled: Sequence[EvaluatedInstallation]) -> str | None:
+    """D-81: the content that sets an image's support band: the earliest dated end in the
+    worst band (as `_support` picks the date); for Unknown or No end yet, the first content
+    in that band with no date."""
+    band, end = _support(rolled)
+    worst = [e for e in rolled if e.support_ends_band == band]
+    pick = next((e for e in worst if end is not None and e.support_end_date == end), None)
+    if pick is None:
+        pick = next((e for e in worst if e.support_end_date is None), None)
+    pick = pick or next(iter(worst), None)
+    return content_label(pick) if pick else None
+
+
 # --- The base build ---
 
 
@@ -186,6 +204,7 @@ def build_base(
         lifecycle_status=policy.most_urgent_lifecycle(e.lifecycle_status for e in from_base),
         support_ends_band=band,
         support_end_date=end,
+        support_from=support_from(from_base),
         currency_band=cur.band,
         tag_provider=cur.provider,
         tags_url=cur.tags_url,

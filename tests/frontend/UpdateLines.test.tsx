@@ -115,7 +115,10 @@ test('Software offers Kind and Updates, each sent to the API', async () => {
   renderApp('/software?kind=helm-chart')
   await waitFor(() => expect(api.find('GET', '/report/overview/software').at(-1)!.params.get('kind')).toBe('helm-chart'))
   expect(await screen.findByLabelText('Active filters')).toHaveTextContent('Kind: Helm charts')
-  await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Container images' }))
+  // D-81: Kind is a row of quick chips (as on the Catalog), not a filter-menu group.
+  expect(screen.getByRole('button', { name: /^Helm charts/ })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(screen.getByRole('button', { name: /^Container images/ }))
   expect(api.find('GET', '/report/overview/software').at(-1)!.params.get('kind')).toBe('image')
+  await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  expect(screen.queryByRole('menuitemradio', { name: 'Container images' })).toBeNull()
 })

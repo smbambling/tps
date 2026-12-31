@@ -7,6 +7,7 @@ from pydantic import Field
 
 from .common import (
     BusinessCriticality,
+    CustomerFacing,
     DocumentationCoverage,
     FindingCode,
     FocusFactCode,
@@ -253,6 +254,11 @@ class PlatformsView(StrictModel):
     category: PlatformCategory | None = Field(
         default=None, description="Platforms of this category only (D-65)."
     )
+    category_counts: dict[PlatformCategory, int] = Field(
+        default_factory=dict[PlatformCategory, int],
+        description="Platforms per category for every filter but Category, in category "
+        "order; an unused category is left out (the Category chips).",
+    )
     updates: UpdateLine | None = Field(
         default=None, description="Updates in the installed line or a newer line only (D-80)."
     )
@@ -283,6 +289,14 @@ class ServicesView(StrictModel):
     updates: UpdateLine | None = Field(
         default=None, description="Updates in the installed line or a newer line only (D-80)."
     )
+    customer_facing: CustomerFacing | None = Field(
+        default=None, description="Services marked this way only (D-53's field); rows only."
+    )
+    customer_facing_counts: dict[CustomerFacing, int] = Field(
+        default_factory=dict[CustomerFacing, int],
+        description="Services per Customer-facing value for every filter but it (Yes, No, "
+        "Not assessed; unused left out): the Customer-facing chips.",
+    )
     service_rollup: ReportRollup
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
@@ -294,6 +308,18 @@ class ServicesView(StrictModel):
     )
 
 
+class ImageContent(StrictModel):
+    """D-81: a product inside an image a usage runs (its Software expanded row)."""
+
+    installation_id: str
+    product_id: str
+    name: str
+    version: str | None
+    lifecycle_status: LifecycleStatus
+    support_ends_band: SupportEndsBand
+    is_os_layer: bool = False
+
+
 class SoftwareUsage(StrictModel):
     owner_type: Literal["platform", "instance"]
     owner_id: str
@@ -302,12 +328,21 @@ class SoftwareUsage(StrictModel):
     service_display_name: str | None = None
     team_id: str
     installation: EvaluatedInstallation
+    contents: list[ImageContent] = Field(
+        default_factory=list[ImageContent],
+        description="An image's usage (D-81): the products inside it, in order; a custom "
+        "build's base and added contents as one list. Empty for any other usage.",
+    )
 
 
 class SoftwareRow(StrictModel):
     product_id: str
     display_name: str
     package_type: str
+    kind_group: PackageType = Field(
+        default=PackageType.SOFTWARE,
+        description="The Software page section (D-81): Software, Helm charts, Container images.",
+    )
     has_source: bool = Field(description="The catalog names a lifecycle or release source.")
     chart_deprecated: bool = Field(
         default=False, description="Artifact Hub marks the chart deprecated (D-33)."
@@ -334,6 +369,11 @@ class SoftwareView(StrictModel):
         default=None, description="Updates in the installed line or a newer line only (D-80)."
     )
     kind: PackageType | None = Field(default=None, description="Products of this kind only (D-80).")
+    kind_counts: dict[PackageType, int] = Field(
+        default_factory=dict[PackageType, int],
+        description="Products per section for every filter but Kind, in section order; an "
+        "empty section is left out (D-81: section headings and the Kind chips).",
+    )
     installation_rollup: ReportRollup
     focus_count: int = Field(description="Records with a default Where to focus suggestion (D-51).")
     page: Page

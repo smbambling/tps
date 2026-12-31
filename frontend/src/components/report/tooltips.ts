@@ -244,6 +244,21 @@ export const TOOLTIPS = {
   },
   drivers: { text: 'Ticket counts by Jira driver.' },
   installCount: { text: 'Number of installations of this product across platforms and service instances.' },
+  softwareSection: {
+    text: 'Products of this kind matching the filters, on every page. Rows keep their risk order within the section.',
+  },
+  imageContents: {
+    text: 'The products inside this build, each with its own support evidence. The image is the upgrade unit; its support comes from them.',
+    help: 'base-images',
+  },
+  inImage: {
+    text: 'Installed inside this image, which carries its upgrade.',
+    help: 'base-images',
+  },
+  supportFrom: {
+    text: "The product inside the image that sets its Lifecycle and Support ends: the earliest end in the worst band, or the first with no date when Unknown.",
+    help: 'base-images',
+  },
   deprecatedChart: {
     text: "Artifact Hub lists this chart as deprecated by its publisher, a fact that changes neither Lifecycle nor Support ends. Opens the chart's Artifact Hub page.",
   },

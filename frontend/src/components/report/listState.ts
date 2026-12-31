@@ -1,4 +1,4 @@
-import type { PackageType, PlatformCategory, SummaryStatus, UpdateLine } from '@/api/types'
+import type { CustomerFacing, PackageType, PlatformCategory, SummaryStatus, UpdateLine } from '@/api/types'
 import type { ColumnDef } from '@/components/table/toolkit'
 import { useExpandedRows, usePreservedViewState, type SharedViewState } from '@/hooks/usePreservedViewState'
 import type { ListPage } from '@/lib/routes'
@@ -22,6 +22,7 @@ export const LIST_DEFAULTS = {
   category: '',
   updates: '',
   kind: '',
+  customer_facing: '',
   page: '1',
   open: '',
   sort: '',
@@ -37,6 +38,7 @@ export const LIST_CLEARED = {
   category: '',
   updates: '',
   kind: '',
+  customer_facing: '',
   page: '1',
 }
 /** The status filter's values: the cards' four, then Supported and No end yet (no cards; D-53, D-79). */
@@ -56,6 +58,8 @@ export const KIND_LABELS: Record<PackageType, string> = {
   'helm-chart': 'Helm charts',
   image: 'Container images',
 }
+/** Services' Customer-facing chips, Yes first (as Summary's exposure reads). */
+export const CUSTOMER_FACING: CustomerFacing[] = ['yes', 'no', 'not_assessed']
 /** Platform categories, for the Platforms filter (D-65: hosts and images read apart). */
 export const CATEGORIES = PLATFORM_CATEGORIES
 
@@ -78,6 +82,11 @@ export function useListState(page: ListPage) {
   const updates = UPDATE_LINES.includes(state.updates as UpdateLine) ? (state.updates as UpdateLine) : undefined
   // D-80: Software only.
   const kind = page === 'software' && KINDS.includes(state.kind as PackageType) ? (state.kind as PackageType) : undefined
+  // Services only.
+  const customerFacing =
+    page === 'services' && CUSTOMER_FACING.includes(state.customer_facing as CustomerFacing)
+      ? (state.customer_facing as CustomerFacing)
+      : undefined
   const params = {
     team_id: state.team_id || undefined,
     page: Number(state.page) || 1,
@@ -90,8 +99,24 @@ export function useListState(page: ListPage) {
     category,
     updates,
     kind,
+    customer_facing: customerFacing,
   }
-  return { state, update, open, toggle, params, status, criticality, software, upgrades, category, updates, kind, page }
+  return {
+    state,
+    update,
+    open,
+    toggle,
+    params,
+    status,
+    criticality,
+    software,
+    upgrades,
+    category,
+    updates,
+    kind,
+    customerFacing,
+    page,
+  }
 }
 
 export type ListState = ReturnType<typeof useListState>

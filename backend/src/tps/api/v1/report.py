@@ -11,6 +11,7 @@ from tps.reporting import snapshot_builder
 from tps.schemas.common import (
     LABELS,
     BusinessCriticality,
+    CustomerFacing,
     FocusRule,
     PackageType,
     PlatformCategory,
@@ -115,9 +116,11 @@ def overview_services(
     version: SoftwareQ = None,
     upgrades: bool = False,
     updates: UpdatesQ = None,
+    customer_facing: Annotated[CustomerFacing | None, Query()] = None,
 ) -> ServicesView:
     """`upgrades`: Upgrades due only (D-54), the records Priorities lists. `updates`
-    (D-80): records with an update in the installed release line, or a newer one."""
+    (D-80): records with an update in the installed release line, or a newer one.
+    `customer_facing`: services marked Yes, No or Not assessed (rows only)."""
     return report.services_view(
         snap,
         team_id=team_id,
@@ -129,6 +132,7 @@ def overview_services(
         software=report.software_filter(snap, software, version),
         due=upgrades_domain.is_record_due if upgrades else None,
         updates=updates,
+        customer_facing=customer_facing,
     )
 
 

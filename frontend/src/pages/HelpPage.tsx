@@ -285,6 +285,15 @@ function BaseImages() {
         added software has no support date.
       </p>
       <p>
+        The Software page lists software, Helm charts and container images in their own sections, each with its count
+        across every page. An image, such as python, and the product inside it, such as Python, are different rows: the
+        image is what you upgrade (its tag), the product holds the support dates and findings. Expanding an image lists
+        what each of its builds holds, such as Python 3.12.16, Debian 13, and expanding the product shows the image it
+        runs in, such as in python:3.12.16-slim. An image&apos;s Lifecycle and Support ends add which product sets them,
+        such as from Python 3.12.16: the one with the earliest end in the worst band, or, when Unknown, the first with no
+        date.
+      </p>
+      <p>
         A Helm chart deploys builds too. Each version of a chart in the catalog names the image builds it deploys, such
         as prometheus:v3.17.0 in kube-prometheus-stack 58.6.1, recorded once for every service running it. A service
         picks the chart&apos;s version and may pick another build of an image when its values override the tag. Each
@@ -490,7 +499,7 @@ function UpgradesDueSection() {
       <p>
         One with both, such as <Mono>4.2.7 → 4.2.9 (4.5.6)</Mono>, counts in each, so the two parts can add up to more
         than the total. Each part on the card filters the list to it, as the Updates filter does; on Software the Kind
-        filter narrows to software, Helm charts or container images. A product inside a container image or chart
+        chips beside the search narrow to software, Helm charts or container images. A product inside a container image or chart
         counts through its image or chart, never on its own, and an update never implies EOL or a vulnerability.
       </p>
     </Section>

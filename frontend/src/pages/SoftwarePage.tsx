@@ -2,13 +2,14 @@ import { Fragment } from 'react'
 import { LinkIcon, PencilIcon } from 'lucide-react'
 
 import { useSoftwareView } from '@/api/queries'
-import type { SoftwareUsage } from '@/api/types'
+import type { PackageType, SoftwareRow, SoftwareUsage } from '@/api/types'
 import { NameLink } from '@/components/page/CellTip'
 import { EmptyNothing, LoadFailed, SkeletonTable } from '@/components/page/States'
 import { ColumnHeader, DeprecatedChartTag, LifecycleBadge, RunwayCell, VersionCell } from '@/components/report/badges'
 import { ExpandButton, FocusCounts, Pager, SharedSetTag } from '@/components/report/controls'
 import { ListEmpty, ListPageFrame, ListToolbar, NameHead } from '@/components/report/listPage'
 import { useListState, useSort } from '@/components/report/listState'
+import { ImageContents, InImageChip, SectionHeading, SupportFrom } from '@/components/report/softwareRows'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { IconAction, SortableHead, type ColumnDef } from '@/components/table/toolkit'
 import { sortRows, useTableSettings } from '@/components/table/tableState'
@@ -32,6 +33,19 @@ function groupUsages(usages: SoftwareUsage[]): SoftwareUsage[][] {
   return [...groups.values()]
 }
 
+/** D-81: the backend's rows split into their sections, in the order it sent them (it
+ *  orders by section before paging; layout only). */
+function sectionsOf(rows: SoftwareRow[]): { kind: PackageType; rows: SoftwareRow[] }[] {
+  const out: { kind: PackageType; rows: SoftwareRow[] }[] = []
+  for (const r of rows) {
+    const kind = r.kind_group ?? (r.package_type as PackageType)
+    const last = out.at(-1)
+    if (last?.kind === kind) last.rows.push(r)
+    else out.push({ kind, rows: [r] })
+  }
+  return out
+}
+
 const SOFTWARE_COLUMNS: ColumnDef[] = [
   { key: 'name', label: 'Product', hideable: false },
   { key: 'installs', label: 'Installs' },
@@ -49,9 +63,15 @@ export function SoftwarePage() {
   const data = q.data
   const s = useSort(t, data?.page.total ?? 0, data?.page.page_size ?? 0)
   const { show } = settings
-  const rows = data
-    ? sortRows(data.rows, s.sort, (r, c) => (c === 'installs' ? r.installation_count : r.display_name))
+  // Column sorting sorts within each section (D-81).
+  const sections = data
+    ? sectionsOf(data.rows).map((sec) => ({
+        ...sec,
+        rows: sortRows(sec.rows, s.sort, (r, c) => (c === 'installs' ? r.installation_count : r.display_name)),
+      }))
     : []
+  const rows = sections.flatMap((sec) => sec.rows)
+  const colSpan = 4 + (show('installs') ? 1 : 0) + (show('version') ? 1 : 0) + (show('lifecycle') ? 1 : 0)
   return (
     <ListPageFrame title="Software">
       <ListToolbar
@@ -63,6 +83,7 @@ export function SoftwarePage() {
         settings={settings}
         search={{ label: 'Search software', placeholder: 'Search by product or where it runs' }}
         expandKeys={rows.map((r) => r.product_id)}
+        kindCounts={data?.kind_counts}
       />
       {!data ? (
         q.error ? (
@@ -116,116 +137,149 @@ export function SoftwarePage() {
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
-                {rows.map((r) => {
-                  const isOpen = t.open.has(r.product_id)
-                  const m = r.most_at_risk
-                  return (
-                    <Fragment key={r.product_id}>
-                      <TableRow>
-                        <TableCell className="pr-0">
-                          <ExpandButton open={isOpen} onToggle={() => t.toggle(r.product_id)} label={r.display_name} />
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          <span className="flex min-w-0 items-center">
-                            <NameLink to={productHref(r.product_id)}>{r.display_name}</NameLink>
-                            {r.chart_deprecated && <DeprecatedChartTag pageUrl={r.chart_page_url} />}
-                            {r.operating_system && (
-                              <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">operating system</span>
-                            )}
-                            {r.package_type === 'image' && (
-                              <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">container image</span>
-                            )}
-                          </span>
-                        </TableCell>
-                        {show('installs') && <TableCell className="font-mono text-xs">{r.installation_count}</TableCell>}
-                        {show('version') && (
-                          <TableCell>
-                            <VersionCell inst={m} />
+              {sections.map((sec) => (
+                <TableBody key={sec.kind}>
+                  <SectionHeading kind={sec.kind} count={data.kind_counts?.[sec.kind] ?? sec.rows.length} colSpan={colSpan} />
+                  {sec.rows.map((r) => {
+                    const isOpen = t.open.has(r.product_id)
+                    const m = r.most_at_risk
+                    return (
+                      <Fragment key={r.product_id}>
+                        <TableRow>
+                          <TableCell className="pr-0">
+                            <ExpandButton open={isOpen} onToggle={() => t.toggle(r.product_id)} label={r.display_name} />
                           </TableCell>
-                        )}
-                        {show('lifecycle') && (
-                          <TableCell>
-                            <LifecycleBadge status={m.lifecycle_status} activity={m.release_line_activity} />
+                          <TableCell className="font-medium">
+                            <span className="flex min-w-0 items-center">
+                              <NameLink to={productHref(r.product_id)}>{r.display_name}</NameLink>
+                              {r.chart_deprecated && <DeprecatedChartTag pageUrl={r.chart_page_url} />}
+                              {r.operating_system && (
+                                <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">operating system</span>
+                              )}
+                              {r.package_type === 'image' && (
+                                <span className="ml-2 shrink-0 text-xs font-normal text-text-muted">container image</span>
+                              )}
+                            </span>
                           </TableCell>
-                        )}
-                        <TableCell>
-                          <RunwayCell
-                            band={m.support_ends_band}
-                            date={m.support_end_date}
-                            rule={m.support_end_rule}
-                            provider={m.lifecycle_provider}
-                            note={m.support_note ?? m.lifecycle_note}
-                          />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {r.has_source || r.package_type === 'image' ? (
-                            <IconAction label={`Edit ${r.display_name}`} to={catalogEditHref(r.product_id)}>
-                              <PencilIcon />
-                            </IconAction>
-                          ) : (
-                            <IconAction label={`Add a source for ${r.display_name}`} to={catalogEditHref(r.product_id, 'sources')}>
-                              <LinkIcon />
-                            </IconAction>
+                          {show('installs') && <TableCell className="font-mono text-xs">{r.installation_count}</TableCell>}
+                          {show('version') && (
+                            <TableCell>
+                              <VersionCell inst={m} />
+                            </TableCell>
                           )}
-                        </TableCell>
-                      </TableRow>
-                      {isOpen &&
-                        groupUsages(r.installations).map((group) => {
-                          const u = group[0]
-                          const names = group.map((x) => x.owner_display_name).join(', ')
-                          return (
-                            <TableRow
-                              key={`${u.owner_type}:${u.owner_id}:${u.installation.installation_id}`}
-                              className="bg-surface-muted"
-                            >
-                              <TableCell />
-                              <TableCell className="pl-6">
-                                {u.service_display_name ? (
-                                  <span className="flex min-w-0 items-center gap-2">
-                                    <span className="shrink-0">{u.service_display_name}</span>
-                                    <span className="min-w-0 truncate text-text-muted">{names}</span>
-                                    {group.length > 1 && (
-                                      <SharedSetTag
-                                        count={group.length}
-                                        text={`${group.length} instances of ${u.service_display_name} run this from the same software set: ${names}. ${TOOLTIPS.sharedProfile.text}`}
-                                      />
-                                    )}
-                                  </span>
-                                ) : (
-                                  <span className="flex min-w-0 items-center gap-2">
-                                    <span className="min-w-0 truncate">{u.owner_display_name}</span>
-                                  </span>
+                          {show('lifecycle') && (
+                            <TableCell>
+                              <span className="flex min-w-0 items-center gap-2">
+                                <LifecycleBadge status={m.lifecycle_status} activity={m.release_line_activity} />
+                                <SupportFrom from={m.support_from} />
+                              </span>
+                            </TableCell>
+                          )}
+                          <TableCell>
+                            <span className="flex min-w-0 items-center gap-2">
+                              <RunwayCell
+                                band={m.support_ends_band}
+                                date={m.support_end_date}
+                                rule={m.support_end_rule}
+                                provider={m.lifecycle_provider}
+                                note={m.support_note ?? m.lifecycle_note}
+                              />
+                              <SupportFrom from={m.support_from} />
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {r.has_source || r.package_type === 'image' ? (
+                              <IconAction label={`Edit ${r.display_name}`} to={catalogEditHref(r.product_id)}>
+                                <PencilIcon />
+                              </IconAction>
+                            ) : (
+                              <IconAction label={`Add a source for ${r.display_name}`} to={catalogEditHref(r.product_id, 'sources')}>
+                                <LinkIcon />
+                              </IconAction>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                        {isOpen &&
+                          groupUsages(r.installations).map((group) => {
+                            const u = group[0]
+                            const names = group.map((x) => x.owner_display_name).join(', ')
+                            const contents = u.contents ?? []
+                            // D-81: a product inside an image names the image, not its instances.
+                            const inImage = u.installation.kind !== 'base_image' ? u.installation.image_reference : null
+                            const shared = group.length > 1 && u.service_display_name && (
+                              <SharedSetTag
+                                count={group.length}
+                                text={`${group.length} instances of ${u.service_display_name} run this from the same software set: ${names}. ${TOOLTIPS.sharedProfile.text}`}
+                              />
+                            )
+                            return (
+                              <TableRow
+                                key={`${u.owner_type}:${u.owner_id}:${u.installation.installation_id}`}
+                                className="bg-surface-muted"
+                              >
+                                <TableCell />
+                                <TableCell className="pl-6">
+                                  {contents.length > 0 ? (
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <ImageContents contents={contents} />
+                                      <span className="min-w-0 shrink-[2] truncate text-text-muted">
+                                        {u.service_display_name ? `${u.service_display_name} ${names}` : names}
+                                      </span>
+                                      {shared}
+                                    </span>
+                                  ) : inImage && u.service_display_name ? (
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <span className="shrink-0">{u.service_display_name}</span>
+                                      <InImageChip reference={inImage} names={names} />
+                                      {shared}
+                                    </span>
+                                  ) : u.service_display_name ? (
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <span className="shrink-0">{u.service_display_name}</span>
+                                      <span className="min-w-0 truncate text-text-muted">{names}</span>
+                                      {shared}
+                                    </span>
+                                  ) : (
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <span className="min-w-0 truncate">{u.owner_display_name}</span>
+                                    </span>
+                                  )}
+                                </TableCell>
+                                {show('installs') && <TableCell />}
+                                {show('version') && (
+                                  <TableCell>
+                                    <VersionCell inst={u.installation} copy />
+                                  </TableCell>
                                 )}
-                              </TableCell>
-                              {show('installs') && <TableCell />}
-                              {show('version') && (
+                                {show('lifecycle') && (
+                                  <TableCell>
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} />
+                                      <SupportFrom from={u.installation.support_from} />
+                                    </span>
+                                  </TableCell>
+                                )}
                                 <TableCell>
-                                  <VersionCell inst={u.installation} copy />
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <RunwayCell
+                                      band={u.installation.support_ends_band}
+                                      date={u.installation.support_end_date}
+                                      rule={u.installation.support_end_rule}
+                                      provider={u.installation.lifecycle_provider}
+                                      note={u.installation.support_note ?? u.installation.lifecycle_note}
+                                    />
+                                    <SupportFrom from={u.installation.support_from} />
+                                  </span>
                                 </TableCell>
-                              )}
-                              {show('lifecycle') && (
-                                <TableCell>
-                                  <LifecycleBadge status={u.installation.lifecycle_status} activity={u.installation.release_line_activity} />
-                                </TableCell>
-                              )}
-                              <TableCell>
-                                <RunwayCell
-                                  band={u.installation.support_ends_band}
-                                  date={u.installation.support_end_date}
-                                  rule={u.installation.support_end_rule}
-                                  provider={u.installation.lifecycle_provider}
-                                  note={u.installation.support_note ?? u.installation.lifecycle_note}
-                                />
-                              </TableCell>
-                              <TableCell />
-                            </TableRow>
-                          )
-                        })}
-                    </Fragment>
-                  )
-                })}
-              </TableBody>
+                                <TableCell />
+                              </TableRow>
+                            )
+                          })}
+                      </Fragment>
+                    )
+                  })}
+                </TableBody>
+              ))}
             </Table>
           )}
           <Pager page={data.page} onPage={(n) => t.update({ page: String(n) })} />

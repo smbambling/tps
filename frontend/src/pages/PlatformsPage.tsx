@@ -38,6 +38,7 @@ export function PlatformsPage() {
         settings={settings}
         search={{ label: 'Search platforms', placeholder: 'Search by platform, team or software' }}
         expandKeys={rows.filter((p) => p.expandable && p.installations.length > 0).map((p) => p.platform_id)}
+        categoryCounts={data?.category_counts}
       />
       {!data ? (
         q.error ? (

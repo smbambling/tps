@@ -416,6 +416,8 @@ export interface EvaluatedInstallation {
   support_note?: string | null
   /** D-78: a custom chart's Lifecycle and Support ends roll up from its images (display only). */
   support_from_images?: boolean
+  /** D-81: an image's Software row: the content that sets its support band ("Python 3.12.16"). */
+  support_from?: string | null
   /** D-80: a newer release in the installed line, a newer line (either or both). */
   same_line_update?: boolean
   newer_line_update?: boolean
@@ -496,6 +498,8 @@ export interface EvaluatedBaseImage {
   lifecycle_status: LifecycleStatus
   support_ends_band: SupportEndsBand
   support_end_date: string | null
+  /** D-81: the content that sets the support band ("Python 3.12.16"). */
+  support_from?: string | null
   /** D-72: the tag's version currency from its registry's tags; never a finding. */
   currency_band: CurrencyBand
   tag_provider: string | null
@@ -788,6 +792,8 @@ export interface PlatformsView {
   upgrades: boolean
   /** D-65: platforms of one category only. */
   category?: PlatformCategory | null
+  /** Platforms per category for every filter but Category (the Category chips); unused left out. */
+  category_counts?: Partial<Record<PlatformCategory, number>>
   /** D-80: updates in the installed line or a newer line only. */
   updates?: UpdateLine | null
   platform_rollup: ReportRollup
@@ -807,6 +813,10 @@ export interface ServicesView {
   upgrades: boolean
   /** D-80: updates in the installed line or a newer line only. */
   updates?: UpdateLine | null
+  /** Services marked this way only (rows only). */
+  customer_facing?: CustomerFacing | null
+  /** Services per Customer-facing value for every filter but it; unused left out (its chips). */
+  customer_facing_counts?: Partial<Record<CustomerFacing, number>>
   service_rollup: ReportRollup
   installation_rollup: ReportRollup
   focus_count: number
@@ -821,6 +831,17 @@ export interface ServiceSoftwareCounts {
   instances: Record<string, ReportRollup>
 }
 
+/** D-81: a product inside the image a Software usage runs. */
+export interface ImageContent {
+  installation_id: string
+  product_id: string
+  name: string
+  version: string | null
+  lifecycle_status: LifecycleStatus
+  support_ends_band: SupportEndsBand
+  is_os_layer: boolean
+}
+
 export interface SoftwareUsage {
   owner_type: 'platform' | 'instance'
   owner_id: string
@@ -829,12 +850,16 @@ export interface SoftwareUsage {
   service_display_name: string | null
   team_id: string
   installation: EvaluatedInstallation
+  /** D-81: an image's usage: the products inside it, in order (empty otherwise). */
+  contents?: ImageContent[]
 }
 
 export interface SoftwareRow {
   product_id: string
   display_name: string
   package_type: string
+  /** D-81: the Software page section, from the package type. */
+  kind_group?: PackageType
   has_source: boolean
   /** Artifact Hub marks the chart deprecated (D-33); a fact, never a band. */
   chart_deprecated: boolean
@@ -858,6 +883,8 @@ export interface SoftwareView {
   updates?: UpdateLine | null
   /** D-80: products of one kind only. */
   kind?: PackageType | null
+  /** D-81: products per section in the filtered list, in section order; empty sections left out. */
+  kind_counts?: Partial<Record<PackageType, number>>
   installation_rollup: ReportRollup
   focus_count: number
   page: Page

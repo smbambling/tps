@@ -75,9 +75,7 @@ def _setup(save):
 
 def _codes(resp) -> set[tuple[str, str]]:
     body = resp.json()
-    impacts = (
-        body["impacts"] if "impacts" in body else body["detail"]["preview"]["impacts"]
-    )
+    impacts = body["impacts"] if "impacts" in body else body["detail"]["preview"]["impacts"]
     return {(i["code"], i["severity"]) for i in impacts}
 
 
@@ -91,9 +89,7 @@ def test_service_builds_save_409_and_the_report(client, save, db):
     assert db.scalar(select(ComponentProfileRow.containers)) == [
         {"name": "irrd", "image": {"product_id": "arin-irrd4", "tag": "2026.12.1"}}
     ]
-    rows = db.execute(
-        select(ServiceInstanceRow.instance_id, ServiceInstanceRow.container_builds)
-    )
+    rows = db.execute(select(ServiceInstanceRow.instance_id, ServiceInstanceRow.container_builds))
     tags = {r[0]: r[1] for r in rows}
     assert tags == {"irrd-iad-instance": {}, "irrd-sea-instance": {"irrd": "2026.11.3"}}
     stored = client.get("/api/v1/services/irrd").json()
@@ -135,14 +131,10 @@ def test_build_not_in_catalog_blocks(client, save):
 
 def test_a_build_a_service_runs_cannot_be_removed(client, save):
     _setup(save)
-    assert (
-        client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
-    )
+    assert client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
     rev = client.get("/api/v1/products/arin-irrd4").json()["meta"]["revision"]
     fewer = _irrd(_custom("2026.12.1", "3.12.16-slim", "4.2.9", "2026-12-01"))
-    blocked = client.post(
-        SAVE, json=change("software_product", "arin-irrd4", fewer, base=rev)
-    )
+    blocked = client.post(SAVE, json=change("software_product", "arin-irrd4", fewer, base=rev))
     assert blocked.status_code == 422
     assert ("build_run_by_service", "blocking") in _codes(blocked)
     removal = client.post(
@@ -165,19 +157,14 @@ def test_local_host_platform(client):
     }
     saved = client.post(SAVE, json=change("platform", "ci-runner-local", payload))
     assert saved.status_code == 200, saved.text
-    assert (
-        client.get("/api/v1/platforms/ci-runner-local").json()["category"]
-        == "local_host"
-    )
+    assert client.get("/api/v1/platforms/ci-runner-local").json()["category"] == "local_host"
 
 
 def test_upgrade_rules_for_builds(client, save):
     """M55: SEA's newer build is the image row's update, IRRd 4.2.9 comes with it (counted
     once), and the base under the build carries its own currency."""
     _setup(save)
-    assert (
-        client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
-    )
+    assert client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
     detail = client.get("/api/v1/report/services/irrd").json()["service"]
     iad, sea = detail["instances"]
     (ref,) = sea["base_images"]
@@ -195,9 +182,7 @@ def test_upgrade_rules_for_builds(client, save):
     rows = client.get("/api/v1/report/overview/services").json()["rows"]
     (row,) = [r for r in rows if r["service_id"] == "irrd"]
     assert row["update_count"] == 1
-    sw = client.get(
-        "/api/v1/report/overview/software", params={"upgrades": True}
-    ).json()
+    sw = client.get("/api/v1/report/overview/software", params={"upgrades": True}).json()
     assert "arin-irrd4" in {r["product_id"] for r in sw["rows"]}
 
 
@@ -256,10 +241,7 @@ def test_a_release_name_and_namespace_twice_on_one_cluster_blocks(client, save):
                 "platform_model": "layered",
             },
         )
-    assert (
-        client.post(SAVE, json=change("service", "rrdp", _charted("rrdp"))).status_code
-        == 200
-    )
+    assert client.post(SAVE, json=change("service", "rrdp", _charted("rrdp"))).status_code == 200
     blocked = client.post(SAVE, json=change("service", "rrdp-2", _charted("rrdp-2")))
     assert blocked.status_code == 422
     assert ("helm_release_twice", "blocking") in _codes(blocked)
@@ -292,3 +274,34 @@ def test_removing_a_set_and_its_instances_in_one_save(client, save):
     assert saved.status_code == 200, saved.text
     stored = client.get("/api/v1/services/irrd").json()
     assert [p["profile_id"] for p in stored["component_profiles"]] == ["irrd-software"]
+
+
+def test_software_page_sections_and_an_images_contents(client, save):
+    """D-81 (M67): sections with counts, each row's section, an image usage's contents and
+    the content that sets its support band."""
+    _setup(save)
+    assert client.post(SAVE, json=change("service", "irrd", _service())).status_code == 200
+    body = client.get("/api/v1/report/overview/software").json()
+    rows = {r["product_id"]: r for r in body["rows"]}
+    groups = [r["kind_group"] for r in body["rows"]]
+    assert groups == sorted(groups, key=["software", "helm-chart", "image"].index)
+    assert body["kind_counts"] == {
+        k: groups.count(k) for k in ("software", "image") if groups.count(k)
+    }
+    assert rows["arin-irrd4"]["kind_group"] == "image"
+    iad = next(
+        u
+        for u in rows["arin-irrd4"]["installations"]
+        if u["installation"]["recorded_version"] == "2026.12.1"
+    )
+    assert [(c["name"], c["version"]) for c in iad["contents"]] == [
+        ("Python", "3.12.16"),
+        ("Debian", "12"),
+        ("IRRd", "4.2.9"),
+    ]
+    assert iad["installation"]["support_from"] is not None
+    py = rows["python"]["installations"][0]
+    assert py["contents"] == [] and py["installation"]["image_reference"].startswith("arin-irrd4:")
+    only = client.get("/api/v1/report/overview/software", params={"kind": "image"}).json()
+    assert only["kind_counts"] == body["kind_counts"]
+    assert {r["kind_group"] for r in only["rows"]} == {"image"}

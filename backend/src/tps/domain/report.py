@@ -2,6 +2,7 @@
 Completed work, Where to focus, pagination. Summary is `domain/home.py`, Priorities
 `domain/priorities.py` (D-53)."""
 
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
@@ -9,6 +10,7 @@ from tps.domain import currency, focus, images, policy, work_months
 from tps.schemas.common import (
     BusinessCriticality,
     CurrencyBand,
+    CustomerFacing,
     FindingCode,
     JiraWorkType,
     PackageType,
@@ -28,6 +30,7 @@ from tps.schemas.report import (
     FocusItem,
     FocusKind,
     HostedInstance,
+    ImageContent,
     ObomHost,
     Page,
     PlatformDetail,
@@ -457,21 +460,20 @@ def platforms_view(
     updates: UpdateLine | None = None,
 ) -> PlatformsView:
     """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only.
-    `category` (D-65) narrows the whole page, like the team."""
-    platforms = [
+    `category` (D-65) narrows the whole page, like the team. `category_counts` (the
+    Category chips) count every filter but the category."""
+    team = [p for p in snap.platforms if _team_ok(p.team_id, team_id)]
+    matching = [
         p
-        for p in snap.platforms
-        if _team_ok(p.team_id, team_id) and (category is None or p.category == category)
-    ]
-    records = [platform_record(p) for p in platforms]
-    shown = [
-        p
-        for p in filter_status(platforms, records, status, updates)
+        for p in filter_status(team, [platform_record(p) for p in team], status, updates)
         if matches(q, *platform_texts(p))
         and _criticality_ok(p, criticality)
         and _software_ok(p.installations, software)
         and (due is None or due(p.installations))
     ]
+    platforms = [p for p in team if category is None or p.category == category]
+    records = [platform_record(p) for p in platforms]
+    shown = [p for p in matching if category is None or p.category == category]
     pg, rows = paginate(shown, page, page_size)
     return PlatformsView(
         meta=meta(snap),
@@ -481,6 +483,7 @@ def platforms_view(
         software=software,
         upgrades=due is not None,
         category=category,
+        category_counts=category_counts(matching),
         updates=updates,
         platform_rollup=owner_rollup(platforms),
         installation_rollup=installation_rollup(i for p in platforms for i in p.installations),
@@ -488,6 +491,16 @@ def platforms_view(
         page=pg,
         rows=rows,
     )
+
+
+# The Customer-facing chips' order: Yes first, as Summary's exposure reads.
+CUSTOMER_FACING_ORDER = (CustomerFacing.YES, CustomerFacing.NO, CustomerFacing.NOT_ASSESSED)
+
+
+def category_counts(platforms: Iterable[EvaluatedPlatform]) -> dict[PlatformCategory, int]:
+    """Platforms per category, in the category order; an unused category is left out."""
+    n = Counter(p.category for p in platforms)
+    return {c: n[c] for c in PlatformCategory if n[c]}
 
 
 def software_counts(installations: Iterable[EvaluatedInstallation]) -> ReportRollup:
@@ -518,8 +531,11 @@ def services_view(
     software: SoftwareFilter | None = None,
     due: Callable[[Iterable[EvaluatedInstallation]], bool] | None = None,
     updates: UpdateLine | None = None,
+    customer_facing: CustomerFacing | None = None,
 ) -> ServicesView:
-    """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only."""
+    """`due`: the Upgrades due filter (D-54, `upgrades.is_record_due`), own software only.
+    `customer_facing` (D-53's field) narrows the rows only, as Criticality does;
+    `customer_facing_counts` (its chips) count every filter but it."""
     services = [s for s in snap.services if _team_ok(s.team_id, team_id)]
     records = [service_record(s) for s in services]
     shown = [
@@ -530,6 +546,9 @@ def services_view(
         and _software_ok((i for inst in s.instances for i in _with_base_images(inst)), software)
         and (due is None or due(i for inst in s.instances for i in inst.installations))
     ]
+    facing = Counter(s.customer_facing for s in shown)
+    if customer_facing is not None:
+        shown = [s for s in shown if s.customer_facing == customer_facing]
     pg, rows = paginate(shown, page, page_size)
     return ServicesView(
         meta=meta(snap),
@@ -539,6 +558,8 @@ def services_view(
         software=software,
         upgrades=due is not None,
         updates=updates,
+        customer_facing=customer_facing,
+        customer_facing_counts={c: facing[c] for c in CUSTOMER_FACING_ORDER if facing[c]},
         service_rollup=owner_rollup(services),
         installation_rollup=installation_rollup(
             (i for s in services for inst in s.instances for i in inst.installations),
@@ -569,9 +590,60 @@ def is_base_image_row(r: SoftwareRow) -> bool:
     return r.package_type == PackageType.IMAGE
 
 
+SECTIONS: tuple[PackageType, ...] = (
+    PackageType.SOFTWARE,
+    PackageType.HELM_CHART,
+    PackageType.IMAGE,
+)
+
+
+def kind_group(package_type: str) -> PackageType:
+    """D-81: the Software page section a product sits in, from its package type."""
+    try:
+        return PackageType(package_type)
+    except ValueError:
+        return PackageType.SOFTWARE
+
+
+def kind_counts(rows: Iterable[SoftwareRow]) -> dict[PackageType, int]:
+    """D-81: products per section, in section order; an empty section is left out. The
+    view counts before the Kind filter (the Kind chips' counts; a shown section's heading
+    reads the same either way)."""
+    n = Counter(r.kind_group for r in rows)
+    return {k: n[k] for k in SECTIONS if n[k]}
+
+
+def image_contents(inst: EvaluatedInstance, i: EvaluatedInstallation) -> list[ImageContent]:
+    """D-81: the products inside the image a Software usage runs, in order: every content
+    of the build (a custom build's base and added software as one list), or for a custom
+    build's base row only the contents from that base. Empty for any other usage."""
+    if i.kind != "base_image":
+        return []
+    b = next((b for b in inst.base_images if b.installation_id == i.image_installation_id), None)
+    if b is None:
+        return []
+    by_id = {e.installation_id: e for e in inst.installations}
+    inside = [by_id[c] for c in b.content_ids if c in by_id]
+    if b.base is not None and i.installation_id == b.base.installation_id:
+        inside = [e for e in inside if e.build_origin == "base"]
+    return [
+        ImageContent(
+            installation_id=e.installation_id,
+            product_id=e.product_id,
+            name=e.product_display_name,
+            version=e.recorded_version,
+            lifecycle_status=e.lifecycle_status,
+            support_ends_band=e.support_ends_band,
+            is_os_layer=e.is_os_layer,
+        )
+        for e in inside
+    ]
+
+
 def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[SoftwareRow]:
     """Every installation of each product; the row shows only the most-at-risk one. A base
-    image product's row lists each image that uses it (D-66 note)."""
+    image product's row lists each image that uses it (D-66 note). D-81: rows sit in their
+    section (Software, Helm charts, Container images), risk order within."""
     usages: dict[str, list[SoftwareUsage]] = {}
     for p in snap.platforms:
         if not _team_ok(p.team_id, team_id):
@@ -600,6 +672,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                         service_display_name=s.display_name,
                         team_id=s.team_id,
                         installation=i,
+                        contents=image_contents(inst, i),
                     )
                 )
 
@@ -614,6 +687,7 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                 product_id=product_id,
                 display_name=name,
                 package_type=product.package_type if product else "software",
+                kind_group=kind_group(product.package_type if product else "software"),
                 has_source=bool(product and product.has_source),
                 chart_deprecated=bool(product and product.chart_deprecated),
                 chart_page_url=product.chart_page_url if product else None,
@@ -624,7 +698,13 @@ def software_rows(snap: ReportSnapshot, *, team_id: str | None) -> list[Software
                 installations=items,
             )
         )
-    rows.sort(key=lambda r: (*r.most_at_risk.sort_key[:4], r.display_name.casefold()))
+    rows.sort(
+        key=lambda r: (
+            SECTIONS.index(r.kind_group),
+            *r.most_at_risk.sort_key[:4],
+            r.display_name.casefold(),
+        )
+    )
     return rows
 
 
@@ -663,9 +743,7 @@ def software_view(
     # available, Upgrades due); their contents' support bands count instead of their own.
     records = [software_record(r) for r in rows]
     shown = [
-        r
-        for r in filter_status(rows, records, status, updates)
-        if matches(q, *software_texts(r)) and (kind is None or r.package_type == kind)
+        r for r in filter_status(rows, records, status, updates) if matches(q, *software_texts(r))
     ]
     if due is not None:
         shown = [n for r in shown if (n := _only(r, due)) is not None]
@@ -677,6 +755,10 @@ def software_view(
             if (n := _only(r, lambda i: i.same_line_update if same else i.newer_line_update))
             is not None
         ]
+    # D-81: every section's count for the other filters, so the Kind chips keep theirs.
+    counts = kind_counts(shown)
+    if kind is not None:
+        shown = [r for r in shown if r.kind_group == kind]
     pg, page_rows = paginate(shown, page, page_size)
     return SoftwareView(
         meta=meta(snap),
@@ -685,6 +767,7 @@ def software_view(
         upgrades=due is not None,
         updates=updates,
         kind=kind,
+        kind_counts=counts,
         installation_rollup=installation_rollup(
             (u.installation for r in rows if not is_base_image_row(r) for u in r.installations),
             (u.installation for r in rows if is_base_image_row(r) for u in r.installations),

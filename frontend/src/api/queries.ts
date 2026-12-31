@@ -10,6 +10,7 @@ import { useCallback } from 'react'
 import { api } from './client'
 import type {
   CatalogBuild,
+  CustomerFacing,
   CatalogEntry,
   EndoflifeMatch,
   SourceCheck,
@@ -100,6 +101,8 @@ export interface PageParams {
   updates?: UpdateLine
   /** Software only (D-80): products of one kind. */
   kind?: PackageType
+  /** Services only: services marked Yes, No or Not assessed (rows only). */
+  customer_facing?: CustomerFacing
 }
 
 const keep = { placeholderData: keepPreviousData }

@@ -88,6 +88,14 @@ def test_overview_tabs_and_completed_work(client, seeded):
     assert [r["service_id"] for r in found["rows"]] == ["irrd"]
     none = client.get("/api/v1/report/overview/services", params={"q": "zzz"}).json()
     assert none["rows"] == [] and len(none["summary"]) == 4
+    # Customer-facing chips: counts for every filter but it; the filter narrows rows only.
+    assert services["customer_facing_counts"] == {svc["customer_facing"]: 1}
+    other = "yes" if svc["customer_facing"] != "yes" else "no"
+    narrowed = client.get(
+        "/api/v1/report/overview/services", params={"customer_facing": other}
+    ).json()
+    assert narrowed["rows"] == [] and narrowed["customer_facing"] == other
+    assert narrowed["customer_facing_counts"] == services["customer_facing_counts"]
 
     software = client.get(
         "/api/v1/report/overview/software", params={"page_size": 1}
@@ -136,6 +144,12 @@ def test_bad_params_are_422(client):
     )
     assert (
         client.get("/api/v1/report/completed-work", params={"sort": "x"}).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/v1/report/overview/services", params={"customer_facing": "maybe"}
+        ).status_code
         == 422
     )
     assert (

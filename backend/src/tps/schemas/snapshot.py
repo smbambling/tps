@@ -136,6 +136,9 @@ class EvaluatedInstallation(StrictModel):
     # never a finding, a card, an Unknown or an installation-rollup band (its images'
     # contents already count).
     support_from_images: bool = False
+    # D-81: an image's Software row (`images.as_installation`): the content that sets its
+    # support band ("Python 3.12.16"), from `EvaluatedBaseImage.support_from`.
+    support_from: str | None = None
     # D-80: a newer release in the installed line, a newer line (`currency.update_lines`);
     # either counts as an update, once. Required, so a snapshot stored before M66 is rebuilt.
     same_line_update: bool
@@ -159,6 +162,8 @@ class BuildBase(StrictModel):
     lifecycle_status: LifecycleStatus  # the contents from the base, most urgent
     support_ends_band: SupportEndsBand
     support_end_date: date | None
+    # D-81: the content from the base that sets the band ("Python 3.12.16").
+    support_from: str | None = None
     currency_band: CurrencyBand = CurrencyBand.GRAY
     tag_provider: str | None = None
     tags_url: str | None = None  # a registry's tags page; None for a custom base
@@ -197,6 +202,10 @@ class EvaluatedBaseImage(StrictModel):
     lifecycle_status: LifecycleStatus  # the contents' most urgent
     support_ends_band: SupportEndsBand  # the contents' worst
     support_end_date: date | None  # the date of the content that sets the band
+    # D-81: that content's name and version ("Python 3.12.16"; Unknown: the first content
+    # with no date), shown muted after the rollup's badge (`build_upgrades.support_from`).
+    # Required, so a snapshot stored before M67 is rebuilt.
+    support_from: str | None
     # D-72: the tag's version currency (`domain/currency.image_currency`). Never a finding.
     currency_band: CurrencyBand = CurrencyBand.GRAY
     tag_provider: str | None = None  # "Docker Hub", "Quay"

@@ -124,7 +124,7 @@ test('Software shows only the most-at-risk version', async () => {
   })
   renderApp('/software')
   const table = await screen.findByRole('table')
-  const row = within(table).getAllByRole('row')[1]
+  const row = within(table).getAllByRole('row')[2] // after the Software section heading (D-81)
   expect(row).toHaveTextContent('10.4')
   expect(row).toHaveTextContent('→ 10.23')
   expect(row).not.toHaveTextContent('+2')
@@ -456,7 +456,8 @@ test('on Software, instances of one service sharing a set are one usage row; pla
   renderApp('/software')
   await screen.findByRole('table')
   await userEvent.click(screen.getByRole('button', { name: /expand postgresql/i }))
-  const rows = within(screen.getByRole('table')).getAllByRole('row').slice(2)
+  // The header, the Software section heading (D-81), the product row.
+  const rows = within(screen.getByRole('table')).getAllByRole('row').slice(3)
   expect(rows).toHaveLength(3)
   expect(rows[0]).toHaveTextContent('IRRdIRRd IAD, IRRd SEA×2')
   expect(within(rows[0]).getByLabelText(/^2 instances of IRRd run this from the same software set/)).toBeInTheDocument()
@@ -624,4 +625,51 @@ test('Platforms and Services filter by software (D-53): the backend names it in 
   await userEvent.click(screen.getByRole('button', { name: 'Remove filter Software: OpenShift 4.20' }))
   const last = api.find('GET', '/report/overview/platforms').at(-1)!.params
   expect([last.get('software'), last.get('version')]).toEqual([null, null])
+})
+
+test('Platforms offers Category as quick chips for the categories in use, with their counts', async () => {
+  const api = mockApi({
+    'GET /report/overview/platforms': () => ({ ...view, category_counts: { physical: 2, vm: 3, cluster: 4 } }),
+  })
+  renderApp('/platforms')
+  await screen.findByRole('table')
+  const chips = ['Physical', 'VM', 'Cluster'].map((n) => screen.getByRole('button', { name: new RegExp(`^${n}\\d`) }))
+  expect(chips.map((c) => c.textContent)).toEqual(['Physical2', 'VM3', 'Cluster4'])
+  // Unused categories have no chip.
+  expect(screen.queryByRole('button', { name: /^Appliance/ })).toBeNull()
+  await userEvent.click(chips[2])
+  expect(api.find('GET', '/report/overview/platforms').at(-1)!.params.get('category')).toBe('cluster')
+  expect(chips[2]).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Active filters')).toHaveTextContent('Category: Cluster')
+  await userEvent.click(chips[2])
+  expect(api.find('GET', '/report/overview/platforms').at(-1)!.params.get('category')).toBeNull()
+  // Not a filter-menu group any more.
+  await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  expect(screen.queryByRole('menuitemradio', { name: 'Any category' })).toBeNull()
+})
+
+test('Services offers Customer-facing as quick chips with their counts, narrowing the rows', async () => {
+  const api = mockApi({
+    'GET /report/overview/services': () => ({ ...services, customer_facing_counts: { yes: 3, not_assessed: 2 } }),
+  })
+  renderApp('/services')
+  const group = await screen.findByRole('group', { name: 'Customer-facing' })
+  const chips = within(group).getAllByRole('button')
+  // Only the values in use, Yes first.
+  expect(chips.map((c) => c.textContent)).toEqual(['Yes3', 'Not assessed2'])
+  await userEvent.click(chips[0])
+  expect(api.find('GET', '/report/overview/services').at(-1)!.params.get('customer_facing')).toBe('yes')
+  expect(chips[0]).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Active filters')).toHaveTextContent('Customer-facing: Yes')
+  // A filtered list with no rows offers Clear filters.
+  expect(await screen.findByRole('button', { name: /clear filters/i })).toBeInTheDocument()
+  await userEvent.click(chips[0])
+  expect(api.find('GET', '/report/overview/services').at(-1)!.params.get('customer_facing')).toBeNull()
+})
+
+test('Platforms and Software have no Customer-facing chips', async () => {
+  mockApi({ 'GET /report/overview/platforms': () => ({ ...view, customer_facing_counts: { yes: 1 } }) })
+  renderApp('/platforms')
+  await screen.findByRole('table')
+  expect(screen.queryByRole('group', { name: 'Customer-facing' })).toBeNull()
 })

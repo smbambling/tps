@@ -2,7 +2,7 @@ import { ChevronsDownUpIcon, ChevronsUpDownIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { useLabels } from '@/api/queries'
-import type { EvaluatedInstallation, SnapshotMeta, SoftwareFilter, SummaryCard } from '@/api/types'
+import type { CustomerFacing, EvaluatedInstallation, PackageType, PlatformCategory, SnapshotMeta, SoftwareFilter, SummaryCard } from '@/api/types'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, SkeletonCards } from '@/components/page/States'
 import { ColumnHeader, VersionCell } from '@/components/report/badges'
@@ -11,6 +11,7 @@ import { TOOLTIPS } from '@/components/report/tooltips'
 import {
   ActiveFilters,
   AddFilter,
+  FilterChip,
   SortableHead,
   TableSettings,
   type ActiveFilter,
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { TableHead } from '@/components/ui/table'
 import {
   CATEGORIES,
+  CUSTOMER_FACING,
   CRITICALITIES,
   KIND_LABELS,
   KINDS,
@@ -109,6 +111,9 @@ export function ListToolbar({
   search,
   expandKeys,
   software,
+  kindCounts,
+  categoryCounts,
+  customerFacingCounts,
 }: {
   t: ListState
   meta: SnapshotMeta | undefined
@@ -120,6 +125,12 @@ export function ListToolbar({
   settings: ReturnType<typeof useTableSettings>
   search: { label: string; placeholder: string }
   expandKeys: string[]
+  /** Software (D-81): each Kind chip's count from the backend; undefined until it answers. */
+  kindCounts?: Partial<Record<PackageType, number>>
+  /** Platforms: each used category's count from the backend; undefined until it answers. */
+  categoryCounts?: Partial<Record<PlatformCategory, number>>
+  /** Services: each Customer-facing value's count from the backend; undefined until it answers. */
+  customerFacingCounts?: Partial<Record<CustomerFacing, number>>
 }) {
   const { label } = useLabels()
   const teams = meta?.teams ?? []
@@ -166,6 +177,12 @@ export function ListToolbar({
       label: `Kind: ${KIND_LABELS[t.kind]}`,
       onRemove: () => t.update({ kind: '', page: '1' }),
     })
+  if (t.customerFacing)
+    filters.push({
+      key: 'customer_facing',
+      label: `Customer-facing: ${label('CustomerFacing', t.customerFacing)}`,
+      onRemove: () => t.update({ customer_facing: '', page: '1' }),
+    })
   if (t.updates)
     filters.push({
       key: 'updates',
@@ -190,6 +207,59 @@ export function ListToolbar({
       )}
       <Toolbar>
         <ListSearch t={t} {...search} />
+        {t.page === 'software' && (
+          <>
+            {/* D-81: Kind as quick chips, one at a time, as on the Catalog. */}
+            {KINDS.map((k) => (
+              <FilterChip
+                key={k}
+                active={t.kind === k}
+                count={kindCounts ? (kindCounts[k] ?? 0) : undefined}
+                onClick={() => t.update({ kind: t.kind === k ? '' : k, page: '1' })}
+              >
+                {KIND_LABELS[k]}
+              </FilterChip>
+            ))}
+            <span aria-hidden className="h-5 w-px bg-border-strong" />
+          </>
+        )}
+        {t.page === 'platforms' && categoryCounts && (
+          <>
+            {/* Category as quick chips, only the categories in use (and the picked one). */}
+            {CATEGORIES.filter((c) => categoryCounts[c] || t.category === c).map((c) => (
+              <FilterChip
+                key={c}
+                active={t.category === c}
+                count={categoryCounts[c] ?? 0}
+                onClick={() => t.update({ category: t.category === c ? '' : c, page: '1' })}
+              >
+                {label('PlatformCategory', c)}
+              </FilterChip>
+            ))}
+            <span aria-hidden className="h-5 w-px bg-border-strong" />
+          </>
+        )}
+        {t.page === 'services' && customerFacingCounts && (
+          <>
+            {/* Customer-facing as quick chips under one label, the values in use (and the picked one). */}
+            <span role="group" aria-label="Customer-facing" className="flex items-center gap-2">
+              <span aria-hidden className="text-xs text-text-muted">
+                Customer-facing
+              </span>
+              {CUSTOMER_FACING.filter((c) => customerFacingCounts[c] || t.customerFacing === c).map((c) => (
+                <FilterChip
+                  key={c}
+                  active={t.customerFacing === c}
+                  count={customerFacingCounts[c] ?? 0}
+                  onClick={() => t.update({ customer_facing: t.customerFacing === c ? '' : c, page: '1' })}
+                >
+                  {label('CustomerFacing', c)}
+                </FilterChip>
+              ))}
+            </span>
+            <span aria-hidden className="h-5 w-px bg-border-strong" />
+          </>
+        )}
         <AddFilter
           groups={[
             {
@@ -220,31 +290,6 @@ export function ListToolbar({
                     ],
                   },
                 ]),
-            ...(t.page === 'platforms'
-              ? [
-                  {
-                    key: 'category',
-                    label: 'Category',
-                    value: t.state.category,
-                    onChange: (v: string) => t.update({ category: v, page: '1' }),
-                    options: [
-                      { value: '', label: 'Any category' },
-                      ...CATEGORIES.map((c) => ({ value: c, label: label('PlatformCategory', c) })),
-                    ],
-                  },
-                ]
-              : []),
-            ...(t.page === 'software'
-              ? [
-                  {
-                    key: 'kind',
-                    label: 'Kind',
-                    value: t.state.kind,
-                    onChange: (v: string) => t.update({ kind: v, page: '1' }),
-                    options: [{ value: '', label: 'Any kind' }, ...KINDS.map((k) => ({ value: k, label: KIND_LABELS[k] }))],
-                  },
-                ]
-              : []),
             {
               key: 'updates',
               label: 'Updates',
@@ -279,7 +324,7 @@ export function ListToolbar({
 
 /** Nothing yet vs no matches (DESIGN.md §7). */
 export function ListEmpty({ t, nothing }: { t: ListState; nothing: ReactNode }) {
-  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality || t.software || t.upgrades || t.updates || t.kind || t.category) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
+  if (t.state.q.trim() || t.state.team_id || t.status || t.criticality || t.software || t.upgrades || t.updates || t.kind || t.category || t.customerFacing) return <EmptyNoMatches onClear={() => t.update(LIST_CLEARED)} />
   return <>{nothing}</>
 }
 
