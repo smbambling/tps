@@ -96,14 +96,14 @@ export function AppShell() {
         <div className="space-y-3 p-3">
           <div className="flex items-center gap-2 pt-1">
             <AppMark />
-            {/* The name spelled out on two lines, its initials larger, bold and in the mark's
-                row colours so they read as TPS. */}
+            {/* The name spelled out on two lines, its initials larger and bold so they read
+                as TPS. */}
             <p className="min-w-0 text-sm leading-tight font-medium">
               <span className="block">
-                <Initial className="text-primary">T</Initial>echnology <Initial className="text-success">P</Initial>ortfolio{' '}
+                <Initial>T</Initial>echnology <Initial>P</Initial>ortfolio{' '}
               </span>
               <span className="block">
-                & <Initial className="text-warning">S</Initial>trategy
+                & <Initial>S</Initial>trategy
               </span>
             </p>
           </div>
@@ -174,8 +174,7 @@ export function AppShell() {
   )
 }
 
-/** A large bold initial in the sidebar name ("Technology Portfolio & Strategy" → TPS), in
- *  the tone of its row in the mark: primary, success, warning. */
-function Initial({ children, className }: { children: string; className: string }) {
-  return <span className={cn('text-[22px] leading-none font-bold', className)}>{children}</span>
+/** A large bold initial in the sidebar name ("Technology Portfolio & Strategy" → TPS). */
+function Initial({ children }: { children: string }) {
+  return <span className="text-xl leading-none font-semibold">{children}</span>
 }

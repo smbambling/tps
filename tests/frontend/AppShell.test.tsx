@@ -40,5 +40,5 @@ test('the sidebar spells out what TPS stands for', async () => {
   renderApp('/services')
   // Two lines beside the 48 px mark, read as one phrase; the bold initials spell TPS.
   const line = await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'Technology Portfolio & Strategy')
-  expect([...line.querySelectorAll('.font-bold')].map((e) => e.textContent).join('')).toBe('TPS')
+  expect([...line.querySelectorAll('.font-semibold')].map((e) => e.textContent).join('')).toBe('TPS')
 })
