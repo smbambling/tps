@@ -144,7 +144,7 @@ test('Risk by criticality counts records by criticality and band; each count ope
   )
   expect(within(panel).getByRole('link', { name: '1 Critical Unknown: 0 platforms, 1 service' })).toHaveAttribute(
     'href',
-    '/services?status=gray&team_id=ops&q=&page=&criticality=critical&software=&version=&upgrades=&updates=',
+    '/services?status=gray&team_id=ops&q=&page=&criticality=critical&software=&version=&upgrades=&updates=&customer_facing=',
   )
   expect(within(panel).getByRole('link', { name: '1 Moderate Supported: 1 platform, 0 services' })).toHaveAttribute(
     'href',

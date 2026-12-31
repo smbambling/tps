@@ -51,6 +51,8 @@ export function listHref(
     category?: string
     /** D-80: same release line or newer release line; links clear it when not given. */
     updates?: string
+    /** Services only: Yes, No or Not assessed; links clear it when not given. */
+    customer_facing?: string
   } = {},
 ): string {
   // Empty values clear what the page had stored (usePreservedViewState).
@@ -64,6 +66,7 @@ export function listHref(
   q.set('upgrades', params.upgrades ? '1' : '')
   q.set('updates', params.updates ?? '')
   if (page === 'software') q.set('kind', '')
+  if (page === 'services') q.set('customer_facing', params.customer_facing ?? '')
   return `/${page}?${q}`
 }
 

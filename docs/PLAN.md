@@ -721,6 +721,14 @@ Deferred after M29: start only after TPS has been used with real data and the M2
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440
 
 
+### Assessments page (D-82)
+Decided 2026-12-30 (user); optional, not scheduled. Start only when the user asks; give it the next M number then. Facts only, every value computed in `domain/` (D-14).
+- [ ] Domain: `domain/assessments.py` (pure): the Coverage counts per rating and level for the filters (Kind, team, criticality, search), the Records rows (most critical first, then the weakest ratings; Assessed oldest first on request), the rating-and-level filter, weak levels from `focus.THIN_*`. Unit tests (counts and filters, ordering, "Never" assessed, platforms and services alike, nothing counted elsewhere changes)
+- [ ] API: `GET /report/assessments` (page, `team_id`, `kind`, `criticality`, `q`, `rating` + `level`, `sort=assessed`); bad values 422. Tests
+- [ ] Frontend: Assessments in the Reports sidebar after Completed work; toolbar (search, Kind, + Filter Team and Criticality, chips, Clear all); Coverage count table (links to the filtered Records, zeros muted); Records table (warning tone only for thin Observability and Documentation, Not assessed muted, pencil to the Assessment tab); view state and URL; loading, empty, no matches and failed states. Tests
+- [ ] Docs: SPEC, DESIGN (§4 and the Reports sidebar), GLOSSARY if a term is new, help page section, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-82 built note
+- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Coverage, Records with each Kind, a Coverage link's filter, the empty and no-matches states)
+
 ### Dockerfile reading and registry tags (D-65, later)
 Started 2026-12-29 and split by the user: Dockerfile reading is M50 (D-71), registry tags M51 (Docker Hub, Quay) and M51b (other registries, the official-images list) (D-72).
 - [x] Read a pasted or uploaded Dockerfile's `FROM` lines, stage names and `ARG` defaults (no build, no pull), listing each reference to tick (M50)

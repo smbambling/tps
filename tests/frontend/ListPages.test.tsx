@@ -673,3 +673,14 @@ test('Platforms and Software have no Customer-facing chips', async () => {
   await screen.findByRole('table')
   expect(screen.queryByRole('group', { name: 'Customer-facing' })).toBeNull()
 })
+
+test("links from Summary and Priorities clear a stored Customer-facing filter, so Services holds what they counted", async () => {
+  const { listHref } = await import('@/lib/routes')
+  expect(new URLSearchParams(listHref('services', { criticality: 'high' }).split('?')[1]).get('customer_facing')).toBe('')
+  expect(listHref('platforms')).not.toContain('customer_facing')
+  sessionStorage.setItem('tps:view:services', JSON.stringify({ customer_facing: 'yes' }))
+  const api = listApi()
+  renderApp(listHref('services', { criticality: 'high' }))
+  await waitFor(() => expect(api.find('GET', '/report/overview/services').length).toBeGreaterThan(0))
+  expect(api.find('GET', '/report/overview/services').at(-1)!.params.get('customer_facing')).toBeNull()
+})
