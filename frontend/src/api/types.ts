@@ -1825,3 +1825,64 @@ export interface ImageContentsRequest {
   tag: string
   contents: { installation_id: string; product_id: string; recorded_version: string | null; is_os_layer: boolean }[]
 }
+
+// --- Assessments (D-82): counts and rows from domain/assessments.py; nothing computed here.
+
+export type AssessmentRating = 'observability' | 'documentation' | 'proficiency' | 'spof'
+export type AssessmentSort = 'default' | 'assessed'
+
+export interface CoverageCell {
+  /** The rating's level (its enum value), Not assessed last. */
+  level: string
+  count: number
+}
+
+/** One rating's records per level, for every filter but the rating-and-level one. */
+export interface CoverageRow {
+  rating: AssessmentRating
+  cells: CoverageCell[]
+}
+
+export interface AssessmentRow {
+  record_type: 'platform' | 'service'
+  record_id: string
+  display_name: string
+  team_id: string
+  team_name: string
+  business_criticality: string
+  observability: string
+  documentation: string
+  proficiency: string
+  spof: string
+  /** None or Basic (D-60, D-63): the warning tone. */
+  observability_thin: boolean
+  documentation_thin: boolean
+  /** null: "Never". */
+  assessed_at: string | null
+}
+
+export interface AssessmentsView {
+  meta: SnapshotMeta
+  kind: FocusKind
+  q: string
+  criticality: string | null
+  rating: AssessmentRating | null
+  level: string | null
+  sort: AssessmentSort
+  /** Records for the filters before rating and level. */
+  record_count: number
+  coverage: CoverageRow[]
+  page: Page
+  rows: AssessmentRow[]
+}
+
+export interface AssessmentsParams {
+  team_id?: string
+  kind?: FocusKind
+  criticality?: string
+  q?: string
+  rating?: AssessmentRating
+  level?: string
+  sort?: AssessmentSort
+  page?: number
+}

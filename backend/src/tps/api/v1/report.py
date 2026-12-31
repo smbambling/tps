@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
-from tps.domain import gaps, home, priorities, report
+from tps.domain import assessments, gaps, home, priorities, report
 from tps.domain import upgrades as upgrades_domain
 from tps.reporting import snapshot_builder
 from tps.schemas.common import (
@@ -20,6 +20,9 @@ from tps.schemas.common import (
     WorkFilter,
 )
 from tps.schemas.report import (
+    AssessmentRating,
+    AssessmentSort,
+    AssessmentsView,
     CompletedWorkSort,
     CompletedWorkView,
     FocusKind,
@@ -236,6 +239,39 @@ def completed_work(
     """`kind` narrows the table only, as the search does."""
     return report.completed_work(
         snap, q=q, sort=sort, work_type=work_type, team_id=team_id, kind=kind
+    )
+
+
+@router.get("/report/assessments", response_model=AssessmentsView)
+def assessments_page(
+    snap: SnapshotDep,
+    team_id: TeamQ = None,
+    kind: FocusKind = "all",
+    criticality: CriticalityQ = None,
+    q: Annotated[str, Query(max_length=200)] = "",
+    rating: Annotated[AssessmentRating | None, Query()] = None,
+    level: Annotated[str | None, Query(max_length=40)] = None,
+    sort: AssessmentSort = "default",
+    page: PageQ = 1,
+    page_size: PageSizeQ = report.DEFAULT_PAGE_SIZE,
+) -> AssessmentsView:
+    """D-82: Coverage counts and the Records table. `rating` and `level` go together
+    (Records filtered to "Observability: None"); a level outside the rating's scale is 422."""
+    if (rating is None) != (level is None) or (
+        rating is not None and level not in assessments.level_names(rating)
+    ):
+        raise HTTPException(422, "Give rating and level together, a level of that rating.")
+    return assessments.assessments_view(
+        snap,
+        team_id=team_id,
+        kind=kind,
+        criticality=criticality,
+        q=q,
+        rating=rating,
+        level=level,
+        sort=sort,
+        page=page,
+        page_size=page_size,
     )
 
 

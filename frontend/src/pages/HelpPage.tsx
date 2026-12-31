@@ -47,6 +47,7 @@ export function HelpPage() {
       <UpgradesDueSection />
       <UnplannedWorkSection />
       <CustomerFacingSection />
+      <AssessmentsSection />
       <TermsSection />
     </div>
   )
@@ -540,6 +541,27 @@ function CustomerFacingSection() {
         instances run on that have software past its support end ("2 of 2 EOL"). Host software never counts against the
         service, and a service's software never makes its host EOL. The versions and their support ends are in each
         cell's hover.
+      </p>
+    </Section>
+  )
+}
+
+function AssessmentsSection() {
+  return (
+    <Section id="assessments">
+      <p>
+        Each platform and service has one assessment on its Assessment tab: Business criticality, Observability,
+        Documentation, Staff proficiency and Single point of failure, each Not assessed until someone rates it. The
+        Assessments page shows every record's ratings in one table, and Coverage counts the records at each level of
+        each rating, Not assessed included. Each count opens Records filtered to that level.
+      </p>
+      <p>
+        Records are listed most critical first, then by the weakest ratings: Observability, then Documentation, then
+        Proficiency, then Single point of failure, each compared on its own and never added into a score. Observability
+        and Documentation at None or Basic show in the warning tone, the levels Where to focus treats as thin.
+        Proficiency is the team's skill on that one record; it is never added up per team. Assessed shows the date of
+        the last assessment, or Never; sort by it to see the oldest first. No date is called overdue. The page is
+        read-only: the pencil opens the record's Assessment tab.
       </p>
     </Section>
   )

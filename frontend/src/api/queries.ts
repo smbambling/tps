@@ -19,6 +19,8 @@ import type {
   SoftwareProductDraft,
   ChangePreview,
   ChangeRequest,
+  AssessmentsParams,
+  AssessmentsView,
   CompletedWorkSort,
   CompletedWorkView,
   FocusKind,
@@ -190,6 +192,14 @@ export interface WorkParams {
   /** Kind narrows the table only. */
   kind?: FocusKind
 }
+
+/** D-82: Coverage and Records for the filters. */
+export const useAssessments = (p: AssessmentsParams) =>
+  useQuery({
+    queryKey: [...keys.report, 'assessments', p],
+    queryFn: () => api<AssessmentsView>('/report/assessments', { query: { ...p } }),
+    ...keep,
+  })
 
 export const useCompletedWork = (p: WorkParams) =>
   useQuery({

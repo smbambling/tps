@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeQueryClient } from '@/lib/queryClient'
+import { AssessmentsPage } from '@/pages/AssessmentsPage'
 import { CatalogPage } from '@/pages/CatalogPage'
 import { CompletedWorkPage } from '@/pages/CompletedWorkPage'
 import { HelpPage } from '@/pages/HelpPage'
@@ -36,6 +37,7 @@ export const routes = createRoutesFromElements(
     <Route path="services" element={<ServicesPage />} />
     <Route path="software" element={<SoftwarePage />} />
     <Route path="work" element={<CompletedWorkPage />} />
+    <Route path="assessments" element={<AssessmentsPage />} />
     <Route path="inventory" element={<InventoryPage />} />
     <Route path="settings" element={<SettingsPage />} />
     <Route path="teams" element={<Navigate to="/settings" replace />} />

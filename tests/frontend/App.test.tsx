@@ -9,7 +9,7 @@ test('the sidebar shows one area at a time and switching returns to its last pag
   mockApi({ 'GET /report/home': () => ({ status: 500, body: { detail: 'x' } }) })
   renderApp('/')
   const report = screen.getByRole('navigation', { name: 'Reports' })
-  expect(report).toHaveTextContent(/^Summary.*Priorities.*Completed work.*Platforms.*Services.*Software$/)
+  expect(report).toHaveTextContent(/^Summary.*Priorities.*Assessments.*Completed work.*Platforms.*Services.*Software$/)
   // D-45: no Service matrix page.
   expect(within(report).queryByText('Service matrix')).not.toBeInTheDocument()
   expect(within(report).queryByText('Catalog')).not.toBeInTheDocument()

@@ -16,6 +16,7 @@ export const HELP_SECTIONS = {
   'upgrades-due': 'Upgrade work and the Upgrades due filter',
   'unplanned-work': 'Unplanned work and By team',
   'customer-facing': 'Customer-facing exposure',
+  assessments: 'Assessments',
   terms: 'Terms and abbreviations',
 } as const
 
@@ -170,6 +171,33 @@ export const TOOLTIPS = {
   focusKind: {
     text: 'Narrows Where to focus to platforms or services without changing the order; the counts and Show all follow it.',
     help: 'where-to-focus',
+  },
+  assessmentsKind: {
+    text: 'Narrows Coverage and Records to platforms or services.',
+  },
+  assessmentsCoverage: {
+    text: "Records counted by each rating's level for the search, Kind, team and criticality, Not assessed included. Each count opens Records filtered to that level.",
+    help: 'assessments',
+  },
+  assessmentObservability: {
+    text: 'The assessed Observability; None and Basic show in the warning tone, as Where to focus treats them as thin.',
+    help: 'assessments',
+  },
+  assessmentDocumentation: {
+    text: 'The assessed Documentation; None and Basic show in the warning tone.',
+    help: 'assessments',
+  },
+  assessmentProficiency: {
+    text: "The team's assessed skill on this record, one rating per record. It is never added up per team.",
+    help: 'assessments',
+  },
+  assessmentSpof: {
+    text: 'Single point of failure: Yes when one failure takes the record down. Where to focus does not use it.',
+    help: 'assessments',
+  },
+  assessmentAssessed: {
+    text: 'The date the record was last assessed, or Never. Sort by Assessed, oldest first, to find the ratings to look at again.',
+    help: 'assessments',
   },
   workKind: {
     text: 'Narrows the table to platforms or services; Completed work by month keeps every record of the team.',

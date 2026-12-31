@@ -14,8 +14,11 @@ from .common import (
     FocusRule,
     JiraWorkType,
     LifecycleStatus,
+    ObservabilityCoverage,
     PackageType,
     PlatformCategory,
+    SinglePointOfFailure,
+    StaffProficiency,
     StrictModel,
     SummaryStatus,
     SupportEndRule,
@@ -882,3 +885,54 @@ class MissingDataView(StrictModel):
     base_image_distro: MissingBaseImages = Field(
         description="Builds services run with no content marked as the distro (D-73)."
     )
+
+
+# --- Assessments (D-82): every record's ratings and how much is still Not assessed. ---
+
+AssessmentRating = Literal["observability", "documentation", "proficiency", "spof"]
+AssessmentSort = Literal["default", "assessed"]
+
+
+class CoverageCell(StrictModel):
+    level: str = Field(description="The rating's level (its enum value), Not assessed last.")
+    count: int
+
+
+class CoverageRow(StrictModel):
+    """One rating's records per level, for every filter but the rating-and-level one."""
+
+    rating: AssessmentRating
+    cells: list[CoverageCell]
+
+
+class AssessmentRow(StrictModel):
+    record_type: Literal["platform", "service"]
+    record_id: str
+    display_name: str
+    team_id: str
+    team_name: str
+    business_criticality: BusinessCriticality
+    observability: ObservabilityCoverage
+    documentation: DocumentationCoverage
+    proficiency: StaffProficiency
+    spof: SinglePointOfFailure
+    observability_thin: bool = Field(description="None or Basic (D-60): the warning tone.")
+    documentation_thin: bool = Field(description="None or Basic (D-63): the warning tone.")
+    assessed_at: date | None = Field(description='None: "Never".')
+
+
+class AssessmentsView(StrictModel):
+    """Assessments (D-82): Coverage counts and the Records table, read-only. Counts only:
+    no combined score, no team rollup of proficiency (D-14)."""
+
+    meta: SnapshotMeta
+    kind: FocusKind
+    q: str
+    criticality: BusinessCriticality | None
+    rating: AssessmentRating | None
+    level: str | None
+    sort: AssessmentSort
+    record_count: int = Field(description="Records for the filters before rating and level.")
+    coverage: list[CoverageRow]
+    page: Page
+    rows: list[AssessmentRow]
