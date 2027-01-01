@@ -306,3 +306,27 @@ test('the record filter from Summary: its chip, the backend parameter, Clear all
   await waitFor(() => expect(api.find('GET', '/vulnerabilities').at(-1)?.params.get('where')).toBeNull())
   expect(currentLocation).not.toContain('where=')
 })
+
+test("under a service filter, the backend's line names the OS rows Summary leaves out; the rows stay (D-95)", async () => {
+  const note =
+    "Summary and Where to focus leave CentOS 7.9 out of this service's CVE counts: NVD ties a distro to every CVE it issued an advisory for, whatever package it is in."
+  mockApi({
+    'GET /vulnerabilities': () =>
+      view({
+        where: { value: 'service:irrd', kind: 'service', record_id: 'irrd', label: 'Service: IRRd' },
+        rows: [BIND, { ...CENTOS, left_out_of_service: true }],
+        left_out_note: note,
+      }),
+  })
+  renderApp('/vulnerabilities?where=service%3Airrd')
+  const table = await screen.findByRole('table', { name: 'Vulnerabilities by product' })
+  expect(screen.getByText(note)).toHaveClass('text-text-muted')
+  expect(within(table).getByRole('link', { name: 'CentOS' })).toBeInTheDocument()
+})
+
+test('without a left-out note, no line shows (D-95)', async () => {
+  mockApi({ 'GET /vulnerabilities': () => view() })
+  renderApp('/vulnerabilities')
+  await screen.findByRole('table', { name: 'Vulnerabilities by product' })
+  expect(screen.queryByText(/out of this service's CVE counts/)).toBeNull()
+})

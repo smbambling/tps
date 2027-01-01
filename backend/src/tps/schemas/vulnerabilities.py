@@ -206,6 +206,11 @@ class VulnerabilityRow(StrictModel):
         description="D-90 §6: KEV CVEs outside the range on every installation.",
     )
     cves: list[ShownCve] = Field(description="The CVEs shown, in order.")
+    left_out_of_service: bool = Field(
+        default=False,
+        description="D-95: under a `service:` filter, an OS Summary and Where to focus leave "
+        "out of the service's counts.",
+    )
 
 
 class NotCheckedRow(StrictModel):
@@ -239,6 +244,20 @@ class FailedRead(StrictModel):
     kept_from: datetime | None = Field(default=None, description="The read kept; None: never.")
 
 
+class OsLeftOut(StrictModel):
+    """D-95: an operating system a service's counts leave out (a container build's distro),
+    with the counts it would have added."""
+
+    product_id: str
+    name: str = Field(description="The product and its versions there (`Debian 12`).")
+    place: Literal["image", "instance", "both"] = Field(
+        description="A content of a container image, installed on an instance, or both."
+    )
+    read: bool = Field(description="Its CPE has a current read.")
+    in_range: int = 0
+    exploited: int = 0
+
+
 class CveCounts(StrictModel):
     """D-91 §3, §6: the kept CVEs In NVD's range on one record's own installations (or a
     service's hosts'), each CVE once, computed when read. Can't tell is never counted in
@@ -262,6 +281,15 @@ class CveCounts(StrictModel):
         default_factory=list[FailedRead],
         description="D-92 §2: products here whose last read failed (their older read is kept).",
     )
+    os_left_out: list[OsLeftOut] = Field(
+        default_factory=list[OsLeftOut],
+        description="D-95: a service's operating systems, not counted here.",
+    )
+    os_left_out_note: str | None = Field(
+        default=None,
+        description="D-95: the hover's sentence (`Not counted: Debian 12, the OS of a "
+        "container image (24 in range, 17 exploited).`).",
+    )
 
 
 class VulnerabilitiesView(StrictModel):
@@ -282,3 +310,8 @@ class VulnerabilitiesView(StrictModel):
         default=0, description="CVEs outside NVD's range on the rows searched (the chip's count)."
     )
     where: WhereFilter | None = Field(default=None, description="D-91 §5: the record filter.")
+    left_out_note: str | None = Field(
+        default=None,
+        description="D-95: under a `service:` filter, the OS rows Summary and Where to focus "
+        "leave out of the service's counts, in a sentence.",
+    )

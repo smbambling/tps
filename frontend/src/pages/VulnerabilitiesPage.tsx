@@ -300,6 +300,8 @@ export function VulnerabilitiesPage() {
         </EmptyNothing>
       ) : (
         <>
+          {/* D-95: the backend's sentence; the OS rows stay listed. */}
+          {data.left_out_note && <p className="text-xs text-text-muted">{data.left_out_note}</p>}
           {data.mapped_count === 0 && !data.where ? (
             <EmptyNothing title="No product is mapped to NVD yet">
               Set Vulnerabilities from (NVD) on a product&apos;s Sources tab, starting with those under Not checked, then

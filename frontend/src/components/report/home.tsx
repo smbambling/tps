@@ -583,7 +583,8 @@ function failedNote(counts: CveCounts): string | false {
 }
 
 /** D-91 §3: the backend's counts of CVEs In NVD's range here, each a link to the Vulnerabilities
- *  page filtered to them; Can't tell and the read date in the hover. Nothing is counted here. */
+ *  page filtered to them; Can't tell and the read date in the hover, and (D-95) the backend's
+ *  sentence naming a service's operating systems left out. Nothing is counted here. */
 export function CveCell({
   counts,
   whose,
@@ -628,6 +629,7 @@ export function CveCell({
     counts.not_read > 0 && `${plural(counts.not_read, 'product')} not read yet.`,
     counts.read_at && `Vulnerabilities read ${formatDate(counts.read_at)}.`,
     failedNote(counts),
+    counts.os_left_out_note,
   ]
     .filter(Boolean)
     .join(' ')

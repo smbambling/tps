@@ -374,3 +374,30 @@ test("a CVE count names a product whose last read failed, with the read kept (D-
     'Python: last read failed (NVD returned 503), kept from the read of 2026-12-10.',
   )
 })
+
+test("a service's CVE hover adds the backend's sentence for the OS it leaves out (D-95)", async () => {
+  const base = homeView()
+  const note = 'Not counted: Debian 12, the OS of a container image (24 in range, 17 exploited).'
+  const rows = base.customer_facing.rows.map((r: Record<string, unknown>) =>
+    r.service_id === 'irrd'
+      ? {
+          ...r,
+          own_cves: {
+            ...(r.own_cves as Record<string, unknown>),
+            os_left_out: [
+              { product_id: 'debian', name: 'Debian 12', place: 'image', read: true, in_range: 24, exploited: 17 },
+            ],
+            os_left_out_note: note,
+          },
+        }
+      : r,
+  )
+  mockApi({ 'GET /report/home': () => ({ ...base, customer_facing: { ...base.customer_facing, rows } }) })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Customer-facing exposure/ })
+  const own = within(panel).getByRole('link', { name: /^2 CVEs in NVD's range on IRRd's service software/ })
+  // The count is the backend's (2, Debian's 24 not added); the sentence comes last.
+  expect(own).toHaveTextContent(/^2/)
+  expect(own.getAttribute('aria-label')?.endsWith(note)).toBe(true)
+})

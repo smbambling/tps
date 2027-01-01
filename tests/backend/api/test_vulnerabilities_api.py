@@ -229,7 +229,7 @@ def test_cpe_candidates(client, bind, nvd_recorded):
     )
 
 
-def test_where_narrows_the_page_and_summary_counts_when_read(client, bind, nvd_recorded):
+def _dns(bind):
     import copy
 
     from conftest import SERVICE
@@ -249,6 +249,10 @@ def test_where_narrows_the_page_and_summary_counts_when_read(client, bind, nvd_r
         }
     ]
     bind("service", "dns", dns)
+
+
+def test_where_narrows_the_page_and_summary_counts_when_read(client, bind, nvd_recorded):
+    _dns(bind)
     summary = client.get("/api/v1/report/home").json()
     (row,) = summary["internal_facing"]["rows"]
     # Before any read: the mapped-or-not state, never "0 in range".
@@ -289,6 +293,45 @@ def test_where_narrows_the_page_and_summary_counts_when_read(client, bind, nvd_r
     assert hosts["where"]["label"] == "Hosts of DNS" and hosts["rows"][0]["platforms"] == ["dns-vm"]
     for bad in ("service:nope", "nope"):
         assert client.get("/api/v1/vulnerabilities", params={"where": bad}).status_code == 422
+
+
+def test_a_services_os_is_left_out_of_its_counts_and_flagged_on_the_page(
+    client, bind, nvd_recorded
+):
+    """D-95 (M83): BIND marked Operating system (after its read), on DNS's instance."""
+    _dns(bind)
+    bind("software_product", "bind", {**BIND, "nvd_cpe": "isc:bind"}, base=1)
+    client.post("/api/v1/vulnerabilities/refresh")
+    bind(
+        "software_product",
+        "bind",
+        {**BIND, "nvd_cpe": "isc:bind", "operating_system": True},
+        base=2,
+    )
+    (row,) = client.get("/api/v1/report/home").json()["internal_facing"]["rows"]
+    own, host = row["own_cves"], row["host_cves"]
+    assert (own["status"], own["in_range"], own["exploited"]) == ("counted", 0, 0)
+    assert own["os_left_out"] == [
+        {
+            "product_id": "bind",
+            "name": "BIND 9.18.20",
+            "place": "instance",
+            "read": True,
+            "in_range": 2,
+            "exploited": 0,
+        }
+    ]
+    assert own["os_left_out_note"] == (
+        "Not counted: BIND 9.18.20, the OS installed on an instance (2 in range)."
+    )
+    # The host's OS is its own layer: still counted.
+    assert (host["in_range"], host["os_left_out"]) == (2, [])
+    page = client.get("/api/v1/vulnerabilities", params={"where": "service:dns"}).json()
+    (r,) = page["rows"]
+    assert r["left_out_of_service"] and r["display_name"] == "BIND"
+    assert page["left_out_note"].startswith("Summary and Where to focus leave BIND 9.18.20 out")
+    hosts = client.get("/api/v1/vulnerabilities", params={"where": "hosts:dns"}).json()
+    assert hosts["left_out_note"] is None and not hosts["rows"][0]["left_out_of_service"]
 
 
 def test_priorities_counts_each_rows_own_cves_when_read(client, bind, nvd_recorded):

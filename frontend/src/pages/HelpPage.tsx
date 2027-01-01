@@ -793,6 +793,12 @@ function CustomerFacingSection() {
         or its hosts. In range is a lead to check, not proof: distro packages often carry a fix without changing the
         version. The two counts are never added together, and they never change a band, a finding or Where to focus.
       </p>
+      <p>
+        Service software CVEs leave out operating systems, in practice a container build&apos;s distro (Debian 12 under
+        python:3.12.16-slim): the hover names it with what it would add (&quot;Not counted: Debian 12, the OS of a
+        container image (24 in range, 17 exploited)&quot;). Host platforms CVEs keep the host&apos;s operating system,
+        which is its own layer. Why a distro&apos;s count is weak is under Vulnerabilities.
+      </p>
     </Section>
   )
 }
@@ -891,6 +897,14 @@ function VulnerabilitiesSection() {
         From Summary, a count opens this page narrowed to one service, one platform, or the platforms a service runs
         on, shown as a chip such as &quot;Hosts of IRRd&quot;. The rows, Not checked and Where you run it show only
         that record&apos;s installations; remove the chip or use Clear all to see everything again.
+      </p>
+      <p>
+        Why a distro&apos;s NVD count is weak: NVD ties a distro&apos;s CPE (debian:debian_linux) to every CVE the distro
+        issued an advisory for, whatever package it is in, and an operating system&apos;s version stands for its whole
+        major line, so Debian 12 in an image reads dozens of CVEs that say little about what the image holds. So a
+        service&apos;s counts on Summary and Where to focus leave its operating systems out; narrowed to a service,
+        this page still lists them, with a muted line naming them. A host&apos;s and a platform&apos;s counts keep their
+        operating system.
       </p>
     </Section>
   )

@@ -843,6 +843,14 @@ Planned 2027-01-01 (user), after M81: no new features; run the open DESIGN.md §
 - [x] M80 review: light-theme screenshots at 768, 1024 and 1440 (the CVEs column, Exploited in range with a rule chip, the data gaps line); record the verdict on M80's checklist item
 - [x] Fixes for what fails, with their tests and docs
 
+## M83: A service's CVEs leave out operating systems (D-95)
+Planned 2027-01-01 (user), after M82; its own session. Example: IRRd's Service software CVEs read "4 in range" (python 3.12.16) with no exploited count, the hover "Not counted: Debian 12, the OS of a container image (24 in range, 17 exploited)"; its Host platforms CVEs and the Vulnerabilities page's Debian row are unchanged.
+- [x] Domain (pure, `domain/vulnerabilities.py`): `counts` for a `service` Where leaves out products marked Operating system and reports each in `os_left_out` (name, in range, exploited); `hosts` and `platform` Wheres unchanged; `focus_exploited` and its count from the new counts (`domain/priorities.py`). Unit tests (IRRd's python counted and Debian left out; an OS installed directly on an instance left out too; a service whose only mapped product is an OS reads 0 in range with the note, never Not checked; hosts and a platform keep their OS)
+- [x] API: `CveCounts.os_left_out` on `GET /report/home` and `GET /report/priorities`; `GET /vulnerabilities?where=service:<id>` flags the rows Summary leaves out (`left_out_of_service`). Tests
+- [x] Frontend: the CVE cell's hover adds the backend's "Not counted: …" sentence; the Vulnerabilities page under a service filter shows a muted line naming the left-out OS products; no counting in TypeScript. Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY (Service software), the help page (why a distro's NVD count is weak), tooltips (`exposureOwnCves`, `focusCves`), `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md`; DECISIONS D-95 built note
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (IRRd on Summary with the hover, Where to focus with Exploited in range, the Vulnerabilities page filtered to IRRd): PASS, no fixes; IRRd reads 4 in range with the Debian sentence ending the hover (fits at every width), it left Exploited in range (6 records, no longer IRRd), the muted line sits above the table; the Vulnerabilities table still scrolls at 768 as before (DESIGN §4)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

@@ -205,7 +205,7 @@ export const TOOLTIPS = {
     help: 'where-to-focus',
   },
   focusCves: {
-    text: "Kept CVEs In NVD's range on the record's software (a service's service software, a platform's own layers), each once, with the exploited (KEV) count after the triangle; a platform never counts the services it hosts. It never changes a row's order or rule: In range is a lead to check.",
+    text: "Kept CVEs In NVD's range on the record's software (a service's service software without its operating systems, a platform's own layers), each once, with the exploited (KEV) count after the triangle; a platform never counts the services it hosts. It never changes a row's order or rule: In range is a lead to check.",
     help: 'where-to-focus',
   },
   focusExploited: {
@@ -316,7 +316,7 @@ export const TOOLTIPS = {
     help: 'customer-facing',
   },
   exposureOwnCves: {
-    text: "Kept CVEs In NVD's range for the versions this service's software runs, each once, with the exploited (KEV) count after the triangle. Can't tell is in the hover, not the count; each count opens the Vulnerabilities page for the service.",
+    text: "Kept CVEs In NVD's range for the versions this service's software runs, each once, with the exploited (KEV) count after the triangle; an operating system (a container build's distro) is left out and named in the hover. Can't tell is in the hover, not the count; each count opens the Vulnerabilities page for the service.",
     help: 'customer-facing',
   },
   exposureHostCves: {

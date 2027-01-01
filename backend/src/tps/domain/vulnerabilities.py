@@ -35,6 +35,7 @@ from tps.schemas.vulnerabilities import (
     KevEntry,
     NotCheckedRow,
     NvdCve,
+    OsLeftOut,
     ProductReadResult,
     RangeState,
     Severity,
@@ -68,6 +69,7 @@ class Installed:
     read_from_image: bool = False
     service_id: str | None = None  # an instance's service
     platform_id: str | None = None  # a platform's own installation
+    in_image: bool = False  # D-95: a content of the container image (or build) it runs
 
 
 @dataclass(frozen=True)
@@ -106,6 +108,7 @@ def in_scope(rows: Iterable[SoftwareRow]) -> list[ScopedProduct]:
                     read_from_image=read is not None,
                     service_id=u.service_id if u.owner_type == "instance" else None,
                     platform_id=u.owner_id if u.owner_type == "platform" else None,
+                    in_image=i.image_reference is not None or i.from_build is not None,
                 ),
             )
         out.append(
@@ -655,6 +658,20 @@ def view(
     if where is not None:
         scope = narrow(scope, where)
     all_rows, not_checked = rows(scope, cpes, records, reads, run, outside=outside)
+    note = None
+    if where is not None:
+        all_rows = [
+            r.model_copy(update={"left_out_of_service": True}) if leaves_out(r, where) else r
+            for r in all_rows
+        ]
+        by_id = {p.product_id: p for p in scope}
+        names = [_os_name(by_id[r.product_id]) for r in all_rows if r.left_out_of_service]
+        if names:
+            note = (
+                f"Summary and Where to focus leave {' and '.join(names)} out of this "
+                "service's CVE counts: NVD ties a distro to every CVE it issued an "
+                "advisory for, whatever package it is in."
+            )
     text = (q or "").strip()
     shown = [r for r in all_rows if _matches(r, text)] if text else all_rows
     if text:
@@ -691,6 +708,7 @@ def view(
         outside=outside,
         outside_cves=hidden,
         where=where.filter if where else None,
+        left_out_note=note,
     )
 
 
@@ -800,21 +818,29 @@ def narrow(scope: Iterable[ScopedProduct], w: Where) -> list[ScopedProduct]:
 def counts(stored: Stored, w: Where) -> CveCounts:
     """D-91 §3: each kept CVE once, In NVD's range on any installation at `w`; Can't tell
     apart (never In range anywhere here); Outside never counts. Products with no CPE are not
-    checked; a mapped product not read yet is never counted as having none."""
+    checked; a mapped product not read yet is never counted as having none. D-95: a
+    service's counts leave out its mapped operating systems (a container build's distro),
+    each reported in `os_left_out`; hosts and platforms keep theirs."""
     scope = narrow(stored.scope, w)
     if not scope:
         return CveCounts(where=w.value, status="no_software")
     found, not_checked = rows(scope, stored.cpes, stored.records, stored.reads, stored.run)
-    cves = [c for r in found for c in r.cves]
+    left = [r for r in found if leaves_out(r, w)]
+    kept = [r for r in found if not leaves_out(r, w)]
+    cves = [c for r in kept for c in r.cves]
     in_range = list(dict.fromkeys(c.cve_id for c in cves if c.state == "in_range"))
     kev = list(dict.fromkeys(c.cve_id for c in cves if c.state == "in_range" and c.kev))
     unsure = list(
         dict.fromkeys(c.cve_id for c in cves if c.state == "cant_tell" and c.cve_id not in in_range)
     )
-    read = [r.read_at for r in found if r.read_at]
+    read = [r.read_at for r in kept if r.read_at]
+    # A service whose only mapped products are operating systems reads 0 once they are read.
+    basis = [r.read_at for r in (kept or left) if r.read_at]
     status: Literal["counted", "not_read", "not_checked"] = (
-        "not_checked" if not found else "not_read" if not read else "counted"
+        "not_checked" if not found else "not_read" if not basis else "counted"
     )
+    by_id = {p.product_id: p for p in scope}
+    os_left_out = [_left_out(r, by_id[r.product_id]) for r in left]
     return CveCounts(
         where=w.value,
         status=status,
@@ -825,15 +851,70 @@ def counts(stored: Stored, w: Where) -> CveCounts:
         cant_tell_ids=unsure,
         not_checked=len(not_checked),
         not_checked_names=[n.display_name for n in not_checked],
-        not_read=len(found) - len(read),
-        read_at=max(read, default=None),
+        not_read=len(kept) - len(read),
+        read_at=max(read or basis, default=None),
         # D-92 §2: a failed last read keeps the product's older CVEs (or none, never read).
         failed=[
             FailedRead(display_name=r.display_name, message=r.failed, kept_from=r.read_at)
-            for r in sorted(found, key=lambda r: r.display_name.casefold())
+            for r in sorted(kept, key=lambda r: r.display_name.casefold())
             if r.failed is not None
         ],
+        os_left_out=os_left_out,
+        os_left_out_note=_left_out_note(os_left_out),
     )
+
+
+def leaves_out(r: VulnerabilityRow, w: Where) -> bool:
+    """D-95: a service's counts leave out an operating system among its installations."""
+    return w.kind == "service" and r.operating_system
+
+
+def _os_name(p: ScopedProduct) -> str:
+    """`Debian 12` (its versions at the record, `Debian 12 and 13`)."""
+    versions = sorted({i.version for i in p.installations if i.version}, key=str.casefold)
+    return f"{p.display_name} {' and '.join(versions)}" if versions else p.display_name
+
+
+def _left_out(r: VulnerabilityRow, p: ScopedProduct) -> OsLeftOut:
+    """D-95: one operating system a service's counts leave out, with what it would add."""
+    image = any(i.in_image for i in p.installations)
+    instance = not all(i.in_image for i in p.installations)
+    place: Literal["image", "instance", "both"] = (
+        "both" if image and instance else "image" if image else "instance"
+    )
+    in_range = {c.cve_id for c in r.cves if c.state == "in_range"}
+    return OsLeftOut(
+        product_id=r.product_id,
+        name=_os_name(p),
+        place=place,
+        read=r.read_at is not None,
+        in_range=len(in_range),
+        exploited=sum(1 for c in r.cves if c.state == "in_range" and c.kev),
+    )
+
+
+_PLACE = {
+    "image": "the OS of a container image",
+    "instance": "the OS installed on an instance",
+    "both": "the OS of a container image and of an instance",
+}
+
+
+def left_out_phrase(o: OsLeftOut) -> str:
+    """`Debian 12, the OS of a container image (24 in range, 17 exploited)`."""
+    if not o.read:
+        what = "not read yet"
+    else:
+        what = f"{o.in_range} in range"
+        if o.exploited:
+            what += f", {o.exploited} exploited"
+    return f"{o.name}, {_PLACE[o.place]} ({what})"
+
+
+def _left_out_note(left: Sequence[OsLeftOut]) -> str | None:
+    if not left:
+        return None
+    return "Not counted: " + "; ".join(left_out_phrase(o) for o in left) + "."
 
 
 def not_checked_count(

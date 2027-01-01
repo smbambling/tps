@@ -159,3 +159,33 @@ def test_the_data_gaps_line_counts_products_not_checked_for_the_team():
     assert net.gaps.vulnerabilities_not_checked == 0
     none_mapped = priorities.priorities_view(s, team_id="net", vulns=_stored(s, cpes={}))
     assert none_mapped.gaps.vulnerabilities_not_checked == 1
+
+
+def test_a_services_os_is_left_out_of_its_cves_and_exploited_in_range():
+    """D-95 (M83): IRRd's image distro with a KEV CVE neither counts nor narrows it in."""
+    s = _snap()
+    stored = _stored(s)
+    debian = v.ScopedProduct(
+        "debian",
+        "Debian",
+        True,
+        ("IRRD",),
+        (),
+        (v.Installed("deb", "instance", "IRRD", "irrd-a", "12", service_id="irrd", in_image=True),),
+    )
+    deb = "cpe:2.3:o:debian:debian_linux:12.0:*:*:*:*:*:*:*"
+    stored = replace(
+        stored,
+        scope=[*stored.scope, debian],
+        cpes={**stored.cpes, "debian": "debian:debian_linux"},
+        records={**stored.records, "debian": [_rec("CVE-2026-9000", [rng(deb)], kev=True)]},
+        reads={**stored.reads, "debian": v.ProductRead("debian:debian_linux", READ_AT, 0)},
+    )
+    view = priorities.priorities_view(s, team_id=None, focus_expanded=True, vulns=stored)
+    irrd = _rows(view)["irrd"].cves
+    assert irrd and (irrd.in_range, irrd.exploited) == (1, 0)
+    assert irrd.os_left_out_note == (
+        "Not counted: Debian 12, the OS of a container image (1 in range, 1 exploited)."
+    )
+    # Still the four RHEL platforms: IRRd's Debian KEV CVE does not narrow it in.
+    assert view.focus_exploited_count == 4

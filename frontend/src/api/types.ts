@@ -1557,6 +1557,20 @@ export interface CveCounts {
   read_at: string | null
   /** D-92 §2: products here whose last read failed; their older CVEs are kept. */
   failed?: FailedRead[]
+  /** D-95: a service's operating systems, not counted here. */
+  os_left_out?: OsLeftOut[]
+  /** D-95: the backend's sentence for the hover ("Not counted: Debian 12, the OS of a container image (24 in range, 17 exploited)."). */
+  os_left_out_note?: string | null
+}
+
+/** D-95: an operating system a service's CVE counts leave out, with what it would add. */
+export interface OsLeftOut {
+  product_id: string
+  name: string
+  place: 'image' | 'instance' | 'both'
+  read: boolean
+  in_range: number
+  exploited: number
 }
 
 /** D-92 §2: a product whose last NVD read failed; kept_from is the read kept (null: never read). */
@@ -2126,6 +2140,8 @@ export interface VulnerabilityRow {
   outside_count: number
   kev_outside: string[]
   cves: ShownCve[]
+  /** D-95: under a `service:` filter, an OS Summary and Where to focus leave out of the service's counts. */
+  left_out_of_service?: boolean
 }
 export interface NotCheckedRow {
   product_id: string
@@ -2175,6 +2191,8 @@ export interface VulnerabilitiesView {
   outside_cves: number
   /** D-91 §5: the record filter. */
   where: WhereFilter | null
+  /** D-95: under a `service:` filter, the backend's sentence naming the OS rows left out of the service's counts. */
+  left_out_note?: string | null
 }
 export interface WhereFilter {
   /** As in the URL: "service:irrd", "hosts:irrd". */
