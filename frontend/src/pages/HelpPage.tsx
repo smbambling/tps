@@ -767,7 +767,7 @@ function VulnerabilitiesSection() {
   return (
     <Section
       id="vulnerabilities"
-      lead="The Vulnerabilities page lists known CVEs for the software that runs on your services and platforms, from NVD, with CISA's Known Exploited Vulnerabilities catalog and FIRST's EPSS. It is product-level: it does not say that a version you run is affected."
+      lead="The Vulnerabilities page lists known CVEs for the software that runs on your services and platforms, from NVD, with CISA's Known Exploited Vulnerabilities catalog and FIRST's EPSS. Each place a product runs is compared with the version ranges NVD records, so CVEs outside every version you run are hidden until you ask for them."
     >
       <p>
         Which software: every product the Software page lists as installed on a service or a platform, the contents of
@@ -796,9 +796,34 @@ function VulnerabilitiesSection() {
         message in the results drawer. It is separate from Refresh evidence.
       </p>
       <p>
-        What it does not claim: the affected version ranges are NVD&apos;s, shown as text, and are not compared with the
-        versions you record. Vulnerabilities never change Lifecycle, Support ends, Updates available, Where to focus,
-        Summary or any card, and an update is never called a security release.
+        How your versions are compared: when the page opens, each service instance and platform that runs the product
+        (contents of container builds and chart images included) is compared with the CVE&apos;s vulnerable matches in
+        NVD, using the version you record, or for an overwritten tag such as bind9 9.18 the version read from the
+        image. A saved version change shows at once; no refresh is needed. Each comparison is In NVD&apos;s range,
+        Outside NVD&apos;s range, or Can&apos;t tell. Can&apos;t tell means TPS will not guess: there is no version, TPS
+        can&apos;t read it, it is less precise than NVD&apos;s bound (3.12 against &quot;before 3.12.5&quot;), NVD lists
+        all versions, NVD&apos;s entry names an update, edition or target where your version matches, or the CVE was kept
+        before ranges were stored (the next Refresh vulnerabilities stores them).
+      </p>
+      <p>
+        Operating systems: NVD often lists an operating system by its major release only, such as
+        enterprise_linux:9.0. For a product marked Operating system, such an exact version stands for its whole major
+        line, so RHEL 9.4 is In NVD&apos;s range of enterprise_linux:9.0. Ranges with bounds compare as usual.
+      </p>
+      <p>
+        What shows: CVEs In NVD&apos;s range or Can&apos;t tell on at least one installation. Show outside range adds the
+        rest. A row&apos;s Advisories, Highest, Exploited, Newest, the chips&apos; counts and its order follow what is shown;
+        Your versions reads &quot;In range on 2 of 5&quot; with the number outside range muted. A CVE in CISA&apos;s KEV
+        catalog that is outside every version you run is hidden like the rest, but its row says &quot;1 exploited,
+        outside your versions&quot;, so it is never silently lost.
+      </p>
+      <p>
+        Why In range is a lead, not proof: NVD&apos;s ranges can be wrong or incomplete, and distro packages (Debian,
+        RHEL, Ubuntu) often carry a fix as a backport without changing the upstream version, so a distro&apos;s package
+        can be In NVD&apos;s range and already fixed. Check the vendor&apos;s advisory. TPS never calls a version
+        affected, safe, fixed or patched, and never names a version that fixes a CVE beyond NVD&apos;s own bounds.
+        Vulnerabilities never change Lifecycle, Support ends, Updates available, Where to focus, Summary or any card,
+        and an update is never called a security release.
       </p>
     </Section>
   )

@@ -5,11 +5,13 @@ import { toast } from 'sonner'
 
 import { useRefreshVulnerabilities, useVulnerabilities } from '@/api/queries'
 import type {
+  InstallationRange,
   NotCheckedRow,
   ProductReadResult,
+  RangeState,
   Severity,
+  ShownCve,
   VulnerabilitiesView,
-  VulnerabilityRecord,
   VulnerabilityRow,
   VulnerabilityRun,
 } from '@/api/types'
@@ -41,11 +43,21 @@ const SEVERITY: Record<Severity, { word: string; tone: StatusTone }> = {
   low: { word: 'Low', tone: 'neutral' },
 }
 
-const DEFAULTS = { q: '', exploited: '', critical: '', open: '' }
-const COLUMNS = 9
+// D-90: the states' words and shapes; the backend decides each state (domain/vulnerabilities.py).
+const RANGE: Record<RangeState, { word: string; tone: StatusTone }> = {
+  in_range: { word: "In NVD's range", tone: 'warning' },
+  cant_tell: { word: "Can't tell", tone: 'neutral' },
+  outside: { word: "Outside NVD's range", tone: 'open' },
+}
+
+const DEFAULTS = { q: '', exploited: '', critical: '', outside: '', open: '' }
+const COLUMNS = 10
 // Narrow widths (DESIGN §10, no horizontal scrolling): secondary columns hide; each value
 // stays in a hover or the expanded row.
 const LG = 'hidden lg:table-cell'
+/** DESIGN §4 step 4: the optional columns the table hides to fit, first hidden first (M78 review). */
+const FIT_ORDER = ['runs_on', 'newest']
+const FIT_NAMES: Record<string, string> = { runs_on: 'Runs on', newest: 'Newest' }
 const XL = 'hidden xl:table-cell'
 
 /** "2 services, 1 platform" with the names in the hover. */
@@ -87,7 +99,17 @@ function LastRead({ row }: { row: VulnerabilityRow }) {
     )
   }
   if (!row.read_at) return <span className="text-xs text-text-muted">Not read yet</span>
-  return <span className="font-mono text-xs">{formatDateTime(row.read_at)}</span>
+  // Fit step 2 (M78 review): the time leaves the cell, the hover keeps it.
+  const at = formatDateTime(row.read_at)
+  const date = formatDate(row.read_at)
+  return (
+    <CellTip text={`Read ${at}`} inline>
+      <span className="font-mono text-xs">
+        {date}
+        <span className="group-data-[fit-tight]/table:sr-only">{at.slice(date.length)}</span>
+      </span>
+    </CellTip>
+  )
 }
 
 /** The run in progress: N of M products, the one being read, and why it takes minutes. */
@@ -123,9 +145,15 @@ export function VulnerabilitiesPage() {
   const [state, update] = usePreservedViewState('vulnerabilities', DEFAULTS)
   const [open, toggle] = useExpandedRows(state, update)
   const [search, setSearch] = useState(state.q)
+  const [fitHidden, setFitHidden] = useState<string[]>([])
   const refresh = useRefreshVulnerabilities()
   const q = useVulnerabilities(
-    { q: state.q || undefined, exploited: state.exploited === '1', critical: state.critical === '1' },
+    {
+      q: state.q || undefined,
+      exploited: state.exploited === '1',
+      critical: state.critical === '1',
+      outside: state.outside === '1',
+    },
     { polling: refresh.isPending },
   )
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -157,7 +185,7 @@ export function VulnerabilitiesPage() {
 
   const clear = () => {
     setSearch('')
-    update({ q: '', exploited: '', critical: '' })
+    update({ q: '', exploited: '', critical: '', outside: '' })
   }
   const filters: ActiveFilter[] = []
   if (state.q)
@@ -171,6 +199,8 @@ export function VulnerabilitiesPage() {
     })
   if (state.exploited === '1') filters.push({ key: 'exploited', label: 'Exploited', onRemove: () => update({ exploited: '' }) })
   if (state.critical === '1') filters.push({ key: 'critical', label: 'Critical', onRemove: () => update({ critical: '' }) })
+  if (state.outside === '1')
+    filters.push({ key: 'outside', label: 'Show outside range', onRemove: () => update({ outside: '' }) })
 
   const onPick = (id: string, on: boolean) =>
     setPicked((prev) => {
@@ -216,6 +246,15 @@ export function VulnerabilitiesPage() {
         >
           Critical
         </FilterChip>
+        <CellTip text={TOOLTIPS.vulnShowOutside.text} inline>
+          <FilterChip
+            active={state.outside === '1'}
+            count={data?.outside_cves}
+            onClick={() => update({ outside: state.outside === '1' ? '' : '1' })}
+          >
+            Show outside range
+          </FilterChip>
+        </CellTip>
         <span className="ml-auto">
           <RunButton run={run} onOpen={() => setDrawer(true)} />
         </span>
@@ -259,7 +298,11 @@ export function VulnerabilitiesPage() {
           ) : rows.length === 0 ? (
             <EmptyNoMatches onClear={clear} />
           ) : (
-            <Table aria-label="Vulnerabilities by product">
+            <Table
+              aria-label="Vulnerabilities by product"
+              autoHide={FIT_ORDER}
+              onAutoHide={(keys) => setFitHidden((f) => (f.join('|') === keys.join('|') ? f : keys))}
+            >
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="w-8 pr-0">
@@ -271,8 +314,13 @@ export function VulnerabilitiesPage() {
                   </TableHead>
                   <TableHead className="w-8 pr-0" />
                   <TableHead>Product</TableHead>
-                  <TableHead className={LG}>
-                    <ColumnHeader tip={TOOLTIPS.vulnRunsOn}>Runs on</ColumnHeader>
+                  {!fitHidden.includes('runs_on') && (
+                    <TableHead>
+                      <ColumnHeader tip={TOOLTIPS.vulnRunsOn}>Runs on</ColumnHeader>
+                    </TableHead>
+                  )}
+                  <TableHead>
+                    <ColumnHeader tip={TOOLTIPS.vulnYourVersions}>Your versions</ColumnHeader>
                   </TableHead>
                   <TableHead>
                     <ColumnHeader tip={TOOLTIPS.vulnAdvisories}>Advisories</ColumnHeader>
@@ -283,9 +331,11 @@ export function VulnerabilitiesPage() {
                   <TableHead>
                     <ColumnHeader tip={TOOLTIPS.vulnExploited}>Exploited</ColumnHeader>
                   </TableHead>
-                  <TableHead className={LG}>
-                    <ColumnHeader tip={TOOLTIPS.vulnNewest}>Newest</ColumnHeader>
-                  </TableHead>
+                  {!fitHidden.includes('newest') && (
+                    <TableHead>
+                      <ColumnHeader tip={TOOLTIPS.vulnNewest}>Newest</ColumnHeader>
+                    </TableHead>
+                  )}
                   <TableHead>
                     <ColumnHeader tip={TOOLTIPS.vulnLastRead}>Last read</ColumnHeader>
                   </TableHead>
@@ -301,10 +351,14 @@ export function VulnerabilitiesPage() {
                     picked={picked.has(r.product_id)}
                     onPick={(on) => onPick(r.product_id, on)}
                     data={data}
+                    hidden={fitHidden}
                   />
                 ))}
               </TableBody>
             </Table>
+          )}
+          {rows.length > 0 && fitHidden.length > 0 && (
+            <p className="text-xs text-text-muted">{fitHidden.map((k) => FIT_NAMES[k]).join(' and ')} hidden to fit</p>
           )}
           {data.not_checked.length > 0 && <NotChecked items={data.not_checked} />}
         </>
@@ -320,7 +374,8 @@ function SourceLine({ data }: { data: VulnerabilitiesView }) {
     <>
       <Abbr id="cve" />s from <Abbr id="nvd" /> published in the last {data.window_months} months and rated{' '}
       {SEVERITY[data.floor].word} or above, plus any in CISA&apos;s <Abbr id="kev" /> catalog, with FIRST&apos;s{' '}
-      <Abbr id="epss" />. Per product, not per version you run.
+      <Abbr id="epss" />. Each version you run is compared with NVD&apos;s affected ranges; NVD&apos;s ranges can be
+      wrong or incomplete, and In range is a lead to check, not proof.
     </>
   )
 }
@@ -332,6 +387,7 @@ function ProductRows({
   picked,
   onPick,
   data,
+  hidden,
 }: {
   row: VulnerabilityRow
   open: boolean
@@ -339,6 +395,7 @@ function ProductRows({
   picked: boolean
   onPick: (on: boolean) => void
   data: VulnerabilitiesView
+  hidden: string[]
 }) {
   return (
     <>
@@ -352,8 +409,13 @@ function ProductRows({
         <TableCell className="font-medium">
           <NameLink to={productHref(r.product_id)}>{r.display_name}</NameLink>
         </TableCell>
-        <TableCell className={LG}>
-          <RunsOn services={r.services} platforms={r.platforms} />
+        {!hidden.includes('runs_on') && (
+          <TableCell>
+            <RunsOn services={r.services} platforms={r.platforms} />
+          </TableCell>
+        )}
+        <TableCell>
+          <YourVersions row={r} />
         </TableCell>
         <TableCell>
           <span className="flex items-center gap-2 whitespace-nowrap">
@@ -371,22 +433,66 @@ function ProductRows({
         <TableCell>
           <SeverityBadge severity={r.highest_severity} score={r.highest_score} />
         </TableCell>
-        <TableCell className={cn('font-mono text-xs tabular-nums', r.exploited_count === 0 && 'text-text-muted')}>
-          {r.read_at ? r.exploited_count : '—'}
+        <TableCell>
+          <span className="flex items-center gap-2 whitespace-nowrap">
+            <span className={cn('font-mono text-xs tabular-nums', r.exploited_count === 0 && 'text-text-muted')}>
+              {r.read_at ? r.exploited_count : '—'}
+            </span>
+            {r.kev_outside.length > 0 && <KevOutside ids={r.kev_outside} />}
+          </span>
         </TableCell>
-        <TableCell className={cn(LG, 'font-mono text-xs')}>{formatDate(r.newest)}</TableCell>
+        {!hidden.includes('newest') && <TableCell className="font-mono text-xs">{formatDate(r.newest)}</TableCell>}
         <TableCell>
           <LastRead row={r} />
         </TableCell>
       </TableRow>
       {open && (
         <TableRow className="bg-surface-muted hover:bg-surface-muted">
-          <TableCell colSpan={COLUMNS} className="p-3">
+          <TableCell colSpan={COLUMNS - hidden.length} className="p-3">
             <CveTable row={r} data={data} />
           </TableCell>
         </TableRow>
       )}
     </>
+  )
+}
+
+/** "In range on 2 of 5" and the muted "3 outside range" (screen-reader text at fit step 1, the count in the hover), counts from the backend. */
+function YourVersions({ row: r }: { row: VulnerabilityRow }) {
+  if (!r.read_at) return <span className="text-xs text-text-muted">—</span>
+  return (
+    <span className="flex items-center gap-2 whitespace-nowrap text-xs">
+      <CellTip
+        text={`In range on ${r.in_range_installations} of ${r.installation_count} places you run it.${r.outside_count > 0 ? ` ${r.outside_count} outside range; Show outside range lists them.` : ''}`}
+        inline
+      >
+        <span className={cn(r.in_range_installations === 0 && 'text-text-muted')}>
+          In range on{' '}
+          <span className="font-mono tabular-nums">
+            {r.in_range_installations} of {r.installation_count}
+          </span>
+        </span>
+      </CellTip>
+      {r.outside_count > 0 && (
+        <span className="text-text-muted group-data-[fit]/table:sr-only">
+          <span className="font-mono tabular-nums">{r.outside_count}</span> outside range
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** D-90 §6: KEV CVEs outside every version you run are hidden, never silently lost. */
+function KevOutside({ ids }: { ids: string[] }) {
+  return (
+    <CellTip text={`${ids.join(', ')}. ${TOOLTIPS.vulnKevOutside.text}`} inline>
+      <span className="inline-flex items-center gap-1 text-xs text-warning">
+        <StatusIcon tone="warning" />
+        <span className="font-mono tabular-nums">{ids.length}</span>
+        {/* Fit step 2: icon and count, the words and IDs in the hover and the label (M78 review). */}
+        <span className="group-data-[fit-tight]/table:sr-only">exploited, outside your versions</span>
+      </span>
+    </CellTip>
   )
 }
 
@@ -408,6 +514,16 @@ function CveTable({ row: r, data }: { row: VulnerabilityRow; data: Vulnerabiliti
         <p className="text-sm text-text-muted">Not read yet. Refresh vulnerabilities reads it.</p>
       </>
     )
+  if (r.cves.length === 0 && r.outside_count > 0)
+    return (
+      <>
+        {cpeLine}
+        <p className="text-sm text-text-muted">
+          {plural(r.outside_count, 'CVE')} kept, all outside NVD&apos;s range for every version you run. Show outside
+          range lists them.
+        </p>
+      </>
+    )
   if (r.cves.length === 0)
     return (
       <>
@@ -427,17 +543,20 @@ function CveTable({ row: r, data }: { row: VulnerabilityRow; data: Vulnerabiliti
             <th className="w-36 py-1 pr-3 font-medium">
               <Abbr id="cve" />
             </th>
-            <th className={cn(LG, 'w-24 py-1 pr-3 font-medium')}>Published</th>
+            <th className={cn(XL, 'w-24 py-1 pr-3 font-medium')}>Published</th>
             <th className="w-28 py-1 pr-3 font-medium">Score</th>
             <th className="w-28 py-1 pr-3 font-medium">
               <ColumnHeader tip={TOOLTIPS.vulnExploited} name="Known Exploited Vulnerabilities">
                 <Abbr id="kev" />
               </ColumnHeader>
             </th>
-            <th className={cn(LG, 'w-20 py-1 pr-3 font-medium')}>
+            <th className={cn(XL, 'w-20 py-1 pr-3 font-medium')}>
               <ColumnHeader tip={TOOLTIPS.vulnEpss} name="Exploit Prediction Scoring System">
                 <Abbr id="epss" />
               </ColumnHeader>
+            </th>
+            <th className="w-64 py-1 pr-3 font-medium">
+              <ColumnHeader tip={TOOLTIPS.vulnWhere}>Where you run it</ColumnHeader>
             </th>
             <th className={cn(LG, 'py-1 pr-3 font-medium')}>Description</th>
             <th className={cn(XL, 'w-56 py-1 font-medium')}>
@@ -455,10 +574,53 @@ function CveTable({ row: r, data }: { row: VulnerabilityRow; data: Vulnerabiliti
   )
 }
 
-function CveRow({ cve: c }: { cve: VulnerabilityRecord }) {
+const SHOWN = 4
+
+/** Each installation: record, version and state (shape + word); the reason in the hover. */
+function WhereList({ items }: { items: InstallationRange[] }) {
+  if (items.length === 0) return <span className="text-xs text-text-muted">—</span>
+  const line = (i: InstallationRange) => {
+    const s = RANGE[i.state]
+    const where = i.instance && i.instance !== i.record ? `${i.record} (${i.instance})` : i.record
+    const version = i.version ?? 'no version'
+    const hover = [
+      `${where}: ${version}${i.read_from_image ? ', read from the image' : ''}. ${s.word}.`,
+      i.reason ? `${i.reason}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    return (
+      <li key={`${i.installation_id}:${i.record}:${i.instance ?? ''}`} className="col-span-3 grid grid-cols-subgrid items-center">
+        <CellTip text={hover} inline>
+          <span className="inline-flex items-center gap-1 whitespace-nowrap" aria-label={s.word}>
+            <StatusIcon tone={s.tone} />
+            <span className="text-xs">{s.word}</span>
+          </span>
+        </CellTip>
+        <span className="min-w-0 truncate text-xs">{where}</span>
+        <span className="shrink-0 font-mono text-xs tabular-nums">{version}</span>
+      </li>
+    )
+  }
+  const rest = items.slice(SHOWN)
+  return (
+    <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 gap-y-0.5">
+      {items.slice(0, SHOWN).map(line)}
+      {rest.length > 0 && (
+        <li className="col-span-3">
+          <CellTip text={rest.map((i) => `${i.record} ${i.version ?? 'no version'}: ${RANGE[i.state].word}`).join('; ')} inline>
+            <span className="text-xs text-text-muted">and {rest.length} more</span>
+          </CellTip>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+function CveRow({ cve: c }: { cve: ShownCve }) {
   const affected = c.affected.join('; ')
   return (
-    <tr className="align-middle">
+    <tr className="align-top">
       <td className="py-1.5 pr-3">
         <a
           href={c.url}
@@ -471,7 +633,7 @@ function CveRow({ cve: c }: { cve: VulnerabilityRecord }) {
           <span className="sr-only">(opens NVD)</span>
         </a>
       </td>
-      <td className={cn(LG, 'py-1.5 pr-3 font-mono text-xs')}>{formatDate(c.published)}</td>
+      <td className={cn(XL, 'py-1.5 pr-3 font-mono text-xs')}>{formatDate(c.published)}</td>
       <td className="py-1.5 pr-3">
         {c.score ? (
           <CellTip text={`CVSS ${c.score.version}${c.score.source ? ` from ${c.score.source}` : ''}`} inline>
@@ -496,7 +658,7 @@ function CveRow({ cve: c }: { cve: VulnerabilityRecord }) {
           <span className="text-text-muted">—</span>
         )}
       </td>
-      <td className={cn(LG, 'py-1.5 pr-3 font-mono text-xs tabular-nums')}>
+      <td className={cn(XL, 'py-1.5 pr-3 font-mono text-xs tabular-nums')}>
         {c.epss ? (
           <CellTip text={`${(c.epss.probability * 100).toFixed(1)}% chance of exploitation in 30 days; higher than ${(c.epss.percentile * 100).toFixed(0)}% of CVEs.`} inline>
             {(c.epss.probability * 100).toFixed(1)}%
@@ -504,6 +666,9 @@ function CveRow({ cve: c }: { cve: VulnerabilityRecord }) {
         ) : (
           <span className="text-text-muted">—</span>
         )}
+      </td>
+      <td className="py-1.5 pr-3">
+        <WhereList items={c.installations} />
       </td>
       <td className={cn(LG, 'max-w-0 py-1.5 pr-3')}>
         {c.description ? <CellTip text={c.description}>{c.description}</CellTip> : <span className="text-text-muted">—</span>}

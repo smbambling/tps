@@ -380,7 +380,24 @@ export const TOOLTIPS = {
     help: 'vulnerabilities',
   },
   vulnAffected: {
-    text: "NVD's affected version ranges for the product, as text. TPS does not compare them with the versions you run.",
+    text: "NVD's affected version ranges for the product, as text. Where you run it compares each of your versions with them.",
+    help: 'vulnerabilities',
+  },
+  // D-90: each version you run against NVD's ranges.
+  vulnYourVersions: {
+    text: "How many places that run the product have a version in NVD's range of a CVE shown, and how many CVEs are outside the range everywhere. In range is a lead to check, not proof: distro packages often carry a fix without changing the version.",
+    help: 'vulnerabilities',
+  },
+  vulnWhere: {
+    text: "Each service or platform that runs the product, its version, and whether it is In NVD's range, Outside NVD's range, or Can't tell (the reason is in the hover). An overwritten tag uses the version read from the image.",
+    help: 'vulnerabilities',
+  },
+  vulnShowOutside: {
+    text: "Adds the CVEs whose ranges in NVD leave out every version you run. NVD's ranges can be wrong or incomplete.",
+    help: 'vulnerabilities',
+  },
+  vulnKevOutside: {
+    text: "A CVE in CISA's KEV catalog whose ranges in NVD leave out every version you run. It is hidden like the rest; Show outside range lists it.",
     help: 'vulnerabilities',
   },
   vulnNotChecked: {

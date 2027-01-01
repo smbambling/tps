@@ -335,7 +335,12 @@ export const useVulnerabilities = (p: VulnerabilitiesParams, { polling = false }
     queryKey: ['vulnerabilities', p],
     queryFn: () =>
       api<VulnerabilitiesView>('/vulnerabilities', {
-        query: { q: p.q, exploited: p.exploited ? 'true' : undefined, critical: p.critical ? 'true' : undefined },
+        query: {
+          q: p.q,
+          exploited: p.exploited ? 'true' : undefined,
+          critical: p.critical ? 'true' : undefined,
+          outside: p.outside ? 'true' : undefined,
+        },
       }),
     refetchInterval: (q) => (polling || q.state.data?.run?.status === 'running' ? 2000 : false),
     ...keep,

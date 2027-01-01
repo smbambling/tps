@@ -143,7 +143,10 @@ def view(
     q: str | None = None,
     exploited: bool = False,
     critical: bool = False,
+    outside: bool = False,
 ) -> VulnerabilitiesView:
+    """D-90 §8: the ranges are compared with the snapshot's versions when the page is read,
+    so a saved version change shows without a refresh."""
     return vulnerabilities.view(
         _scope(session, user),
         _cpes(session),
@@ -153,6 +156,7 @@ def view(
         q=q,
         exploited=exploited,
         critical=critical,
+        outside=outside,
     )
 
 

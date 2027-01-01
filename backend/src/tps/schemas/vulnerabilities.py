@@ -87,6 +87,38 @@ class VulnerabilityRecord(StrictModel):
     affected: list[str] = Field(
         default_factory=list[str], description="NVD's affected version ranges as text."
     )
+    ranges: list[CpeRange] | None = Field(
+        default=None,
+        description="D-90: NVD's vulnerable matches for the product, structured. None for a "
+        "record kept before they were stored (M77): Can't tell until the next refresh.",
+    )
+
+
+RangeState = Literal["in_range", "outside", "cant_tell"]
+
+
+class InstallationRange(StrictModel):
+    """D-90: one place the product runs, compared with a CVE's ranges in NVD."""
+
+    installation_id: str
+    owner_type: Literal["platform", "instance"]
+    record: str = Field(description="The service or platform, by name.")
+    instance: str | None = Field(default=None, description="The service instance, by name.")
+    version: str | None = Field(description="The version compared.")
+    read_from_image: bool = Field(
+        default=False, description="D-84: the version read from an overwritten tag's image."
+    )
+    state: RangeState
+    reason: str | None = Field(default=None, description="Why Can't tell.")
+
+
+class ShownCve(VulnerabilityRecord):
+    """A kept CVE as the page shows it: its state per installation (D-90)."""
+
+    state: RangeState = Field(
+        description="In NVD's range on any installation, else Can't tell on any, else Outside."
+    )
+    installations: list[InstallationRange] = Field(default_factory=list[InstallationRange])
 
 
 class CpeCandidate(StrictModel):
@@ -162,7 +194,18 @@ class VulnerabilityRow(StrictModel):
     not_yet_scored: int = Field(
         default=0, description="CVEs in the window with no CVSS v3/v4 score, not in KEV."
     )
-    cves: list[VulnerabilityRecord]
+    installation_count: int = Field(default=0, description="Places the product runs.")
+    in_range_installations: int = Field(
+        default=0, description="D-90: installations in NVD's range of a shown CVE."
+    )
+    outside_count: int = Field(
+        default=0, description="D-90: kept CVEs outside NVD's range on every installation."
+    )
+    kev_outside: list[str] = Field(
+        default_factory=list[str],
+        description="D-90 §6: KEV CVEs outside the range on every installation.",
+    )
+    cves: list[ShownCve] = Field(description="The CVEs shown, in order.")
 
 
 class NotCheckedRow(StrictModel):
@@ -186,3 +229,7 @@ class VulnerabilitiesView(StrictModel):
     q: str | None = None
     exploited: bool = False
     critical: bool = False
+    outside: bool = Field(default=False, description="D-90: Show outside range is on.")
+    outside_cves: int = Field(
+        default=0, description="CVEs outside NVD's range on the rows searched (the chip's count)."
+    )

@@ -102,6 +102,22 @@ def test_refresh_reads_keeps_and_shows(client, bind, nvd_recorded):
     page = client.get("/api/v1/vulnerabilities").json()
     (row,) = page["rows"]
     assert row["platforms"] == ["dns-vm"] and row["read_at"]
+    # D-90: BIND 9.18.20 is in NVD's range of two; the KEV one (9.1 to 9.10) is outside.
+    assert [c["cve_id"] for c in row["cves"]] == ["CVE-2026-13321", "CVE-2026-1519"]
+    assert (row["in_range_installations"], row["installation_count"]) == (1, 1)
+    assert (row["outside_count"], row["kev_outside"]) == (2, ["CVE-2015-5477"])
+    assert (row["advisory_count"], row["exploited_count"]) == (2, 0)
+    (where,) = row["cves"][0]["installations"]
+    assert (where["record"], where["version"], where["state"]) == (
+        "dns-vm",
+        "9.18.20",
+        "in_range",
+    )
+    assert row["cves"][0]["ranges"] and page["outside_cves"] == 2 and page["exploited_rows"] == 0
+
+    page = client.get("/api/v1/vulnerabilities", params={"outside": True}).json()
+    (row,) = page["rows"]
+    assert page["outside"]
     # KEV first (old, kept for KEV), then the highest score (NVD's 9.8), then newest.
     assert [c["cve_id"] for c in row["cves"]] == [
         "CVE-2015-5477",
@@ -109,13 +125,21 @@ def test_refresh_reads_keeps_and_shows(client, bind, nvd_recorded):
         "CVE-2026-13321",
         "CVE-2026-1519",
     ]
-    assert (row["advisory_count"], row["exploited_count"], row["critical_count"]) == (4, 1, 1)
+    assert (row["advisory_count"], row["exploited_count"], row["critical_count"]) == (
+        4,
+        1,
+        1,
+    )
     assert row["highest_severity"] == "critical" and row["newest"] == "2026-07-22"
     first = row["cves"][0]
     assert first["kev"]["date_added"] == "2026-10-08" and first["epss"]["probability"] > 0.9
     assert first["url"] == "https://nvd.nist.gov/vuln/detail/CVE-2015-5477"
     assert row["cves"][2]["affected"]
-    chips = client.get("/api/v1/vulnerabilities", params={"exploited": True, "q": "bind"}).json()
+    assert row["cves"][0]["state"] == "outside"
+    chips = client.get(
+        "/api/v1/vulnerabilities",
+        params={"exploited": True, "q": "bind", "outside": True},
+    ).json()
     assert [r["product_id"] for r in chips["rows"]] == ["bind"]
 
 
@@ -127,13 +151,40 @@ def test_a_failed_read_keeps_the_stored_cves(client, bind, nvd_recorded):
     assert run["product_ids"] == ["bind"] and run["failed_count"] == 1
     assert "Rate limit" in run["results"][0]["message"]
     (row,) = client.get("/api/v1/vulnerabilities").json()["rows"]
-    assert row["advisory_count"] == 4 and "Rate limit" in row["failed"]
+    assert row["advisory_count"] == 2 and "Rate limit" in row["failed"]
     # Without the KEV catalog nothing is replaced.
     del nvd_recorded[cisa_kev.FEED]
     nvd_recorded[CVES.format(start=0)] = "nvd_bind_cves_p1.json"
     run = client.post("/api/v1/vulnerabilities/refresh").json()
     assert run["failed_count"] == 1 and "KEV" in run["note"]
-    assert client.get("/api/v1/vulnerabilities").json()["rows"][0]["advisory_count"] == 4
+    assert client.get("/api/v1/vulnerabilities").json()["rows"][0]["advisory_count"] == 2
+
+
+def test_a_saved_version_change_shows_without_a_refresh(client, bind, nvd_recorded):
+    bind("software_product", "bind", {**BIND, "nvd_cpe": "isc:bind"}, base=1)
+    client.post("/api/v1/vulnerabilities/refresh")
+    moved = {
+        **HOST,
+        "installations": [{**HOST["installations"][0], "recorded_version": "9.20.22"}],
+    }
+    bind("platform", "dns-vm", moved, base=1)
+    (row,) = client.get("/api/v1/vulnerabilities").json()["rows"]
+    assert [c["cve_id"] for c in row["cves"]] == ["CVE-2026-3593", "CVE-2026-13321"]
+    assert row["cves"][0]["installations"][0]["version"] == "9.20.22"
+
+
+def test_a_record_kept_before_ranges_were_stored_is_cant_tell(client, bind, nvd_recorded, db):
+    from tps.db.models import VulnerabilityRecordRow
+
+    bind("software_product", "bind", {**BIND, "nvd_cpe": "isc:bind"}, base=1)
+    client.post("/api/v1/vulnerabilities/refresh")
+    for r in db.query(VulnerabilityRecordRow):
+        r.payload = {k: x for k, x in r.payload.items() if k != "ranges"}
+    db.commit()
+    (row,) = client.get("/api/v1/vulnerabilities").json()["rows"]
+    assert row["advisory_count"] == 4 and row["outside_count"] == 0
+    reason = row["cves"][0]["installations"][0]["reason"]
+    assert {c["state"] for c in row["cves"]} == {"cant_tell"} and "Refresh" in reason
 
 
 def test_refresh_scope_errors_and_one_at_a_time(client, bind, nvd_recorded, db):
@@ -166,7 +217,8 @@ def test_cpe_candidates(client, bind, nvd_recorded):
     assert got["candidates"][0]["exact"] is True
     # Nothing recorded for another name: NVD's answer is the message, not an error.
     other = client.get(
-        "/api/v1/vulnerabilities/cpe-candidates", params={"product_id": "new", "name": "Unbound"}
+        "/api/v1/vulnerabilities/cpe-candidates",
+        params={"product_id": "new", "name": "Unbound"},
     ).json()
     assert other["candidates"] == [] and "HTTP 404" in other["message"]
     assert (

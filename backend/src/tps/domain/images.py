@@ -15,6 +15,7 @@ from typing import Literal
 
 from tps.domain import build_upgrades, builds, currency, image_config, image_tags, policy
 from tps.domain.builds import Catalog
+from tps.domain.image_tags import less_precise
 from tps.schemas.common import (
     CurrencyBand,
     EvidenceValidity,
@@ -152,6 +153,18 @@ def evaluated_base_images(
             ((e.product_id, e.product_display_name, e.recorded_version) for e in contents),
             b.digest,
         )
+        # D-90 §2: what the overwritten tag ships, per content, when the tag is its line.
+        read_versions = (
+            {
+                e.installation_id: s.variable.value
+                for e in contents
+                for s in shipped
+                if s.newer and s.product_id == e.product_id
+            }
+            if source != ImageSource.CUSTOM
+            and less_precise(b.tag, (e.recorded_version for e in contents))
+            else {}
+        )
         cur = (
             build_upgrades.custom_currency(
                 builds.row_key(ref.product_id, b.tag, b.digest, b.tag_repeated), catalog
@@ -216,6 +229,7 @@ def evaluated_base_images(
                 update_unconfirmed=cur.update_unconfirmed,
                 ships=cur.ships,
                 line_version=cur.line_version,
+                read_versions=read_versions,
                 distro_note=note,
                 distro_note_hover=hover,
                 rebuilt=cur.rebuilt,
@@ -243,6 +257,8 @@ def mark_contents(
             and e.currency_band == CurrencyBand.AMBER
         ):
             e = e.model_copy(update={"image_update": content_update(b)})
+        if b is not None and e.installation_id in b.read_versions:
+            e = e.model_copy(update={"read_version": b.read_versions[e.installation_id]})
         out.append(e)
     return out
 

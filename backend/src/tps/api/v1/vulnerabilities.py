@@ -25,10 +25,14 @@ def view(
     q: Annotated[str | None, Query(max_length=200)] = None,
     exploited: bool = False,
     critical: bool = False,
+    outside: bool = False,
 ) -> VulnerabilitiesView:
     """D-89: one row per mapped product in scope, Not checked, the last run (with its
-    progress while it runs), the window and the floor."""
-    return vulnerabilities.view(session, current_user, q=q, exploited=exploited, critical=critical)
+    progress while it runs), the window and the floor. D-90: each CVE's state per
+    installation; `outside` adds the CVEs outside NVD's range."""
+    return vulnerabilities.view(
+        session, current_user, q=q, exploited=exploited, critical=critical, outside=outside
+    )
 
 
 @router.post("/refresh", response_model=VulnerabilityRun)

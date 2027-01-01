@@ -1,18 +1,23 @@
-"""D-89: the Vulnerabilities report. Pure.
+"""D-89, D-90: the Vulnerabilities report. Pure.
 
-What is in scope (software something runs), the CPE a product maps to and the NVD match
-string, which CVEs are kept (the window and the floor, KEV always), the CVSS pick, and each
-product's row and order. Vulnerabilities are their own dimension: nothing here feeds
-lifecycle, currency, bands, findings, Where to focus or any card.
+What is in scope (software something runs, each place it runs), the CPE a product maps to
+and the NVD match string, which CVEs are kept (the window and the floor, KEV always), the
+CVSS pick, each installation's version compared with NVD's ranges (In NVD's range, Outside
+NVD's range, Can't tell), and each product's row and order from what is shown.
+Vulnerabilities are their own dimension: nothing here feeds lifecycle, currency, bands,
+findings, Where to focus or any card.
 """
 
+import operator
 import re
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Literal, cast
 
+from tps.domain import versions
+from tps.domain.versions import Version
 from tps.schemas.common import PackageType
 from tps.schemas.report import SoftwareRow
 from tps.schemas.vulnerabilities import (
@@ -21,11 +26,14 @@ from tps.schemas.vulnerabilities import (
     CpeRange,
     CvssScore,
     EpssScore,
+    InstallationRange,
     KevEntry,
     NotCheckedRow,
     NvdCve,
     ProductReadResult,
+    RangeState,
     Severity,
+    ShownCve,
     VulnerabilitiesView,
     VulnerabilityRecord,
     VulnerabilityRow,
@@ -41,24 +49,54 @@ MAX_RANGES = 12
 
 
 @dataclass(frozen=True)
+class Installed:
+    """D-90 §1, §2: one place a product runs and the version compared there: the recorded
+    version, or for an overwritten tag (D-84) the version read from the image."""
+
+    installation_id: str
+    owner_type: Literal["platform", "instance"]
+    record: str  # the service or platform
+    instance: str | None
+    version: str | None
+    read_from_image: bool = False
+
+
+@dataclass(frozen=True)
 class ScopedProduct:
     product_id: str
     display_name: str
     operating_system: bool
     services: tuple[str, ...]
     platforms: tuple[str, ...]
+    installations: tuple[Installed, ...] = ()
 
 
 def in_scope(rows: Iterable[SoftwareRow]) -> list[ScopedProduct]:
     """D-89 §1: software products installed on a service or a platform, the Software page's
     rows (contents of images and charts included). Image and chart products themselves are
-    left out: their contents are looked up. Names are sorted; the order is the name's."""
+    left out: their contents are looked up. Names are sorted; the order is the name's.
+    D-90 §1: each installation is kept with its version, once per place it runs."""
     out: list[ScopedProduct] = []
     for r in rows:
         if r.package_type != PackageType.SOFTWARE or r.installation_count == 0:
             continue
         services = {u.service_display_name for u in r.installations if u.service_display_name}
         platforms = {u.owner_display_name for u in r.installations if u.owner_type == "platform"}
+        installed: dict[tuple[str, str], Installed] = {}
+        for u in r.installations:
+            i = u.installation
+            read = i.read_version
+            installed.setdefault(
+                (u.owner_id, i.installation_id),
+                Installed(
+                    installation_id=i.installation_id,
+                    owner_type=u.owner_type,
+                    record=u.service_display_name or u.owner_display_name,
+                    instance=u.owner_display_name if u.owner_type == "instance" else None,
+                    version=read or i.recorded_version,
+                    read_from_image=read is not None,
+                ),
+            )
         out.append(
             ScopedProduct(
                 product_id=r.product_id,
@@ -66,6 +104,16 @@ def in_scope(rows: Iterable[SoftwareRow]) -> list[ScopedProduct]:
                 operating_system=r.operating_system,
                 services=tuple(sorted(services, key=str.casefold)),
                 platforms=tuple(sorted(platforms, key=str.casefold)),
+                installations=tuple(
+                    sorted(
+                        installed.values(),
+                        key=lambda x: (
+                            x.owner_type != "instance",
+                            x.record.casefold(),
+                            (x.instance or "").casefold(),
+                        ),
+                    )
+                ),
             )
         )
     out.sort(key=lambda p: p.display_name.casefold())
@@ -295,7 +343,179 @@ def record(cve: NvdCve, kev: KevEntry | None, epss: EpssScore | None) -> Vulnera
         kev=kev,
         epss=epss,
         affected=affected(cve.ranges),
+        ranges=list(cve.ranges),
     )
+
+
+# --- 5. D-90: the version you run against NVD's ranges ---
+
+_ANY = ("*", "")
+_BIG = 1 << 30  # stands for "any number" past an installed version's last part
+# CPE 2.3 fields that make an entry narrower than a version: update, edition, sw_edition,
+# target_sw, target_hw (language and other say nothing of what runs).
+_NARROWING = ((6, "update"), (7, "edition"), (9, "edition"), (10, "target"), (11, "target"))
+
+Tri = bool | None  # True, False, or None: can't tell
+_Holds = Callable[[tuple[int, ...], tuple[int, ...]], bool]
+
+
+@dataclass(frozen=True)
+class Judged:
+    state: RangeState
+    reason: str | None = None
+
+
+IN = Judged("in_range")
+OUT = Judged("outside")
+
+
+def _unescape(text: str) -> str:
+    return text.replace("\\", "")
+
+
+def _bounds(v: Version, bound: Version) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """The installed version as the lowest and highest versions it may stand for, against
+    a bound: `3.12` against `3.12.5` is anything from 3.12.0 to 3.12.∞ (D-90 §2)."""
+    width = max(len(v.numbers), len(bound.numbers), 1)
+    revision = v.key[-1]
+    lo = (*v.numbers, *(0,) * (width - len(v.numbers)), revision)
+    if len(v.numbers) < len(bound.numbers):
+        hi = (*v.numbers, *(_BIG,) * (width - len(v.numbers)), _BIG)
+    else:
+        hi = lo
+    return lo, hi
+
+
+def _key(bound: Version, width: int) -> tuple[int, ...]:
+    return (*bound.numbers, *(0,) * (width - len(bound.numbers)), bound.key[-1])
+
+
+def _test(
+    v: Version, bound: Version, holds: Callable[[tuple[int, ...], tuple[int, ...]], bool]
+) -> Tri:
+    lo, hi = _bounds(v, bound)
+    b = _key(bound, len(lo) - 1)
+    # A pre-release on either side of an equal version can't be ordered from the numbers.
+    if (v.prerelease or bound.prerelease) and lo[:-1] == b[:-1]:
+        return None
+    at_lo, at_hi = holds(lo, b), holds(hi, b)
+    return at_lo if at_lo == at_hi else None
+
+
+def _all(values: Iterable[Tri]) -> Tri:
+    out: Tri = True
+    for x in values:
+        if x is False:
+            return False
+        if x is None:
+            out = None
+    return out
+
+
+def judge_range(version: str | None, r: CpeRange, operating_system: bool) -> Judged:
+    """D-90 §2-4: one vulnerable match of NVD against one installed version. An entry with
+    an update, edition or target field (`9.10.2:p1`, `supported_preview`) is never In range:
+    where its version matches it is Can't tell; where the version is outside it, Outside."""
+    fields = [_unescape(f) for f in r.criteria.split(":")]
+    judged = _judge_version(version, r, fields, operating_system)
+    if judged.state != "in_range":
+        return judged
+    for index, what in _NARROWING:
+        if len(fields) > index and fields[index] not in (*_ANY, "-"):
+            article = "an" if what in ("update", "edition") else "a"
+            return Judged("cant_tell", f"NVD's entry names {article} {what} ({fields[index]})")
+    return judged
+
+
+def _judge_version(
+    version: str | None, r: CpeRange, fields: Sequence[str], operating_system: bool
+) -> Judged:
+    if not version or not version.strip():
+        return Judged("cant_tell", "No version recorded")
+    v = versions.parse(version)
+    if v is None:
+        return Judged("cant_tell", f"TPS can't read {version} as a version")
+    exact = fields[5] if len(fields) > 5 else "*"
+    if exact not in _ANY:
+        if exact == "-":
+            return Judged("cant_tell", "NVD's entry names no version")
+        e = versions.parse(exact)
+        if e is None:
+            return Judged("cant_tell", f"TPS can't read NVD's version {exact}")
+        if operating_system:
+            # D-90 §3: an operating system's exact version names its whole major line.
+            return IN if v.numbers[0] == e.numbers[0] else OUT
+        if len(e.numbers) < len(v.numbers) and versions.in_line(v, e.numbers):
+            return Judged("cant_tell", f"NVD names {exact}, less precise than {version}")
+        if len(v.numbers) < len(e.numbers) and versions.in_line(e, v.numbers):
+            return Judged("cant_tell", f"{version} is less precise than NVD's {exact}")
+        if (v.prerelease or e.prerelease) and v.key[:-1] == e.key[:-1]:
+            return Judged("cant_tell", f"TPS can't order {version} and NVD's {exact}")
+        return IN if v.key == e.key else OUT
+    bounds: list[tuple[str | None, _Holds]] = [
+        (r.start_including, operator.ge),
+        (r.start_excluding, operator.gt),
+        (r.end_including, operator.le),
+        (r.end_excluding, operator.lt),
+    ]
+    given = [(text, holds) for text, holds in bounds if text]
+    if not given:
+        return Judged("cant_tell", "NVD lists all versions")
+    tests: list[Tri] = []
+    for text, holds in given:
+        b = versions.parse(text)
+        if b is None:
+            return Judged("cant_tell", f"TPS can't read NVD's bound {text}")
+        tests.append(_test(v, b, holds))
+    verdict = _all(tests)
+    if verdict is None:
+        return Judged("cant_tell", f"{version} is less precise than NVD's bounds")
+    return IN if verdict else OUT
+
+
+def judge(version: str | None, ranges: Sequence[CpeRange] | None, operating_system: bool) -> Judged:
+    """D-90: a CVE's matches for the product are alternatives: In range on any, else Can't
+    tell on any (its first reason), else Outside. No stored ranges (M77) is Can't tell."""
+    if ranges is None:
+        return Judged("cant_tell", "Kept before ranges were stored; Refresh vulnerabilities")
+    if not ranges:
+        return Judged("cant_tell", "NVD lists no range for the product")
+    unsure: Judged | None = None
+    for r in ranges:
+        j = judge_range(version, r, operating_system)
+        if j.state == "in_range":
+            return IN
+        if j.state == "cant_tell" and unsure is None:
+            unsure = j
+    return unsure or OUT
+
+
+def shown_cve(rec: VulnerabilityRecord, p: ScopedProduct) -> ShownCve:
+    """The CVE with its state on each installation and overall."""
+    per: list[InstallationRange] = []
+    for i in p.installations:
+        j = judge(i.version, rec.ranges, p.operating_system)
+        per.append(
+            InstallationRange(
+                installation_id=i.installation_id,
+                owner_type=i.owner_type,
+                record=i.record,
+                instance=i.instance,
+                version=i.version,
+                read_from_image=i.read_from_image,
+                state=j.state,
+                reason=j.reason,
+            )
+        )
+    states = {x.state for x in per}
+    state: RangeState = (
+        "in_range"
+        if "in_range" in states
+        else "cant_tell"
+        if "cant_tell" in states or not per
+        else "outside"
+    )
+    return ShownCve(**rec.model_dump(), state=state, installations=per)
 
 
 # --- 6. The page: rows and their order ---
@@ -321,10 +541,14 @@ def rows(
     records: Mapping[str, Sequence[VulnerabilityRecord]],
     reads: Mapping[str, ProductRead],
     run: VulnerabilityRun | None,
+    *,
+    outside: bool = False,
 ) -> tuple[list[VulnerabilityRow], list[NotCheckedRow]]:
     """One row per mapped product in scope, ordered: a KEV CVE first, then the highest
     score, then the newest, then products never read, by name. A read made for another CPE
-    than the one set now no longer applies. Unmapped products are Not checked."""
+    than the one set now no longer applies. Unmapped products are Not checked. D-90 §5: the
+    counts, Highest, Newest and order follow the CVEs shown: In range or Can't tell, and
+    with `outside` the rest too; a row with nothing shown stays."""
     failed = {r.product_id: r.message for r in (run.results if run else []) if r.status == "failed"}
     out: list[VulnerabilityRow] = []
     not_checked: list[NotCheckedRow] = []
@@ -343,7 +567,18 @@ def rows(
             continue
         read = reads.get(p.product_id)
         current = read is not None and read.cpe == cpe
-        cves = sorted(records.get(p.product_id, ()) if current else (), key=cve_order)
+        judged = sorted(
+            (shown_cve(c, p) for c in (records.get(p.product_id, ()) if current else ())),
+            key=cve_order,
+        )
+        hidden = [c for c in judged if c.state == "outside"]
+        cves = judged if outside else [c for c in judged if c.state != "outside"]
+        in_range = {
+            (i.installation_id, i.record, i.instance)
+            for c in cves
+            for i in c.installations
+            if i.state == "in_range"
+        }
         best = max((c.score for c in cves if c.score), key=lambda s: s.score, default=None)
         out.append(
             VulnerabilityRow(
@@ -362,6 +597,10 @@ def rows(
                 read_at=read.read_at if current and read else None,
                 failed=failed.get(p.product_id),
                 not_yet_scored=read.not_yet_scored if current and read else 0,
+                installation_count=len(p.installations),
+                in_range_installations=len(in_range),
+                outside_count=len(hidden),
+                kev_outside=[c.cve_id for c in hidden if c.kev],
                 cves=cves,
             )
         )
@@ -395,10 +634,12 @@ def view(
     q: str | None = None,
     exploited: bool = False,
     critical: bool = False,
+    outside: bool = False,
 ) -> VulnerabilitiesView:
     """The page: search narrows rows and Not checked (and the chips' counts); the Exploited
-    and Critical chips narrow rows only."""
-    all_rows, not_checked = rows(scope, cpes, records, reads, run)
+    and Critical chips narrow rows only; Show outside range (D-90 §5) adds the CVEs outside
+    NVD's range to every row."""
+    all_rows, not_checked = rows(scope, cpes, records, reads, run, outside=outside)
     text = (q or "").strip()
     shown = [r for r in all_rows if _matches(r, text)] if text else all_rows
     if text:
@@ -414,6 +655,7 @@ def view(
         for k, on in (("exploited", r.exploited_count > 0), ("critical", r.critical_count > 0))
         if on
     )
+    hidden = sum(r.outside_count for r in shown)
     if exploited:
         shown = [r for r in shown if r.exploited_count > 0]
     if critical:
@@ -431,6 +673,8 @@ def view(
         q=text or None,
         exploited=exploited,
         critical=critical,
+        outside=outside,
+        outside_cves=hidden,
     )
 
 

@@ -2009,6 +2009,31 @@ export interface VulnerabilityRecord {
   kev: KevEntry | null
   epss: EpssScore | null
   affected: string[]
+  /** D-90: NVD's vulnerable matches; null for a record kept before they were stored. */
+  ranges: CpeRange[] | null
+}
+export interface CpeRange {
+  criteria: string
+  start_including: string | null
+  start_excluding: string | null
+  end_including: string | null
+  end_excluding: string | null
+}
+/** D-90: In NVD's range, Outside NVD's range, Can't tell. */
+export type RangeState = 'in_range' | 'outside' | 'cant_tell'
+export interface InstallationRange {
+  installation_id: string
+  owner_type: 'platform' | 'instance'
+  record: string
+  instance: string | null
+  version: string | null
+  read_from_image: boolean
+  state: RangeState
+  reason: string | null
+}
+export interface ShownCve extends VulnerabilityRecord {
+  state: RangeState
+  installations: InstallationRange[]
 }
 export interface VulnerabilityRow {
   product_id: string
@@ -2026,7 +2051,11 @@ export interface VulnerabilityRow {
   read_at: string | null
   failed: string | null
   not_yet_scored: number
-  cves: VulnerabilityRecord[]
+  installation_count: number
+  in_range_installations: number
+  outside_count: number
+  kev_outside: string[]
+  cves: ShownCve[]
 }
 export interface NotCheckedRow {
   product_id: string
@@ -2072,11 +2101,14 @@ export interface VulnerabilitiesView {
   q: string | null
   exploited: boolean
   critical: boolean
+  outside: boolean
+  outside_cves: number
 }
 export interface VulnerabilitiesParams {
   q?: string
   exploited?: boolean
   critical?: boolean
+  outside?: boolean
 }
 export interface CpeCandidate {
   cpe: string

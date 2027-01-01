@@ -13,6 +13,12 @@ const cve = (cve_id: string, over: Record<string, unknown> = {}) => ({
   kev: null,
   epss: { cve_id, probability: 0.0173, percentile: 0.79, scored_on: '2026-12-31' },
   affected: ['from 9.11.0 through 9.18.50'],
+  ranges: [],
+  state: 'in_range',
+  installations: [
+    { installation_id: 'bind', owner_type: 'instance', record: 'DNS', instance: 'dns-a', version: '9.18.20', read_from_image: false, state: 'in_range', reason: null },
+    { installation_id: 'bind', owner_type: 'instance', record: 'Resolver', instance: 'res-a', version: '9.18', read_from_image: false, state: 'cant_tell', reason: "9.18 is less precise than NVD's bounds" },
+  ],
   ...over,
 })
 const BIND = {
@@ -31,6 +37,10 @@ const BIND = {
   read_at: '2026-12-31T12:00:00Z',
   failed: null,
   not_yet_scored: 2,
+  installation_count: 2,
+  in_range_installations: 1,
+  outside_count: 3,
+  kev_outside: ['CVE-2014-8500'],
   cves: [
     cve('CVE-2015-5477', {
       published: '2015-07-29',
@@ -56,6 +66,9 @@ const CENTOS = {
   newest: null,
   read_at: null,
   not_yet_scored: 0,
+  in_range_installations: 0,
+  outside_count: 0,
+  kev_outside: [],
   cves: [],
 }
 const RUN = {
@@ -89,6 +102,8 @@ const view = (over: Record<string, unknown> = {}) => ({
   q: null,
   exploited: false,
   critical: false,
+  outside: false,
+  outside_cves: 3,
   ...over,
 })
 
@@ -101,6 +116,11 @@ test('rows, the expanded CVEs and Not checked render the backend values (D-89)',
   expect(within(bind).getByText('2 services')).toBeInTheDocument()
   expect(within(bind).getByLabelText('2 not yet scored')).toHaveTextContent('+2 not yet scored')
   expect(within(bind).getByRole('img', { name: 'Critical 9.8' })).toBeInTheDocument()
+  // D-90: In range on 1 of 2, 3 outside range muted, the KEV one outside in the warning tone.
+  expect(bind).toHaveTextContent('In range on 1 of 2')
+  expect(bind).toHaveTextContent('3 outside range')
+  expect(within(bind).getByLabelText(/^CVE-2014-8500\. A CVE in CISA's KEV catalog/)).toHaveTextContent('1')
+  expect(screen.getByText(/Each version you run is compared with NVD's affected ranges/)).toBeInTheDocument()
   const centos = within(table).getByRole('link', { name: 'CentOS' }).closest('tr') as HTMLElement
   expect(within(centos).getByText('Not read yet')).toBeInTheDocument()
   expect(within(centos).getByText('2 platforms')).toBeInTheDocument()
@@ -121,6 +141,13 @@ test('rows, the expanded CVEs and Not checked render the backend values (D-89)',
   expect(within(rows[0]).getByLabelText(/Added to CISA's catalog 2026-10-08, due 2026-10-11/)).toBeInTheDocument()
   expect(within(rows[1]).getByText('1.7%')).toBeInTheDocument()
   expect(within(rows[2]).getByText('from 9.11.0 through 9.18.50')).toBeInTheDocument()
+  // D-90: each place it runs, its version and state (shape + word), the reason in the hover.
+  expect(within(rows[0]).getByText('DNS (dns-a)')).toBeInTheDocument()
+  expect(within(rows[0]).getByText('9.18.20')).toBeInTheDocument()
+  expect(within(rows[0]).getByLabelText("DNS (dns-a): 9.18.20. In NVD's range.")).toBeInTheDocument()
+  expect(
+    within(rows[0]).getByLabelText("Resolver (res-a): 9.18. Can't tell. 9.18 is less precise than NVD's bounds."),
+  ).toBeInTheDocument()
 
   const notChecked = screen.getByRole('table', { name: 'Not checked' })
   expect(within(notChecked).getByRole('link', { name: 'Set the CPE of IRRd' })).toHaveAttribute(
@@ -139,6 +166,20 @@ test('search and the chips go to the backend and stay in the URL', async () => {
   await userEvent.type(screen.getByLabelText('Search vulnerabilities'), 'CVE-2015')
   await waitFor(() => expect(api.find('GET', '/vulnerabilities').at(-1)?.params.get('q')).toBe('CVE-2015'))
   expect(screen.getByRole('button', { name: 'Remove filter Exploited' })).toBeInTheDocument()
+  // D-90: Show outside range is view state and a backend parameter.
+  await userEvent.click(screen.getByRole('button', { name: /^Show outside range/ }))
+  await waitFor(() => expect(api.find('GET', '/vulnerabilities').at(-1)?.params.get('outside')).toBe('true'))
+  expect(currentLocation).toContain('outside=1')
+  expect(screen.getByRole('button', { name: 'Remove filter Show outside range' })).toBeInTheDocument()
+})
+
+test('a product whose kept CVEs are all outside the range says so (D-90)', async () => {
+  const gone = { ...BIND, cves: [], advisory_count: 0, exploited_count: 0, in_range_installations: 0, outside_count: 2 }
+  mockApi({ 'GET /vulnerabilities': () => view({ rows: [gone] }) })
+  renderApp('/vulnerabilities?open=bind')
+  expect(
+    await screen.findByText(/2 CVEs kept, all outside NVD's range for every version you run/),
+  ).toBeInTheDocument()
 })
 
 test('Refresh vulnerabilities for selected products, then the drawer lists each result', async () => {

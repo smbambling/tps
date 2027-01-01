@@ -122,6 +122,9 @@ class EvaluatedInstallation(StrictModel):
     tags_not_checked: str | None = None  # D-72: a base image row's reason, for its hover
     # D-84: a build row's re-pull of the same tag ships this (`bind9 9.18.50`); no arrow.
     ships: str | None = None
+    # D-90 §2: a content's version read from its overwritten tag's image (`9.18.50`), the
+    # version vulnerabilities compare; display and vulnerabilities only.
+    read_version: str | None = None
     # D-85: a build row's differing-distro note and its source, for the hover. A note only.
     distro_note: str | None = None
     distro_note_hover: str | None = None
@@ -235,6 +238,10 @@ class EvaluatedBaseImage(StrictModel):
     # 9.18.50`), and the content version a less precise tag stands for (its line).
     ships: str | None = None
     line_version: str | None = None
+    # D-90 §2: each content's version read from the overwritten tag's build steps (newer
+    # than the one recorded), by content installation ID: the version vulnerabilities use.
+    # Required, so a snapshot stored before M78 is rebuilt.
+    read_versions: dict[str, str]
     # D-85: "You recorded Debian 12; the tag now ships Debian 13." and its source. A note.
     distro_note: str | None = None
     distro_note_hover: str | None = None
