@@ -331,7 +331,7 @@ function ReadDates() {
           ],
           [
             'Kept from',
-            "When a source fails in the last refresh that covered its product, the product keeps the evidence it had. The Catalog's Last refresh then shows \"Kept from 2026-12-10\" in the warning tone with the provider's message in its hover, and Missing data lists it under Evidence not updated by the last refresh, with a Refresh evidence action.",
+            "When a source fails in the last refresh that covered its product, the product keeps the evidence it had. The Catalog's Last refresh then shows \"Kept 2026-12-10\" in the warning tone with the provider's message in its hover, and Missing data lists it under Evidence not updated by the last refresh, with a Refresh evidence action.",
           ],
           [
             'A failed vulnerability read',

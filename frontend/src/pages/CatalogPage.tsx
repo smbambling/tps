@@ -525,8 +525,9 @@ function MiddleCell({ e, column }: { e: CatalogEntry; column: MiddleKey }) {
 /** Last refresh; a failure's message is a focusable tooltip, never a bare title. */
 function RefreshBadge({ entry: e }: { entry: CatalogEntry }) {
   if (e.kept_from) {
-    // D-92 §2: the failed source kept its older evidence; a fact, in the warning tone.
-    const word = `Kept from ${formatDate(e.kept_from)}`
+    // D-92 §2: the failed source kept its older evidence; a fact, in the warning tone. "Kept
+    // 2026-12-10" (M81 review): "Kept from …" overflowed the 152 px Last refresh column.
+    const word = `Kept ${formatDate(e.kept_from)}`
     const text = `${e.refresh_message ? `${e.refresh_message}. ` : ''}The last refresh failed, so the evidence read ${formatDateTime(e.kept_from)} is kept.`
     return (
       <CellTip inline text={text}>

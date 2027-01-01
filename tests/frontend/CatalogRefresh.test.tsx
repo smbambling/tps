@@ -97,8 +97,8 @@ test("a failed product that kept older evidence shows Kept from in the warning t
     ],
   })
   renderApp('/catalog')
-  const kept = await screen.findByRole('img', { name: /^Last refresh: Kept from 2026-12-10\. HTTP 503\. The last refresh failed/ })
-  expect(kept).toHaveTextContent('Kept from 2026-12-10')
+  const kept = await screen.findByRole('img', { name: /^Last refresh: Kept 2026-12-10\. HTTP 503\. The last refresh failed/ })
+  expect(kept).toHaveTextContent('Kept 2026-12-10')
   expect(kept.querySelector('[data-shape="triangle"]')).not.toBeNull()
   // Failed with nothing kept (never read) stays Failed.
   expect(screen.getByRole('img', { name: 'Last refresh: Failed (HTTP 404)' })).toBeInTheDocument()

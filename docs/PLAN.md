@@ -835,7 +835,7 @@ Planned 2027-01-01 (user), after M80; its own session. Reminder intervals are de
 - [x] API: Summary's read dates and failed-rebuild state; the Catalog's kept-from per product; Missing data's "Evidence not updated by the last refresh" panel; the vulnerability counts' failed-read note. Tests
 - [x] Frontend: Summary's header line (Assessed, then the three read dates; the Assessed date in the warning tone after a failed rebuild); read dates in the hovers of the panels built on one source; the Catalog's "Kept from …" in the warning tone; the Missing data panel with its Refresh evidence row action. Tests
 - [x] Docs: SPEC, DESIGN, GLOSSARY (Kept from), the help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-92 built note
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary's header line, a kept-from product on the Catalog and Missing data)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary's header line, a kept-from product on the Catalog and Missing data): PASS after one fix, the Catalog badge "Kept from 2026-12-31" overflowed the 152 px Last refresh column by 13 px and now reads "Kept 2026-12-31"
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
