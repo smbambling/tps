@@ -875,7 +875,8 @@ function VulnerabilitiesSection() {
         rest. A row&apos;s Advisories, Highest, Exploited, Newest, the chips&apos; counts and its order follow what is shown;
         Your versions reads &quot;In range on 2 of 5&quot; with the number outside range muted. A CVE in CISA&apos;s KEV
         catalog that is outside every version you run is hidden like the rest, but its row says &quot;1 exploited,
-        outside your versions&quot;, so it is never silently lost.
+        outside your versions&quot; in muted text after the Exploited count, so it is never silently lost. An expanded product
+        lists its first 10 CVEs; Show all lists the rest.
       </p>
       <p>
         Why In range is a lead, not proof: NVD&apos;s ranges can be wrong or incomplete, and distro packages (Debian,

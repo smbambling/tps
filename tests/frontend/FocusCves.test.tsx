@@ -90,6 +90,8 @@ test('the CVEs column after Support shows the backend counts with links to the r
   // Fit: the words go to screen-reader text when narrow; the cell hides before the table scrolls.
   expect(within(link).getByText('exploited')).toHaveClass('@max-5xl:sr-only')
   expect(link.closest('td')).toHaveClass('@max-xl:*:hidden')
+  // ...and says so under the table (M82 review).
+  expect(within(section).getByText('CVEs hidden to fit')).toHaveClass('hidden', '@max-xl:block')
   const irrd = within(section).getByRole('row', { name: /^IRRd/ })
   expect(within(irrd).getByRole('link', { name: /^4 CVEs/ })).toHaveAttribute('href', expect.stringContaining('where=service%3Airrd'))
   expect(within(irrd).getByRole('link', { name: /^1 not checked/ })).toHaveAttribute('href', expect.stringContaining('#not-checked'))

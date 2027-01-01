@@ -167,6 +167,8 @@ export function WhereToFocus({
               </tbody>
             ))}
           </table>
+          {/* DESIGN §4: say what the fit step took (M82 review). */}
+          <p className="mt-1 hidden text-xs text-text-muted @max-xl:block">CVEs hidden to fit</p>
         </div>
       )}
       {expanded ? (

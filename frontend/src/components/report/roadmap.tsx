@@ -46,15 +46,15 @@ function sentence(v: RoadmapVersion, what: string): string {
 
 const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-2 text-left text-xs font-medium text-text-muted'
 const TD = 'border-t px-2 py-2 align-top'
-/** Quarter and later columns fold into one "Support ends" cell below 42rem (D-38, container widths). */
+/** Quarter and later columns fold into one "Support ends" cell below 48rem (D-38, container widths; 42rem until the M82 review, when 1024 clipped "4.20" to "4.…"). */
 /**
  * Cells of the other layout stay in the row with their content hidden and no padding, over a
  * zero-width column: a `display: none` cell shifts the cells after it into the wrong columns (M45).
  */
-const WIDE = '@max-2xl:border-0 @max-2xl:p-0! @max-2xl:*:hidden'
-const NARROW = '@2xl:border-0 @2xl:p-0! @2xl:*:hidden'
-const WIDE_COL = '@max-2xl:w-0'
-const NARROW_COL = 'w-0 @max-2xl:w-auto'
+const WIDE = '@max-3xl:border-0 @max-3xl:p-0! @max-3xl:*:hidden'
+const NARROW = '@3xl:border-0 @3xl:p-0! @3xl:*:hidden'
+const WIDE_COL = '@max-3xl:w-0'
+const NARROW_COL = 'w-0 @max-3xl:w-auto'
 const SHOWN = 2 // versions a quarter cell names before "+N"
 
 const SORTS: { value: RoadmapSort; label: string }[] = [
@@ -115,11 +115,12 @@ export function SupportRoadmapPanel({
       <div className="@container">
         <table className="w-full table-fixed text-[13px]">
           <colgroup>
-            <col className="w-[24%] @max-2xl:w-[40%]" />
+            <col className="w-[24%] @max-3xl:w-[40%]" />
             {data.quarters.map((q) => (
               <col key={q.key} className={WIDE_COL} />
             ))}
-            {later && <col className={cn(data.quarters.length > 0 && 'w-[9%]', WIDE_COL)} />}
+            {/* 12% (9% until the M82 review clipped "python 3.12" at 1440). */}
+            {later && <col className={cn(data.quarters.length > 0 && 'w-[12%]', WIDE_COL)} />}
             <col className={NARROW_COL} />
           </colgroup>
           <thead>

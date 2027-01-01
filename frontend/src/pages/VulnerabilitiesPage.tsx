@@ -50,7 +50,8 @@ const RANGE: Record<RangeState, { word: string; tone: StatusTone }> = {
   outside: { word: "Outside NVD's range", tone: 'open' },
 }
 
-const DEFAULTS = { q: '', exploited: '', critical: '', outside: '', open: '', where: '' }
+// `all`: the expanded products showing every CVE, not only the first ten (M82 review).
+const DEFAULTS = { q: '', exploited: '', critical: '', outside: '', open: '', where: '', all: '' }
 const COLUMNS = 10
 // Narrow widths (DESIGN §10, no horizontal scrolling): secondary columns hide; each value
 // stays in a hover or the expanded row.
@@ -158,6 +159,7 @@ export function VulnerabilitiesPage() {
     { polling: refresh.isPending },
   )
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  const allCves = new Set(state.all ? state.all.split(',') : [])
   const [drawer, setDrawer] = useState(false)
   usePreservedScroll('vulnerabilities', q.isSuccess)
 
@@ -360,6 +362,13 @@ export function VulnerabilitiesPage() {
                     onPick={(on) => onPick(r.product_id, on)}
                     data={data}
                     hidden={fitHidden}
+                    all={allCves.has(r.product_id)}
+                    onAll={(on) => {
+                      const next = new Set(allCves)
+                      if (on) next.add(r.product_id)
+                      else next.delete(r.product_id)
+                      update({ all: [...next].join(',') })
+                    }}
                   />
                 ))}
               </TableBody>
@@ -396,6 +405,8 @@ function ProductRows({
   onPick,
   data,
   hidden,
+  all,
+  onAll,
 }: {
   row: VulnerabilityRow
   open: boolean
@@ -404,6 +415,8 @@ function ProductRows({
   onPick: (on: boolean) => void
   data: VulnerabilitiesView
   hidden: string[]
+  all: boolean
+  onAll: (on: boolean) => void
 }) {
   return (
     <>
@@ -442,10 +455,19 @@ function ProductRows({
           <SeverityBadge severity={r.highest_severity} score={r.highest_score} />
         </TableCell>
         <TableCell>
-          <span className="flex items-center gap-2 whitespace-nowrap">
-            <span className={cn('font-mono text-xs tabular-nums', r.exploited_count === 0 && 'text-text-muted')}>
-              {r.read_at ? r.exploited_count : '—'}
-            </span>
+          {/* M82 review: the warning triangle marks exploited CVEs shown, as on Summary and
+              Priorities; KEV outside your versions is muted beside it (D-90 §6, revised). */}
+          <span className="flex items-center gap-2 whitespace-nowrap group-data-[fit-tight]/table:gap-1.5">
+            {!r.read_at ? (
+              <span className="font-mono text-xs text-text-muted">—</span>
+            ) : r.exploited_count > 0 ? (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-warning">
+                <StatusIcon tone="warning" />
+                <span className="font-mono tabular-nums">{r.exploited_count}</span>
+              </span>
+            ) : (
+              <span className="font-mono text-xs text-text-muted tabular-nums">0</span>
+            )}
             {r.kev_outside.length > 0 && <KevOutside ids={r.kev_outside} />}
           </span>
         </TableCell>
@@ -457,7 +479,7 @@ function ProductRows({
       {open && (
         <TableRow className="bg-surface-muted hover:bg-surface-muted">
           <TableCell colSpan={COLUMNS - hidden.length} className="p-3">
-            <CveTable row={r} data={data} />
+            <CveTable row={r} data={data} all={all} onAll={onAll} />
           </TableCell>
         </TableRow>
       )}
@@ -465,7 +487,7 @@ function ProductRows({
   )
 }
 
-/** "In range on 2 of 5" and the muted "3 outside range" (screen-reader text at fit step 1, the count in the hover), counts from the backend. */
+/** "In range on 2 of 5" ("2 of 5" at fit step 3) and the muted "3 outside range" (screen-reader text at fit step 1, the count in the hover), counts from the backend. */
 function YourVersions({ row: r }: { row: VulnerabilityRow }) {
   if (!r.read_at) return <span className="text-xs text-text-muted">—</span>
   return (
@@ -475,7 +497,8 @@ function YourVersions({ row: r }: { row: VulnerabilityRow }) {
         inline
       >
         <span className={cn(r.in_range_installations === 0 && 'text-text-muted')}>
-          In range on{' '}
+          {/* Fit step 3 (M82 review): "1 of 1" under the Your versions head, the words in the hover. */}
+          <span className="group-data-[fit-icons]/table:sr-only">In range on </span>
           <span className="font-mono tabular-nums">
             {r.in_range_installations} of {r.installation_count}
           </span>
@@ -494,17 +517,32 @@ function YourVersions({ row: r }: { row: VulnerabilityRow }) {
 function KevOutside({ ids }: { ids: string[] }) {
   return (
     <CellTip text={`${ids.join(', ')}. ${TOOLTIPS.vulnKevOutside.text}`} inline>
-      <span className="inline-flex items-center gap-1 text-xs text-warning">
-        <StatusIcon tone="warning" />
+      <span className="inline-flex items-center gap-1 text-xs text-text-muted">
         <span className="font-mono tabular-nums">{ids.length}</span>
-        {/* Fit step 2: icon and count, the words and IDs in the hover and the label (M78 review). */}
-        <span className="group-data-[fit-tight]/table:sr-only">exploited, outside your versions</span>
+        {/* Fit step 2: "13 outside", the rest of the words and the IDs in the hover and the label. */}
+        <span>
+          <span className="group-data-[fit-tight]/table:sr-only">exploited, </span>outside
+          <span className="group-data-[fit-tight]/table:sr-only"> your versions</span>
+        </span>
       </span>
     </CellTip>
   )
 }
 
-function CveTable({ row: r, data }: { row: VulnerabilityRow; data: VulnerabilitiesView }) {
+/** CVEs an expanded product lists before "Show all N" (M82 review: RHEL had 120 rows). */
+const FIRST_CVES = 10
+
+function CveTable({
+  row: r,
+  data,
+  all,
+  onAll,
+}: {
+  row: VulnerabilityRow
+  data: VulnerabilitiesView
+  all: boolean
+  onAll: (on: boolean) => void
+}) {
   const cpeLine = (
     <p className="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-text-muted">
       <span>
@@ -573,11 +611,24 @@ function CveTable({ row: r, data }: { row: VulnerabilityRow; data: Vulnerabiliti
           </tr>
         </thead>
         <tbody className="divide-y">
-          {r.cves.map((c) => (
+          {(all ? r.cves : r.cves.slice(0, FIRST_CVES)).map((c) => (
             <CveRow key={c.cve_id} cve={c} />
           ))}
         </tbody>
       </table>
+      {r.cves.length > FIRST_CVES && (
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+          {!all && (
+            <span className="text-text-muted">
+              Showing <span className="font-mono tabular-nums">{FIRST_CVES}</span> of{' '}
+              <span className="font-mono tabular-nums">{r.cves.length}</span>, in the page&apos;s order
+            </span>
+          )}
+          <Button size="sm" variant="outline" onClick={() => onAll(!all)}>
+            {all ? `Show the first ${FIRST_CVES}` : `Show all ${r.cves.length}`}
+          </Button>
+        </div>
+      )}
     </>
   )
 }
@@ -800,7 +851,7 @@ function RunDrawer({
               tone="success"
               results={read}
               text={(r) =>
-                `${plural(r.kept_count, 'CVE')} kept of ${r.read_count} NVD lists${r.not_yet_scored ? `; ${r.not_yet_scored} not yet scored` : ''}`
+                `${r.kept_count} of ${plural(r.read_count, 'CVE')} kept${r.not_yet_scored ? `; ${r.not_yet_scored} not yet scored` : ''}`
               }
             />
           )}
@@ -846,7 +897,8 @@ function ResultList({
           <li key={r.product_id} className="space-y-1 p-3">
             <p className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-sm font-medium">{r.display_name}</span>
-              {r.cpe && <span className="font-mono text-xs text-text-muted">{r.cpe}</span>}
+              {/* A long CPE wraps rather than widen the card past the drawer (M82 review). */}
+              {r.cpe && <span className="min-w-0 font-mono text-xs break-all text-text-muted">{r.cpe}</span>}
             </p>
             {text(r) && <p className="text-xs">{text(r)}</p>}
             {tone !== 'success' && (

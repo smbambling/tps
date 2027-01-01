@@ -116,10 +116,14 @@ test('rows, the expanded CVEs and Not checked render the backend values (D-89)',
   expect(within(bind).getByText('2 services')).toBeInTheDocument()
   expect(within(bind).getByLabelText('2 not yet scored')).toHaveTextContent('+2 not yet scored')
   expect(within(bind).getByRole('img', { name: 'Critical 9.8' })).toBeInTheDocument()
-  // D-90: In range on 1 of 2, 3 outside range muted, the KEV one outside in the warning tone.
+  // D-90: In range on 1 of 2, 3 outside range muted. M82 review: the exploited count shown has
+  // the warning triangle, as on Summary and Priorities; the KEV one outside is muted beside it.
   expect(bind).toHaveTextContent('In range on 1 of 2')
   expect(bind).toHaveTextContent('3 outside range')
-  expect(within(bind).getByLabelText(/^CVE-2014-8500\. A CVE in CISA's KEV catalog/)).toHaveTextContent('1')
+  const kevOutside = within(bind).getByLabelText(/^CVE-2014-8500\. A CVE in CISA's KEV catalog/)
+  expect(kevOutside).toHaveTextContent('1exploited, outside your versions')
+  expect(kevOutside.firstElementChild).toHaveClass('text-text-muted')
+  expect(kevOutside.closest('td')?.querySelector('.text-warning')).toHaveTextContent(/^1$/)
   expect(screen.getByText(/Each version you run is compared with NVD's affected ranges/)).toBeInTheDocument()
   const centos = within(table).getByRole('link', { name: 'CentOS' }).closest('tr') as HTMLElement
   expect(within(centos).getByText('Not read yet')).toBeInTheDocument()
@@ -154,6 +158,20 @@ test('rows, the expanded CVEs and Not checked render the backend values (D-89)',
     'href',
     '/catalog/irrd?tab=sources',
   )
+})
+
+test('an expanded product lists its first 10 CVEs, then Show all N, kept in the URL (M82 review)', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => cve(`CVE-2026-${1000 + i}`))
+  mockApi({ 'GET /vulnerabilities': () => view({ rows: [{ ...BIND, cves: many }] }) })
+  renderApp('/vulnerabilities?open=bind')
+  const cves = await screen.findByRole('table', { name: 'CVEs for BIND' })
+  expect(within(cves).getAllByRole('row').slice(1)).toHaveLength(10)
+  expect(screen.getByText(/Showing/)).toHaveTextContent('Showing 10 of 12')
+  await userEvent.click(screen.getByRole('button', { name: 'Show all 12' }))
+  expect(within(screen.getByRole('table', { name: 'CVEs for BIND' })).getAllByRole('row').slice(1)).toHaveLength(12)
+  expect(currentLocation).toContain('all=bind')
+  await userEvent.click(screen.getByRole('button', { name: 'Show the first 10' }))
+  expect(within(screen.getByRole('table', { name: 'CVEs for BIND' })).getAllByRole('row').slice(1)).toHaveLength(10)
 })
 
 test('search and the chips go to the backend and stay in the URL', async () => {
@@ -195,7 +213,7 @@ test('Refresh vulnerabilities for selected products, then the drawer lists each 
   await userEvent.click(screen.getByRole('button', { name: /Last refresh/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Vulnerabilities refresh' })
   expect(within(drawer).getByRole('region', { name: 'Failed' })).toHaveTextContent('HTTP 403')
-  expect(within(drawer).getByRole('region', { name: 'Read' })).toHaveTextContent('3 CVEs kept of 193 NVD lists; 2 not yet scored')
+  expect(within(drawer).getByRole('region', { name: 'Read' })).toHaveTextContent('3 of 193 CVEs kept; 2 not yet scored')
   expect(within(drawer).getByRole('link', { name: 'Set its CPE' })).toHaveAttribute('href', '/catalog/irrd?tab=sources')
 })
 

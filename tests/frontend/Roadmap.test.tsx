@@ -20,8 +20,8 @@ test('the Support roadmap sits between the data gaps line and Where to focus, qu
   // Each layout's cells stay in the row with only their content hidden (M45): a hidden cell would
   // shift the cells after it into the wrong columns.
   const cells = within(panel.querySelector('thead')!).getAllByRole('columnheader')
-  expect(cells[1]).toHaveClass('@max-2xl:*:hidden')
-  expect(cells[6]).toHaveClass('@2xl:*:hidden')
+  expect(cells[1]).toHaveClass('@max-3xl:*:hidden')
+  expect(cells[6]).toHaveClass('@3xl:*:hidden')
   expect(panel.querySelectorAll('col')).toHaveLength(7)
   expect(panel).toHaveTextContent('Services1 service')
   expect(panel).toHaveTextContent('Platforms by OS and orchestration8 platforms')
