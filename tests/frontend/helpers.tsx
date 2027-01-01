@@ -577,6 +577,13 @@ export function homeView(over: Record<string, unknown> = {}) {
       service_count: 9,
       not_assessed_count: 1,
     },
+    read_dates: {
+      evidence: '2026-12-20T08:00:00Z',
+      vulnerabilities: '2027-01-01T09:00:00Z',
+      jira: null,
+      rebuild_failed: false,
+      rebuild_warning: null,
+    },
     ...over,
   }
 }
@@ -595,6 +602,7 @@ export function cves(where: string, over: Record<string, unknown> = {}) {
     not_checked_names: [],
     not_read: 0,
     read_at: '2027-01-01T09:00:00Z',
+    failed: [],
     ...over,
   }
 }

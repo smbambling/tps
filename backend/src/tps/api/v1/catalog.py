@@ -12,4 +12,5 @@ router = APIRouter(tags=["catalog"])
 def summary(session: SessionDep, snap: SnapshotDep) -> list[CatalogEntry]:
     """Catalog list rows: sources, usage and the last refresh outcome per product."""
     products = inventory.list_records(session, "software_product")
-    return catalog.summary(products, snap, evidence.last_run(session))
+    run = evidence.last_run(session)
+    return catalog.summary(products, snap, run, evidence.kept(session, run, products))

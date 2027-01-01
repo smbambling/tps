@@ -9,6 +9,7 @@ export const HELP_SECTIONS = {
   statuses: 'The five statuses',
   lifecycle: 'Lifecycle phases',
   'release-line': 'Likely unsupported and Quiet line',
+  'read-dates': 'When data was read',
   'software-sets': 'Software sets',
   'base-images': 'Container images and builds',
   'where-to-focus': 'Where to focus rules',
@@ -37,7 +38,7 @@ export const HELP_SUBSECTIONS = {
 
 /** M70: the help page's contents, grouped. Every top-level section sits in exactly one group. */
 export const HELP_GROUPS: { title: string; sections: (keyof typeof HELP_SECTIONS)[] }[] = [
-  { title: 'Reading the numbers', sections: ['versions', 'statuses', 'lifecycle', 'release-line'] },
+  { title: 'Reading the numbers', sections: ['versions', 'statuses', 'lifecycle', 'release-line', 'read-dates'] },
   { title: 'Software and images', sections: ['software-sets', 'base-images'] },
   {
     title: 'Report pages',
@@ -325,6 +326,10 @@ export const TOOLTIPS = {
   missingBaseImageDistro: {
     text: 'Builds services run with no content marked as the distro, such as a floating -slim tag whose distro TPS cannot see without pulling the image. Record the distro on the build in the Catalog, or pin the codename (-slim-bookworm).',
     help: 'image-distro',
+  },
+  missingKeptEvidence: {
+    text: "A source failed in the last refresh that covered the product, so its older evidence is kept and the report still reads it. Refresh the product's evidence again, or fix its source in the Catalog.",
+    help: 'read-dates',
   },
   missingCustomerFacing: {
     text: "Customer-facing is Not assessed, so Summary's Customer-facing exposure cannot list the service. Set it on the service's Details tab.",

@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
+import { formatDate, formatDateTime } from '@/lib/format'
 import { catalogEditHref, findSourcesHref, productHref } from '@/lib/routes'
 import { PACKAGE_TYPES } from '@/lib/kinds'
 
@@ -523,6 +524,16 @@ function MiddleCell({ e, column }: { e: CatalogEntry; column: MiddleKey }) {
 
 /** Last refresh; a failure's message is a focusable tooltip, never a bare title. */
 function RefreshBadge({ entry: e }: { entry: CatalogEntry }) {
+  if (e.kept_from) {
+    // D-92 §2: the failed source kept its older evidence; a fact, in the warning tone.
+    const word = `Kept from ${formatDate(e.kept_from)}`
+    const text = `${e.refresh_message ? `${e.refresh_message}. ` : ''}The last refresh failed, so the evidence read ${formatDateTime(e.kept_from)} is kept.`
+    return (
+      <CellTip inline text={text}>
+        <StatusBadge tone="warning" word={word} label={`Last refresh: ${word}. ${text}`} />
+      </CellTip>
+    )
+  }
   const word = REFRESH_TEXT[e.refresh]
   const badge = (
     <StatusBadge

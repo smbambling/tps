@@ -14,6 +14,7 @@ from collections.abc import Sequence
 
 from tps.domain import focus, home, report
 from tps.schemas.common import BusinessCriticality, CustomerFacing
+from tps.schemas.evidence import KeptEvidence
 from tps.schemas.report import (
     DataGaps,
     MissingAssessment,
@@ -25,6 +26,7 @@ from tps.schemas.report import (
     MissingDatesVersion,
     MissingJira,
     MissingJiraComponents,
+    MissingKeptEvidence,
     MissingSupportDates,
     RecordRef,
 )
@@ -223,7 +225,11 @@ def _texts(a: MissingAssessment | MissingJira) -> list[str]:
     return [a.display_name, a.record_id, a.team_name]
 
 
-def missing_data_view(snap: ReportSnapshot, *, q: str | None = None) -> MissingDataView:
+def missing_data_view(
+    snap: ReportSnapshot, *, q: str | None = None, kept: Sequence[KeptEvidence] = ()
+) -> MissingDataView:
+    """D-92 §2: `kept` (`read_dates.kept_evidence`) is the "Evidence not updated by the last
+    refresh" panel, searched by product and source."""
     records = _records(snap)
     dates = missing_dates(snap)
     shown_dates = [v for v in dates if report.matches(q, *_version_texts(v))]
@@ -242,6 +248,9 @@ def missing_data_view(snap: ReportSnapshot, *, q: str | None = None) -> MissingD
         if report.matches(
             q, b.display_name, b.record_id, b.team_name, b.reference, *b.instance_names
         )
+    ]
+    shown_kept = [
+        k for k in kept if report.matches(q, k.display_name, k.product_id, k.source)
     ]
     return MissingDataView(
         meta=report.meta(snap),
@@ -265,5 +274,8 @@ def missing_data_view(snap: ReportSnapshot, *, q: str | None = None) -> MissingD
         ),
         base_image_distro=MissingBaseImages(
             count=len(shown_distro), total=len(distro), records=shown_distro
+        ),
+        evidence_kept=MissingKeptEvidence(
+            count=len(shown_kept), total=len(kept), items=shown_kept
         ),
     )

@@ -148,3 +148,60 @@ def test_refresh_selected_products(client, save, monkeypatch):
     assert client.post("/api/v1/evidence/refresh", json={"product_ids": []}).status_code == 422
     # No body: the whole catalog, as before.
     assert client.post("/api/v1/evidence/refresh").json()["product_ids"] is None
+
+
+def test_a_failed_source_shows_kept_from_on_catalog_missing_data_and_summary(
+    client, save, monkeypatch
+):
+    """D-92 (M81): evidence a failed refresh kept, and the read dates on Summary."""
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=recorded()))
+    save(
+        "software_product",
+        "rhel",
+        {
+            "product_id": "rhel",
+            "display_name": "RHEL",
+            "purpose": "",
+            "lifecycle_source": "endoflife:rhel",
+        },
+    )
+    first = client.post("/api/v1/evidence/refresh").json()
+    assert first["failed_count"] == 0
+    down = httpx.MockTransport(lambda req: httpx.Response(503, text="down"))
+    monkeypatch.setattr(evidence, "make_client", lambda: httpx.AsyncClient(transport=down))
+    second = client.post("/api/v1/evidence/refresh").json()
+    assert second["failed_count"] == 1
+
+    row = next(r for r in client.get("/api/v1/catalog/summary").json() if r["product_id"] == "rhel")
+    assert row["refresh"] == "failed"
+    assert row["kept_from"] is not None and row["kept_from"] < second["started_at"]
+    kept = client.get("/api/v1/report/missing-data").json()["evidence_kept"]
+    assert (kept["count"], kept["total"]) == (1, 1)
+    item = kept["items"][0]
+    assert (item["product_id"], item["source"]) == ("rhel", "endoflife:rhel")
+    assert item["kind"] == "lifecycle"
+    assert "503" in item["message"]
+    assert client.get("/api/v1/report/missing-data", params={"q": "nginx"}).json()[
+        "evidence_kept"
+    ]["count"] == 0
+
+    dates = client.get("/api/v1/report/home").json()["read_dates"]
+    assert dates["evidence"] == second["finished_at"]
+    assert (dates["vulnerabilities"], dates["jira"], dates["rebuild_failed"]) == (None, None, False)
+
+
+def test_a_failed_rebuild_shows_on_summary(client, save, monkeypatch):
+    """D-92 §3: the previous snapshot is kept with a build warning."""
+    from tps.domain import evaluate
+
+    save("team", "ops", {"team_id": "ops", "display_name": "Ops"})
+    assert client.get("/api/v1/report/home").json()["read_dates"]["rebuild_failed"] is False
+
+    def boom(**_):
+        raise RuntimeError("bad data")
+
+    monkeypatch.setattr(evaluate, "build_snapshot", boom)
+    save("team", "web", {"team_id": "web", "display_name": "Web"})
+    dates = client.get("/api/v1/report/home").json()["read_dates"]
+    assert dates["rebuild_failed"] is True
+    assert "bad data" in dates["rebuild_warning"]

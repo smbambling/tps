@@ -1079,6 +1079,8 @@ export interface CatalogEntry {
   revision: number
   refresh: CatalogRefresh
   refresh_message: string | null
+  /** D-92 §2: a failed product's kept evidence was read then (the oldest kept). */
+  kept_from?: string | null
   chart_deprecated: boolean
   chart_page_url: string | null
   /** D-67: the catalog marks it Operating system. */
@@ -1553,6 +1555,24 @@ export interface CveCounts {
   not_checked_names: string[]
   not_read: number
   read_at: string | null
+  /** D-92 §2: products here whose last read failed; their older CVEs are kept. */
+  failed?: FailedRead[]
+}
+
+/** D-92 §2: a product whose last NVD read failed; kept_from is the read kept (null: never read). */
+export interface FailedRead {
+  display_name: string
+  message: string | null
+  kept_from: string | null
+}
+
+/** D-92 §1, §3: when Summary's sources were last read, and a failed rebuild. */
+export interface ReadDates {
+  evidence: string | null
+  vulnerabilities: string | null
+  jira: string | null
+  rebuild_failed: boolean
+  rebuild_warning: string | null
 }
 
 /** Customer-facing exposure (Yes) or Internal-facing exposure (No, D-91 §2). */
@@ -1594,6 +1614,7 @@ export interface HomeView {
   customer_facing: CustomerFacingExposure
   /** D-91 §2: services with Customer-facing No. */
   internal_facing: CustomerFacingExposure
+  read_dates: ReadDates
 }
 
 export interface UnplannedWork {
@@ -1802,6 +1823,20 @@ export interface MissingDataView {
   customer_facing: MissingGroupCount & { records: MissingJira[] }
   /** D-65: base images with no content marked as their distro. */
   base_image_distro: MissingGroupCount & { records: MissingBaseImage[] }
+  /** D-92 §2: evidence not updated by the last refresh that covered its product. */
+  evidence_kept?: MissingGroupCount & { items: KeptEvidence[] }
+}
+
+/** D-92 §2: a source whose read failed kept these items from an earlier read. */
+export interface KeptEvidence {
+  product_id: string
+  display_name: string
+  package_type: string
+  kind: 'lifecycle' | 'release' | 'chart' | 'tags' | 'config'
+  source: string
+  kept_from: string
+  failed_at: string
+  message: string | null
 }
 
 export interface MissingBaseImage {

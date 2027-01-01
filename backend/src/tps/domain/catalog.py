@@ -2,9 +2,9 @@
 
 from collections.abc import Sequence
 
-from tps.domain import report, sources
+from tps.domain import read_dates, report, sources
 from tps.schemas.common import EvidenceProvider, PackageType
-from tps.schemas.evidence import CatalogEntry, RefreshRun
+from tps.schemas.evidence import CatalogEntry, KeptEvidence, RefreshRun
 from tps.schemas.inventory import SoftwareProduct
 from tps.schemas.snapshot import ReportSnapshot
 
@@ -39,8 +39,13 @@ def _chart_reference(product: SoftwareProduct) -> str | None:
 
 
 def summary(
-    products: Sequence[SoftwareProduct], snap: ReportSnapshot, run: RefreshRun | None
+    products: Sequence[SoftwareProduct],
+    snap: ReportSnapshot,
+    run: RefreshRun | None,
+    kept: Sequence[KeptEvidence] = (),
 ) -> list[CatalogEntry]:
+    """D-92 §2: `kept` (`read_dates.kept_evidence`) gives a failed product its "Kept from"."""
+    kept_at = read_dates.kept_from(kept)
     usage = {r.product_id: r.installation_count for r in report.software_rows(snap, team_id=None)}
     facts = {p.product_id: p for p in snap.products}
     out: list[CatalogEntry] = []
@@ -60,6 +65,7 @@ def summary(
                 revision=p.meta.revision,
                 refresh=refresh,  # type: ignore[arg-type]
                 refresh_message=message,
+                kept_from=kept_at.get(p.product_id) if refresh == "failed" else None,
                 chart_deprecated=bool(fact and fact.chart_deprecated),
                 chart_page_url=fact.chart_page_url if fact else None,
                 operating_system=p.operating_system,

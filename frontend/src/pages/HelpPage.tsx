@@ -47,6 +47,7 @@ export function HelpPage() {
           <Statuses />
           <Lifecycle />
           <ReleaseLine />
+          <ReadDates />
           <SoftwareSets />
           <BaseImages />
           <WhereToFocus />
@@ -307,6 +308,40 @@ function ReleaseLine() {
         Helm charts get them from their own chart versions, and software a chart installs from its own releases. They are
         not shown when the history may be incomplete (GitHub releases feed, undated releases), or when the catalog says
         old release lines stay maintained without regular releases.
+      </p>
+    </Section>
+  )
+}
+
+function ReadDates() {
+  return (
+    <Section
+      id="read-dates"
+      lead="Evidence, vulnerabilities and Jira tickets are read only when you ask: Refresh evidence, Refresh vulnerabilities and a Jira import. Summary's header names when each was last read, and a read that failed keeps the older data, which TPS says instead of hiding."
+    >
+      <Terms
+        items={[
+          [
+            'Assessed',
+            'The date the report was evaluated for. It is rebuilt on the first report read of a new day (UTC) and after every save. If a rebuild fails, the previous report stays and Assessed shows in the warning tone with the reason in its hover.',
+          ],
+          [
+            'Read dates',
+            "After Assessed: the latest evidence refresh, Refresh vulnerabilities and Jira import, or Not yet. Panels built on one source give its date in their hover: the CVE counts say when vulnerabilities were read, Unplanned work and By team's Unplanned when Jira was imported.",
+          ],
+          [
+            'Kept from',
+            "When a source fails in the last refresh that covered its product, the product keeps the evidence it had. The Catalog's Last refresh then shows \"Kept from 2026-12-10\" in the warning tone with the provider's message in its hover, and Missing data lists it under Evidence not updated by the last refresh, with a Refresh evidence action.",
+          ],
+          [
+            'A failed vulnerability read',
+            "The product keeps the CVEs of its last clean read; the CVE counts on Summary and Priorities name it in their hover (\"kept from the read of …\"), as the Vulnerabilities page's Failed does.",
+          ],
+        ]}
+      />
+      <p>
+        These are facts, not reminders: TPS sets no age limit on a read, and the dates never change a band, a finding, a
+        count or the order of Where to focus.
       </p>
     </Section>
   )

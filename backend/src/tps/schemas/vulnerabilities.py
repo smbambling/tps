@@ -231,6 +231,14 @@ class WhereFilter(StrictModel):
 CveCountStatus = Literal["counted", "not_read", "not_checked", "no_software"]
 
 
+class FailedRead(StrictModel):
+    """D-92 §2: a product whose last NVD read failed; its CVEs are kept from `kept_from`."""
+
+    display_name: str
+    message: str | None = None
+    kept_from: datetime | None = Field(default=None, description="The read kept; None: never.")
+
+
 class CveCounts(StrictModel):
     """D-91 §3, §6: the kept CVEs In NVD's range on one record's own installations (or a
     service's hosts'), each CVE once, computed when read. Can't tell is never counted in
@@ -250,6 +258,10 @@ class CveCounts(StrictModel):
     not_checked_names: list[str] = Field(default_factory=list[str])
     not_read: int = Field(default=0, description="Mapped products here not read yet.")
     read_at: datetime | None = Field(default=None, description="The latest read counted.")
+    failed: list[FailedRead] = Field(
+        default_factory=list[FailedRead],
+        description="D-92 §2: products here whose last read failed (their older read is kept).",
+    )
 
 
 class VulnerabilitiesView(StrictModel):

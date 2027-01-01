@@ -83,6 +83,8 @@ export const TERMS = [
   { id: 'risk-by-criticality', term: 'Risk by criticality', text: "Summary's count of records by business criticality and support-ends status." },
   { id: 'where-to-focus', term: 'Where to focus', text: "Priorities' rule-based suggestions, each citing its facts. Never effort or staffing." },
   { id: 'missing-data', term: 'Missing data', text: 'What the report lacks, each gap with a link to its fix. An Unknown that comes from a gap is missing data, not a risk.' },
+  { id: 'kept-from', term: 'Kept from', text: "Evidence a product kept because its source failed in the last refresh that covered it. The Catalog's Last refresh shows the date it was read, and Missing data lists it." },
+  { id: 'read-dates', term: 'Read dates', text: "Summary's header names when evidence, vulnerabilities and Jira tickets were last read. They are facts only: no age limit, and no band or count changes with them." },
   { id: 'jira-component', term: 'Jira component', text: 'The Jira component that links tickets to a platform or service. A ticket with a service and its host platform component counts for that instance.' },
   { id: 'jira-projects', term: 'Jira projects', text: "The project keys the Jira import page's queries search, set in Settings. A ticket's project never sets its work type." },
   { id: 'jira-work-type', term: 'Jira work type', text: 'Feature, Maintenance or Unplanned, from the Operations Portfolio Work Type field.' },

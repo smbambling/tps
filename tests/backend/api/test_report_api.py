@@ -164,6 +164,7 @@ def test_home(client, seeded):
         "by_team",
         "customer_facing",
         "internal_facing",
+        "read_dates",
     }
     assert set(h["unplanned"]) == {"latest", "previous"}
     # The team filter: By team holds that team alone.

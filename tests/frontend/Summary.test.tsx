@@ -186,7 +186,7 @@ test('By team: each team opens Priorities for it; Unassigned names its records w
   await ready()
   const panel = screen.getByRole('region', { name: /^By team/ })
   // D-91 §1: the header is "Unplanned", the window in its hover.
-  expect(within(panel).getByRole('columnheader', { name: 'Unplanned share of tickets resolved Oct–Dec 2026' })).toHaveTextContent(
+  expect(within(panel).getByRole('columnheader', { name: 'Unplanned share of tickets resolved Oct–Dec 2026. Jira not imported yet.' })).toHaveTextContent(
     /^Unplanned$/,
   )
   const rows = within(panel).getAllByRole('row').slice(1)
@@ -282,4 +282,75 @@ test('Internal-facing exposure with no service marked No says so', async () => {
   await ready()
   const panel = screen.getByRole('region', { name: /^Internal-facing exposure/ })
   expect(panel).toHaveTextContent("No service is marked internal-facing (Customer-facing No). Set it on each service's Details tab.")
+})
+
+test("the header names the assessment date, then each source's last read; Not yet when none (D-92 §1)", async () => {
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  const header = screen.getByRole('heading', { level: 1 }).nextElementSibling
+  expect(header).toHaveTextContent(
+    'Assessed 2026-12-24Evidence refreshed 2026-12-20Vulnerabilities read 2027-01-01Jira imported Not yet',
+  )
+  // No warning tone while the rebuild is fine.
+  expect(screen.getByText('Assessed').closest('.text-warning')).toBeNull()
+  // Panels built on the Jira import give its date in their hover.
+  expect(screen.getByRole('region', { name: /^Unplanned work/ }).querySelector('[aria-label]')).toHaveAttribute(
+    'aria-label',
+    expect.stringContaining('Jira not imported yet.'),
+  )
+})
+
+test('the Jira import date is in the hovers of Unplanned work and By team (D-92 §1)', async () => {
+  mockApi({
+    'GET /report/home': () =>
+      homeView({
+        read_dates: { evidence: null, vulnerabilities: null, jira: '2026-12-28T10:00:00Z', rebuild_failed: false, rebuild_warning: null },
+      }),
+  })
+  renderApp('/')
+  await ready()
+  expect(screen.getByRole('region', { name: /^Unplanned work: .*Jira imported 2026-12-28\.$/ })).toBeInTheDocument()
+  const teams = screen.getByRole('region', { name: /^By team/ })
+  expect(within(teams).getByLabelText(/^Unplanned share of tickets resolved .*\. Jira imported 2026-12-28\.$/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 }).nextElementSibling).toHaveTextContent('Evidence refreshed Not yet')
+})
+
+test('after a failed rebuild the Assessed date is in the warning tone with the warning in its hover (D-92 §3)', async () => {
+  const warning = 'Rebuild failed; showing the previous snapshot (bad data)'
+  mockApi({
+    'GET /report/home': () =>
+      homeView({
+        read_dates: { evidence: null, vulnerabilities: null, jira: null, rebuild_failed: true, rebuild_warning: warning },
+      }),
+  })
+  renderApp('/')
+  await ready()
+  const assessed = screen.getByLabelText(`${warning}.`)
+  expect(assessed).toHaveTextContent('Assessed 2026-12-24')
+  expect(assessed.querySelector('.text-warning')).not.toBeNull()
+  expect(assessed.querySelector('[data-shape="triangle"]')).not.toBeNull()
+})
+
+test("a CVE count names a product whose last read failed, with the read kept (D-92 §2)", async () => {
+  const base = homeView()
+  const rows = base.customer_facing.rows.map((r: Record<string, unknown>) =>
+    r.service_id === 'irrd'
+      ? {
+          ...r,
+          own_cves: {
+            ...(r.own_cves as Record<string, unknown>),
+            failed: [{ display_name: 'Python', message: 'NVD returned 503', kept_from: '2026-12-10T08:00:00Z' }],
+          },
+        }
+      : r,
+  )
+  mockApi({ 'GET /report/home': () => ({ ...base, customer_facing: { ...base.customer_facing, rows } }) })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Customer-facing exposure/ })
+  const own = within(panel).getByRole('link', { name: /^2 CVEs in NVD's range on IRRd's own software/ })
+  expect(own.getAttribute('aria-label')).toContain(
+    'Python: last read failed (NVD returned 503), kept from the read of 2026-12-10.',
+  )
 })

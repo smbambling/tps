@@ -48,12 +48,15 @@ export function Panel({
   title,
   count,
   tip,
+  tipNote,
   aside,
   children,
   className,
 }: {
   id: string
   title: string
+  /** D-92 §1: the read date of the one source the panel is built on, in its heading's hover. */
+  tipNote?: string
   /** Shown in the heading after the title (Missing data's counts, D-48). */
   count?: number
   tip?: Tip
@@ -65,7 +68,13 @@ export function Panel({
     <section aria-labelledby={id} className={cn('flex min-w-0 flex-col gap-3 rounded-lg border bg-surface p-4', className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 id={id} className="text-base font-semibold">
-          {tip ? <ColumnHeader tip={tip}>{title}</ColumnHeader> : title}
+          {tip ? (
+            <ColumnHeader tip={tip} note={tipNote}>
+              {title}
+            </ColumnHeader>
+          ) : (
+            title
+          )}
           {count !== undefined && <span className="ml-2 font-mono text-text-muted tabular-nums">{count}</span>}
         </h2>
         {aside && <div className="text-xs text-text-muted">{aside}</div>}
@@ -79,6 +88,12 @@ export function Panel({
 
 const groupRange = (g: WorkQuarter) => formatMonthRange(g.first_month, g.last_month)
 
+/** D-92 §1: the hover line of the panels built on the Jira import; undefined before the data loads. */
+function jiraNote(read: string | null | undefined): string | undefined {
+  if (read === undefined) return undefined
+  return read ? `Jira imported ${formatDate(read)}.` : 'Jira not imported yet.'
+}
+
 /** "29% 5 of 17 tickets", or "No tickets" for a group with none. */
 function shareText(g: WorkQuarter): string {
   return g.ticket_count === 0 ? 'No tickets' : `${g.unplanned_percent}% (${g.unplanned_count} of ${g.ticket_count})`
@@ -86,10 +101,25 @@ function shareText(g: WorkQuarter): string {
 
 /** The unplanned share of the latest three-month group, with the group before; one link to
  *  Completed work for the team. */
-export function UnplannedWorkPanel({ data, team_id }: { data: UnplannedWork; team_id: string }) {
+export function UnplannedWorkPanel({
+  data,
+  team_id,
+  jiraRead,
+}: {
+  data: UnplannedWork
+  team_id: string
+  /** D-92 §1: the latest Jira import (null: none yet). */
+  jiraRead?: string | null
+}) {
   const { latest, previous } = data
   return (
-    <Panel id="home-unplanned" title="Unplanned work" tip={TOOLTIPS.unplannedWork} className="lg:h-full">
+    <Panel
+      id="home-unplanned"
+      title="Unplanned work"
+      tip={TOOLTIPS.unplannedWork}
+      tipNote={jiraNote(jiraRead)}
+      className="lg:h-full"
+    >
       {latest.ticket_count === 0 && previous.ticket_count === 0 ? (
         <p className="text-sm text-text-muted">
           No tickets resolved {formatMonthRange(previous.first_month, latest.last_month)}.{' '}
@@ -163,7 +193,16 @@ const UNASSIGNED_SHOWN = 5
 
 /** Per team: records, records EOL and Ends soon, the latest group's unplanned share. Each team
  *  opens Priorities for it; Unassigned names its records under the table. */
-export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: string }) {
+export function ByTeamPanel({
+  rows,
+  team_id,
+  jiraRead,
+}: {
+  rows: TeamRow[]
+  team_id: string
+  /** D-92 §1: the latest Jira import, in the Unplanned head's hover. */
+  jiraRead?: string | null
+}) {
   if (rows.length === 0) return null
   const range = groupRange(rows[0].work)
   const unassigned = rows.find((r) => r.records.length > 0)
@@ -192,7 +231,7 @@ export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: strin
               </th>
               <th scope="col" className={cn(TH, 'w-[28%] text-right')}>
                 {/* D-91 §1: the window moves into the hover. */}
-                <CellTip inline text={`Unplanned share of tickets resolved ${range}`}>
+                <CellTip inline text={[`Unplanned share of tickets resolved ${range}.`, jiraNote(jiraRead)].filter(Boolean).join(' ')}>
                   Unplanned
                 </CellTip>
               </th>
@@ -528,6 +567,20 @@ function someIds(ids: string[]): string {
   return ids.length > 5 ? `${shown} and ${ids.length - 5} more` : shown
 }
 
+/** D-92 §2: products here whose last read failed, as the Vulnerabilities page's Failed says it. */
+function failedNote(counts: CveCounts): string | false {
+  const failed = counts.failed ?? []
+  if (failed.length === 0) return false
+  return failed
+    .map(
+      (f) =>
+        `${f.display_name}: last read failed${f.message ? ` (${f.message})` : ''}${
+          f.kept_from ? `, kept from the read of ${formatDate(f.kept_from)}` : ', never read'
+        }.`,
+    )
+    .join(' ')
+}
+
 /** D-91 §3: the backend's counts of CVEs In NVD's range here, each a link to the Vulnerabilities
  *  page filtered to them; Can't tell and the read date in the hover. Nothing is counted here. */
 export function CveCell({
@@ -562,7 +615,7 @@ export function CveCell({
     return <span className="inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal">{unchecked}</span>
   if (counts.status === 'not_read')
     return (
-      <Link to={page} className="text-text-muted hover:underline" aria-label={`Not read yet: refresh vulnerabilities for ${whose}`}>
+      <Link to={page} className="text-text-muted hover:underline" aria-label={`Not read yet: refresh vulnerabilities for ${whose}${failedNote(counts) ? `. ${failedNote(counts)}` : ''}`}>
         Not read yet
       </Link>
     )
@@ -573,6 +626,7 @@ export function CveCell({
     counts.cant_tell > 0 && `Can't tell: ${counts.cant_tell} (${someIds(counts.cant_tell_ids)}).`,
     counts.not_read > 0 && `${plural(counts.not_read, 'product')} not read yet.`,
     counts.read_at && `Vulnerabilities read ${formatDate(counts.read_at)}.`,
+    failedNote(counts),
   ]
     .filter(Boolean)
     .join(' ')

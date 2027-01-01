@@ -104,6 +104,11 @@ def list_imports(session: Session, limit: int = 20) -> list[JiraImport]:
     return [_import(r) for r in session.scalars(stmt)]
 
 
+def last_imported_at(session: Session) -> datetime | None:
+    """D-92 §1: when the latest Jira import was made."""
+    return session.scalars(select(func.max(JiraImportRow.imported_at))).first()
+
+
 def status(session: Session) -> JiraStatus:
     tickets = load_tickets(session)
     last = list_imports(session, limit=1)

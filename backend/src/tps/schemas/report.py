@@ -26,6 +26,7 @@ from .common import (
     UpdateLine,
     WorkFilter,
 )
+from .evidence import KeptEvidence
 from .snapshot import (
     BuildWarning,
     EvaluatedInstallation,
@@ -674,6 +675,18 @@ class UnplannedWork(StrictModel):
     previous: WorkQuarter
 
 
+class ReadDates(StrictModel):
+    """D-92 §1, §3: when Summary's sources were last read, and a failed rebuild."""
+
+    evidence: datetime | None = Field(description="The latest evidence refresh.")
+    vulnerabilities: datetime | None = Field(description="The latest Refresh vulnerabilities.")
+    jira: datetime | None = Field(description="The latest Jira import.")
+    rebuild_failed: bool = Field(
+        default=False, description="The last rebuild failed; the previous snapshot is shown."
+    )
+    rebuild_warning: str | None = Field(default=None, description="The latest build warning.")
+
+
 class HomeView(StrictModel):
     """Summary (D-53, D-55): Roadmap at a glance, Unplanned work, By team, Risk by
     criticality and Customer-facing exposure; `summary` holds the record counts."""
@@ -693,6 +706,9 @@ class HomeView(StrictModel):
     customer_facing: CustomerFacingExposure
     internal_facing: CustomerFacingExposure = Field(
         description="D-91 §2: services with Customer-facing No, the same columns and order."
+    )
+    read_dates: ReadDates = Field(
+        default_factory=lambda: ReadDates(evidence=None, vulnerabilities=None, jira=None)
     )
 
 
@@ -902,6 +918,14 @@ class MissingBaseImages(MissingGroupCount):
     records: list[MissingBaseImage]
 
 
+class MissingKeptEvidence(StrictModel):
+    """D-92 §2: evidence not updated by the last refresh that covered its product."""
+
+    count: int
+    total: int
+    items: list[KeptEvidence]
+
+
 class MissingDataView(StrictModel):
     meta: SnapshotMeta
     q: str | None = None
@@ -916,6 +940,9 @@ class MissingDataView(StrictModel):
     )
     base_image_distro: MissingBaseImages = Field(
         description="Builds services run with no content marked as the distro (D-73)."
+    )
+    evidence_kept: MissingKeptEvidence = Field(
+        default_factory=lambda: MissingKeptEvidence(count=0, total=0, items=[])
     )
 
 

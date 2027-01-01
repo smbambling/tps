@@ -281,6 +281,20 @@ class SourceCheckRequest(StrictModel):
     kind: Literal["lifecycle", "release"]
 
 
+class KeptEvidence(StrictModel):
+    """D-92 §2: evidence a product kept from before the last refresh that covered it, because
+    that source's read failed (its stored items are older than that read)."""
+
+    product_id: str
+    display_name: str
+    package_type: str
+    kind: Literal["lifecycle", "release", "chart", "tags", "config"]
+    source: str = Field(description="The source reference, e.g. endoflife:rhel.")
+    kept_from: datetime = Field(description="When the kept evidence was read (the oldest).")
+    failed_at: datetime = Field(description="When the failed read was made.")
+    message: str | None = Field(default=None, description="The provider's message.")
+
+
 class CatalogEntry(StrictModel):
     """One catalog list row (domain/catalog.py)."""
 
@@ -294,6 +308,10 @@ class CatalogEntry(StrictModel):
     refresh: Literal["ok", "failed", "advisory", "not_refreshed", "no_sources", "from_contents"]
     operating_system: bool = False  # D-67: the catalog's Operating system chip
     refresh_message: str | None = None
+    kept_from: datetime | None = Field(
+        default=None,
+        description="D-92 §2: a failed source kept evidence read then (the oldest kept).",
+    )
     chart_deprecated: bool = False  # Artifact Hub marks the chart deprecated (D-33)
     chart_page_url: str | None = None
     # D-87: each section's own columns. Images: where it comes from, its repository and

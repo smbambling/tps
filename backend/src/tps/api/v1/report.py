@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from tps.auth import CurrentUser, get_current_user
 from tps.db.session import get_session
-from tps.domain import assessments, gaps, home, priorities, report
+from tps.domain import assessments, gaps, home, priorities, read_dates, report
 from tps.domain import upgrades as upgrades_domain
 from tps.reporting import snapshot_builder
 from tps.schemas.common import (
@@ -40,7 +40,7 @@ from tps.schemas.report import (
     SoftwareView,
 )
 from tps.schemas.snapshot import ReportSnapshot
-from tps.services import vulnerabilities
+from tps.services import evidence, jira, vulnerabilities
 
 router = APIRouter(tags=["report"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -171,7 +171,14 @@ def overview_software(
 @router.get("/report/home", response_model=HomeView)
 def home_page(session: SessionDep, snap: SnapshotDep, team_id: TeamQ = None) -> HomeView:
     """Summary (D-53); D-91: the exposure panels' CVE counts, computed when read."""
-    return home.home_view(snap, team_id=team_id, vulns=vulnerabilities.stored(session, snap))
+    vulns = vulnerabilities.stored(session, snap)
+    dates = read_dates.read_dates(
+        evidence_run=evidence.last_run(session),
+        vulns=vulns,
+        jira_imported_at=jira.last_imported_at(session),
+        build_warnings=snap.build_warnings,
+    )
+    return home.home_view(snap, team_id=team_id, vulns=vulns, read=dates)
 
 
 @router.get("/report/priorities", response_model=PrioritiesView)
@@ -283,9 +290,10 @@ def assessments_page(
 
 
 @router.get("/report/missing-data", response_model=MissingDataView)
-def missing_data(snap: SnapshotDep, q: SearchQ = None) -> MissingDataView:
-    """D-48: what the report lacks, from the snapshot so the counts match the report."""
-    return gaps.missing_data_view(snap, q=q)
+def missing_data(session: SessionDep, snap: SnapshotDep, q: SearchQ = None) -> MissingDataView:
+    """D-48: what the report lacks, from the snapshot so the counts match the report; D-92 §2:
+    with the evidence the last refresh did not update."""
+    return gaps.missing_data_view(snap, q=q, kept=evidence.kept(session))
 
 
 @router.get("/labels")

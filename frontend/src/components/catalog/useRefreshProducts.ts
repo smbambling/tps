@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 
 import { useRefreshEvidence } from '@/api/queries'
-import type { CatalogEntry, RefreshRun } from '@/api/types'
+import type { RefreshRun } from '@/api/types'
 import { plural } from '@/lib/format'
 
 /** M71: the toast after refreshing selected products, from the run the backend returned. */
@@ -17,10 +17,11 @@ export function refreshedText(run: RefreshRun, ids: string[]): { text: string; f
   return { text: parts.join('; '), failed: failed > 0 }
 }
 
-/** M71: refresh the evidence of some catalog products; every other product keeps its own. */
+/** M71: refresh the evidence of some catalog products; every other product keeps its own. Used by
+ *  the Catalog and (D-92) Missing data's "Evidence not updated by the last refresh". */
 export function useRefreshProducts() {
   const refresh = useRefreshEvidence()
-  const run = (entries: CatalogEntry[]) => {
+  const run = (entries: { product_id: string }[]) => {
     const ids = entries.map((e) => e.product_id)
     refresh.mutate(ids, {
       onSuccess: (r) => {

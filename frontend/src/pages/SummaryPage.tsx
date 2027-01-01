@@ -1,15 +1,56 @@
 import { Link } from 'react-router'
 
 import { useHome } from '@/api/queries'
+import type { ReadDates } from '@/api/types'
+import { CellTip } from '@/components/page/CellTip'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
 import { ByTeamPanel, ExposurePanel, RiskByCriticalityPanel, UnplannedWorkPanel } from '@/components/report/home'
 import { RoadmapGlancePanel } from '@/components/report/roadmap'
+import { StatusIcon } from '@/components/report/Status'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
+
+/** One read date: the word, then the date in mono, or "Not yet" muted. */
+function ReadDate({ what, at }: { what: string; at: string | null }) {
+  return (
+    <span className="whitespace-nowrap">
+      {what} <span className={at ? 'font-mono tabular-nums' : undefined}>{at ? formatDate(at) : 'Not yet'}</span>
+    </span>
+  )
+}
+
+/** D-92 §1, §3: the assessment date, then when each source Summary rests on was last read, all from
+ *  the backend's `read_dates`. After a failed rebuild the Assessed date is in the warning tone with
+ *  the build warning in its hover (the previous snapshot is shown). */
+function ReadLine({ assessed, dates }: { assessed: string; dates: ReadDates }) {
+  const date = formatDate(assessed)
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
+      {dates.rebuild_failed ? (
+        <CellTip
+          inline
+          text={`${dates.rebuild_warning ?? 'The last rebuild failed; showing the previous snapshot'}.`}
+        >
+          <span className="inline-flex items-center gap-1 font-medium text-warning">
+            <StatusIcon tone="warning" />
+            Assessed <span className="font-mono tabular-nums">{date}</span>
+          </span>
+        </CellTip>
+      ) : (
+        <span className="whitespace-nowrap">
+          Assessed <span className="font-mono tabular-nums">{date}</span>
+        </span>
+      )}
+      <ReadDate what="Evidence refreshed" at={dates.evidence} />
+      <ReadDate what="Vulnerabilities read" at={dates.vulnerabilities} />
+      <ReadDate what="Jira imported" at={dates.jira} />
+    </span>
+  )
+}
 
 /**
  * Summary, the leadership view (D-46, D-53, D-55, D-91): how exposed we are, and when it gets
@@ -34,9 +75,10 @@ export function SummaryPage() {
     <div className="space-y-4">
       <PageHeader
         title="Summary"
+        wide
         description={
           data ? (
-            `Assessed ${formatDate(data.meta.assessment_date)}`
+            <ReadLine assessed={data.meta.assessment_date} dates={data.read_dates} />
           ) : q.error ? undefined : (
             // Keeps the header's height while loading, so nothing below moves.
             <Skeleton className="inline-block h-4 w-36 align-middle" />
@@ -95,12 +137,12 @@ export function SummaryPage() {
         <>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]">
             <RoadmapGlancePanel tiles={data.glance} team_id={state.team_id} />
-            <UnplannedWorkPanel data={data.unplanned} team_id={state.team_id} />
+            <UnplannedWorkPanel data={data.unplanned} team_id={state.team_id} jiraRead={data.read_dates.jira} />
           </div>
           {/* D-91 §1: side by side from 1280 (M69): at 1024 the band heads and exposure cells had no room. */}
           <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <RiskByCriticalityPanel rows={data.risk_by_criticality} team_id={state.team_id} />
-            <ByTeamPanel rows={data.by_team} team_id={state.team_id} />
+            <ByTeamPanel rows={data.by_team} team_id={state.team_id} jiraRead={data.read_dates.jira} />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
             <ExposurePanel

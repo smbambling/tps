@@ -831,10 +831,10 @@ Planned 2027-01-01 (user), after M79; its own session. Example: a platform on RH
 
 ## M81: Showing when data was read (D-92)
 Planned 2027-01-01 (user), after M80; its own session. Reminder intervals are deferred (D-92 Not).
-- [ ] Domain (pure): evidence kept from before the last refresh covering its product (source, kept-from time, message); the latest evidence, vulnerability and Jira read times for Summary. Unit tests
-- [ ] API: Summary's read dates and failed-rebuild state; the Catalog's kept-from per product; Missing data's "Evidence not updated by the last refresh" panel; the vulnerability counts' failed-read note. Tests
-- [ ] Frontend: Summary's header line (Assessed, then the three read dates; the Assessed date in the warning tone after a failed rebuild); read dates in the hovers of the panels built on one source; the Catalog's "Kept from …" in the warning tone; the Missing data panel with its Refresh evidence row action. Tests
-- [ ] Docs: SPEC, DESIGN, GLOSSARY (Kept from), the help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-92 built note
+- [x] Domain (pure): evidence kept from before the last refresh covering its product (source, kept-from time, message); the latest evidence, vulnerability and Jira read times for Summary. Unit tests
+- [x] API: Summary's read dates and failed-rebuild state; the Catalog's kept-from per product; Missing data's "Evidence not updated by the last refresh" panel; the vulnerability counts' failed-read note. Tests
+- [x] Frontend: Summary's header line (Assessed, then the three read dates; the Assessed date in the warning tone after a failed rebuild); read dates in the hovers of the panels built on one source; the Catalog's "Kept from …" in the warning tone; the Missing data panel with its Refresh evidence row action. Tests
+- [x] Docs: SPEC, DESIGN, GLOSSARY (Kept from), the help page, tooltips, `.claude/rules/ui-design-system.md`; DECISIONS D-92 built note
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (Summary's header line, a kept-from product on the Catalog and Missing data)
 
 ## Optional (not scheduled)

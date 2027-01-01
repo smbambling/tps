@@ -690,20 +690,32 @@ export function CopyButton({ value, label, what = 'it' }: { value: string; label
 }
 
 /** Column header whose explanation lives in a tooltip (and its aria-label). */
-export function ColumnHeader({ children, tip, name }: { children: ReactNode; tip: Tip; /** The spoken name when `children` is not plain text (an `<Abbr>`). */ name?: string }) {
+export function ColumnHeader({
+  children,
+  tip,
+  name,
+  note,
+}: {
+  children: ReactNode
+  tip: Tip
+  /** The spoken name when `children` is not plain text (an `<Abbr>`). */
+  name?: string
+  /** D-92: a fact for this view (a read date), its own line in the hover. */
+  note?: string
+}) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={<span />}
         className="inline-flex max-w-full min-w-0 cursor-help items-center gap-1"
-        aria-label={`${name ?? (typeof children === 'string' ? children : '')}: ${tip.text}`.trim()}
+        aria-label={`${name ?? (typeof children === 'string' ? children : '')}: ${tip.text}${note ? ` ${note}` : ''}`.trim()}
         tabIndex={0}
       >
         <span className="min-w-0 truncate">{children}</span>
         <InfoIcon aria-hidden className="size-3 shrink-0 text-text-muted" />
       </TooltipTrigger>
       <TooltipContent className="max-w-sm">
-        <TipBody text={tip.text} help={tip.help} />
+        <TipBody text={tip.text} help={tip.help} note={note} />
       </TooltipContent>
     </Tooltip>
   )

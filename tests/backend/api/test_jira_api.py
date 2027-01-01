@@ -40,6 +40,9 @@ def test_preview_import_and_completed_work(client, seeded, service_payload, db):
     assert status["ticket_count"] == 3
     assert status["last_import"]["report"]["files"][0]["filename"] == "q1.csv"
     assert len(client.get("/api/v1/jira/imports").json()) == 2
+    # D-92 §1: Summary names the latest import's date.
+    read = client.get("/api/v1/report/home").json()["read_dates"]["jira"]
+    assert read == client.get("/api/v1/jira/imports").json()[0]["imported_at"]
 
     rows = {
         r["record_id"]: r

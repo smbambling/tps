@@ -1,9 +1,10 @@
-import { ClipboardCheckIcon, LayersIcon, LinkIcon, SearchIcon, TagIcon, UsersIcon } from 'lucide-react'
+import { ClipboardCheckIcon, LayersIcon, LinkIcon, RefreshCwIcon, SearchIcon, TagIcon, UsersIcon } from 'lucide-react'
 import { Fragment, useCallback, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { useLabels, useMissingData } from '@/api/queries'
 import type {
+  KeptEvidence,
   MissingAssessment,
   MissingBaseImage,
   MissingDatesVersion,
@@ -11,6 +12,7 @@ import type {
   MissingJira,
   RecordRef,
 } from '@/api/types'
+import { useRefreshProducts } from '@/components/catalog/useRefreshProducts'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, LoadFailed, SkeletonBlock } from '@/components/page/States'
@@ -20,7 +22,7 @@ import { TOOLTIPS } from '@/components/report/tooltips'
 import { ActiveFilters, IconAction } from '@/components/table/toolkit'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
-import { plural } from '@/lib/format'
+import { formatDate, formatDateTime, plural } from '@/lib/format'
 import { RECORD_KIND_TEXT } from '@/lib/kinds'
 import { catalogEditHref, findSourcesHref, itemHref, productHref, recordEditHref } from '@/lib/routes'
 
@@ -233,6 +235,66 @@ function BaseImageTable({ rows }: { rows: MissingBaseImage[] }) {
   )
 }
 
+const KIND_TEXT: Record<KeptEvidence['kind'], string> = {
+  lifecycle: 'Lifecycle',
+  release: 'Releases',
+  chart: "The chart's images",
+  tags: 'Registry tags',
+  config: "The image's build steps",
+}
+
+/** D-92 §2: evidence a failed read kept from before the last refresh that covered its product; the
+ *  row action refreshes that product's evidence again. Every value is the backend's. */
+function KeptTable({ rows }: { rows: KeptEvidence[] }) {
+  const { run, pending } = useRefreshProducts()
+  return (
+    <div className="@container">
+      <Table className="table-fixed">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[24%]">Product</TableHead>
+            <TableHead className="w-[24%]">Source</TableHead>
+            <TableHead className="w-28">Kept from</TableHead>
+            <TableHead className="@max-xl:hidden">Message</TableHead>
+            <TableHead className="w-12">
+              <span className="sr-only">Fix</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((k) => (
+            <TableRow key={`${k.product_id}:${k.kind}:${k.source}`}>
+              <TableCell>
+                <NameLink to={productHref(k.product_id)}>{k.display_name}</NameLink>
+              </TableCell>
+              <TableCell className="font-mono text-xs">
+                <CellTip text={`${KIND_TEXT[k.kind]} from ${k.source}`}>{k.source}</CellTip>
+              </TableCell>
+              <TableCell className="font-mono text-xs tabular-nums">
+                <CellTip inline text={`Read ${formatDateTime(k.kept_from)}; the read of ${formatDateTime(k.failed_at)} failed.`}>
+                  {formatDate(k.kept_from)}
+                </CellTip>
+              </TableCell>
+              <TableCell className="text-text-muted @max-xl:hidden">
+                <CellTip text={k.message ?? 'No message'}>{k.message ?? 'No message'}</CellTip>
+              </TableCell>
+              <TableCell className="text-right">
+                <IconAction
+                  label={pending ? 'Refreshing evidence' : `Refresh evidence for ${k.display_name}`}
+                  onClick={pending ? undefined : () => run([k])}
+                >
+                  <RefreshCwIcon />
+                </IconAction>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <p className="mt-1 hidden text-xs text-text-muted @max-xl:block">Message hidden to fit (in the Catalog's Last refresh hover)</p>
+    </div>
+  )
+}
+
 /**
  * Missing data (D-48, Manage): what the report lacks, each item linking to where it is fixed.
  * Every group and count comes from `GET /report/missing-data` (domain/gaps.py), built from
@@ -252,7 +314,8 @@ export function MissingDataPage() {
       data.other_dimensions.count +
       data.jira_component.count +
       data.customer_facing.count +
-      data.base_image_distro.count ===
+      data.base_image_distro.count +
+      (data.evidence_kept?.count ?? 0) ===
       0
   return (
     <div className="space-y-4">
@@ -290,6 +353,18 @@ export function MissingDataPage() {
               <DatesTable rows={data.support_dates.versions} />
             </Rows>
           </Panel>
+          {data.evidence_kept && (
+            <Panel
+              id="missing-evidence-kept"
+              title="Evidence not updated by the last refresh"
+              count={data.evidence_kept.count}
+              tip={TOOLTIPS.missingKeptEvidence}
+            >
+              <Rows group={data.evidence_kept} searching={searching}>
+                <KeptTable rows={data.evidence_kept.items} />
+              </Rows>
+            </Panel>
+          )}
           <Panel
             id="missing-criticality"
             title="Business criticality Not assessed"

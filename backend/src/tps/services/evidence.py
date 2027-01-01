@@ -26,6 +26,7 @@ from tps.domain import (
     image_tags,
     lifecycle,
     policy,
+    read_dates,
     refresh_scope,
     sources,
 )
@@ -40,6 +41,7 @@ from tps.schemas.evidence import (
     FindSourcesResult,
     ImageConfigEvidence,
     ImageTagsEvidence,
+    KeptEvidence,
     LifecycleEvidence,
     RefreshRun,
     ReleaseEvidence,
@@ -515,6 +517,31 @@ def last_run(session: Session) -> RefreshRun | None:
         failed_count=sum(1 for r in results if not r.ok),
         advisory_count=sum(1 for r in results if r.advisory),
     )
+
+
+def kept(
+    session: Session,
+    run: RefreshRun | None = None,
+    products: Sequence[SoftwareProduct] | None = None,
+) -> list[KeptEvidence]:
+    """D-92 §2: evidence the last refresh covering each product did not update."""
+    run = run if run is not None else last_run(session)
+    if run is None:
+        return []
+    products = products if products is not None else inventory.list_records(
+        session, "software_product"
+    )
+    names = {
+        p.product_id: read_dates.ProductName(p.display_name, p.package_type.value) for p in products
+    }
+    failed = {pid for r in run.results if not r.ok for pid in r.product_ids}
+    stored = (
+        read_dates.StoredItem(row.product_id, row.kind, row.source, row.retrieved_at)
+        for row in session.scalars(
+            select(EvidenceRecordRow).where(EvidenceRecordRow.product_id.in_(failed))
+        )
+    )
+    return read_dates.kept_evidence(names, run, stored)
 
 
 def load_index(session: Session) -> EvidenceIndex:

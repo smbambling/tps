@@ -32,6 +32,7 @@ from tps.schemas.report import (
     HomeStatusCount,
     HomeSummary,
     HomeView,
+    ReadDates,
     RiskCell,
     RiskRow,
     TeamRecordRef,
@@ -355,6 +356,7 @@ def home_view(
     *,
     team_id: str | None,
     vulns: vulnerabilities.Stored | None = None,
+    read: ReadDates | None = None,
 ) -> HomeView:
     platforms = sorted(
         (p for p in snap.platforms if team_id is None or p.team_id == team_id),
@@ -374,4 +376,6 @@ def home_view(
         by_team=by_team(snap, platforms, services),
         customer_facing=customer_facing(snap, services, vulns),
         internal_facing=customer_facing(snap, services, vulns, marked_as=CustomerFacing.NO),
+        read_dates=read
+        or ReadDates(evidence=snap.evidence_refreshed_at, vulnerabilities=None, jira=None),
     )

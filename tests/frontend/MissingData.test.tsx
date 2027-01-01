@@ -134,3 +134,46 @@ test('Missing data shows skeletons while loading and Retry when it fails', async
   await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
   expect(await screen.findByRole('region', { name: /^No support dates/ })).toBeInTheDocument()
 })
+
+test('Evidence not updated by the last refresh lists what a failed source kept, with Refresh evidence per row (D-92 §2)', async () => {
+  const kept = {
+    product_id: 'rhel',
+    display_name: 'RHEL',
+    package_type: 'software',
+    kind: 'lifecycle',
+    source: 'endoflife:rhel',
+    kept_from: '2026-12-10T08:00:00Z',
+    failed_at: '2027-01-01T09:00:00Z',
+    message: 'HTTP 503 from endoflife.date',
+  }
+  const api = mockApi({
+    'GET /report/missing-data': () => view({ evidence_kept: { count: 1, total: 1, items: [kept] } }),
+    'POST /evidence/refresh': () => ({
+      run_id: 'r',
+      started_at: '2027-01-01T10:00:00Z',
+      finished_at: '2027-01-01T10:00:05Z',
+      created_by: 'local',
+      product_ids: ['rhel'],
+      results: [{ source: 'endoflife:rhel', kind: 'lifecycle', product_ids: ['rhel'], ok: true, item_count: 3, message: null, advisory: null, note: null }],
+      failed_count: 0,
+      advisory_count: 0,
+    }),
+  })
+  renderApp('/missing-data')
+  const panel = await screen.findByRole('region', { name: /^Evidence not updated by the last refresh/ })
+  expect(within(panel).getByRole('heading')).toHaveTextContent(/Evidence not updated by the last refresh\s*1/)
+  expect(within(panel).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Product', 'Source', 'Kept from', 'Message', 'Fix'])
+  expect(within(panel).getByRole('link', { name: 'RHEL' })).toHaveAttribute('href', '/products/rhel')
+  expect(panel).toHaveTextContent('endoflife:rhel')
+  expect(panel).toHaveTextContent('2026-12-10')
+  expect(panel).toHaveTextContent('HTTP 503 from endoflife.date')
+  await userEvent.click(within(panel).getByRole('button', { name: 'Refresh evidence for RHEL' }))
+  await screen.findByText('Evidence refreshed for 1 product')
+  expect(api.find('POST', '/evidence/refresh')[0].body).toEqual({ product_ids: ['rhel'] })
+})
+
+test('with nothing kept the panel says Nothing missing', async () => {
+  mockApi({ 'GET /report/missing-data': () => view({ evidence_kept: { count: 0, total: 0, items: [] } }) })
+  renderApp('/missing-data')
+  expect(await screen.findByRole('region', { name: /^Evidence not updated by the last refresh/ })).toHaveTextContent('Nothing missing')
+})

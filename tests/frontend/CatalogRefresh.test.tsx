@@ -88,3 +88,18 @@ test('the toast counts only what this run read, and products with nothing to rea
     failed: false,
   })
 })
+
+test("a failed product that kept older evidence shows Kept from in the warning tone, the message in the hover (D-92 §2)", async () => {
+  mockApi({
+    'GET /catalog/summary': () => [
+      { ...entry('redis', 'Redis', 'failed'), refresh_message: 'HTTP 503', kept_from: '2026-12-10T08:00:00Z' },
+      { ...entry('nginx', 'nginx', 'failed'), refresh_message: 'HTTP 404', kept_from: null },
+    ],
+  })
+  renderApp('/catalog')
+  const kept = await screen.findByRole('img', { name: /^Last refresh: Kept from 2026-12-10\. HTTP 503\. The last refresh failed/ })
+  expect(kept).toHaveTextContent('Kept from 2026-12-10')
+  expect(kept.querySelector('[data-shape="triangle"]')).not.toBeNull()
+  // Failed with nothing kept (never read) stays Failed.
+  expect(screen.getByRole('img', { name: 'Last refresh: Failed (HTTP 404)' })).toBeInTheDocument()
+})

@@ -30,6 +30,7 @@ from tps.schemas.vulnerabilities import (
     CveCounts,
     CvssScore,
     EpssScore,
+    FailedRead,
     InstallationRange,
     KevEntry,
     NotCheckedRow,
@@ -826,6 +827,12 @@ def counts(stored: Stored, w: Where) -> CveCounts:
         not_checked_names=[n.display_name for n in not_checked],
         not_read=len(found) - len(read),
         read_at=max(read, default=None),
+        # D-92 §2: a failed last read keeps the product's older CVEs (or none, never read).
+        failed=[
+            FailedRead(display_name=r.display_name, message=r.failed, kept_from=r.read_at)
+            for r in sorted(found, key=lambda r: r.display_name.casefold())
+            if r.failed is not None
+        ],
     )
 
 
