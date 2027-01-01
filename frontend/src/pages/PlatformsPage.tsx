@@ -12,6 +12,9 @@ import { InlineVersions, ListEmpty, ListPageFrame, ListToolbar, NameHead, Status
 import { childColumns, OWNER_COLUMNS, useListState, useSort } from '@/components/report/listState'
 import { IconAction } from '@/components/table/toolkit'
 import { sortRows, useTableSettings } from '@/components/table/tableState'
+import { AcceptBulkBar, PageCheckbox } from '@/components/acceptance/AcceptBulkBar'
+import { useRecordSelection } from '@/components/acceptance/useRecordSelection'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedScroll } from '@/hooks/usePreservedViewState'
 import { platformEditHref, platformHref } from '@/lib/routes'
@@ -25,6 +28,8 @@ export function PlatformsPage() {
   const data = q.data
   const s = useSort(t, data?.page.total ?? 0, data?.page.page_size ?? 0)
   const { show } = settings
+  // D-96 (M85b): select records for one risk acceptance; kept across pages, cleared by a filter.
+  const selection = useRecordSelection<{ platform_id: string }>({ params: t.params, path: '/report/overview/platforms', idOf: (r) => r.platform_id })
   const rows = data ? sortRows(data.rows, s.sort, (p, c) => (c === 'team' ? p.team_name : p.display_name)) : []
   return (
     <ListPageFrame title="Platforms">
@@ -49,6 +54,7 @@ export function PlatformsPage() {
       ) : (
         <>
           <FocusCounts focus={data.focus_count} team_id={t.state.team_id} />
+          <AcceptBulkBar selection={selection} matching={data.page.total} kind="platform" product={t.software} />
           {data.rows.length === 0 ? (
             <ListEmpty
               t={t}
@@ -69,7 +75,9 @@ export function PlatformsPage() {
             <Table density={settings.density} {...settings.fit(['team'])}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-8 pr-0" />
+                  <TableHead className="w-16 pr-0">
+                    <PageCheckbox ids={rows.map((r) => r.platform_id)} selection={selection} noun="platforms" />
+                  </TableHead>
                   <NameHead label="Platform" s={s} />
                   {show('team') && <TeamHead s={s} />}
                   <StatusHeads show={show} />
@@ -80,11 +88,18 @@ export function PlatformsPage() {
                   const isOpen = p.expandable && t.open.has(p.platform_id)
                   return (
                     <Fragment key={p.platform_id}>
-                      <TableRow>
+                      <TableRow data-state={selection.picked.has(p.platform_id) ? 'selected' : undefined}>
                         <TableCell className="pr-0">
-                          {p.expandable && p.installations.length > 0 && (
-                            <ExpandButton open={isOpen} onToggle={() => t.toggle(p.platform_id)} label={p.display_name} />
-                          )}
+                          <span className="flex items-center gap-2">
+                            <Checkbox
+                              aria-label={`Select ${p.display_name}`}
+                              checked={selection.picked.has(p.platform_id)}
+                              onCheckedChange={(c) => selection.toggle(p.platform_id, c === true)}
+                            />
+                            {p.expandable && p.installations.length > 0 && (
+                              <ExpandButton open={isOpen} onToggle={() => t.toggle(p.platform_id)} label={p.display_name} />
+                            )}
+                          </span>
                         </TableCell>
                         <TableCell className="font-medium">
                           <NameLink to={platformHref(p.platform_id)}>{p.display_name}</NameLink>

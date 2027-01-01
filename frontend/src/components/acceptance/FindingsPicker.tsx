@@ -2,6 +2,7 @@ import type { FindingKey, SupportEndsBand } from '@/api/types'
 import { CellTip } from '@/components/page/CellTip'
 import { BandIcon, ColumnHeader, DiamondIcon } from '@/components/report/badges'
 import { TOOLTIPS } from '@/components/report/tooltips'
+import { FilterChip } from '@/components/table/toolkit'
 import { Checkbox } from '@/components/ui/checkbox'
 import { keyId } from '@/lib/acceptances'
 import { plural } from '@/lib/format'
@@ -46,13 +47,33 @@ export function FindingsPicker({
     // Keep the rows' order, so the payload and its preview read as the table does.
     onChange(rows.filter((x) => (keyId(x.key) === id ? value : on.has(keyId(x.key)))).map((x) => x.key))
   }
+  // M85b: one chip per product and release line ticks only its findings ("every CentOS 7 platform").
+  const groups = new Map<string, { label: string; rows: PickRow[] }>()
+  for (const r of rows) {
+    const g = `${r.key.finding_type}:${r.key.product_id}:${r.key.line}`
+    if (!groups.has(g)) groups.set(g, { label: r.label, rows: [] })
+    groups.get(g)!.rows.push(r)
+  }
+  const only = (g: PickRow[]) => count === g.length && g.every((r) => on.has(keyId(r.key)))
   return (
     <div className="@container space-y-2">
-      <p className="text-xs text-text-muted">
-        <ColumnHeader tip={TOOLTIPS.acceptanceFindings}>
-          <span className="font-mono tabular-nums">{count}</span> of {plural(rows.length, 'finding')} ticked
-        </ColumnHeader>
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-xs text-text-muted">
+          <ColumnHeader tip={TOOLTIPS.acceptanceFindings}>
+            <span className="font-mono tabular-nums">{count}</span> of {plural(rows.length, 'finding')} ticked
+          </ColumnHeader>
+        </p>
+        {groups.size > 1 && (
+          <span role="group" aria-label="Tick only" className="inline-flex flex-wrap items-center gap-2">
+            <span className="text-xs text-text-muted">Tick only</span>
+            {[...groups.values()].map((g) => (
+              <FilterChip key={keyId(g.rows[0].key)} active={only(g.rows)} count={g.rows.length} onClick={() => onChange(g.rows.map((r) => r.key))}>
+                <span className="font-mono text-xs">{g.label}</span>
+              </FilterChip>
+            ))}
+          </span>
+        )}
+      </div>
       <table className="w-full table-fixed text-[13px]" aria-label={caption}>
         <colgroup>
           <col className="w-10" />

@@ -15,6 +15,9 @@ import { childColumns, OWNER_COLUMNS, useListState, useSort } from '@/components
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { IconAction, type ColumnDef } from '@/components/table/toolkit'
 import { sortRows, useTableSettings } from '@/components/table/tableState'
+import { AcceptBulkBar, PageCheckbox } from '@/components/acceptance/AcceptBulkBar'
+import { useRecordSelection } from '@/components/acceptance/useRecordSelection'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { usePreservedScroll } from '@/hooks/usePreservedViewState'
 import { groupBySoftwareSet } from '@/lib/installations'
@@ -32,6 +35,8 @@ export function ServicesPage() {
   const data = q.data
   const s = useSort(t, data?.page.total ?? 0, data?.page.page_size ?? 0)
   const { show } = settings
+  // D-96 (M85b): select records for one risk acceptance; kept across pages, cleared by a filter.
+  const selection = useRecordSelection<{ service_id: string }>({ params: t.params, path: '/report/overview/services', idOf: (r) => r.service_id })
   const rows = data ? sortRows(data.rows, s.sort, (r, c) => (c === 'team' ? r.team_name : r.display_name)) : []
   return (
     <ListPageFrame title="Services">
@@ -65,6 +70,7 @@ export function ServicesPage() {
       ) : (
         <>
           <FocusCounts focus={data.focus_count} team_id={t.state.team_id} />
+          <AcceptBulkBar selection={selection} matching={data.page.total} kind="service" product={t.software} />
           {data.rows.length === 0 ? (
             <ListEmpty
               t={t}
@@ -85,7 +91,9 @@ export function ServicesPage() {
             <Table density={settings.density} {...settings.fit(['team', 'software'])}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-8 pr-0" />
+                  <TableHead className="w-16 pr-0">
+                    <PageCheckbox ids={rows.map((r) => r.service_id)} selection={selection} noun="services" />
+                  </TableHead>
                   <NameHead label="Service / instance" s={s} />
                   {show('team') && <TeamHead s={s} />}
                   <StatusHeads show={show} software />
@@ -97,11 +105,18 @@ export function ServicesPage() {
                   const counts = data.software_counts?.[sv.service_id] as ServiceSoftwareCounts | undefined
                   return (
                     <Fragment key={sv.service_id}>
-                      <TableRow>
+                      <TableRow data-state={selection.picked.has(sv.service_id) ? 'selected' : undefined}>
                         <TableCell className="pr-0">
-                          {sv.instances.length > 0 && (
-                            <ExpandButton open={sOpen} onToggle={() => t.toggle(sv.service_id)} label={sv.display_name} />
-                          )}
+                          <span className="flex items-center gap-2">
+                            <Checkbox
+                              aria-label={`Select ${sv.display_name}`}
+                              checked={selection.picked.has(sv.service_id)}
+                              onCheckedChange={(c) => selection.toggle(sv.service_id, c === true)}
+                            />
+                            {sv.instances.length > 0 && (
+                              <ExpandButton open={sOpen} onToggle={() => t.toggle(sv.service_id)} label={sv.display_name} />
+                            )}
+                          </span>
                         </TableCell>
                         <TableCell className="font-medium">
                           <NameLink to={serviceHref(sv.service_id)}>{sv.display_name}</NameLink>

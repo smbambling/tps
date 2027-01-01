@@ -72,6 +72,8 @@ function acceptableRow(f: AcceptableFinding): PickRow {
 function NewAcceptance() {
   const [params] = useSearchParams()
   const records = params.getAll('record')
+  // A list filtered to one Software (M85b): only that product's findings start ticked.
+  const product = params.get('product')
   const q = useAcceptableFindings(records)
   const back = { to: `${PRIORITIES}${preservedSearch('priorities')}`, label: 'Priorities' }
   if (records.length === 0)
@@ -100,7 +102,9 @@ function NewAcceptance() {
     name: '',
     reason: '',
     accepted_until: '',
-    findings: q.data.findings.filter((f) => f.accepted_by.length === 0).map((f) => f.key),
+    findings: q.data.findings
+      .filter((f) => f.accepted_by.length === 0 && (!product || f.key.product_id === product))
+      .map((f) => f.key),
   }
   return (
     <AcceptanceForm
@@ -110,7 +114,7 @@ function NewAcceptance() {
       unknown={q.data.unknown}
       back={back}
       assessed={q.data.meta.assessment_date}
-      draftKey={`acceptance:${records.join(',')}`}
+      draftKey={`acceptance:${records.join(',')}:${product ?? ''}`}
     />
   )
 }

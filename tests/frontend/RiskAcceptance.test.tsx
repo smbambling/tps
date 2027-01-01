@@ -378,3 +378,21 @@ test('Risk acceptances: nothing yet, and a failed load with Retry', async () => 
   expect(await screen.findByText('Could not load risk acceptances', {}, { timeout: 4000 })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
 })
+
+test('a Software filter pre-ticks its product only; Tick only chips tick one product and line', async () => {
+  const docker = (r: string) =>
+    finding(r, { key: { ...finding(r).key, product_id: 'docker', line: '26' }, label: 'Docker 26.1', text: `Docker 26.1 on ${r.toUpperCase()}: Support ended (2025-02-17)` })
+  mockApi({
+    'GET /acceptances/findings': () => ({ meta: META, findings: [finding('m1'), docker('m1'), finding('m2'), docker('m2')], unknown: [] }),
+    'GET /acceptances': () => ({ meta: META, q: '', state: null, team_id: null, total: 0, states: [], items: [] }),
+  })
+  renderApp('/acceptances/new?record=platform:m1&record=platform:m2&product=centos')
+  const table = await screen.findByRole('table', { name: 'Findings to accept' })
+  expect(within(table).getByRole('checkbox', { name: 'Accept CentOS 7.9 on M1' })).toBeChecked()
+  expect(within(table).getByRole('checkbox', { name: 'Accept Docker 26.1 on M1' })).not.toBeChecked()
+  const only = screen.getByRole('group', { name: 'Tick only' })
+  expect(within(only).getByRole('button', { name: /^CentOS 7\.9/ })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(within(only).getByRole('button', { name: /^Docker 26\.1/ }))
+  expect(within(table).getByRole('checkbox', { name: 'Accept Docker 26.1 on M2' })).toBeChecked()
+  expect(within(table).getByRole('checkbox', { name: 'Accept CentOS 7.9 on M2' })).not.toBeChecked()
+})

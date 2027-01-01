@@ -688,3 +688,36 @@ test("links from Summary and Priorities clear a stored Customer-facing filter, s
   await waitFor(() => expect(api.find('GET', '/report/overview/services').length).toBeGreaterThan(0))
   expect(api.find('GET', '/report/overview/services').at(-1)!.params.get('customer_facing')).toBeNull()
 })
+
+// D-96 (M85b): select platforms for one risk acceptance; Select all matching reads every page.
+test('Platforms: selected rows open the Accept risk… steps, Select all matching reads every page and a Software filter picks the product', async () => {
+  const paged = { ...view, page: { page: 1, page_size: 2, total: 3 } }
+  const api = mockApi({
+    'GET /report/overview/platforms': (c) =>
+      c.params.get('page_size') === '200'
+        ? { ...view, page: { page: 1, page_size: 200, total: 3 }, rows: [...view.rows, platform('third-vm')] }
+        : paged,
+  })
+  renderApp('/platforms?software=centos')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select ZETA-VM' }))
+  const bar = screen.getByText(/selected/).closest('[role="status"]') as HTMLElement
+  expect(bar).toHaveTextContent('1 selected')
+  await userEvent.click(within(bar).getByRole('button', { name: 'Select all 3 matching' }))
+  await waitFor(() => expect(bar).toHaveTextContent('3 selected'))
+  const all = api.find('GET', '/report/overview/platforms').at(-1)!.params
+  expect(all.get('page_size')).toBe('200')
+  expect(all.get('software')).toBe('centos')
+  await userEvent.click(within(bar).getByRole('button', { name: 'Accept risk…' }))
+  await waitFor(() =>
+    expect(currentLocation).toBe('/acceptances/new?record=platform%3Azeta-vm&record=platform%3Aalpha-okd-cluster&record=platform%3Athird-vm&product=centos'),
+  )
+})
+
+test('the header checkbox selects the rows shown; a filter change clears the selection', async () => {
+  mockApi({ 'GET /report/overview/platforms': () => view })
+  renderApp('/platforms')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Select all shown platforms' }))
+  expect(screen.getByText(/selected/)).toHaveTextContent('2 selected')
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search platforms' }), 'zeta')
+  await waitFor(() => expect(screen.queryByText(/\d selected/)).toBeNull())
+})

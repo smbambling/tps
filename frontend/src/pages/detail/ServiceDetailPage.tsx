@@ -16,10 +16,11 @@ import {
   WorkFacts,
 } from '@/components/report/detail'
 import { groupBySoftwareSet } from '@/lib/installations'
-import { platformHref, newAcceptanceHref } from '@/lib/routes'
+import { platformHref } from '@/lib/routes'
 import { LinkButton } from '@/components/page/LinkButton'
 import { Abbr } from '@/components/report/Abbr'
 
+import { RecordAcceptButton } from '@/components/acceptance/RecordAcceptButton'
 import { BackLink, DetailState } from './DetailShell'
 
 export function ServiceDetailPage() {
@@ -47,25 +48,19 @@ export function ServiceDetailPage() {
             <MetaLine items={[`${s.instances.length} instance${s.instances.length === 1 ? '' : 's'}`, s.team_name]} />
           }
           actions={
-            <LinkButton size="sm" to={editHref}>
-              <PencilIcon /> Edit
-            </LinkButton>
+            <>
+              {/* D-96 (M85b): beside Edit, where a page's actions are. */}
+              <RecordAcceptButton kind="service" id={s.service_id} />
+              <LinkButton size="sm" to={editHref}>
+                <PencilIcon /> Edit
+              </LinkButton>
+            </>
           }
         />
         <StatusSummary risk={s} />
       </div>
       <DetailGrid>
-        <Section
-          title="Needs attention"
-          actions={
-            // D-96: the create steps, this record's findings ticked.
-            d.findings.length > 0 && (
-              <LinkButton size="sm" variant="outline" to={newAcceptanceHref([{ kind: 'service', id: s.service_id }])}>
-                Accept risk…
-              </LinkButton>
-            )
-          }
-        >
+        <Section title="Needs attention">
           <FindingList findings={d.findings} />
         </Section>
         <Section title="Where to focus">

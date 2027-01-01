@@ -88,10 +88,15 @@ export const workHref = (team_id: string) => `/work?${new URLSearchParams({ team
 export const ACCEPTANCES = '/acceptances'
 export const acceptanceHref = (id: string, tab?: 'findings' | 'history') =>
   `${ACCEPTANCES}/${encodeURIComponent(id)}${tab ? `?tab=${tab}` : ''}`
-/** The create steps, started on records (`platform:x`; a folded row's members repeat it). */
-export const newAcceptanceHref = (records: { kind: 'platform' | 'service'; id: string }[]) => {
+/**
+ * The create steps, started on records (`platform:x`; a folded row's members and a list's
+ * selection repeat it). `product`: only that product's findings start ticked (a list filtered
+ * to one Software).
+ */
+export const newAcceptanceHref = (records: { kind: 'platform' | 'service'; id: string }[], product?: string) => {
   const q = new URLSearchParams()
   for (const r of records) q.append('record', `${r.kind}:${r.id}`)
+  if (product) q.set('product', product)
   return `${ACCEPTANCES}/new?${q}`
 }
 /** Priorities at the Accepted risk panel for a team. */

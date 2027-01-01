@@ -16,9 +16,10 @@ import {
 } from '@/components/report/detail'
 import { LIST_TEAM } from '@/components/report/listState'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
-import { serviceHref, newAcceptanceHref } from '@/lib/routes'
+import { serviceHref } from '@/lib/routes'
 import { LinkButton } from '@/components/page/LinkButton'
 
+import { RecordAcceptButton } from '@/components/acceptance/RecordAcceptButton'
 import { BackLink, DetailState } from './DetailShell'
 
 export function PlatformDetailPage() {
@@ -36,25 +37,19 @@ export function PlatformDetailPage() {
           title={p.display_name}
           description={<MetaLine items={[label('PlatformCategory', p.category), label('PlatformModel', p.platform_model), p.team_name]} />}
           actions={
-            <LinkButton size="sm" to={`/edit/platform/${encodeURIComponent(p.platform_id)}`}>
-              <PencilIcon /> Edit
-            </LinkButton>
+            <>
+              {/* D-96 (M85b): beside Edit, where a page's actions are. */}
+              <RecordAcceptButton kind="platform" id={p.platform_id} />
+              <LinkButton size="sm" to={`/edit/platform/${encodeURIComponent(p.platform_id)}`}>
+                <PencilIcon /> Edit
+              </LinkButton>
+            </>
           }
         />
         <StatusSummary risk={p} />
       </div>
       <DetailGrid>
-        <Section
-          title="Needs attention"
-          actions={
-            // D-96: the create steps, this record's findings ticked.
-            d.findings.length > 0 && (
-              <LinkButton size="sm" variant="outline" to={newAcceptanceHref([{ kind: 'platform', id: p.platform_id }])}>
-                Accept risk…
-              </LinkButton>
-            )
-          }
-        >
+        <Section title="Needs attention">
           <FindingList findings={d.findings} />
         </Section>
         <Section title="Where to focus">

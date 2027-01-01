@@ -866,6 +866,14 @@ Planned 2027-01-01 (user), after M84; its own session. Facts only; every state, 
 - [x] Docs: DESIGN, the help page (what an acceptance is and is not), tooltips, `terms.ts`, `.claude/rules/ui-design-system.md`; DECISIONS D-96 built note (pages)
 - [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the Accepted risk panel, a row's chip and hover, the create steps with several findings across a folded row, the editor's History, the Manage list): PASS after two fixes: the Where to focus chip was cut to "Accepted u…" at 1024 (now wraps between words), and the Manage table's Findings column collapsed at 768 (Renewals now hides after Saved); no page scrolls sideways at any width; the panel folds at 1024 as the Support roadmap does
 
+## M85b: Risk acceptance, easier to start (D-96 follow-up)
+Asked 2027-01-01 (user) after M85.
+- [x] Record pages: Accept risk… in the header beside Edit (shield icon), shown when the backend lists a finding to accept (Likely unsupported included). Tests
+- [x] Platforms and Services: row selection (header checkbox, Select all N matching across pages, cleared by a filter), a bulk bar's Accept risk…, a Software filter pre-ticking its product. Tests
+- [x] Findings step: Tick only chips per product and release line. Tests
+- [x] Docs: DESIGN, `.claude/rules/ui-design-system.md`, the help page, DECISIONS D-96 follow-up note
+- [x] Screenshots at 768, 1024 and 1440 (a record page's header, Platforms with 5 CentOS platforms selected, the Findings step with Tick only, Services with one selected): PASS; Platforms and Services already scrolled sideways at 768 before this change (the checkbox adds 24 px)
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

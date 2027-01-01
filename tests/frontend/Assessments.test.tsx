@@ -64,12 +64,13 @@ const view = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-test('Assessments sits in the Reports sidebar after Priorities, before Completed work', async () => {
+test('Assessments sits in the Reports sidebar after Vulnerabilities (D-89), before Completed work', async () => {
   mockApi({ 'GET /labels': () => labels, 'GET /report/assessments': () => view() })
   renderApp('/assessments')
   const nav = await screen.findByRole('navigation', { name: 'Reports' })
   const names = within(nav).getAllByRole('link').map((l) => l.textContent)
-  expect(names.indexOf('Assessments')).toBe(names.indexOf('Priorities') + 1)
+  expect(names.indexOf('Vulnerabilities')).toBe(names.indexOf('Priorities') + 1)
+  expect(names.indexOf('Assessments')).toBe(names.indexOf('Vulnerabilities') + 1)
   expect(names.indexOf('Completed work')).toBe(names.indexOf('Assessments') + 1)
 })
 

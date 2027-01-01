@@ -727,8 +727,10 @@ function RiskAcceptanceSection() {
       </p>
       <p>
         <span className="font-medium">Accepting and renewing.</span> Accept risk… in a Where to focus row's menu (a
-        folded row offers all its platforms or each one) or on a record page's Needs attention opens the steps: tick the
-        findings, give the name, reason and end date, and review the change. An edit renews it in place, changing the end
+        folded row offers all its platforms or each one), beside Edit on a record page, or in the Platforms or Services
+        list after selecting rows (Select all matching takes every page; filtered to one Software, only its findings start
+        ticked) opens the steps: tick the findings (Tick only picks one product and release line, such as every CentOS 7.9
+        finding), give the name, reason and end date, and review the change. An edit renews it in place, changing the end
         date, the reason or the findings; every save keeps the previous version in its History. Risk acceptances, under
         Manage, lists every one.
       </p>

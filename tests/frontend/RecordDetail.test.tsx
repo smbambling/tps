@@ -89,15 +89,18 @@ const SERVICE = {
 }
 
 test('service detail shows status, findings, focus, instances and work, with links', async () => {
-  mockApi({ 'GET /report/services/irrd': () => SERVICE })
+  mockApi({
+    'GET /report/services/irrd': () => SERVICE,
+    'GET /acceptances/findings': () => ({ meta: {}, findings: [{ key: {} }], unknown: [] }),
+  })
   renderApp('/services/irrd')
   expect(await screen.findByRole('heading', { name: 'IRRd' })).toBeInTheDocument()
   expect(within(screen.getByLabelText('Status')).getByText('2024-06-30')).toBeInTheDocument()
   expect((await screen.findAllByLabelText('Lifecycle: EOL')).length).toBeGreaterThan(0)
   const attention = screen.getByRole('region', { name: 'Needs attention' })
   expect(within(attention).getByRole('link', { name: 'PostgreSQL' })).toHaveAttribute('href', '/products/postgresql')
-  // D-96: Accept risk… opens the create steps on this record.
-  expect(within(attention).getByRole('link', { name: 'Accept risk…' })).toHaveAttribute('href', '/acceptances/new?record=service%3Airrd')
+  // D-96 (M85b): Accept risk… beside Edit, when the backend lists a finding to accept.
+  expect(await screen.findByRole('link', { name: 'Accept risk…' })).toHaveAttribute('href', '/acceptances/new?record=service%3Airrd')
   const focus = screen.getByRole('region', { name: 'Where to focus' })
   expect(focus).toHaveTextContent('Critical with thin observability')
   expect(focus).toHaveTextContent('Observability: Basic (up/down)')
