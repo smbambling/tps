@@ -114,6 +114,10 @@ class EvaluatedInstallation(StrictModel):
     currency_note: str | None = None  # plain sentence for the hover
     releases_url: str | None = None  # no chart comparison: where releases are published
     release_line_activity: ReleaseLineActivity | None = None  # D-36, display only
+    # D-96: the lifecycle evidence's version line the version matched ("7" for CentOS 7.9),
+    # a covered finding's release line; None without lifecycle evidence. Required (no
+    # default) so a snapshot stored before M84 is rebuilt.
+    lifecycle_line: str | None
     # D-72: a content's newer version comes with its image (never counted on its own).
     image_update: ImageUpdate | None = None
     # D-72: a base image row (Software page) whose tags were not checked while a content

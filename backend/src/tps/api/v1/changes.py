@@ -22,8 +22,14 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 @router.post("/preview", response_model=ChangePreview)
-def preview_change(req: ChangeRequest, session: SessionDep) -> ChangePreview:
-    return changes.preview(session, req)
+def preview_change(
+    req: ChangeRequest,
+    session: SessionDep,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> ChangePreview:
+    """Inventory records, and (D-96) risk acceptances previewed against the current
+    snapshot, which a read may build (the user is its builder)."""
+    return changes.preview(session, req, current_user)
 
 
 @router.post("/save", response_model=SaveResult)

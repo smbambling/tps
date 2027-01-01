@@ -69,6 +69,7 @@ ITEM_ID_KEYS = (
     "chart_installation_id",
     "dependency_id",
     "tag",  # D-73: a catalog image product's builds
+    "finding_key",  # D-96: a risk acceptance's covered findings
 )
 # Globally unique child IDs; the service supplies those owned by other records.
 CHILD_KINDS = ("profile", "instance", "chart_installation")
@@ -1210,6 +1211,9 @@ def _removal_impacts(
 
 def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> Evaluation:
     """Build the preview for a change. Raises `pydantic.ValidationError` on a bad payload."""
+    if req.target_type == "risk_acceptance":
+        raise ValueError("risk acceptances are previewed by domain/acceptances.py")
+    target: TargetType = req.target_type
 
     def preview_of(diffs: list[FieldDiff], impacts: list[ImpactWarning]) -> ChangePreview:
         return ChangePreview(
@@ -1224,13 +1228,13 @@ def evaluate(req: ChangeRequest, current: Draft | None, ctx: ChangeContext) -> E
     if req.operation == "remove":
         preview = preview_of(
             diff(_dump(current), {}),
-            _removal_impacts(req.target_type, req.target_id, ctx, current),
+            _removal_impacts(target, req.target_id, ctx, current),
         )
         return Evaluation(preview=preview, effective=None)
 
-    proposed = DRAFT_TYPES[req.target_type].model_validate(req.payload)
+    proposed = DRAFT_TYPES[target].model_validate(req.payload)
     impacts: list[ImpactWarning] = []
-    payload_id = getattr(proposed, ID_FIELD[req.target_type])
+    payload_id = getattr(proposed, ID_FIELD[target])
     if payload_id != req.target_id:
         message = (
             "IDs are locked after the first save."

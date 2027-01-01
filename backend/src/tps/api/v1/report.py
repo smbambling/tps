@@ -40,7 +40,7 @@ from tps.schemas.report import (
     SoftwareView,
 )
 from tps.schemas.snapshot import ReportSnapshot
-from tps.services import evidence, jira, vulnerabilities
+from tps.services import acceptances, evidence, jira, vulnerabilities
 
 router = APIRouter(tags=["report"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -199,7 +199,8 @@ def priorities_page(
     `focus_q` / `focus_rule` narrow Where to focus (D-61), `focus_exploited` to records with
     a KEV CVE In NVD's range on their own software (D-91 §4, with the CVE counts computed
     when read); `roadmap_quarters` (comma-separated column keys, unknown ones ignored) and
-    `roadmap_sort` the Support roadmap (D-62)."""
+    `roadmap_sort` the Support roadmap (D-62). D-96: each row's risk acceptances and the
+    Accepted risk panel (team only), which never change a row's place or counts."""
     return priorities.priorities_view(
         snap,
         team_id=team_id,
@@ -212,6 +213,7 @@ def priorities_page(
         roadmap_sort=roadmap_sort,
         focus_exploited=focus_exploited,
         vulns=vulnerabilities.stored(session, snap),
+        accepted=acceptances.all_stored(session),
     )
 
 

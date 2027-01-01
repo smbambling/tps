@@ -72,6 +72,7 @@ def suggest_id(
         "team",
         "jira_component",
         "chart_installation",
+        "risk_acceptance",
     ],
     name: Annotated[str, Query(min_length=1)],
     category: PlatformCategory | None = None,

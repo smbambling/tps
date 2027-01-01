@@ -2,6 +2,7 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from tps.api.v1 import (
+    acceptances,
     catalog,
     changes,
     evidence,
@@ -28,6 +29,7 @@ api_v1.include_router(images.router)
 api_v1.include_router(catalog.router)
 api_v1.include_router(settings.router)
 api_v1.include_router(vulnerabilities.router)
+api_v1.include_router(acceptances.router)
 app.include_router(api_v1)
 
 

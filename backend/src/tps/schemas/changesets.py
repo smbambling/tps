@@ -8,8 +8,10 @@ from .common import StrictModel
 from .inventory import ServiceDraft
 
 TargetType = Literal["platform", "service", "software_product", "team"]
+# D-96: risk acceptances go through `/changes` too, outside the inventory records.
+ChangeTarget = TargetType | Literal["risk_acceptance"]
 # Previews also cover settings edited outside the inventory pipeline (D-26).
-PreviewTarget = TargetType | Literal["jira_drivers", "jira_projects", "environments"]
+PreviewTarget = ChangeTarget | Literal["jira_drivers", "jira_projects", "environments"]
 Operation = Literal["upsert", "remove"]
 
 
@@ -36,7 +38,7 @@ class SharedProfileChoice(StrictModel):
 
 
 class ChangeRequest(StrictModel):
-    target_type: TargetType
+    target_type: ChangeTarget
     target_id: str
     operation: Operation = "upsert"
     base_revision: int = Field(ge=0)  # 0 = new record

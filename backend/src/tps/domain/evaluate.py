@@ -345,6 +345,7 @@ def evaluate_installation(
         update_reason=decision.reason if decision and not gray else None,
         currency_note=currency_note if not stale else None,
         release_line_activity=activity,
+        lifecycle_line=lifecycle.line_name(lc) if lc and not stale else None,
         support_note=support_note,
         same_line_update=False,
         newer_line_update=False,

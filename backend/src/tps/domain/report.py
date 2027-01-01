@@ -347,6 +347,7 @@ def _finding(inst: EvaluatedInstallation, code: FindingCode, **extra: Any) -> Fi
         update_to=inst.update_to,
         update_basis=inst.update_basis,
         chart_version=inst.chart_version,
+        lifecycle_line=inst.lifecycle_line,
         **fields,  # M52: the image it is inside, unless `extra` says otherwise
     )
 

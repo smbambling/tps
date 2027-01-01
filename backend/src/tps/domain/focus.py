@@ -98,6 +98,11 @@ def _line_fact(
     return f"{subject}: no {a.line} release in {a.months_since} months, {newest} {a.newest_line}"
 
 
+def line_sentence(i: EvaluatedInstallation, chart_names: Mapping[str, str]) -> str:
+    """A Likely unsupported version's Support hover sentence (D-60), as a row's lines read."""
+    return _line_fact(i, chart_names, "newest")
+
+
 def _line_facts(x: FocusInput) -> tuple[FocusFact, list[str]]:
     """The release line fact (record pages) and one Support hover sentence per line (D-60)."""
     fact = _fact(

@@ -132,6 +132,11 @@ def _bare(version: str) -> str:
     return v[1:] if v[:1] in {"v", "V"} else v
 
 
+def line_name(ev: LifecycleEvidence) -> str:
+    """The evidence's version line as users read it ("7", "1.30"; no `.x`, no `v`)."""
+    return _bare(ev.version_line)
+
+
 def _longest(evidences: Iterable[LifecycleEvidence], v: str) -> LifecycleEvidence | None:
     best: LifecycleEvidence | None = None
     for ev in evidences:

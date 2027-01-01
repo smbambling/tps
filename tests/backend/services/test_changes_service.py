@@ -1,6 +1,6 @@
 import pytest
 
-from tps.auth import LOCAL_USER_ID
+from tps.auth import LOCAL_USER_ID, get_current_user
 from tps.schemas.changesets import ChangeRequest, SharedProfileChoice
 from tps.services import changes, inventory
 from tps.services.errors import Blocked, NotFound, StaleRevision
@@ -33,7 +33,7 @@ def test_preview_does_not_write(db, seeded):
     req = ChangeRequest(
         target_type="team", target_id="ops", base_revision=1, payload=payload
     )
-    preview = changes.preview(db, req)
+    preview = changes.preview(db, req, get_current_user())
     assert preview.diffs[0].new_value == "Operations"
     assert inventory.get_record(db, "team", "ops").display_name == "Ops"
 

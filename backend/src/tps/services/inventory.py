@@ -13,6 +13,7 @@ from tps.db.models import (
     ComponentProfileRow,
     ImageBuildRow,
     PlatformRow,
+    RiskAcceptanceRow,
     ServiceInstanceRow,
     ServiceRow,
     SoftwareInstallationRow,
@@ -535,6 +536,9 @@ def suggest_id(
         case "software_product":
             existing = set(session.scalars(select(SoftwareProductRow.product_id)))
             return ids.product_id(name, package_type, existing)
+        case "risk_acceptance":  # D-96
+            existing = set(session.scalars(select(RiskAcceptanceRow.acceptance_id)))
+            return ids.plain_id(name, existing)
         case "service" | "team":
             row_type = ROW_TYPES[kind]
             return ids.plain_id(name, set(session.scalars(select(_pk(row_type)))))

@@ -1,3 +1,4 @@
+from .acceptances import RiskAcceptanceFindingRow, RiskAcceptanceHistoryRow, RiskAcceptanceRow
 from .evidence import EvidenceRecordRow, EvidenceRefreshRunRow
 from .helm import ChartReadRow
 from .inventory import (
@@ -26,6 +27,9 @@ __all__ = [
     "JiraTicketRow",
     "PlatformRow",
     "ReportSnapshotRow",
+    "RiskAcceptanceFindingRow",
+    "RiskAcceptanceHistoryRow",
+    "RiskAcceptanceRow",
     "ServiceInstanceRow",
     "ServiceRow",
     "SettingRow",

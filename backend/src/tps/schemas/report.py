@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from .acceptances import AcceptedRiskPanel, RowAcceptance
 from .common import (
     BusinessCriticality,
     CustomerFacing,
@@ -70,6 +71,8 @@ class Finding(StrictModel):
         default=None,
         description='"postgres 14.18-bullseye brings 14.18", "tags not checked", …',
     )
+    # D-96: the lifecycle line the version matched ("7"), a risk acceptance's key.
+    lifecycle_line: str | None = None
 
 
 # D-73 (replacing D-66): platforms and services; a container image is never a record.
@@ -203,6 +206,11 @@ class FocusRow(StrictModel):
         default=None,
         description="D-91 §4: CVEs In NVD's range on the record's own software (a folded row's "
         "first platform: folded platforms share versions); None without stored reads.",
+    )
+    acceptances: list[RowAcceptance] = Field(
+        default_factory=list[RowAcceptance],
+        description="D-96: risk acceptances (not Closed) covering a finding on the row; they "
+        "never change its place, rule, group or counts.",
     )
 
 
@@ -760,6 +768,9 @@ class PrioritiesView(StrictModel):
     focus_page: Page = Field(description="Paging over rows in Where to focus (D-57).")
     focus_groups: list[FocusGroup] = Field(description="This page's records by first rule.")
     roadmap: SupportRoadmap
+    accepted_risk: AcceptedRiskPanel | None = Field(
+        default=None, description="D-96: the Accepted risk panel; None when not asked for."
+    )
     upgrade_platform_count: int = Field(
         description="Platforms with upgrade work (the list's Upgrades due filter), any rule."
     )

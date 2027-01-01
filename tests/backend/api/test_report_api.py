@@ -202,10 +202,12 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "focus_page",
         "focus_groups",
         "roadmap",
+        "accepted_risk",
         "upgrade_platform_count",
         "upgrade_service_count",
     }
     assert len(p["roadmap"]["quarters"]) == 4
+    assert p["accepted_risk"]["rows"] == []  # D-96
     assert p["focus_kind"] == "all"
     # D-57: every row carries its members (empty for one record).
     assert all("members" in r for g in p["focus_groups"] for r in g["rows"])

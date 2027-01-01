@@ -11,13 +11,25 @@ Upgrades due filter holds. The Support roadmap takes its own quarters and sort (
 D-91 §4: each row's CVE counts on its own software, the Exploited in range narrowing
 (with one rule chip) and the data gaps line's not-checked count, from the stored
 vulnerability reads when the page is read; they never change a row's order, group or rule.
+D-96: each row's risk acceptances (the stored ones covering a finding it shows) and the
+Accepted risk panel, when the stored acceptances are given; they never change a row's
+rule, group, order, fold or Exploited in range.
 Counts and dates only (CLAUDE.md).
 """
 
 from collections import Counter
 from collections.abc import Hashable, Sequence
 
-from tps.domain import focus, gaps, report, support_roadmap, upgrades, vulnerabilities
+from tps.domain import (
+    acceptances,
+    focus,
+    gaps,
+    report,
+    support_roadmap,
+    upgrades,
+    vulnerabilities,
+)
+from tps.schemas.acceptances import StoredAcceptance
 from tps.schemas.common import FocusRule
 from tps.schemas.report import DataGaps, FocusItem, FocusKind, FocusRow, PrioritiesView, RoadmapSort
 from tps.schemas.snapshot import ReportSnapshot
@@ -40,6 +52,7 @@ def priorities_view(
     roadmap_sort: RoadmapSort = "default",
     focus_exploited: bool = False,
     vulns: vulnerabilities.Stored | None = None,
+    accepted: Sequence[StoredAcceptance] | None = None,
 ) -> PrioritiesView:
     items = report.focus_items(snap, team_id=team_id)
     if focus_kind != "all":
@@ -58,6 +71,23 @@ def priorities_view(
     last = max(1, -(-len(rows) // size))
     pg, page_rows = report.paginate(rows, min(page, last), size)
     page_rows = [_with_cves(r, cves) for r in page_rows]
+    panel = None
+    if accepted is not None:
+        present = acceptances.acceptable(snap)
+        by_record = {(i.item_type, i.item_id): i for i in items}
+        page_rows = [
+            r.model_copy(
+                update={
+                    "acceptances": acceptances.row_acceptances(
+                        r, by_record, accepted, present, snap.assessment_date
+                    )
+                }
+            )
+            for r in page_rows
+        ]
+        panel = acceptances.panel(
+            accepted, present, acceptances.teams(snap), snap.assessment_date, team_id=team_id
+        )
     totals = Counter(i.suggestions[0].rule for i in items)
     due_platforms = sum(
         1
@@ -83,6 +113,7 @@ def priorities_view(
         roadmap=support_roadmap.support_roadmap(
             snap, team_id=team_id, picked=roadmap_quarters, sort=roadmap_sort
         ),
+        accepted_risk=panel,
         upgrade_platform_count=due_platforms,
         upgrade_service_count=sum(
             1
