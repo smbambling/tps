@@ -50,7 +50,7 @@ const RANGE: Record<RangeState, { word: string; tone: StatusTone }> = {
   outside: { word: "Outside NVD's range", tone: 'open' },
 }
 
-const DEFAULTS = { q: '', exploited: '', critical: '', outside: '', open: '' }
+const DEFAULTS = { q: '', exploited: '', critical: '', outside: '', open: '', where: '' }
 const COLUMNS = 10
 // Narrow widths (DESIGN §10, no horizontal scrolling): secondary columns hide; each value
 // stays in a hover or the expanded row.
@@ -153,6 +153,7 @@ export function VulnerabilitiesPage() {
       exploited: state.exploited === '1',
       critical: state.critical === '1',
       outside: state.outside === '1',
+      where: state.where || undefined,
     },
     { polling: refresh.isPending },
   )
@@ -185,7 +186,7 @@ export function VulnerabilitiesPage() {
 
   const clear = () => {
     setSearch('')
-    update({ q: '', exploited: '', critical: '', outside: '' })
+    update({ q: '', exploited: '', critical: '', outside: '', where: '' })
   }
   const filters: ActiveFilter[] = []
   if (state.q)
@@ -201,6 +202,13 @@ export function VulnerabilitiesPage() {
   if (state.critical === '1') filters.push({ key: 'critical', label: 'Critical', onRemove: () => update({ critical: '' }) })
   if (state.outside === '1')
     filters.push({ key: 'outside', label: 'Show outside range', onRemove: () => update({ outside: '' }) })
+  // D-91 §5: the record filter from Summary's links; its words are the backend's.
+  if (state.where)
+    filters.push({
+      key: 'where',
+      label: data?.where?.value === state.where ? data.where.label : state.where,
+      onRemove: () => update({ where: '' }),
+    })
 
   const onPick = (id: string, on: boolean) =>
     setPicked((prev) => {
@@ -277,7 +285,7 @@ export function VulnerabilitiesPage() {
         ) : (
           <SkeletonTable columns={COLUMNS} />
         )
-      ) : data.in_scope === 0 ? (
+      ) : data.in_scope === 0 && !data.where ? (
         <EmptyNothing
           title="No software runs anywhere yet"
           action={
@@ -290,7 +298,7 @@ export function VulnerabilitiesPage() {
         </EmptyNothing>
       ) : (
         <>
-          {data.mapped_count === 0 ? (
+          {data.mapped_count === 0 && !data.where ? (
             <EmptyNothing title="No product is mapped to NVD yet">
               Set Vulnerabilities from (NVD) on a product&apos;s Sources tab, starting with those under Not checked, then
               Refresh vulnerabilities.

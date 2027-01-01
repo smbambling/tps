@@ -3,26 +3,22 @@ import { Link } from 'react-router'
 import { useHome } from '@/api/queries'
 import { PageHeader, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
-import {
-  ByTeamPanel,
-  CustomerFacingPanel,
-  RiskByCriticalityPanel,
-  UnplannedWorkPanel,
-} from '@/components/report/home'
+import { ByTeamPanel, ExposurePanel, RiskByCriticalityPanel, UnplannedWorkPanel } from '@/components/report/home'
 import { RoadmapGlancePanel } from '@/components/report/roadmap'
+import { TOOLTIPS } from '@/components/report/tooltips'
 import { ActiveFilters, AddFilter, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
 import { usePreservedViewState } from '@/hooks/usePreservedViewState'
 import { formatDate } from '@/lib/format'
 
 /**
- * Summary, the leadership view (D-46, D-53, D-55): how exposed we are, and when it gets worse.
- * Roadmap at a glance beside Unplanned work, By team, then Risk by criticality beside
- * Customer-facing exposure. Every number comes from `GET /report/home`
- * (domain/home.py); this page only lays it out.
+ * Summary, the leadership view (D-46, D-53, D-55, D-91): how exposed we are, and when it gets
+ * worse. Roadmap at a glance beside Unplanned work, Risk by criticality beside By team, then
+ * Customer-facing beside Internal-facing exposure (with their CVE counts). Every number comes
+ * from `GET /report/home` (domain/home.py, domain/vulnerabilities.py); this page only lays it out.
  */
 export function SummaryPage() {
-  const [state, update] = usePreservedViewState('summary', { team_id: '' })
+  const [state, update] = usePreservedViewState('summary', { team_id: '', internal_all: '' })
   const q = useHome({ team_id: state.team_id || undefined })
   const data = q.data
   const teams = data?.meta.teams ?? []
@@ -33,7 +29,7 @@ export function SummaryPage() {
       label: `Team: ${teams.find((t) => t.team_id === state.team_id)?.display_name ?? state.team_id}`,
       onRemove: () => update({ team_id: '' }),
     })
-  const clear = () => update({ team_id: '' })
+  const clear = () => update({ team_id: '', internal_all: '' })
   return (
     <div className="space-y-4">
       <PageHeader
@@ -70,10 +66,13 @@ export function SummaryPage() {
               <SkeletonBlock lines={4} />
               <SkeletonBlock lines={4} />
             </div>
-            <SkeletonBlock lines={4} />
-            <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-              <SkeletonBlock lines={8} />
-              <SkeletonBlock lines={8} />
+            <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
+              <SkeletonBlock lines={6} />
+              <SkeletonBlock lines={6} />
+            </div>
+            <div className="grid gap-4 xl:grid-cols-2">
+              <SkeletonBlock lines={6} />
+              <SkeletonBlock lines={6} />
             </div>
           </div>
         )
@@ -98,11 +97,31 @@ export function SummaryPage() {
             <RoadmapGlancePanel tiles={data.glance} team_id={state.team_id} />
             <UnplannedWorkPanel data={data.unplanned} team_id={state.team_id} />
           </div>
-          <ByTeamPanel rows={data.by_team} team_id={state.team_id} />
-          {/* Side by side from 1280 (M69): at 1024 five band heads and the exposure cells had no room. */}
+          {/* D-91 §1: side by side from 1280 (M69): at 1024 the band heads and exposure cells had no room. */}
           <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <RiskByCriticalityPanel rows={data.risk_by_criticality} team_id={state.team_id} />
-            <CustomerFacingPanel data={data.customer_facing} team_id={state.team_id} />
+            <ByTeamPanel rows={data.by_team} team_id={state.team_id} />
+          </div>
+          <div className="grid gap-4 xl:grid-cols-2">
+            <ExposurePanel
+              id="home-customer-facing"
+              title="Customer-facing exposure"
+              tip={TOOLTIPS.customerFacing}
+              data={data.customer_facing}
+              team_id={state.team_id}
+              empty="No service is marked customer-facing"
+            />
+            <ExposurePanel
+              id="home-internal-facing"
+              title="Internal-facing exposure"
+              tip={TOOLTIPS.internalFacing}
+              data={data.internal_facing}
+              team_id={state.team_id}
+              empty="No service is marked internal-facing (Customer-facing No)"
+              limit
+              expanded={state.internal_all === '1'}
+              onExpand={(on) => update({ internal_all: on ? '1' : '' })}
+            />
           </div>
         </>
       )}

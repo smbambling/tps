@@ -79,6 +79,7 @@ export const TERMS = [
   { id: 'operating-system', term: 'Operating system', text: 'A catalog flag for an OS or distro, such as RHEL, Debian or Alpine. Pickers offer it first for a platform\'s operating system and a base image\'s distro.' },
   { id: 'orchestration', term: 'Orchestration', text: 'A catalog flag for software that runs containers on a platform, such as OpenShift, Docker or K3s. The Support roadmap groups platforms by it, as by their OS.' },
   { id: 'customer-facing', term: 'Customer-facing', text: "A service field: Yes, No or Not assessed. Summary's Customer-facing exposure lists the services marked Yes, their own software beside their hosts', never combined." },
+  { id: 'internal-facing-exposure', term: 'Internal-facing exposure', text: "Summary's panel for services with Customer-facing No, in the same columns as Customer-facing exposure, CVE counts included." },
   { id: 'risk-by-criticality', term: 'Risk by criticality', text: "Summary's count of records by business criticality and support-ends status." },
   { id: 'where-to-focus', term: 'Where to focus', text: "Priorities' rule-based suggestions, each citing its facts. Never effort or staffing." },
   { id: 'missing-data', term: 'Missing data', text: 'What the report lacks, each gap with a link to its fix. An Unknown that comes from a gap is missing data, not a risk.' },

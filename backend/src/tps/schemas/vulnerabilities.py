@@ -216,6 +216,42 @@ class NotCheckedRow(StrictModel):
     platforms: list[str]
 
 
+WhereKind = Literal["service", "platform", "hosts"]
+
+
+class WhereFilter(StrictModel):
+    """D-91 §5: the page narrowed to one service, one platform or a service's hosts."""
+
+    value: str = Field(description='As in the URL: "service:irrd", "hosts:irrd".')
+    kind: WhereKind
+    record_id: str
+    label: str = Field(description='The chip: "Service: IRRd", "Hosts of IRRd".')
+
+
+CveCountStatus = Literal["counted", "not_read", "not_checked", "no_software"]
+
+
+class CveCounts(StrictModel):
+    """D-91 §3, §6: the kept CVEs In NVD's range on one record's own installations (or a
+    service's hosts'), each CVE once, computed when read. Can't tell is never counted in
+    `in_range`; Outside NVD's range never counts."""
+
+    where: str = Field(description="The Vulnerabilities page's filter for these counts.")
+    status: CveCountStatus = Field(
+        description="counted; not_read (mapped, never read); not_checked (no product mapped); "
+        "no_software (nothing in scope runs there)."
+    )
+    in_range: int = 0
+    exploited: int = Field(default=0, description="Of those, in CISA KEV.")
+    exploited_ids: list[str] = Field(default_factory=list[str])
+    cant_tell: int = Field(default=0, description="CVEs Can't tell and never In range here.")
+    cant_tell_ids: list[str] = Field(default_factory=list[str])
+    not_checked: int = Field(default=0, description="Products here with no CPE set.")
+    not_checked_names: list[str] = Field(default_factory=list[str])
+    not_read: int = Field(default=0, description="Mapped products here not read yet.")
+    read_at: datetime | None = Field(default=None, description="The latest read counted.")
+
+
 class VulnerabilitiesView(StrictModel):
     rows: list[VulnerabilityRow]
     not_checked: list[NotCheckedRow]
@@ -233,3 +269,4 @@ class VulnerabilitiesView(StrictModel):
     outside_cves: int = Field(
         default=0, description="CVEs outside NVD's range on the rows searched (the chip's count)."
     )
+    where: WhereFilter | None = Field(default=None, description="D-91 §5: the record filter.")

@@ -3,7 +3,8 @@
 NVD is read one product at a time, paced to its public limit; each product's kept CVEs are
 replaced only when its read succeeded, and the run is written after every product so the
 page can show progress. One run at a time (409). Nothing here touches the report snapshot:
-vulnerabilities are their own dimension.
+vulnerabilities are their own dimension. D-91: `stored` hands Summary the reads, counted
+when the page is read.
 """
 
 import asyncio
@@ -28,10 +29,11 @@ from tps.db.models import (
     VulnerabilityRunRow,
 )
 from tps.domain import report, vulnerabilities
-from tps.domain.vulnerabilities import ProductRead, ScopedProduct
+from tps.domain.vulnerabilities import ProductRead, ScopedProduct, Stored, UnknownWhere
 from tps.providers import cisa_kev, epss, nvd
 from tps.providers.base import Http, ProviderError
 from tps.reporting import snapshot_builder
+from tps.schemas.snapshot import ReportSnapshot
 from tps.schemas.vulnerabilities import (
     CpeCandidates,
     CpeEntry,
@@ -65,6 +67,10 @@ class OutOfScope(ServiceError):
         super().__init__(f"Not software that runs anywhere: {', '.join(ids)}")
 
 
+class UnknownRecord(ServiceError):
+    status_code = 422
+
+
 class UnknownProduct(ServiceError):
     status_code = 404
 
@@ -77,6 +83,10 @@ class UnknownProduct(ServiceError):
 
 def _scope(session: Session, user: CurrentUser) -> list[ScopedProduct]:
     snap = snapshot_builder.current(session, user)
+    return _scope_of(snap)
+
+
+def _scope_of(snap: ReportSnapshot) -> list[ScopedProduct]:
     return vulnerabilities.in_scope(report.software_rows(snap, team_id=None))
 
 
@@ -144,11 +154,20 @@ def view(
     exploited: bool = False,
     critical: bool = False,
     outside: bool = False,
+    where: str | None = None,
 ) -> VulnerabilitiesView:
     """D-90 §8: the ranges are compared with the snapshot's versions when the page is read,
-    so a saved version change shows without a refresh."""
+    so a saved version change shows without a refresh. D-91 §5: `where` narrows to one
+    record (422 for one the snapshot does not hold)."""
+    snap = snapshot_builder.current(session, user)
+    at = None
+    if where:
+        try:
+            at = vulnerabilities.where_in(snap, where)
+        except UnknownWhere as exc:
+            raise UnknownRecord(str(exc)) from exc
     return vulnerabilities.view(
-        _scope(session, user),
+        _scope_of(snap),
         _cpes(session),
         _records(session),
         _reads(session),
@@ -157,6 +176,14 @@ def view(
         exploited=exploited,
         critical=critical,
         outside=outside,
+        where=at,
+    )
+
+
+def stored(session: Session, snap: ReportSnapshot) -> Stored:
+    """D-91 §6: what Summary's CVE counts read, with the snapshot it was given."""
+    return Stored(
+        _scope_of(snap), _cpes(session), _records(session), _reads(session), last_run(session)
     )
 
 

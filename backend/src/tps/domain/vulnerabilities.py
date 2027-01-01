@@ -5,14 +5,15 @@ and the NVD match string, which CVEs are kept (the window and the floor, KEV alw
 CVSS pick, each installation's version compared with NVD's ranges (In NVD's range, Outside
 NVD's range, Can't tell), and each product's row and order from what is shown.
 Vulnerabilities are their own dimension: nothing here feeds lifecycle, currency, bands,
-findings, Where to focus or any card.
+findings, Where to focus or any card. D-91: the counts per record that Summary's exposure
+panels show (and the page's record filter) are computed here when read, never stored.
 """
 
 import operator
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Literal, cast
 
@@ -20,10 +21,12 @@ from tps.domain import versions
 from tps.domain.versions import Version
 from tps.schemas.common import PackageType
 from tps.schemas.report import SoftwareRow
+from tps.schemas.snapshot import ReportSnapshot
 from tps.schemas.vulnerabilities import (
     CpeCandidate,
     CpeEntry,
     CpeRange,
+    CveCounts,
     CvssScore,
     EpssScore,
     InstallationRange,
@@ -38,6 +41,8 @@ from tps.schemas.vulnerabilities import (
     VulnerabilityRecord,
     VulnerabilityRow,
     VulnerabilityRun,
+    WhereFilter,
+    WhereKind,
 )
 
 WINDOW_MONTHS = 12
@@ -59,6 +64,8 @@ class Installed:
     instance: str | None
     version: str | None
     read_from_image: bool = False
+    service_id: str | None = None  # an instance's service
+    platform_id: str | None = None  # a platform's own installation
 
 
 @dataclass(frozen=True)
@@ -95,6 +102,8 @@ def in_scope(rows: Iterable[SoftwareRow]) -> list[ScopedProduct]:
                     instance=u.owner_display_name if u.owner_type == "instance" else None,
                     version=read or i.recorded_version,
                     read_from_image=read is not None,
+                    service_id=u.service_id if u.owner_type == "instance" else None,
+                    platform_id=u.owner_id if u.owner_type == "platform" else None,
                 ),
             )
         out.append(
@@ -635,10 +644,14 @@ def view(
     exploited: bool = False,
     critical: bool = False,
     outside: bool = False,
+    where: Where | None = None,
 ) -> VulnerabilitiesView:
     """The page: search narrows rows and Not checked (and the chips' counts); the Exploited
     and Critical chips narrow rows only; Show outside range (D-90 §5) adds the CVEs outside
-    NVD's range to every row."""
+    NVD's range to every row. D-91 §5: `where` keeps only one record's installations, so
+    rows, Not checked, Where you run it and every count follow it."""
+    if where is not None:
+        scope = narrow(scope, where)
     all_rows, not_checked = rows(scope, cpes, records, reads, run, outside=outside)
     text = (q or "").strip()
     shown = [r for r in all_rows if _matches(r, text)] if text else all_rows
@@ -675,9 +688,141 @@ def view(
         critical=critical,
         outside=outside,
         outside_cves=hidden,
+        where=where.filter if where else None,
     )
 
 
 def run_counts(results: Sequence[ProductReadResult]) -> int:
     """Failed reads in a run."""
     return sum(1 for r in results if r.status == "failed")
+
+
+# --- 7. One record's installations (D-91) ---
+
+
+@dataclass(frozen=True)
+class Stored:
+    """What the counts read: the scope (from the snapshot) and the stored reads."""
+
+    scope: Sequence[ScopedProduct]
+    cpes: Mapping[str, str | None]
+    records: Mapping[str, Sequence[VulnerabilityRecord]]
+    reads: Mapping[str, ProductRead]
+    run: VulnerabilityRun | None = None
+
+
+@dataclass(frozen=True)
+class Where:
+    """D-91 §5: a service's own installations, a platform's own layers, or the own layers of
+    the platforms a service's instances run on."""
+
+    kind: WhereKind
+    record_id: str
+    label: str
+    hosts: frozenset[str] = frozenset()
+
+    @property
+    def value(self) -> str:
+        return f"{self.kind}:{self.record_id}"
+
+    @property
+    def filter(self) -> WhereFilter:
+        return WhereFilter(
+            value=self.value, kind=self.kind, record_id=self.record_id, label=self.label
+        )
+
+
+def for_service(service_id: str, name: str) -> Where:
+    return Where("service", service_id, f"Service: {name}")
+
+
+def for_platform(platform_id: str, name: str) -> Where:
+    return Where("platform", platform_id, f"Platform: {name}")
+
+
+def for_hosts(service_id: str, name: str, hosts: Iterable[str]) -> Where:
+    return Where("hosts", service_id, f"Hosts of {name}", frozenset(hosts))
+
+
+class UnknownWhere(ValueError):
+    pass
+
+
+def where_in(snap: ReportSnapshot, text: str) -> Where:
+    """`service:<id>`, `platform:<id>` or `hosts:<service id>` against the snapshot's
+    records; anything else is UnknownWhere."""
+    kind, _, record_id = text.partition(":")
+    if kind in ("service", "hosts"):
+        for s in snap.services:
+            if s.service_id == record_id:
+                if kind == "service":
+                    return for_service(s.service_id, s.display_name)
+                hosts = (i.hosting_platform_id for i in s.instances)
+                return for_hosts(s.service_id, s.display_name, hosts)
+    elif kind == "platform":
+        for p in snap.platforms:
+            if p.platform_id == record_id:
+                return for_platform(p.platform_id, p.display_name)
+    raise UnknownWhere(f"No such record: {text}")
+
+
+def holds(i: Installed, w: Where) -> bool:
+    if w.kind == "service":
+        return i.owner_type == "instance" and i.service_id == w.record_id
+    if i.owner_type != "platform":
+        return False
+    return i.platform_id == w.record_id if w.kind == "platform" else i.platform_id in w.hosts
+
+
+def _names(kept: Iterable[Installed], owner: str) -> tuple[str, ...]:
+    return tuple(sorted({i.record for i in kept if i.owner_type == owner}, key=str.casefold))
+
+
+def narrow(scope: Iterable[ScopedProduct], w: Where) -> list[ScopedProduct]:
+    """The products that run at `w`, each with only those installations."""
+    out: list[ScopedProduct] = []
+    for p in scope:
+        kept = tuple(i for i in p.installations if holds(i, w))
+        if kept:
+            out.append(
+                replace(
+                    p,
+                    installations=kept,
+                    services=_names(kept, "instance"),
+                    platforms=_names(kept, "platform"),
+                )
+            )
+    return out
+
+
+def counts(stored: Stored, w: Where) -> CveCounts:
+    """D-91 §3: each kept CVE once, In NVD's range on any installation at `w`; Can't tell
+    apart (never In range anywhere here); Outside never counts. Products with no CPE are not
+    checked; a mapped product not read yet is never counted as having none."""
+    scope = narrow(stored.scope, w)
+    if not scope:
+        return CveCounts(where=w.value, status="no_software")
+    found, not_checked = rows(scope, stored.cpes, stored.records, stored.reads, stored.run)
+    cves = [c for r in found for c in r.cves]
+    in_range = list(dict.fromkeys(c.cve_id for c in cves if c.state == "in_range"))
+    kev = list(dict.fromkeys(c.cve_id for c in cves if c.state == "in_range" and c.kev))
+    unsure = list(
+        dict.fromkeys(c.cve_id for c in cves if c.state == "cant_tell" and c.cve_id not in in_range)
+    )
+    read = [r.read_at for r in found if r.read_at]
+    status: Literal["counted", "not_read", "not_checked"] = (
+        "not_checked" if not found else "not_read" if not read else "counted"
+    )
+    return CveCounts(
+        where=w.value,
+        status=status,
+        in_range=len(in_range),
+        exploited=len(kev),
+        exploited_ids=kev,
+        cant_tell=len(unsure),
+        cant_tell_ids=unsure,
+        not_checked=len(not_checked),
+        not_checked_names=[n.display_name for n in not_checked],
+        not_read=len(found) - len(read),
+        read_at=max(read, default=None),
+    )

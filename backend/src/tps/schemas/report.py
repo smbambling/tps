@@ -34,6 +34,7 @@ from .snapshot import (
     ReportRollup,
     SnapshotTeam,
 )
+from .vulnerabilities import CveCounts
 
 
 class SnapshotMeta(StrictModel):
@@ -602,11 +603,19 @@ class ExposureRow(StrictModel):
     )
     hosts: list[ExposureHost] = Field(description="Each hosting platform once, by name.")
     host_past_end_count: int = Field(description='Hosts with software past end: "2" of "2 of 2".')
+    own_cves: CveCounts | None = Field(
+        default=None, description="D-91 §3: CVEs In NVD's range on the service's own software."
+    )
+    host_cves: CveCounts | None = Field(
+        default=None, description="D-91 §3: CVEs In NVD's range on its hosts' own software."
+    )
 
 
 class CustomerFacingExposure(StrictModel):
+    """Customer-facing exposure (Yes, D-53) or Internal-facing exposure (No, D-91 §2)."""
+
     rows: list[ExposureRow] = Field(
-        description="Services marked customer-facing, by criticality then their own status."
+        description="Services marked Yes (or No), by criticality then their own status."
     )
     service_count: int = Field(description="Services in the view (the team's when filtered).")
     not_assessed_count: int = Field(description="Of those, Customer-facing Not assessed.")
@@ -677,6 +686,9 @@ class HomeView(StrictModel):
         description="Teams with records, most EOL then Ends soon records first, Unassigned last."
     )
     customer_facing: CustomerFacingExposure
+    internal_facing: CustomerFacingExposure = Field(
+        description="D-91 §2: services with Customer-facing No, the same columns and order."
+    )
 
 
 class DataGaps(StrictModel):

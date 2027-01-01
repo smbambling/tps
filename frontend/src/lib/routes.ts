@@ -78,4 +78,8 @@ export const roadmapHref = (team_id: string, quarter = '') =>
   `${PRIORITIES}?${new URLSearchParams({ team_id, roadmap_quarters: quarter })}#support-roadmap`
 
 /** Completed work for a team (D-53), from Summary's Unplanned work: its search and work type cleared. */
+/** D-91 §5: the Vulnerabilities page narrowed to one record (`service:irrd`, `hosts:irrd`),
+ *  every other filter off (Show outside range stays off); `#not-checked` for Not checked. */
+export const vulnerabilitiesHref = (where: string, hash = '') =>
+  `/vulnerabilities?${new URLSearchParams({ where, q: '', exploited: '', critical: '', outside: '', open: '' })}${hash}`
 export const workHref = (team_id: string) => `/work?${new URLSearchParams({ team_id, q: '', work_type: 'all' })}`

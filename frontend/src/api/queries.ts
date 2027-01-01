@@ -340,6 +340,7 @@ export const useVulnerabilities = (p: VulnerabilitiesParams, { polling = false }
           exploited: p.exploited ? 'true' : undefined,
           critical: p.critical ? 'true' : undefined,
           outside: p.outside ? 'true' : undefined,
+          where: p.where || undefined,
         },
       }),
     refetchInterval: (q) => (polling || q.state.data?.run?.status === 'running' ? 2000 : false),
@@ -355,7 +356,12 @@ export function useRefreshVulnerabilities() {
         method: 'POST',
         ...(productIds ? { body: { product_ids: productIds } } : {}),
       }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['vulnerabilities'] }),
+    // D-91: Summary's CVE counts read the same records.
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['vulnerabilities'] }),
+        qc.invalidateQueries({ queryKey: [...keys.report, 'home'] }),
+      ]),
   })
 }
 

@@ -26,12 +26,21 @@ def view(
     exploited: bool = False,
     critical: bool = False,
     outside: bool = False,
+    where: Annotated[str | None, Query(max_length=300)] = None,
 ) -> VulnerabilitiesView:
     """D-89: one row per mapped product in scope, Not checked, the last run (with its
     progress while it runs), the window and the floor. D-90: each CVE's state per
-    installation; `outside` adds the CVEs outside NVD's range."""
+    installation; `outside` adds the CVEs outside NVD's range. D-91 §5: `where`
+    (`service:<id>`, `platform:<id>`, `hosts:<service id>`) narrows to one record's
+    installations (422 for an unknown record)."""
     return vulnerabilities.view(
-        session, current_user, q=q, exploited=exploited, critical=critical, outside=outside
+        session,
+        current_user,
+        q=q,
+        exploited=exploited,
+        critical=critical,
+        outside=outside,
+        where=where,
     )
 
 

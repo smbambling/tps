@@ -227,3 +227,65 @@ def test_cpe_candidates(client, bind, nvd_recorded):
         ).status_code
         == 404
     )
+
+
+def test_where_narrows_the_page_and_summary_counts_when_read(client, bind, nvd_recorded):
+    import copy
+
+    from conftest import SERVICE
+
+    dns = copy.deepcopy(SERVICE)
+    dns.update(service_id="dns", display_name="DNS", customer_facing="no")
+    dns["component_profiles"][0]["profile_id"] = "dns-set"
+    dns["component_profiles"][0]["installations"] = [
+        {"installation_id": "bind", "product_id": "bind", "recorded_version": "9.18.20"}
+    ]
+    dns["instances"] = [
+        {
+            "instance_id": "dns-a",
+            "display_name": "DNS A",
+            "hosting_platform_id": "dns-vm",
+            "component_profile_id": "dns-set",
+        }
+    ]
+    bind("service", "dns", dns)
+    summary = client.get("/api/v1/report/home").json()
+    (row,) = summary["internal_facing"]["rows"]
+    # Before any read: the mapped-or-not state, never "0 in range".
+    assert row["own_cves"]["status"] == "not_checked"
+    assert row["own_cves"]["not_checked_names"] == ["BIND"]
+
+    bind("software_product", "bind", {**BIND, "nvd_cpe": "isc:bind"}, base=1)
+    assert (
+        client.get("/api/v1/report/home").json()["internal_facing"]["rows"][0]["own_cves"]["status"]
+        == "not_read"
+    )
+    client.post("/api/v1/vulnerabilities/refresh")
+    (row,) = client.get("/api/v1/report/home").json()["internal_facing"]["rows"]
+    # BIND 9.18.20 on the service and on its host: two in range each, KEV outside.
+    own, host = row["own_cves"], row["host_cves"]
+    assert (own["where"], own["status"], own["in_range"], own["exploited"]) == (
+        "service:dns",
+        "counted",
+        2,
+        0,
+    )
+    assert (host["where"], host["in_range"]) == ("hosts:dns", 2) and own["read_at"]
+
+    page = client.get("/api/v1/vulnerabilities", params={"where": "service:dns"}).json()
+    assert page["where"] == {
+        "value": "service:dns",
+        "kind": "service",
+        "record_id": "dns",
+        "label": "Service: DNS",
+    }
+    (r,) = page["rows"]
+    assert r["services"] == ["DNS"] and r["platforms"] == []
+    assert [i["record"] for i in r["cves"][0]["installations"]] == ["DNS"]
+    assert (
+        client.get("/api/v1/vulnerabilities", params={"where": "service:irrd"}).json()["rows"] == []
+    )
+    hosts = client.get("/api/v1/vulnerabilities", params={"where": "hosts:dns"}).json()
+    assert hosts["where"]["label"] == "Hosts of DNS" and hosts["rows"][0]["platforms"] == ["dns-vm"]
+    for bad in ("service:nope", "nope"):
+        assert client.get("/api/v1/vulnerabilities", params={"where": bad}).status_code == 422

@@ -40,6 +40,7 @@ from tps.schemas.report import (
     SoftwareView,
 )
 from tps.schemas.snapshot import ReportSnapshot
+from tps.services import vulnerabilities
 
 router = APIRouter(tags=["report"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -168,9 +169,9 @@ def overview_software(
 
 
 @router.get("/report/home", response_model=HomeView)
-def home_page(snap: SnapshotDep, team_id: TeamQ = None) -> HomeView:
-    """Summary (D-53)."""
-    return home.home_view(snap, team_id=team_id)
+def home_page(session: SessionDep, snap: SnapshotDep, team_id: TeamQ = None) -> HomeView:
+    """Summary (D-53); D-91: the exposure panels' CVE counts, computed when read."""
+    return home.home_view(snap, team_id=team_id, vulns=vulnerabilities.stored(session, snap))
 
 
 @router.get("/report/priorities", response_model=PrioritiesView)

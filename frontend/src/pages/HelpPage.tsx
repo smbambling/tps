@@ -719,12 +719,13 @@ function CustomerFacingSection() {
   return (
     <Section
       id="customer-facing"
-      lead="Customer-facing exposure, on Summary, lists the services marked customer-facing, most critical first. A service's own software and its host platforms are shown side by side, never combined."
+      lead="Customer-facing exposure, on Summary, lists the services marked customer-facing, most critical first; Internal-facing exposure beside it lists the services marked No. A service's own software and its host platforms are shown side by side, never combined."
     >
       <p>
         Customer-facing is a service field (Yes, No or Not assessed, on the service's Details tab), Not assessed until
         someone answers it. Services marked Yes are ordered most critical first, then by their own support-ends
-        status; services still Not assessed are listed on Missing data.
+        status; Internal-facing exposure lists the services marked No in the same way, the first five, then Show all.
+        Services still Not assessed are in neither list: each panel links to them on Missing data.
       </p>
       <p>
         Each row has two columns that are never combined. Own software is the service's own installations, each product
@@ -732,6 +733,15 @@ function CustomerFacingSection() {
         instances run on that have software past its support end ("2 of 2 EOL"). Host software never counts against the
         service, and a service's software never makes its host EOL. The versions and their support ends are in each
         cell's hover.
+      </p>
+      <p>
+        Own CVEs and Host CVEs count the CVEs on the Vulnerabilities page that are In NVD&apos;s range for the versions
+        the service runs, or for its host platforms&apos; own software, each CVE once; the triangle and number after it
+        are the exploited ones in CISA&apos;s KEV catalog. Can&apos;t tell is never counted: its CVEs are named in the
+        hover with the date vulnerabilities were last read. Software with no CPE shows as not checked, and software
+        never read as Not read yet, never as none. Each count opens the Vulnerabilities page narrowed to that service
+        or its hosts. In range is a lead to check, not proof: distro packages often carry a fix without changing the
+        version. The two counts are never added together, and they never change a band, a finding or Where to focus.
       </p>
     </Section>
   )
@@ -822,8 +832,14 @@ function VulnerabilitiesSection() {
         RHEL, Ubuntu) often carry a fix as a backport without changing the upstream version, so a distro&apos;s package
         can be In NVD&apos;s range and already fixed. Check the vendor&apos;s advisory. TPS never calls a version
         affected, safe, fixed or patched, and never names a version that fixes a CVE beyond NVD&apos;s own bounds.
-        Vulnerabilities never change Lifecycle, Support ends, Updates available, Where to focus, Summary or any card,
-        and an update is never called a security release.
+        Vulnerabilities never change Lifecycle, Support ends, Updates available, a band, a finding, Where to focus or
+        any card, and an update is never called a security release. Summary only shows their counts beside each
+        exposure row.
+      </p>
+      <p>
+        From Summary, a count opens this page narrowed to one service, one platform, or the platforms a service runs
+        on, shown as a chip such as &quot;Hosts of IRRd&quot;. The rows, Not checked and Where you run it show only
+        that record&apos;s installations; remove the chip or use Clear all to see everything again.
       </p>
     </Section>
   )

@@ -1529,8 +1529,31 @@ export interface ExposureRow {
   versions: ExposureVersion[]
   hosts: ExposureHost[]
   host_past_end_count: number
+  /** D-91 §3: CVEs In NVD's range on its own software and on its hosts' own software. */
+  own_cves: CveCounts | null
+  host_cves: CveCounts | null
 }
 
+/** D-91 §3: counted (in range, exploited, Can't tell apart), not_read (mapped, never read),
+ *  not_checked (no product mapped) or no_software (nothing runs there). */
+export type CveCountStatus = 'counted' | 'not_read' | 'not_checked' | 'no_software'
+
+export interface CveCounts {
+  /** The Vulnerabilities page's `where` for these counts. */
+  where: string
+  status: CveCountStatus
+  in_range: number
+  exploited: number
+  exploited_ids: string[]
+  cant_tell: number
+  cant_tell_ids: string[]
+  not_checked: number
+  not_checked_names: string[]
+  not_read: number
+  read_at: string | null
+}
+
+/** Customer-facing exposure (Yes) or Internal-facing exposure (No, D-91 §2). */
 export interface CustomerFacingExposure {
   /** By criticality, then the service's own status. */
   rows: ExposureRow[]
@@ -1567,6 +1590,8 @@ export interface HomeView {
   by_team: TeamRow[]
   /** D-53: services marked customer-facing. */
   customer_facing: CustomerFacingExposure
+  /** D-91 §2: services with Customer-facing No. */
+  internal_facing: CustomerFacingExposure
 }
 
 export interface UnplannedWork {
@@ -2103,12 +2128,23 @@ export interface VulnerabilitiesView {
   critical: boolean
   outside: boolean
   outside_cves: number
+  /** D-91 §5: the record filter. */
+  where: WhereFilter | null
+}
+export interface WhereFilter {
+  /** As in the URL: "service:irrd", "hosts:irrd". */
+  value: string
+  kind: 'service' | 'platform' | 'hosts'
+  record_id: string
+  /** The chip: "Service: IRRd", "Hosts of IRRd". */
+  label: string
 }
 export interface VulnerabilitiesParams {
   q?: string
   exploited?: boolean
   critical?: boolean
   outside?: boolean
+  where?: string
 }
 export interface CpeCandidate {
   cpe: string

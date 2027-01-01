@@ -267,3 +267,24 @@ test("the catalog Sources tab's CPE field finds candidates to pick (D-89)", asyn
   expect(within(field).getByLabelText('Vulnerabilities from (NVD)')).toHaveValue('isc:bind')
   expect(within(found).getByText('In use')).toBeInTheDocument()
 })
+
+test('the record filter from Summary: its chip, the backend parameter, Clear all (D-91 §5)', async () => {
+  const api = mockApi({
+    'GET /vulnerabilities': (req) =>
+      view(
+        req.params.get('where')
+          ? { where: { value: 'service:irrd', kind: 'service', record_id: 'irrd', label: 'Service: IRRd' }, rows: [], in_scope: 0, mapped_count: 0 }
+          : {},
+      ),
+  })
+  renderApp('/vulnerabilities?where=service%3Airrd&outside=')
+  const chip = await screen.findByRole('button', { name: 'Remove filter Service: IRRd' })
+  expect(api.find('GET', '/vulnerabilities').at(-1)?.params.get('where')).toBe('service:irrd')
+  expect(api.find('GET', '/vulnerabilities').at(-1)?.params.get('outside')).toBeNull()
+  // Narrowed to a record with nothing mapped: no matches (with Clear filters), Not checked below.
+  expect(screen.getByText('No matches for these filters')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: /Not checked/ })).toBeInTheDocument()
+  await userEvent.click(chip)
+  await waitFor(() => expect(api.find('GET', '/vulnerabilities').at(-1)?.params.get('where')).toBeNull())
+  expect(currentLocation).not.toContain('where=')
+})

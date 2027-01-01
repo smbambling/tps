@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { homeView, mockApi, renderApp } from './helpers'
+import { currentLocation, homeView, mockApi, renderApp } from './helpers'
 
 beforeEach(() => sessionStorage.clear())
 
@@ -79,7 +79,7 @@ test('Customer-facing exposure keeps own software and host platforms apart, in t
   // Host platforms: hosts past end of all hosts, never folded into the service's status.
   expect(within(rrdp).getByLabelText('a-vm: nothing past end. b-vm: CentOS 7.9 ended 2024-06-30.')).toHaveTextContent('1 of 2 EOL')
   expect(rrdp).not.toHaveTextContent(/\bEOL\b.*\bEOL\b/)
-  expect(within(rrdp).queryByText('EOL', { exact: true })).toBeNull()
+  expect(within(rrdp).getByLabelText('Unknown: RRDP 1.0, no date, nginx 1.20, no date.')).not.toHaveTextContent('EOL')
 })
 
 test('Customer-facing exposure with no service marked says so and links to Services', async () => {
@@ -185,7 +185,10 @@ test('By team: each team opens Priorities for it; Unassigned names its records w
   renderApp('/')
   await ready()
   const panel = screen.getByRole('region', { name: /^By team/ })
-  expect(within(panel).getByRole('columnheader', { name: 'Unplanned, Oct–Dec 2026' })).toBeInTheDocument()
+  // D-91 §1: the header is "Unplanned", the window in its hover.
+  expect(within(panel).getByRole('columnheader', { name: 'Unplanned share of tickets resolved Oct–Dec 2026' })).toHaveTextContent(
+    /^Unplanned$/,
+  )
   const rows = within(panel).getAllByRole('row').slice(1)
   expect(rows.map((r) => r.textContent)).toEqual([
     'Ops87131% 5 of 16',
@@ -201,4 +204,82 @@ test('By team: each team opens Priorities for it; Unassigned names its records w
   expect(panel).toHaveTextContent("Unassigned: irrd-sjc and irrd.sea have no owning team. Set one on each record's Details tab.")
   expect(within(panel).getByRole('link', { name: 'irrd-sjc' })).toHaveAttribute('href', '/edit/platform/irrd-sjc-vm')
   expect(within(panel).getByRole('link', { name: 'irrd.sea' })).toHaveAttribute('href', '/edit/service/irrd-sea')
+})
+
+test('Summary rows: Risk by criticality beside By team, then Customer-facing beside Internal-facing exposure (D-91 §1)', async () => {
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  const regions = screen
+    .getAllByRole('region')
+    .map((r) => r.getAttribute('aria-labelledby'))
+    .filter(Boolean)
+  expect(regions).toEqual([
+    'home-glance',
+    'home-unplanned',
+    'home-risk',
+    'home-teams',
+    'home-customer-facing',
+    'home-internal-facing',
+  ])
+})
+
+test("the exposure panels' CVE columns render the backend's counts with links to the filtered Vulnerabilities page (D-91 §3)", async () => {
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Customer-facing exposure/ })
+  expect(within(panel).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+    'Service',
+    'Own software',
+    'Own CVEs',
+    'Host platforms',
+    'Host CVEs',
+  ])
+  const [rrdp, irrd] = within(panel).getAllByRole('row').slice(1)
+  const own = within(irrd).getByRole('link', { name: /^2 CVEs in NVD's range on IRRd's own software/ })
+  expect(own).toHaveTextContent('2in range')
+  expect(own.getAttribute('aria-label')).toContain("Can't tell: 1 (CVE-2025-0001). Vulnerabilities read 2027-01-01.")
+  expect(own).toHaveAttribute('href', '/vulnerabilities?where=service%3Airrd&q=&exploited=&critical=&outside=&open=')
+  const host = within(irrd).getByRole('link', { name: /^30 CVEs in NVD's range on the platforms IRRd runs on, 16 exploited/ })
+  // The triangle and the exploited count; at most five IDs in the hover.
+  expect(host).toHaveTextContent('30in range16')
+  expect(host.querySelector('[data-shape="triangle"]')).not.toBeNull()
+  expect(host.getAttribute('aria-label')).toContain('CVE-2026-1004 and 11 more')
+  expect(host).toHaveAttribute('href', '/vulnerabilities?where=hosts%3Airrd&q=&exploited=&critical=&outside=&open=')
+  expect(within(irrd).getByRole('link', { name: '1 not checked: IRRd not mapped to NVD' })).toHaveAttribute(
+    'href',
+    '/vulnerabilities?where=service%3Airrd&q=&exploited=&critical=&outside=&open=#not-checked',
+  )
+  // Nothing mapped: only "N not checked"; before a read: "Not read yet", never 0.
+  expect(within(rrdp).getByRole('link', { name: '2 not checked: RRDP, nginx not mapped to NVD' })).toBeInTheDocument()
+  expect(within(rrdp).getByRole('link', { name: 'Not read yet: refresh vulnerabilities for the platforms RRDP runs on' })).toHaveAttribute(
+    'href',
+    '/vulnerabilities?where=hosts%3Arrdp&q=&exploited=&critical=&outside=&open=',
+  )
+  // Not assessed: in neither list, a link to Missing data.
+  expect(within(panel).getByRole('link', { name: '1 not assessed' })).toHaveAttribute('href', '/missing-data#missing-customer-facing')
+})
+
+test('Internal-facing exposure shows the first 5, then Show all N, kept in view state (D-91 §2)', async () => {
+  mockApi({ 'GET /report/home': () => homeView() })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Internal-facing exposure/ })
+  expect(panel).toHaveTextContent('6 of 9 services')
+  const names = () => within(panel).getAllByRole('rowheader').map((r) => within(r).getByRole('link').textContent)
+  expect(names()).toEqual(['DNS', 'NTP', 'MAIL', 'GIT', 'WIKI'])
+  expect(within(panel).getAllByText('No software').length).toBe(5)
+  await userEvent.click(within(panel).getByRole('button', { name: 'Show all 6' }))
+  expect(names()).toHaveLength(6)
+  expect(currentLocation).toContain('internal_all=1')
+  expect(within(panel).getByRole('button', { name: 'Show the first 5' })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('Internal-facing exposure with no service marked No says so', async () => {
+  mockApi({ 'GET /report/home': () => homeView({ internal_facing: { rows: [], service_count: 3, not_assessed_count: 0 } }) })
+  renderApp('/')
+  await ready()
+  const panel = screen.getByRole('region', { name: /^Internal-facing exposure/ })
+  expect(panel).toHaveTextContent("No service is marked internal-facing (Customer-facing No). Set it on each service's Details tab.")
 })

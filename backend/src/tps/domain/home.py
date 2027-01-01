@@ -2,8 +2,10 @@
 
 Roadmap at a glance (`domain/support_roadmap.py`),
 Unplanned work and By team (tickets of the latest three-month group), Risk by criticality
-(records by business criticality and support-ends band) and Customer-facing exposure
-(services marked customer-facing, their own software beside their hosts'). Where to
+(records by business criticality and support-ends band), Customer-facing exposure
+(services marked customer-facing, their own software beside their hosts') and
+Internal-facing exposure (Customer-facing No, D-91), each with its CVE counts from
+`domain/vulnerabilities.py` when the stored reads are given (D-91 §3, §6). Where to
 focus is on Priorities (`domain/priorities.py`), Completed work by month on Completed
 work (`domain/work_months.py`). No scores, no effort or staffing.
 """
@@ -12,7 +14,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Literal, NamedTuple
 
-from tps.domain import report, support_roadmap
+from tps.domain import report, support_roadmap, vulnerabilities
 from tps.domain.report import version_name
 from tps.domain.work_months import latest_groups, tickets_in_window
 from tps.schemas.common import (
@@ -288,7 +290,11 @@ def _host(p: EvaluatedPlatform) -> ExposureHost:
     )
 
 
-def exposure_row(s: EvaluatedService, platforms: Mapping[str, EvaluatedPlatform]) -> ExposureRow:
+def exposure_row(
+    s: EvaluatedService,
+    platforms: Mapping[str, EvaluatedPlatform],
+    vulns: vulnerabilities.Stored | None = None,
+) -> ExposureRow:
     own = [i for inst in s.instances for i in inst.installations if not i.support_from_images]
     host_ids = dict.fromkeys(inst.hosting_platform_id for inst in s.instances)
     hosts = sorted(
@@ -304,22 +310,36 @@ def exposure_row(s: EvaluatedService, platforms: Mapping[str, EvaluatedPlatform]
         versions=[_version(i) for i in _worst_per_product(own)],
         hosts=hosts,
         host_past_end_count=sum(1 for h in hosts if h.support_ends_band == SupportEndsBand.RED),
+        own_cves=vulnerabilities.counts(
+            vulns, vulnerabilities.for_service(s.service_id, s.display_name)
+        )
+        if vulns
+        else None,
+        host_cves=vulnerabilities.counts(
+            vulns, vulnerabilities.for_hosts(s.service_id, s.display_name, host_ids)
+        )
+        if vulns
+        else None,
     )
 
 
 def customer_facing(
-    snap: ReportSnapshot, services: Sequence[EvaluatedService]
+    snap: ReportSnapshot,
+    services: Sequence[EvaluatedService],
+    vulns: vulnerabilities.Stored | None = None,
+    *,
+    marked_as: CustomerFacing = CustomerFacing.YES,
 ) -> CustomerFacingExposure:
-    """Services marked customer-facing, most critical first, then by their own status (the
-    report's `sort_key`). Hosts are looked up among all platforms: a service's host may
-    belong to another team."""
+    """Services marked customer-facing (or, D-91 §2, marked No), most critical first, then
+    by their own status (the report's `sort_key`). Hosts are looked up among all platforms:
+    a service's host may belong to another team."""
     platforms = {p.platform_id: p for p in snap.platforms}
     marked = sorted(
-        (s for s in services if s.customer_facing == CustomerFacing.YES),
+        (s for s in services if s.customer_facing == marked_as),
         key=lambda s: (CRITICALITY_ORDER.index(s.assessment.business_criticality), s.sort_key),
     )
     return CustomerFacingExposure(
-        rows=[exposure_row(s, platforms) for s in marked],
+        rows=[exposure_row(s, platforms, vulns) for s in marked],
         service_count=len(services),
         not_assessed_count=sum(
             1 for s in services if s.customer_facing == CustomerFacing.NOT_ASSESSED
@@ -330,7 +350,12 @@ def customer_facing(
 # --- The view ---
 
 
-def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
+def home_view(
+    snap: ReportSnapshot,
+    *,
+    team_id: str | None,
+    vulns: vulnerabilities.Stored | None = None,
+) -> HomeView:
     platforms = sorted(
         (p for p in snap.platforms if team_id is None or p.team_id == team_id),
         key=lambda p: p.sort_key,
@@ -347,5 +372,6 @@ def home_view(snap: ReportSnapshot, *, team_id: str | None) -> HomeView:
         glance=support_roadmap.glance(snap, team_id=team_id),
         unplanned=unplanned(snap, platforms, services),
         by_team=by_team(snap, platforms, services),
-        customer_facing=customer_facing(snap, services),
+        customer_facing=customer_facing(snap, services, vulns),
+        internal_facing=customer_facing(snap, services, vulns, marked_as=CustomerFacing.NO),
     )

@@ -15,7 +15,7 @@ export const HELP_SECTIONS = {
   'support-roadmap': 'Support roadmap',
   'upgrades-due': 'Upgrade work and the Upgrades due filter',
   'unplanned-work': 'Unplanned work and By team',
-  'customer-facing': 'Customer-facing exposure',
+  'customer-facing': 'Customer-facing and Internal-facing exposure',
   assessments: 'Assessments',
   vulnerabilities: 'Vulnerabilities',
   terms: 'Terms and abbreviations',
@@ -295,7 +295,19 @@ export const TOOLTIPS = {
     text: 'Jira tickets resolved in the last 12 calendar months, by work type, each counted once however many records it is attributed to. Counts only, never effort or staffing.',
   },
   customerFacing: {
-    text: "Services marked customer-facing, most critical first, with their own software's support status beside their host platforms'. The two are never combined: host software never counts against the service.",
+    text: "Services marked customer-facing, most critical first, with their own software's support status and CVEs beside their host platforms'. The two are never combined: host software never counts against the service.",
+    help: 'customer-facing',
+  },
+  internalFacing: {
+    text: "Services with Customer-facing No, in the same columns and order as Customer-facing exposure. Services still Not assessed are in neither list.",
+    help: 'customer-facing',
+  },
+  exposureOwnCves: {
+    text: "Kept CVEs In NVD's range for the versions this service runs, each once, with the exploited (KEV) count after the triangle. Can't tell is in the hover, not the count; each count opens the Vulnerabilities page for the service.",
+    help: 'customer-facing',
+  },
+  exposureHostCves: {
+    text: "Kept CVEs In NVD's range on the own software of the platforms this service runs on, each once; never added to Own CVEs. In range is a lead to check: distro packages often carry a fix without changing the version.",
     help: 'customer-facing',
   },
   customerFacingHosts: {

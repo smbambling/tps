@@ -11,15 +11,25 @@ import type {
   WorkByMonth,
   WorkQuarter,
   CustomerFacingExposure,
+  CveCounts,
   ExposureRow,
   ReportRollup,
   SupportEndsBand,
   WorkMixEntry,
 } from '@/api/types'
 import { CellTip, NameLink } from '@/components/page/CellTip'
-import { formatMonth, formatMonthRange, plural } from '@/lib/format'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { formatDate, formatMonth, formatMonthRange, plural } from '@/lib/format'
 import { kindSplit } from '@/lib/kinds'
-import { itemHref, listHref, MISSING_DATA, prioritiesHref, recordEditHref, workHref } from '@/lib/routes'
+import {
+  itemHref,
+  listHref,
+  MISSING_DATA,
+  prioritiesHref,
+  recordEditHref,
+  vulnerabilitiesHref,
+  workHref,
+} from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { ColumnHeader } from './badges'
@@ -180,8 +190,11 @@ export function ByTeamPanel({ rows, team_id }: { rows: TeamRow[]; team_id: strin
               <th scope="col" className={cn(TH, 'text-right')}>
                 Ends soon
               </th>
-              <th scope="col" className={cn(TH, 'w-[28%] text-right leading-tight whitespace-normal')}>
-                Unplanned, <span className="whitespace-nowrap">{range}</span>
+              <th scope="col" className={cn(TH, 'w-[28%] text-right')}>
+                {/* D-91 §1: the window moves into the hover. */}
+                <CellTip inline text={`Unplanned share of tickets resolved ${range}`}>
+                  Unplanned
+                </CellTip>
               </th>
             </tr>
           </thead>
@@ -460,7 +473,7 @@ function OwnSoftware({ row }: { row: ExposureRow }) {
   return (
     <CellTip inline text={hover} className={cn('inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal', RISK_TEXT[row.support_ends_band])}>
       <StatusIcon tone={BAND_TONE[row.support_ends_band]} />
-      <span className="font-mono tabular-nums">{n}</span> {band}
+      <span className="font-mono tabular-nums">{n}</span> <span className={EXPOSURE_WORD}>{band}</span>
     </CellTip>
   )
 }
@@ -484,76 +497,204 @@ function HostPlatforms({ row }: { row: ExposureRow }) {
     >
       {past > 0 && <StatusIcon tone="error" />}
       <span className="font-mono tabular-nums">{past}</span> of <span className="font-mono tabular-nums">{row.hosts.length}</span>{' '}
-      EOL
+      <span className={EXPOSURE_WORD}>EOL</span>
     </CellTip>
   )
 }
 
-/** Services marked customer-facing: own software beside host platforms, never combined (D-50, D-53). */
-export function CustomerFacingPanel({ data, team_id }: { data: CustomerFacingExposure; team_id: string }) {
+/** Fit (D-91 §1): in a half-width exposure panel the band word leaves the cell; shape, count and hover stay. */
+const EXPOSURE_WORD = '@max-2xl:sr-only'
+
+/** Up to five IDs, then "and N more". */
+function someIds(ids: string[]): string {
+  const shown = ids.slice(0, 5).join(', ')
+  return ids.length > 5 ? `${shown} and ${ids.length - 5} more` : shown
+}
+
+/** D-91 §3: the backend's counts of CVEs In NVD's range here, each a link to the Vulnerabilities
+ *  page filtered to them; Can't tell and the read date in the hover. Nothing is counted here. */
+export function CveCell({ counts, whose }: { counts: CveCounts | null; whose: string }) {
+  if (!counts) return <span className="text-text-muted">—</span>
+  const page = vulnerabilitiesHref(counts.where)
+  const unchecked = counts.not_checked > 0 && (
+    <Link
+      to={vulnerabilitiesHref(counts.where, '#not-checked')}
+      className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-text-muted hover:underline"
+      aria-label={`${counts.not_checked} not checked: ${counts.not_checked_names.join(', ')} not mapped to NVD`}
+    >
+      {/* Fit (D-91 §3): below 56rem the dashed circle and the count; the words stay for screen readers. */}
+      <StatusIcon tone="neutral" className="@4xl:hidden" />
+      <span className="font-mono tabular-nums">{counts.not_checked}</span>
+      <span className="@max-4xl:sr-only">not checked</span>
+    </Link>
+  )
+  if (counts.status === 'no_software') return <span className="text-text-muted">No software</span>
+  if (counts.status === 'not_checked')
+    return <span className="inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal">{unchecked}</span>
+  if (counts.status === 'not_read')
+    return (
+      <Link to={page} className="text-text-muted hover:underline" aria-label={`Not read yet: refresh vulnerabilities for ${whose}`}>
+        Not read yet
+      </Link>
+    )
+  const hover = [
+    `${plural(counts.in_range, 'CVE')} in NVD's range on ${whose}${
+      counts.exploited > 0 ? `, ${counts.exploited} exploited (${someIds(counts.exploited_ids)})` : ''
+    }.`,
+    counts.cant_tell > 0 && `Can't tell: ${counts.cant_tell} (${someIds(counts.cant_tell_ids)}).`,
+    counts.not_read > 0 && `${plural(counts.not_read, 'product')} not read yet.`,
+    counts.read_at && `Vulnerabilities read ${formatDate(counts.read_at)}.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return (
+    <span className="inline-flex items-center gap-x-1.5 whitespace-nowrap">
+      <Tooltip>
+        <TooltipTrigger
+          render={<Link to={page} />}
+          aria-label={hover}
+          className={cn('inline-flex items-center gap-1 whitespace-nowrap hover:underline', counts.in_range === 0 && 'text-text-muted')}
+        >
+          <span className="font-mono tabular-nums">{counts.in_range}</span>
+          {/* Fit: below 56rem the count alone (the header and hover say what it counts). */}
+          <span className="@max-4xl:sr-only">in range</span>
+          {counts.exploited > 0 && (
+            <span className="inline-flex items-center gap-0.5 font-semibold text-warning">
+              <StatusIcon tone="warning" />
+              <span className="font-mono tabular-nums">{counts.exploited}</span>
+            </span>
+          )}
+        </TooltipTrigger>
+        <TooltipContent className="max-w-sm [overflow-wrap:anywhere]">{hover}</TooltipContent>
+      </Tooltip>
+      {unchecked}
+    </span>
+  )
+}
+
+const EXPOSURE_SHOWN = 5
+
+/** Services marked customer-facing (or No, D-91 §2): own software beside host platforms, never
+ *  combined (D-50, D-53), each with its CVE counts (D-91 §3). `limit` shows the first 5 with
+ *  "Show all N". */
+export function ExposurePanel({
+  id,
+  title,
+  tip,
+  data,
+  team_id,
+  empty,
+  limit = false,
+  expanded = false,
+  onExpand,
+}: {
+  id: string
+  title: string
+  tip: Tip
+  data: CustomerFacingExposure
+  team_id: string
+  /** What the empty panel says before its counts of Not assessed. */
+  empty: string
+  limit?: boolean
+  expanded?: boolean
+  onExpand?: (on: boolean) => void
+}) {
   const { label } = useLabels()
   const services = listHref('services', { team_id })
+  const rows = limit && !expanded ? data.rows.slice(0, EXPOSURE_SHOWN) : data.rows
   return (
     <Panel
-      id="home-customer-facing"
-      title="Customer-facing exposure"
-      tip={TOOLTIPS.customerFacing}
+      id={id}
+      title={title}
+      tip={tip}
       aside={data.rows.length > 0 && `${data.rows.length} of ${plural(data.service_count, 'service')}`}
     >
       {data.rows.length === 0 ? (
         <p className="text-sm text-text-muted">
-          No service is marked customer-facing
+          {empty}
           {data.not_assessed_count > 0 && (
             <>
               ; <span className="font-mono tabular-nums">{data.not_assessed_count}</span> of{' '}
               {plural(data.service_count, 'service')} {data.not_assessed_count === 1 ? 'is' : 'are'} Not assessed
             </>
           )}
-          . Set it on each service's Details tab.{' '}
+          . Set it on each service&apos;s Details tab.{' '}
           <Link className="text-primary hover:underline" to={services}>
             Open Services
           </Link>
         </p>
       ) : (
-        <div className="@container">
-          <table className="w-full table-fixed text-[13px]">
-            <thead>
-              <tr>
-                <th scope="col" className={cn(TH, 'w-[40%]')}>
-                  Service
-                </th>
-                <th scope="col" className={TH}>
-                  <span className="block truncate">Own software</span>
-                </th>
-                <th scope="col" className={TH}>
-                  <ColumnHeader tip={TOOLTIPS.customerFacingHosts}>Host platforms</ColumnHeader>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={r.service_id}>
-                  <th scope="row" className={cn(TD, 'text-left font-normal')}>
-                    <span className="flex min-w-0 items-baseline gap-2">
-                      <NameLink className="font-medium" to={itemHref('service', r.service_id)}>
-                        {r.display_name}
-                      </NameLink>
-                      <span className="shrink-0 text-xs text-text-muted">
-                        {label('BusinessCriticality', r.business_criticality)}
-                      </span>
-                    </span>
+        <>
+          <div className="@container">
+            <table className="w-full table-fixed text-[13px]">
+              <thead>
+                <tr>
+                  <th scope="col" className={cn(TH, 'w-[26%]')}>
+                    Service
                   </th>
-                  <td className={TD}>
-                    <OwnSoftware row={r} />
-                  </td>
-                  <td className={TD}>
-                    <HostPlatforms row={r} />
-                  </td>
+                  <th scope="col" className={cn(TH, EXPOSURE_TH)}>
+                    Own software
+                  </th>
+                  <th scope="col" className={cn(TH, EXPOSURE_TH)}>
+                    <ColumnHeader tip={TOOLTIPS.exposureOwnCves}>Own CVEs</ColumnHeader>
+                  </th>
+                  <th scope="col" className={cn(TH, EXPOSURE_TH)}>
+                    <ColumnHeader tip={TOOLTIPS.customerFacingHosts}>Host platforms</ColumnHeader>
+                  </th>
+                  <th scope="col" className={cn(TH, EXPOSURE_TH)}>
+                    <ColumnHeader tip={TOOLTIPS.exposureHostCves}>Host CVEs</ColumnHeader>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.service_id}>
+                    <th scope="row" className={cn(TD, 'text-left font-normal')}>
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        <NameLink className="font-medium" to={itemHref('service', r.service_id)}>
+                          {r.display_name}
+                        </NameLink>
+                        <span className="shrink-0 text-xs text-text-muted">
+                          {label('BusinessCriticality', r.business_criticality)}
+                        </span>
+                      </span>
+                    </th>
+                    <td className={TD}>
+                      <OwnSoftware row={r} />
+                    </td>
+                    <td className={TD}>
+                      <CveCell counts={r.own_cves} whose={`${r.display_name}'s own software`} />
+                    </td>
+                    <td className={TD}>
+                      <HostPlatforms row={r} />
+                    </td>
+                    <td className={TD}>
+                      <CveCell counts={r.host_cves} whose={`the platforms ${r.display_name} runs on`} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {limit && data.rows.length > EXPOSURE_SHOWN && (
+            <button
+              type="button"
+              className="self-start text-sm text-primary hover:underline"
+              aria-expanded={expanded}
+              onClick={() => onExpand?.(!expanded)}
+            >
+              {expanded ? 'Show the first 5' : `Show all ${data.rows.length}`}
+            </button>
+          )}
+          {data.not_assessed_count > 0 && (
+            <p className="text-xs text-text-muted">
+              <Link to={`${MISSING_DATA}#missing-customer-facing`} className="hover:underline">
+                <span className="font-mono tabular-nums">{data.not_assessed_count}</span> not assessed
+              </Link>{' '}
+              for Customer-facing, so in neither list.
+            </p>
+          )}
+        </>
       )}
     </Panel>
   )
@@ -561,3 +702,5 @@ export function CustomerFacingPanel({ data, team_id }: { data: CustomerFacingExp
 
 const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-xl:px-2'
 const TD = 'h-10 truncate border-t px-3 @max-xl:px-2'
+/** Exposure heads wrap between words in a half-width panel rather than truncate. */
+const EXPOSURE_TH = 'leading-tight whitespace-normal [&_.truncate]:whitespace-normal'

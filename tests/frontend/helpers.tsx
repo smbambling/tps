@@ -532,6 +532,8 @@ export function homeView(over: Record<string, unknown> = {}) {
             },
           ],
           host_past_end_count: 1,
+          own_cves: cves('service:rrdp', { status: 'not_checked', not_checked: 2, not_checked_names: ['RRDP', 'nginx'] }),
+          host_cves: cves('hosts:rrdp', { status: 'not_read' }),
         },
         {
           service_id: 'irrd',
@@ -553,12 +555,62 @@ export function homeView(over: Record<string, unknown> = {}) {
             },
           ],
           host_past_end_count: 1,
+          own_cves: cves('service:irrd', {
+            in_range: 2,
+            cant_tell: 1,
+            cant_tell_ids: ['CVE-2025-0001'],
+            not_checked: 1,
+            not_checked_names: ['IRRd'],
+          }),
+          host_cves: cves('hosts:irrd', {
+            in_range: 30,
+            exploited: 16,
+            exploited_ids: Array.from({ length: 16 }, (_, i) => `CVE-2026-${1000 + i}`),
+          }),
         },
       ],
       service_count: 3,
       not_assessed_count: 1,
     },
+    internal_facing: {
+      rows: ['dns', 'ntp', 'mail', 'git', 'wiki', 'ci'].map((id) => internalRow(id)),
+      service_count: 9,
+      not_assessed_count: 1,
+    },
     ...over,
+  }
+}
+
+/** D-91: a CVE count cell as the backend sends it. */
+export function cves(where: string, over: Record<string, unknown> = {}) {
+  return {
+    where,
+    status: 'counted',
+    in_range: 0,
+    exploited: 0,
+    exploited_ids: [],
+    cant_tell: 0,
+    cant_tell_ids: [],
+    not_checked: 0,
+    not_checked_names: [],
+    not_read: 0,
+    read_at: '2027-01-01T09:00:00Z',
+    ...over,
+  }
+}
+
+function internalRow(id: string) {
+  return {
+    service_id: id,
+    display_name: id.toUpperCase(),
+    business_criticality: 'moderate',
+    support_ends_band: 'green',
+    software: { red_count: 0, amber_count: 0, green_count: 1, gray_count: 0, confirmed_update_count: 0 },
+    versions: [{ name: 'Python 3.12', support_ends_band: 'green', support_end_date: '2028-10-31', text: 'Python 3.12 ends 2028-10-31' }],
+    hosts: [],
+    host_past_end_count: 0,
+    own_cves: cves(`service:${id}`, { in_range: 1 }),
+    host_cves: cves(`hosts:${id}`, { status: 'no_software' }),
   }
 }
 
