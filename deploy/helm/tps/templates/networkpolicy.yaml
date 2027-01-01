@@ -1,0 +1,90 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{- $n := .Values.networkPolicy -}}
+{{- $full := include "tps.fullname" . -}}
+{{- $dns := $n.dnsTo -}}
+# The backend: from the Ingress controller; to DNS, the database and the evidence sources.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $full }}-backend
+  labels:
+    {{- include "tps.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tps.selectorLabels" (dict "ctx" $ "component" "backend") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- toYaml $n.ingressFrom | nindent 8 }}
+      ports:
+        - port: 8000
+  egress:
+    - to:
+        {{- toYaml $dns | nindent 8 }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        {{- toYaml $n.databaseTo | nindent 8 }}
+      ports:
+        - port: {{ $n.databasePort }}
+    - to:
+        {{- toYaml $n.evidenceTo | nindent 8 }}
+      ports:
+        {{- range $n.evidencePorts }}
+        - port: {{ . }}
+        {{- end }}
+---
+# The frontend: from the Ingress controller only; it calls nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $full }}-frontend
+  labels:
+    {{- include "tps.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tps.selectorLabels" (dict "ctx" $ "component" "frontend") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        {{- toYaml $n.ingressFrom | nindent 8 }}
+      ports:
+        - port: 8080
+  egress: []
+---
+# The migration Job: to DNS and the database. A hook, so it exists before the Job runs;
+# deleted with the Job once the hooks succeed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $full }}-migrate
+  labels:
+    {{- include "tps.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tps.selectorLabels" (dict "ctx" $ "component" "migrate") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        {{- toYaml $dns | nindent 8 }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        {{- toYaml $n.databaseTo | nindent 8 }}
+      ports:
+        - port: {{ $n.databasePort }}
+{{- end }}

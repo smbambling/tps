@@ -2,7 +2,7 @@
 # Writes the /api proxy when API_UPSTREAM is set (e.g. http://backend-prod:8000); otherwise an
 # /api that answers 404, so nginx starts without a backend hostname to resolve.
 set -eu
-out=/etc/nginx/conf.d/api-proxy.inc
+out=/tmp/api-proxy.inc  # /tmp: the root filesystem may be read-only (the Helm chart)
 if [ -n "${API_UPSTREAM:-}" ]; then
   cat > "$out" <<CONF
 location /api/ {

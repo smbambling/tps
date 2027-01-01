@@ -1,0 +1,30 @@
+# A full example, used by the chart checks: Ingress with TLS, both Secrets, set config,
+# a NetworkPolicy, pinned image tags.
+database:
+  existingSecret: tps-database
+  key: DATABASE_URL
+evidence:
+  existingSecret: tps-evidence
+config:
+  gitlabUrl: https://gitlab.example.internal
+  evidenceTimeoutSeconds: 30
+  evidenceConcurrency: 4
+imagePullSecrets:
+  - name: registry-credentials
+backend:
+  image:
+    repository: registry.example.internal/tps/backend
+    tag: "0.1.1"
+  replicaCount: 2
+frontend:
+  image:
+    repository: registry.example.internal/tps/frontend
+ingress:
+  enabled: true
+  className: nginx
+  host: tps.example.internal
+  tls:
+    enabled: true
+    secretName: tps-tls
+networkPolicy:
+  enabled: true

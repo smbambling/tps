@@ -1,0 +1,186 @@
+# TPS Helm chart values (D-97). See docs/DEPLOY.md.
+
+# PostgreSQL 17 runs outside the chart (CloudNativePG or a managed Postgres). Required: an
+# existing Secret holding the SQLAlchemy URL under the key DATABASE_URL, e.g.
+#   postgresql+psycopg://tps:<password>@tps-db-rw:5432/tps
+database:
+  existingSecret: ""
+  key: DATABASE_URL
+
+# Optional evidence-provider tokens, from an existing Secret with the keys GITHUB_TOKEN and/or
+# GITLAB_TOKEN (either key may be missing). Empty: no tokens (anonymous, lower rate limits).
+evidence:
+  existingSecret: ""
+
+# The backend's other Settings (backend/src/tps/config.py), as environment variables. Unset
+# (null) keys are left out, so the app's own default applies.
+config:
+  gitlabUrl: null                   # GITLAB_URL, app default https://gitlab.com
+  evidenceTimeoutSeconds: null      # EVIDENCE_TIMEOUT_SECONDS, app default 20
+  evidenceConcurrency: null         # EVIDENCE_CONCURRENCY, app default 8
+  evidencePerHostConcurrency: null  # EVIDENCE_PER_HOST_CONCURRENCY, app default 2
+  evidenceRetries: null             # EVIDENCE_RETRIES, app default 1
+  evidenceDockerhubReserve: null    # EVIDENCE_DOCKERHUB_RESERVE, app default 40
+  nvdTimeoutSeconds: null           # NVD_TIMEOUT_SECONDS, app default 90
+
+imagePullSecrets: []
+
+# Pods never call the Kubernetes API (TPS does not contact its cluster): no token is mounted.
+# Empty: the namespace's default ServiceAccount.
+serviceAccountName: ""
+
+backend:
+  image:
+    repository: tps-backend
+    tag: ""          # default: the chart's appVersion
+    pullPolicy: IfNotPresent
+  # Every run's state is in the database, so more than one replica is allowed.
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+  extraEnv: []
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  service:
+    type: ClusterIP
+    port: 8000
+
+frontend:
+  image:
+    repository: tps-frontend
+    tag: ""          # default: the chart's appVersion
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101   # nginx-unprivileged's nginx user
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true   # nginx writes only to /tmp (an emptyDir)
+    capabilities:
+      drop: ["ALL"]
+  livenessProbe:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 3
+  readinessProbe:
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 3
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  service:
+    type: ClusterIP
+    port: 8080
+
+# `alembic upgrade head` with the backend image, on pre-install and pre-upgrade, before new
+# pods start. A failed migration fails the release; the running pods stay as they were.
+migration:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+# One host: /api and /health to the backend, / to the frontend (one origin, no CORS).
+ingress:
+  enabled: false
+  className: ""
+  host: tps.example.internal
+  tls:
+    enabled: false
+    secretName: ""
+  # Refresh evidence and Refresh vulnerabilities answer in one request after minutes, and
+  # uploads reach 50 MB. These are ingress-nginx's names; for another controller, replace
+  # them with its own:
+  #   Traefik: a ServersTransport with forwardingTimeouts.responseHeaderTimeout: 900s,
+  #            and a Buffering middleware with maxRequestBodyBytes: 52428800
+  #   HAProxy: haproxy.org/timeout-server: "900s"
+  #   AWS ALB: alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=900
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "900"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "900"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+
+# Off by default. When on: the backend and frontend accept traffic only from the Ingress
+# controller's namespace; the backend and the migration Job reach DNS, the database, and
+# (the backend only) the evidence sources over HTTPS.
+networkPolicy:
+  enabled: false
+  # Pods allowed to reach the backend and frontend (the Ingress controller).
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+  # The cluster DNS (CoreDNS / kube-dns).
+  dnsTo:
+    - namespaceSelector: {}
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+  # Where the database is (a CloudNativePG Cluster in the same namespace, by default).
+  databaseTo:
+    - podSelector:
+        matchLabels:
+          cnpg.io/cluster: tps-db
+  databasePort: 5432
+  # The evidence and vulnerability sources (endoflife.date, GitHub, GitLab, registries, NVD,
+  # CISA KEV, EPSS, ...) have no fixed addresses: HTTPS to anywhere outside the cluster by
+  # default. Narrow this if your egress proxy or firewall allows it.
+  evidenceTo:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+          - 10.0.0.0/8
+          - 172.16.0.0/12
+          - 192.168.0.0/16
+  evidencePorts: [443]

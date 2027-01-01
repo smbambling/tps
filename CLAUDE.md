@@ -13,6 +13,7 @@
 - `docs/JIRA.md`: Jira fields, JQL, and CSV format.
 - `docs/PLAN.md`: milestones and progress. Update the checkboxes when you finish work.
 - `docs/DESIGN.md`: the UI design direction (tokens, layout, create/edit flows, banned patterns, review checklist). Read it before any UI work.
+- `docs/DEPLOY.md`: Kubernetes deployment (the Helm chart in `deploy/helm/tps/`, the database Secret, CloudNativePG, upgrades). Read it before chart or image work.
 
 ## Stack
 - **Backend:** Python 3.14, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic, managed with `uv` (`backend/`).
@@ -22,12 +23,13 @@
 
 ## Commands (all through compose)
 - Start: `docker compose up`
-- Production images (the ones the Helm chart will run, own database, http://localhost:8080): `docker compose --profile prod up --build`; stop them with `docker compose --profile prod stop db-prod migrate-prod backend-prod frontend-prod` (`--profile prod down` stops the dev stack too)
+- Production images (the ones the Helm chart runs, own database, http://localhost:8080): `docker compose --profile prod up --build`; stop them with `docker compose --profile prod stop db-prod migrate-prod backend-prod frontend-prod` (`--profile prod down` stops the dev stack too)
 - Backend tests (targeted): `docker compose exec backend pytest -q -x --tb=short <path>`
 - Frontend tests: `docker compose exec frontend npm test -- <path>`
 - Backend typecheck: `docker compose exec backend pyright` (strict on `domain/`)
 - Migrations: `docker compose exec backend alembic upgrade head`
 - Dev data: `scripts/db_restore.sh` loads `data/dev_seed.sql`; `scripts/db_dump.sh` regenerates it.
+- Helm chart checks (lint, template, kubeconform, in containers): `scripts/helm_check.sh`
 
 ## Working rules
 - Run only the tests relevant to the change, in quiet mode. The user runs the full suite at milestones.

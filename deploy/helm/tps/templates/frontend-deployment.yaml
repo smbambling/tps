@@ -1,0 +1,67 @@
+{{- $f := .Values.frontend -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tps.fullname" . }}-frontend
+  labels:
+    {{- include "tps.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+spec:
+  replicas: {{ $f.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "tps.selectorLabels" (dict "ctx" $ "component" "frontend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tps.labels" . | nindent 8 }}
+        app.kubernetes.io/component: frontend
+      {{- with $f.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- with .Values.serviceAccountName }}
+      serviceAccountName: {{ . }}
+      {{- end }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $f.podSecurityContext | nindent 8 }}
+      containers:
+        - name: frontend
+          image: {{ include "tps.image" (dict "ctx" $ "image" $f.image) }}
+          imagePullPolicy: {{ $f.image.pullPolicy }}
+          # API_UPSTREAM stays unset: the Ingress routes /api and /health (D-97).
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            {{- toYaml $f.securityContext | nindent 12 }}
+          livenessProbe:
+            {{- toYaml $f.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml $f.readinessProbe | nindent 12 }}
+          resources:
+            {{- toYaml $f.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with $f.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $f.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $f.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -876,14 +876,14 @@ Asked 2027-01-01 (user) after M85.
 
 ## M86: Helm chart (D-97)
 Planned 2027-01-01 (user), after the production images and compose's `prod` profile. No app code changes expected; nothing contacts a cluster during the build (the chart is checked with `helm lint` and `helm template` only).
-- [ ] Chart `deploy/helm/tps/` (`Chart.yaml`, `values.yaml`, `templates/`): backend and frontend Deployments and Services, each with its own `image.repository` / `image.tag` (defaulting to the chart's `appVersion`), replicas, resources and pod security (non-root, read-only where the image allows, no privilege escalation, dropped capabilities); probes on the backend's `/health` and the frontend's `/`
-- [ ] Database: `database.existingSecret` (key `DATABASE_URL`) required, with a clear `helm` error when missing; no database, password or subchart in the chart
-- [ ] Migration Job (`pre-install`, `pre-upgrade` hook, backend image, `alembic upgrade head`, the hook deleted on success, a backoff limit); the Deployments start only after it
-- [ ] Optional Ingress (`ingress.enabled`, class, host, TLS secret, annotations): `/api` and `/health` to the backend, `/` to the frontend; the read-timeout and body-size annotations for ingress-nginx in the default values, as comments for other controllers
-- [ ] Configuration: the backend's `Settings` as env vars from values; `evidence.existingSecret` for `GITHUB_TOKEN` / `GITLAB_TOKEN` (optional); a ConfigMap checksum on the pod so a change rolls the pods
-- [ ] `NOTES.txt` (the URL, the no-sign-in warning, how to see the migration Job); an optional NetworkPolicy (off by default; egress to the evidence sources, ingress from the controller)
-- [ ] Checks: `helm lint` and `helm template` against the default values and a full example (Ingress, TLS, both Secrets) run in a container (no Helm on the host); a `kubeconform` pass on the rendered manifests if available; the rendered Job, Deployments and Ingress read through
-- [ ] Docs: `docs/DEPLOY.md` (build and push both images, create the `DATABASE_URL` Secret, a CloudNativePG `Cluster` example for PostgreSQL 17 and the Secret it produces, install and upgrade, rolling back one image, the long-request timeout, keeping TPS internal until sign-in exists, egress); CLAUDE.md's docs list; DECISIONS D-97 built note
+- [x] Chart `deploy/helm/tps/` (`Chart.yaml`, `values.yaml`, `templates/`): backend and frontend Deployments and Services, each with its own `image.repository` / `image.tag` (defaulting to the chart's `appVersion`), replicas, resources and pod security (non-root, read-only where the image allows, no privilege escalation, dropped capabilities); probes on the backend's `/health` and the frontend's `/`
+- [x] Database: `database.existingSecret` (key `DATABASE_URL`) required, with a clear `helm` error when missing; no database, password or subchart in the chart
+- [x] Migration Job (`pre-install`, `pre-upgrade` hook, backend image, `alembic upgrade head`, the hook deleted on success, a backoff limit); the Deployments start only after it
+- [x] Optional Ingress (`ingress.enabled`, class, host, TLS secret, annotations): `/api` and `/health` to the backend, `/` to the frontend; the read-timeout and body-size annotations for ingress-nginx in the default values, as comments for other controllers
+- [x] Configuration: the backend's `Settings` as env vars from values; `evidence.existingSecret` for `GITHUB_TOKEN` / `GITLAB_TOKEN` (optional); a ConfigMap checksum on the pod so a change rolls the pods
+- [x] `NOTES.txt` (the URL, the no-sign-in warning, how to see the migration Job); an optional NetworkPolicy (off by default; egress to the evidence sources, ingress from the controller)
+- [x] Checks: `helm lint` and `helm template` against the default values and a full example (Ingress, TLS, both Secrets) run in a container (no Helm on the host); a `kubeconform` pass on the rendered manifests if available; the rendered Job, Deployments and Ingress read through
+- [x] Docs: `docs/DEPLOY.md` (build and push both images, create the `DATABASE_URL` Secret, a CloudNativePG `Cluster` example for PostgreSQL 17 and the Secret it produces, install and upgrade, rolling back one image, the long-request timeout, keeping TPS internal until sign-in exists, egress); CLAUDE.md's docs list; DECISIONS D-97 built note
 - [ ] Later (user, on a cluster): install on a test cluster with CloudNativePG, load data, upgrade one image, check a refresh through the Ingress
 
 ## Optional (not scheduled)

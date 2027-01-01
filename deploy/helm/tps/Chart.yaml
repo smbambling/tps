@@ -1,0 +1,10 @@
+apiVersion: v2
+name: tps
+description: Technology Portfolio & Strategy (TPS). Backend and frontend; PostgreSQL 17 runs outside the chart (D-97).
+type: application
+# The chart version pins a backend and frontend pair known to work together: bump it with
+# either image.
+version: 0.1.0
+# Both images' default tag. Override one image's tag in values to roll only that Deployment.
+appVersion: "0.1.0"
+kubeVersion: ">=1.25.0-0"

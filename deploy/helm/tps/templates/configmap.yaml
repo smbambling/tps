@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tps.fullname" . }}-backend
+  labels:
+    {{- include "tps.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+{{- with include "tps.configData" . | trim }}
+data:
+  {{- . | nindent 2 }}
+{{- else }}
+data: {}
+{{- end }}
