@@ -5,8 +5,9 @@ and the NVD match string, which CVEs are kept (the window and the floor, KEV alw
 CVSS pick, each installation's version compared with NVD's ranges (In NVD's range, Outside
 NVD's range, Can't tell), and each product's row and order from what is shown.
 Vulnerabilities are their own dimension: nothing here feeds lifecycle, currency, bands,
-findings, Where to focus or any card. D-91: the counts per record that Summary's exposure
-panels show (and the page's record filter) are computed here when read, never stored.
+findings, Where to focus's rules or order, or any card. D-91: the counts per record that
+Summary's exposure panels and Where to focus's CVEs column show (and the page's record
+filter) are computed here when read, never stored.
 """
 
 import operator
@@ -825,4 +826,27 @@ def counts(stored: Stored, w: Where) -> CveCounts:
         not_checked_names=[n.display_name for n in not_checked],
         not_read=len(found) - len(read),
         read_at=max(read, default=None),
+    )
+
+
+def not_checked_count(
+    stored: Stored,
+    *,
+    services: Collection[str] | None = None,
+    platforms: Collection[str] | None = None,
+) -> int:
+    """D-91 §4, the data gaps line: products with no CPE set that run on these services'
+    instances or these platforms (everything in scope when both are None)."""
+
+    def held(i: Installed) -> bool:
+        if services is None and platforms is None:
+            return True
+        if i.owner_type == "instance":
+            return services is not None and i.service_id in services
+        return platforms is not None and i.platform_id in platforms
+
+    return sum(
+        1
+        for p in stored.scope
+        if not stored.cpes.get(p.product_id) and any(held(i) for i in p.installations)
     )

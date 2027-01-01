@@ -600,6 +600,20 @@ function WhereToFocus() {
         a row. The headings and group counts stay records; the first five and the pages count rows, and the footer
         gives both.
       </p>
+      <p>
+        CVEs, after Support, counts the kept CVEs In NVD&apos;s range on the record&apos;s own software, each once: a
+        service&apos;s instances, or a platform&apos;s own layers (never the services it hosts). The triangle and the
+        number after it are the exploited ones, from CISA&apos;s KEV catalog; Can&apos;t tell and the date of the last
+        read are in the hover, and each count opens the Vulnerabilities page for that record. Platforms share a row
+        only when their CVE counts match too. The counts never move a record or change its rule: In NVD&apos;s range
+        is a lead to check, since distro packages often carry a fix without changing the version.
+      </p>
+      <p>
+        Exploited in range, after the rule chips, keeps only the records here with an exploited CVE In NVD&apos;s
+        range on their own software; it works with one rule chip. A record with exploited CVEs and no rule here is not
+        listed: the Vulnerabilities page shows it. The data gaps line also counts the products these records run that
+        are not mapped to NVD, linking to Not checked.
+      </p>
       <h3 className="font-medium">The rules, in order</h3>
       <Terms
         items={[

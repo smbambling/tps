@@ -769,6 +769,8 @@ export interface FocusRow {
   fold_label: string | null
   /** D-57: a folded row's platforms in report order, the first named by the row; empty for one record. */
   members: FocusMember[]
+  /** D-91 §4: CVEs In NVD's range on the record's own software (a fold: its first platform's); null without stored reads. */
+  cves?: CveCounts | null
 }
 
 /** D-53: "2 past end", its versions for the hover. */
@@ -1629,6 +1631,8 @@ export interface DataGaps {
   /** D-73: builds services run with no content marked as the distro. */
   base_image_distro?: number
   total: number
+  /** D-91 §4: products the team's records run with no CPE set; not in `total` (they link to Not checked). */
+  vulnerabilities_not_checked?: number
 }
 
 /** Priorities (D-53). */
@@ -1645,6 +1649,10 @@ export interface PrioritiesView {
   focus_q: string
   /** Rule chip (D-61): one first rule's group. */
   focus_rule: FocusRule | null
+  /** Exploited in range (D-91 §4): only records with a KEV CVE In NVD's range on their own software. */
+  focus_exploited?: boolean
+  /** Records the chip would leave (before it, after the other filters). */
+  focus_exploited_count?: number
   /** Records on view across every focus page (D-51). */
   focus_count: number
   /** Rows on view across every focus page: folded platforms count once (D-57). `focus_page` pages these. */
@@ -1666,6 +1674,8 @@ export interface PrioritiesParams {
   focus_kind?: FocusKind
   focus_q?: string
   focus_rule?: FocusRule
+  /** D-91 §4: Exploited in range. */
+  focus_exploited?: boolean
   /** Comma-separated column keys (D-62). */
   roadmap_quarters?: string
   roadmap_sort?: RoadmapSort

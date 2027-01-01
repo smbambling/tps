@@ -10,21 +10,26 @@ import { RECORD_KIND_TEXT } from '@/lib/kinds'
 import { itemHref, listHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
+import { Abbr } from './Abbr'
 import { BandIcon, ColumnHeader, DiamondIcon } from './badges'
 import { ExpandButton, Pager } from './controls'
+import { CveCell } from './home'
 import { KindSwitch } from './KindSwitch'
 import { TOOLTIPS } from './tooltips'
 
 /**
- * Where to focus on Priorities as a compact table (D-51, D-53, D-56, D-60, D-63): Record,
- * Criticality, Support, Documentation, Observability and Oldest, so a row reads across; upgrade work below High is its
+ * Where to focus on Priorities as a compact table (D-51, D-53, D-56, D-60, D-63, D-91 §4): Record,
+ * Criticality, Support, CVEs, Documentation, Observability and Oldest, so a row reads across; upgrade work below High is its
  * last group ("Other upgrade work"); every rule is on view (D-58). The grouping by first rule,
  * the Support counts and their hovers, the Documentation level (every row) and the
  * Observability value (only when a rule cites it), the oldest end and its months, the counts, the first five and the paging all
  * come from domain/; this only lays them out.
  *
- * Fit to width (D-38): below 48rem the Criticality column folds into the Record cell as a
- * short muted word, and Documentation and Observability fold into one Assessment cell.
+ * Fit to width (D-38): below 64rem CVEs' "in range" and "exploited" go to screen-reader text
+ * (the triangle and counts stay); below 48rem the Criticality column folds into the Record cell
+ * as a short muted word, and Documentation and Observability fold into one Assessment cell;
+ * below 36rem CVEs hides before the table would scroll. The CVE counts are the backend's
+ * (`cves`), never computed here, and never change the order.
  *
  * Folded rows (D-57): platforms alike share one row, titled by the versions they share
  * (`fold_label`, not one platform's name) over "3 platforms" naming them in its hover; the
@@ -103,13 +108,14 @@ export function WhereToFocus({
         <div className="@container">
           <table className="w-full table-fixed text-[13px]">
             <colgroup>
-              <col className="w-[22%] @max-3xl:w-[34%]" />
-              <col className="w-[10%] @max-3xl:w-0" />
+              <col className="w-[20%] @max-3xl:w-[28%] @max-xl:w-[34%]" />
+              <col className="w-[9%] @max-3xl:w-0" />
               <col />
-              <col className="w-[17%] @max-3xl:w-0" />
-              <col className="w-[16%] @max-3xl:w-0" />
-              <col className="w-0 @max-3xl:w-[22%]" />
-              <col className="w-[13%] @max-3xl:w-[22%]" />
+              <col className="w-[13%] @max-3xl:w-[14%] @max-xl:w-0" />
+              <col className="w-[14%] @max-3xl:w-0" />
+              <col className="w-[13%] @max-3xl:w-0" />
+              <col className="w-0 @max-3xl:w-[20%] @max-xl:w-[22%]" />
+              <col className="w-[12%] @max-3xl:w-[17%] @max-xl:w-[22%]" />
             </colgroup>
             <thead>
               <tr>
@@ -121,6 +127,11 @@ export function WhereToFocus({
                 </th>
                 <th scope="col" className={TH}>
                   <ColumnHeader tip={TOOLTIPS.focusSupport}>Support</ColumnHeader>
+                </th>
+                <th scope="col" className={cn(TH, CVES)}>
+                  <ColumnHeader tip={TOOLTIPS.focusCves} name="CVEs">
+                    <Abbr id="cve" />s
+                  </ColumnHeader>
                 </th>
                 <th scope="col" className={cn(TH, WIDE_ONLY)}>
                   <ColumnHeader tip={TOOLTIPS.focusDocumentation}>Documentation</ColumnHeader>
@@ -226,7 +237,7 @@ type Upgrades = { platforms: number; services: number }
 const NOUN: Record<FocusKind, string> = { all: 'record', platform: 'platform', service: 'service' }
 
 /** Every cell of a row, the narrow Assessment one included (only Documentation and Observability or it shows). */
-const COLUMNS = 7
+const COLUMNS = 8
 
 /** Rows before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
 const FIRST = 5
@@ -239,6 +250,8 @@ const TD = 'border-t px-3 py-2 align-top @max-3xl:px-2'
  */
 const WIDE_ONLY = '@max-3xl:border-0 @max-3xl:p-0! @max-3xl:*:hidden'
 const NARROW_ONLY = '@3xl:border-0 @3xl:p-0! @3xl:*:hidden'
+/** CVEs (D-91 §4) hides last, below 36rem, the same way. */
+const CVES = '@max-xl:border-0 @max-xl:p-0! @max-xl:*:hidden'
 
 function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggle: () => void }) {
   const { label } = useLabels()
@@ -291,6 +304,9 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
           </div>
         )}
       </td>
+      <td className={cn(TD, 'text-xs', CVES)}>
+        <CveCell counts={r.cves} whose={folded ? `each of these ${members}` : r.display_name} wrap exploitedWord="@max-5xl:sr-only" />
+      </td>
       <td className={cn(TD, 'text-xs', WIDE_ONLY)}>
         <Level value={r.documentation} thin={r.documentation_thin} />
       </td>
@@ -316,6 +332,7 @@ function MemberRow({ member: m }: { member: FocusMember }) {
       </th>
       <td className={cn(TD, WIDE_ONLY)} />
       <td className={TD} />
+      <td className={cn(TD, CVES)} />
       <td className={cn(TD, WIDE_ONLY)} />
       <td className={cn(TD, WIDE_ONLY)} />
       <td className={cn(TD, NARROW_ONLY)} />

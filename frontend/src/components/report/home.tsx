@@ -337,7 +337,8 @@ const RISK_TEXT: Record<SupportEndsBand, string> = {
 
 /** One muted line with Missing data's counts for the team, a link to Missing data; hidden at 0. */
 export function DataGapsLine({ gaps }: { gaps: DataGaps }) {
-  if (gaps.total === 0) return null
+  const unchecked = gaps.vulnerabilities_not_checked ?? 0
+  if (gaps.total === 0 && unchecked === 0) return null
   const parts = [
     gaps.support_dates > 0 && `${plural(gaps.support_dates, 'version')} without support dates`,
     gaps.criticality > 0 && `${plural(gaps.criticality, 'record')} with criticality Not assessed`,
@@ -346,19 +347,35 @@ export function DataGapsLine({ gaps }: { gaps: DataGaps }) {
     (gaps.base_image_distro ?? 0) > 0 && `${plural(gaps.base_image_distro ?? 0, 'base image')} with no known distro`,
   ].filter((p): p is string => !!p)
   return (
-    <Link
-      to={MISSING_DATA}
-      className="flex flex-wrap items-start gap-x-2 gap-y-1 rounded-lg border bg-surface-muted px-4 py-2.5 text-[13px] leading-5 hover:bg-surface"
-    >
+    <div className="flex flex-wrap items-start gap-x-2 gap-y-1 rounded-lg border bg-surface-muted px-4 py-2.5 text-[13px] leading-5">
       <span className="flex h-5 items-center">
         <StatusIcon tone="neutral" />
       </span>
       <span className="min-w-[16rem] flex-1">
-        <span className="font-mono font-semibold tabular-nums">{gaps.total}</span> data{' '}
-        {gaps.total === 1 ? 'gap weakens' : 'gaps weaken'} this page: {parts.join(', ')}.
+        {gaps.total > 0 && (
+          <>
+            <span className="font-mono font-semibold tabular-nums">{gaps.total}</span> data{' '}
+            {gaps.total === 1 ? 'gap weakens' : 'gaps weaken'} this page: {parts.join(', ')}.
+          </>
+        )}
+        {/* D-91 §4: not a Missing data gap; it opens Not checked on the Vulnerabilities page. */}
+        {unchecked > 0 && (
+          <>
+            {gaps.total > 0 && ' '}
+            <Link to={vulnerabilitiesHref('', '#not-checked')} className="text-primary hover:underline">
+              <span className="font-mono tabular-nums">{unchecked}</span> {unchecked === 1 ? 'product' : 'products'} not checked
+              for vulnerabilities
+            </Link>
+            .
+          </>
+        )}
       </span>
-      <span className="ml-auto text-primary">Fix on Missing data</span>
-    </Link>
+      {gaps.total > 0 && (
+        <Link to={MISSING_DATA} className="ml-auto text-primary hover:underline">
+          Fix on Missing data
+        </Link>
+      )}
+    </div>
   )
 }
 
@@ -513,7 +530,19 @@ function someIds(ids: string[]): string {
 
 /** D-91 §3: the backend's counts of CVEs In NVD's range here, each a link to the Vulnerabilities
  *  page filtered to them; Can't tell and the read date in the hover. Nothing is counted here. */
-export function CveCell({ counts, whose }: { counts: CveCounts | null; whose: string }) {
+export function CveCell({
+  counts,
+  whose,
+  wrap = false,
+  exploitedWord,
+}: {
+  counts: CveCounts | null | undefined
+  whose: string
+  /** Where to focus (D-91 §4): "N not checked" may wrap under the count in a multi-line row. */
+  wrap?: boolean
+  /** Where to focus: "exploited" after the count, with the class that moves it to screen-reader text when narrow. */
+  exploitedWord?: string
+}) {
   if (!counts) return <span className="text-text-muted">—</span>
   const page = vulnerabilitiesHref(counts.where)
   const unchecked = counts.not_checked > 0 && (
@@ -548,7 +577,7 @@ export function CveCell({ counts, whose }: { counts: CveCounts | null; whose: st
     .filter(Boolean)
     .join(' ')
   return (
-    <span className="inline-flex items-center gap-x-1.5 whitespace-nowrap">
+    <span className={cn('inline-flex items-center gap-x-1.5 whitespace-nowrap', wrap && 'flex-wrap gap-y-0.5')}>
       <Tooltip>
         <TooltipTrigger
           render={<Link to={page} />}
@@ -562,6 +591,7 @@ export function CveCell({ counts, whose }: { counts: CveCounts | null; whose: st
             <span className="inline-flex items-center gap-0.5 font-semibold text-warning">
               <StatusIcon tone="warning" />
               <span className="font-mono tabular-nums">{counts.exploited}</span>
+              {exploitedWord !== undefined && <span className={exploitedWord}>exploited</span>}
             </span>
           )}
         </TooltipTrigger>

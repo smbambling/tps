@@ -5,8 +5,10 @@ import { useLabels, usePriorities } from '@/api/queries'
 import type { FocusKind, FocusRule, RoadmapSort } from '@/api/types'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
+import { CellTip } from '@/components/page/CellTip'
 import { DataGapsLine } from '@/components/report/home'
 import { SupportRoadmapPanel } from '@/components/report/roadmap'
+import { TOOLTIPS } from '@/components/report/tooltips'
 import { WhereToFocus } from '@/components/report/WhereToFocus'
 import { ActiveFilters, AddFilter, FilterChip, type ActiveFilter } from '@/components/table/toolkit'
 import { buttonVariants } from '@/components/ui/button'
@@ -22,6 +24,7 @@ const DEFAULTS = {
   focus_open: '',
   focus_q: '',
   focus_rule: '',
+  focus_exploited: '',
   roadmap_quarters: '',
   roadmap_sort: '',
 }
@@ -32,7 +35,8 @@ const DEFAULTS = {
  * at ten, narrowed by Kind; upgrade work below High is its last group, with links to the list pages'
  * Upgrades due filter; platforms alike share a row, D-57, its open rows kept in the view state). The
  * search and rule chips, in a toolbar just above it, narrow Where to focus only (D-61; the team at the
- * top narrows the whole page); the Support roadmap's quarter
+ * top narrows the whole page); Exploited in range (D-91 §4), after a divider, narrows it to records with a
+ * KEV CVE In NVD's range on their own software and combines with one rule chip; the Support roadmap's quarter
  * chips and sort narrow it only (D-62). Every number comes from `GET /report/priorities` (domain/priorities.py).
  */
 export function PrioritiesPage() {
@@ -63,6 +67,7 @@ export function PrioritiesPage() {
     focus_kind: kind,
     focus_q: state.focus_q || undefined,
     focus_rule: (state.focus_rule || undefined) as FocusRule | undefined,
+    focus_exploited: state.focus_exploited === '1',
     roadmap_quarters: state.roadmap_quarters || undefined,
     roadmap_sort: (state.roadmap_sort || 'default') as RoadmapSort,
   })
@@ -88,6 +93,12 @@ export function PrioritiesPage() {
       label: `Rule: ${label('FocusRuleChip', state.focus_rule)}`,
       onRemove: () => update({ focus_rule: '', focus_page: '1' }),
     })
+  if (state.focus_exploited)
+    focusActive.push({
+      key: 'exploited',
+      label: 'Exploited in range',
+      onRemove: () => update({ focus_exploited: '', focus_page: '1' }),
+    })
   const active: ActiveFilter[] = []
   if (state.team_id)
     active.push({
@@ -98,7 +109,7 @@ export function PrioritiesPage() {
   const clear = () => update({ team_id: '', focus_page: '1' })
   const clearFocus = () => {
     setSearch('')
-    update({ focus_q: '', focus_rule: '', focus_page: '1' })
+    update({ focus_q: '', focus_rule: '', focus_exploited: '', focus_page: '1' })
   }
   return (
     <div className="space-y-4">
@@ -177,6 +188,16 @@ export function PrioritiesPage() {
                   {o.label}
                 </FilterChip>
               ))}
+              <span aria-hidden className="h-5 w-px bg-border-strong" />
+              <CellTip text={TOOLTIPS.focusExploited.text} inline>
+                <FilterChip
+                  active={state.focus_exploited === '1'}
+                  count={data.focus_exploited_count}
+                  onClick={() => update({ focus_exploited: state.focus_exploited === '1' ? '' : '1', focus_page: '1' })}
+                >
+                  Exploited in range
+                </FilterChip>
+              </CellTip>
             </Toolbar>
             <ActiveFilters filters={focusActive} onClearAll={clearFocus} label="Where to focus filters" />
           </div>
@@ -192,7 +213,7 @@ export function PrioritiesPage() {
             onExpand={(v) => update({ focus_expanded: v ? '1' : '', focus_page: '1' })}
             kind={kind}
             onKind={(k) => update({ focus_kind: k === 'all' ? '' : k, focus_page: '1' })}
-            filtered={!!(data.focus_q || data.focus_rule)}
+            filtered={!!(data.focus_q || data.focus_rule || data.focus_exploited)}
             onClear={clearFocus}
             upgrades={{
               platforms: data.upgrade_platform_count,

@@ -292,7 +292,7 @@ test('list pages have no attention panels; one line links to Priorities with the
   expect(screen.queryByRole('region', { name: /needs attention/i })).toBeNull()
   expect(screen.queryByRole('region', { name: /^Where to focus/ })).toBeNull()
   const link = screen.getByRole('link', { name: '2 records to focus on' })
-  expect(link).toHaveAttribute('href', '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=#where-to-focus')
+  expect(link).toHaveAttribute('href', '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=&focus_exploited=#where-to-focus')
   expect(screen.getByLabelText(/^About these counts:/)).toBeInTheDocument()
 })
 
@@ -312,7 +312,7 @@ test('the Priorities line names one suggestion from Software and is hidden when 
   })
   renderApp('/software')
   const link = await screen.findByRole('link', { name: '1 record to focus on' })
-  expect(link).toHaveAttribute('href', '/priorities?team_id=&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=#where-to-focus')
+  expect(link).toHaveAttribute('href', '/priorities?team_id=&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=&focus_exploited=#where-to-focus')
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Reports' })).getByRole('link', { name: 'Platforms' }))
   await screen.findByRole('table')
   expect(screen.queryByRole('link', { name: /to focus on$/ })).toBeNull()

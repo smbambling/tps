@@ -3,7 +3,7 @@ and findings, every rule always on view; no Jira facts (D-59). Each suggestion c
 triggered it. Facts only (D-14): never effort, staffing or capacity.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -501,15 +501,18 @@ def _merged(members: Sequence[FocusRow], on: date) -> FocusRow:
     )
 
 
-def rows(items: Iterable[FocusItem], on: date) -> list[FocusRow]:
+def rows(
+    items: Iterable[FocusItem], on: date, also: Mapping[str, Hashable] | None = None
+) -> list[FocusRow]:
     """Every record on view as a row, in order; platforms with the same fold key share one
-    row at the first one's place (D-57). Services never fold."""
+    row at the first one's place (D-57). Services never fold. `also` adds a platform's
+    other column values to its key (D-91 §4: its CVE counts), so only alike ones fold."""
     folds: list[list[FocusRow]] = []
-    at: dict[tuple[str, FoldKey], int] = {}
+    at: dict[tuple[str, FoldKey, Hashable], int] = {}
     for item in items:
         r = row(item, on)
         if item.item_type != "service":
-            key = (item.item_type, fold_key(item))
+            key = (item.item_type, fold_key(item), (also or {}).get(item.item_id))
             if key in at:
                 folds[at[key]].append(r)
                 continue

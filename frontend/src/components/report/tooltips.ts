@@ -203,6 +203,14 @@ export const TOOLTIPS = {
     text: 'Findings counted by kind, then versions likely unsupported, with the versions and what to upgrade to in the hover.',
     help: 'where-to-focus',
   },
+  focusCves: {
+    text: "Kept CVEs In NVD's range on the record's own software, each once, with the exploited (KEV) count after the triangle; a platform never counts the services it hosts. It never changes a row's order or rule: In range is a lead to check.",
+    help: 'where-to-focus',
+  },
+  focusExploited: {
+    text: "Only the records here with a CVE from CISA's KEV catalog In NVD's range on their own software. Records with exploited CVEs but no work on this list are on the Vulnerabilities page.",
+    help: 'where-to-focus',
+  },
   focusDocumentation: {
     text: "The record's assessed Documentation, on every row; None and Basic show in the warning tone. No rule uses it.",
     help: 'where-to-focus',

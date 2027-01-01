@@ -176,6 +176,7 @@ def home_page(session: SessionDep, snap: SnapshotDep, team_id: TeamQ = None) -> 
 
 @router.get("/report/priorities", response_model=PrioritiesView)
 def priorities_page(
+    session: SessionDep,
     snap: SnapshotDep,
     team_id: TeamQ = None,
     focus_page: PageQ = 1,
@@ -185,10 +186,13 @@ def priorities_page(
     focus_rule: FocusRule | None = None,
     roadmap_quarters: Annotated[str, Query(max_length=200)] = "",
     roadmap_sort: RoadmapSort = "default",
+    focus_exploited: bool = False,
 ) -> PrioritiesView:
     """Priorities (D-53): data gaps, Support roadmap, Where to focus, Upgrades due.
-    `focus_q` / `focus_rule` narrow Where to focus (D-61); `roadmap_quarters` (comma-separated
-    column keys, unknown ones ignored) and `roadmap_sort` the Support roadmap (D-62)."""
+    `focus_q` / `focus_rule` narrow Where to focus (D-61), `focus_exploited` to records with
+    a KEV CVE In NVD's range on their own software (D-91 §4, with the CVE counts computed
+    when read); `roadmap_quarters` (comma-separated column keys, unknown ones ignored) and
+    `roadmap_sort` the Support roadmap (D-62)."""
     return priorities.priorities_view(
         snap,
         team_id=team_id,
@@ -199,6 +203,8 @@ def priorities_page(
         focus_rule=focus_rule,
         roadmap_quarters=[k for k in roadmap_quarters.split(",") if k.strip()],
         roadmap_sort=roadmap_sort,
+        focus_exploited=focus_exploited,
+        vulns=vulnerabilities.stored(session, snap),
     )
 
 

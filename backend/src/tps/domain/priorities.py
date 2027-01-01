@@ -8,16 +8,20 @@ High is the "Other upgrade work" rule, D-56; identical platforms fold into one r
 and the cut and paging count rows, the headings records, D-57; the search and a rule chip
 narrow the records before folding, D-61), with the counts of records the list pages'
 Upgrades due filter holds. The Support roadmap takes its own quarters and sort (D-62).
+D-91 §4: each row's CVE counts on its own software, the Exploited in range narrowing
+(with one rule chip) and the data gaps line's not-checked count, from the stored
+vulnerability reads when the page is read; they never change a row's order, group or rule.
 Counts and dates only (CLAUDE.md).
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 
-from tps.domain import focus, gaps, report, support_roadmap, upgrades
+from tps.domain import focus, gaps, report, support_roadmap, upgrades, vulnerabilities
 from tps.schemas.common import FocusRule
-from tps.schemas.report import FocusKind, PrioritiesView, RoadmapSort
+from tps.schemas.report import DataGaps, FocusItem, FocusKind, FocusRow, PrioritiesView, RoadmapSort
 from tps.schemas.snapshot import ReportSnapshot
+from tps.schemas.vulnerabilities import CveCounts
 
 FOCUS_FIRST = 5  # Where to focus: rows before "Show all N" (D-57)
 FOCUS_PAGE_SIZE = 10  # Where to focus: rows a page once expanded (D-51, D-57)
@@ -34,6 +38,8 @@ def priorities_view(
     focus_rule: FocusRule | None = None,
     roadmap_quarters: Sequence[str] = (),
     roadmap_sort: RoadmapSort = "default",
+    focus_exploited: bool = False,
+    vulns: vulnerabilities.Stored | None = None,
 ) -> PrioritiesView:
     items = report.focus_items(snap, team_id=team_id)
     if focus_kind != "all":
@@ -42,11 +48,16 @@ def priorities_view(
         items = [i for i in items if i.suggestions[0].rule == focus_rule]
     q = focus_q.strip()
     items = [i for i in items if focus.matches(i, q)]
+    cves = {(i.item_type, i.item_id): _cves(vulns, i) for i in items} if vulns else {}
+    exploited = [i for i in items if _exploited(cves.get((i.item_type, i.item_id)))]
+    if focus_exploited:
+        items = exploited
     size = FOCUS_PAGE_SIZE if focus_expanded else FOCUS_FIRST
     page = focus_page if focus_expanded else 1
-    rows = focus.rows(items, snap.assessment_date)
+    rows = focus.rows(items, snap.assessment_date, _fold_values(cves))
     last = max(1, -(-len(rows) // size))
     pg, page_rows = report.paginate(rows, min(page, last), size)
+    page_rows = [_with_cves(r, cves) for r in page_rows]
     totals = Counter(i.suggestions[0].rule for i in items)
     due_platforms = sum(
         1
@@ -58,11 +69,13 @@ def priorities_view(
         record_count=sum(
             1 for r in (*snap.platforms, *snap.services) if team_id is None or r.team_id == team_id
         ),
-        gaps=gaps.gap_counts(snap, team_id=team_id),
+        gaps=_gaps(snap, team_id, vulns),
         focus_expanded=focus_expanded,
         focus_kind=focus_kind,
         focus_q=q,
         focus_rule=focus_rule,
+        focus_exploited=focus_exploited,
+        focus_exploited_count=len(exploited),
         focus_count=len(items),
         focus_row_count=len(rows),
         focus_page=pg,
@@ -78,3 +91,49 @@ def priorities_view(
             and upgrades.is_record_due(i for inst in x.instances for i in inst.installations)
         ),
     )
+
+
+def _cves(vulns: vulnerabilities.Stored, item: FocusItem) -> CveCounts:
+    """A record's own software only: a service's instances, a platform's own layers."""
+    where = (
+        vulnerabilities.for_service(item.item_id, item.display_name)
+        if item.item_type == "service"
+        else vulnerabilities.for_platform(item.item_id, item.display_name)
+    )
+    return vulnerabilities.counts(vulns, where)
+
+
+def _exploited(c: CveCounts | None) -> bool:
+    return c is not None and c.status == "counted" and c.exploited > 0
+
+
+def _fold_values(cves: dict[tuple[str, str], CveCounts]) -> dict[str, Hashable]:
+    """Platforms fold only when their CVEs column reads the same (D-57's every column)."""
+    return {
+        record_id: (c.status, c.in_range, c.exploited, c.cant_tell, c.not_checked, c.not_read)
+        for (kind, record_id), c in cves.items()
+        if kind == "platform"
+    }
+
+
+def _with_cves(r: FocusRow, cves: dict[tuple[str, str], CveCounts]) -> FocusRow:
+    """A folded row shows its first platform's counts: folded platforms share versions."""
+    c = cves.get((r.item_type, r.item_id))
+    return r.model_copy(update={"cves": c}) if c else r
+
+
+def _gaps(
+    snap: ReportSnapshot, team_id: str | None, vulns: vulnerabilities.Stored | None
+) -> DataGaps:
+    g = gaps.gap_counts(snap, team_id=team_id)
+    if vulns is None:
+        return g
+    if team_id is None:
+        n = vulnerabilities.not_checked_count(vulns)
+    else:
+        n = vulnerabilities.not_checked_count(
+            vulns,
+            services={s.service_id for s in snap.services if s.team_id == team_id},
+            platforms={p.platform_id for p in snap.platforms if p.team_id == team_id},
+        )
+    return g.model_copy(update={"vulnerabilities_not_checked": n})

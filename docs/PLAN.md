@@ -823,10 +823,10 @@ Planned 2027-01-01 (user), after M78; its own session. Example: IRRd (Customer-f
 
 ## M80: Vulnerabilities on Priorities (D-91 §4)
 Planned 2027-01-01 (user), after M79; its own session. Example: a platform on RHEL 9.4 in Lifecycle risk shows its CVEs with an exploited count; Lifecycle risk + Exploited in range narrows to such records.
-- [ ] Domain (pure): Where to focus's CVE counts per record (own software only; folded platforms share theirs), the Exploited in range narrowing (`focus_exploited`, combined with `focus_rule`, its count), the data gaps line's not-checked count. Unit tests
-- [ ] API: `GET /report/priorities` adds the counts, `focus_exploited` and the not-checked count, computed when read. Tests
-- [ ] Frontend: the CVEs column after Support (hovers, links to `?where=`, fit: icon and count, then hidden before scrolling), the Exploited in range chip after a divider (count, removable chip, view state and URL), the data gaps line's link to Not checked. Tests
-- [ ] Docs: SPEC, DESIGN, the help page, tooltips, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md`; DECISIONS D-91 built note (Priorities)
+- [x] Domain (pure): Where to focus's CVE counts per record (own software only; folded platforms share theirs), the Exploited in range narrowing (`focus_exploited`, combined with `focus_rule`, its count), the data gaps line's not-checked count. Unit tests
+- [x] API: `GET /report/priorities` adds the counts, `focus_exploited` and the not-checked count, computed when read. Tests
+- [x] Frontend: the CVEs column after Support (hovers, links to `?where=`, fit: icon and count, then hidden before scrolling), the Exploited in range chip after a divider (count, removable chip, view state and URL), the data gaps line's link to Not checked. Tests
+- [x] Docs: SPEC, DESIGN, the help page, tooltips, `.claude/rules/ui-design-system.md`, `.claude/rules/domain-invariants.md`; DECISIONS D-91 built note (Priorities)
 - [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the CVEs column, Exploited in range with a rule chip, the data gaps line)
 
 ## M81: Showing when data was read (D-92)

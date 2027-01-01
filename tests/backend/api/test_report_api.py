@@ -194,6 +194,8 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "focus_kind",
         "focus_q",
         "focus_rule",
+        "focus_exploited",
+        "focus_exploited_count",
         "focus_count",
         "focus_row_count",
         "focus_page",

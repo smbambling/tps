@@ -44,7 +44,7 @@ test('Roadmap at a glance: past end, four quarters and later, Past end opens Whe
   ])
   const past = within(panel).getByRole('link', { name: 'Past end: 10 records (8 platforms, 2 services). 2 versions' })
   // D-56: Past end opens Where to focus; the quarters the Support roadmap.
-  expect(past).toHaveAttribute('href', '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=#where-to-focus')
+  expect(past).toHaveAttribute('href', '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=&focus_exploited=#where-to-focus')
   expect(within(tiles[0]).getByText('10')).toHaveClass('text-error')
   expect(within(tiles[2]).getByText('1')).toHaveClass('text-warning')
   expect(within(panel).getByRole('link', { name: 'Support roadmap on Priorities' })).toHaveAttribute(
@@ -197,7 +197,7 @@ test('By team: each team opens Priorities for it; Unassigned names its records w
   ])
   expect(within(panel).getByRole('link', { name: /^Ops: 8 records, 7 EOL, 1 Ends soon/ })).toHaveAttribute(
     'href',
-    '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=#where-to-focus',
+    '/priorities?team_id=ops&focus_page=&focus_expanded=&focus_kind=&focus_q=&focus_rule=&focus_exploited=#where-to-focus',
   )
   expect(within(rows[0]).getByText('7')).toHaveClass('text-error')
   expect(within(rows[1]).getAllByText('0')[0]).toHaveClass('text-text-muted')

@@ -289,3 +289,36 @@ def test_where_narrows_the_page_and_summary_counts_when_read(client, bind, nvd_r
     assert hosts["where"]["label"] == "Hosts of DNS" and hosts["rows"][0]["platforms"] == ["dns-vm"]
     for bad in ("service:nope", "nope"):
         assert client.get("/api/v1/vulnerabilities", params={"where": bad}).status_code == 422
+
+
+def test_priorities_counts_each_rows_own_cves_when_read(client, bind, nvd_recorded):
+    """D-91 §4 (M80): the CVEs column, Exploited in range and the not-checked count."""
+    thin = {"business_criticality": "critical", "observability_coverage": "none"}
+    bind("platform", "dns-vm", {**HOST, "assessment": thin}, base=1)
+    bind("software_product", "bind", {**BIND, "nvd_cpe": "isc:bind"}, base=1)
+    client.post("/api/v1/vulnerabilities/refresh")
+    p = client.get("/api/v1/report/priorities", params={"focus_expanded": "true"}).json()
+    rows = [r for g in p["focus_groups"] for r in g["rows"]]
+    assert "dns-vm" in {r["item_id"] for r in rows}
+    for r in rows:
+        assert r["cves"]["where"] == f"{r['item_type']}:{r['item_id']}"
+    dns = next(r for r in rows if r["item_id"] == "dns-vm")["cves"]
+    assert (dns["status"], dns["in_range"], dns["exploited"]) == ("counted", 2, 0)
+    # No KEV CVE is In NVD's range here (CVE-2015-5477 is outside 9.18.20).
+    assert (p["focus_exploited"], p["focus_exploited_count"]) == (False, 0)
+    only = client.get("/api/v1/report/priorities", params={"focus_exploited": "true"}).json()
+    assert only["focus_exploited"] and only["focus_count"] == 0 and only["focus_groups"] == []
+    page = client.get("/api/v1/vulnerabilities").json()
+    assert p["gaps"]["vulnerabilities_not_checked"] == len(page["not_checked"]) > 0
+    # It is not a Missing data gap.
+    gaps = p["gaps"]
+    assert gaps["total"] == sum(
+        gaps[k]
+        for k in (
+            "support_dates",
+            "criticality",
+            "other_dimensions",
+            "jira_component",
+            "base_image_distro",
+        )
+    )

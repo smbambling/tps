@@ -103,7 +103,7 @@ test('Priorities lists the first five records grouped by rule, with Why, Oldest 
   expect(group).toHaveTextContent('12 records')
   // D-60, D-63: Documentation replaces SPOF (Assessment is the narrow cell); no Software chips column (D-53).
   const head = within(section).getAllByRole('columnheader').map((h) => h.textContent)
-  expect(head.slice(0, 7)).toEqual(['Record', 'Criticality', 'Support', 'Documentation', 'Observability', 'Assessment', 'Oldest'])
+  expect(head.slice(0, 8)).toEqual(['Record', 'Criticality', 'Support', 'CVEs', 'Documentation', 'Observability', 'Assessment', 'Oldest'])
   expect(within(section).queryByRole('columnheader', { name: /SPOF/ })).toBeNull()
   expect(within(section).queryByRole('columnheader', { name: 'Software' })).toBeNull()
   expect(within(section).getAllByRole('row', { name: /^(vm\d+|IRRd)/ })).toHaveLength(5)
@@ -137,7 +137,7 @@ test('Show all pages at ten; groups are on view without a toggle (D-58), no Jira
   // An observability row (D-60, D-63): Support empty, Documentation always, Observability cited; Oldest None.
   const rrdp = within(section).getByRole('row', { name: /RRDP/ })
   const cells = within(rrdp).getAllByRole('cell')
-  expect(cells.map((c) => c.textContent)).toEqual(['Critical', '—None', 'Not assessed', 'None', 'No obs., Docs not assessed', 'None'])
+  expect(cells.map((c) => c.textContent)).toEqual(['Critical', '—None', '—', 'Not assessed', 'None', 'No obs., Docs not assessed', 'None'])
   expect(within(rrdp).getByLabelText('Not assessed')).toHaveClass('text-text-muted')
   expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({
     focus_page: '2',
@@ -202,11 +202,13 @@ test('Where to focus says why it is empty', async () => {
 test('the data gaps line counts Missing data for the team, links to it and hides at 0 (D-53)', async () => {
   mockApi({ 'GET /report/priorities': () => prioritiesView() })
   const { unmount } = renderApp('/priorities')
-  const line = await screen.findByRole('link', { name: /data gaps weaken this page/ })
-  expect(line).toHaveAttribute('href', '/missing-data')
+  const fix = await screen.findByRole('link', { name: 'Fix on Missing data' })
+  expect(fix).toHaveAttribute('href', '/missing-data')
+  const line = fix.parentElement!
   expect(line).toHaveTextContent(
     '15 data gaps weaken this page: 4 versions without support dates, 2 records with criticality Not assessed, 9 critical records with other assessment gaps.Fix on Missing data',
   )
+  expect(within(line).queryByRole('link', { name: /not checked/ })).toBeNull()
   // The line comes before Where to focus.
   const section = screen.getByRole('region', { name: /^Where to focus/ })
   expect(line.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -215,7 +217,8 @@ test('the data gaps line counts Missing data for the team, links to it and hides
   mockApi({ 'GET /report/priorities': () => prioritiesView({ gaps: none }) })
   renderApp('/priorities')
   await screen.findByRole('region', { name: /^Where to focus/ })
-  expect(screen.queryByRole('link', { name: /data gaps/ })).toBeNull()
+  expect(screen.queryByText(/data gaps/)).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Fix on Missing data' })).toBeNull()
 })
 
 test('Priorities filters by team only, its own view state; changing it returns to the first focus page', async () => {
@@ -343,7 +346,8 @@ test('a row reads across: Support counts, the likely unsupported count with its 
   // A row with nothing cited: Documentation still shows (muted), Observability a dash.
   const vm = within(section).getByRole('row', { name: /^vm01/ })
   expect(within(vm).getByLabelText('Operational')).toHaveClass('text-text-muted')
-  expect(within(vm).getAllByText('—')).toHaveLength(1)
+  // Observability's dash, and CVEs' when the backend sent no counts.
+  expect(within(vm).getAllByText('—')).toHaveLength(2)
   expect(section).not.toHaveTextContent(/SPOF|Single point of failure/)
   // The column hovers.
   expect(within(section).getByLabelText(/^Documentation: The record's assessed Documentation, on every row/)).toBeInTheDocument()

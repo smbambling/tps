@@ -172,6 +172,7 @@ export const usePriorities = (p: PrioritiesParams) =>
         query: {
           ...p,
           focus_expanded: p.focus_expanded ? 'true' : undefined,
+          focus_exploited: p.focus_exploited ? 'true' : undefined,
           focus_kind: p.focus_kind && p.focus_kind !== 'all' ? p.focus_kind : undefined,
           roadmap_sort: p.roadmap_sort && p.roadmap_sort !== 'default' ? p.roadmap_sort : undefined,
         },
@@ -356,11 +357,12 @@ export function useRefreshVulnerabilities() {
         method: 'POST',
         ...(productIds ? { body: { product_ids: productIds } } : {}),
       }),
-    // D-91: Summary's CVE counts read the same records.
+    // D-91: Summary's and Priorities' CVE counts read the same records.
     onSettled: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: ['vulnerabilities'] }),
         qc.invalidateQueries({ queryKey: [...keys.report, 'home'] }),
+        qc.invalidateQueries({ queryKey: [...keys.report, 'priorities'] }),
       ]),
   })
 }

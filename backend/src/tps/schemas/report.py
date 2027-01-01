@@ -198,6 +198,11 @@ class FocusRow(StrictModel):
         description="A folded row's platforms in report order, the first one named by the row "
         "(D-57); empty for one record.",
     )
+    cves: CveCounts | None = Field(
+        default=None,
+        description="D-91 §4: CVEs In NVD's range on the record's own software (a folded row's "
+        "first platform: folded platforms share versions); None without stored reads.",
+    )
 
 
 class FocusGroup(StrictModel):
@@ -700,6 +705,11 @@ class DataGaps(StrictModel):
     jira_component: int = Field(description="Records with no Jira component.")
     base_image_distro: int = Field(default=0, description="Builds run with no known distro.")
     total: int
+    vulnerabilities_not_checked: int = Field(
+        default=0,
+        description="D-91 §4: products the team's records run with no CPE set (not in `total`: "
+        "they link to the Vulnerabilities page's Not checked, not to Missing data).",
+    )
 
 
 FocusKind = Literal["all", "platform", "service"]  # D-54, D-73
@@ -717,6 +727,16 @@ class PrioritiesView(StrictModel):
     focus_kind: FocusKind = Field(description="Kind (D-54): platforms or services only.")
     focus_q: str = Field(description="Search (D-61): name or software, before folding.")
     focus_rule: FocusRule | None = Field(description="Rule chip (D-61): one first rule's group.")
+    focus_exploited: bool = Field(
+        default=False,
+        description="Exploited in range (D-91 §4): only records with a KEV CVE In NVD's range "
+        "on their own software.",
+    )
+    focus_exploited_count: int = Field(
+        default=0,
+        description="Records the chip would leave: those on view before it with a KEV CVE In "
+        "NVD's range on their own software.",
+    )
     focus_count: int = Field(description="Records on view across all focus pages (D-51).")
     focus_row_count: int = Field(
         description="Rows on view across all focus pages: folded platforms count once (D-57)."
