@@ -55,7 +55,66 @@ services:
     depends_on:
       - backend
 
+  # --- `docker compose --profile prod up`: the production images, on their own database ---
+  # The same images the Helm chart runs. Nothing here mounts the source: rebuild with
+  # `docker compose --profile prod up --build` after a change.
+  db-prod:
+    profiles: [prod]
+    image: postgres:17
+    environment:
+      POSTGRES_USER: tps
+      POSTGRES_PASSWORD: tps
+      POSTGRES_DB: tps
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tps -d tps"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs once before the backend starts, as the chart's migration Job will.
+  migrate-prod:
+    profiles: [prod]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: tps-backend:local
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://tps:tps@db-prod:5432/tps
+    depends_on:
+      db-prod:
+        condition: service_healthy
+
+  backend-prod:
+    profiles: [prod]
+    image: tps-backend:local
+    environment:
+      DATABASE_URL: postgresql+psycopg://tps:tps@db-prod:5432/tps
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITLAB_URL: ${GITLAB_URL:-https://gitlab.com}
+      GITLAB_TOKEN: ${GITLAB_TOKEN:-}
+    depends_on:
+      migrate-prod:
+        condition: service_completed_successfully
+
+  frontend-prod:
+    profiles: [prod]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: tps-frontend:local
+    environment:
+      # Compose has no Ingress, so nginx sends /api to the backend.
+      API_UPSTREAM: http://backend-prod:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend-prod
+
 volumes:
   pgdata:
+  pgdata_prod:
   backend_venv:
   frontend_node_modules:

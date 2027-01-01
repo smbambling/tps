@@ -22,6 +22,7 @@
 
 ## Commands (all through compose)
 - Start: `docker compose up`
+- Production images (the ones the Helm chart will run, own database, http://localhost:8080): `docker compose --profile prod up --build`; stop them with `docker compose --profile prod stop db-prod migrate-prod backend-prod frontend-prod` (`--profile prod down` stops the dev stack too)
 - Backend tests (targeted): `docker compose exec backend pytest -q -x --tb=short <path>`
 - Frontend tests: `docker compose exec frontend npm test -- <path>`
 - Backend typecheck: `docker compose exec backend pyright` (strict on `domain/`)
