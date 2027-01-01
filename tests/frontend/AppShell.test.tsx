@@ -35,10 +35,11 @@ test('rebuild calls the API and keeps the section and filters', async () => {
   expect(screen.getByLabelText('Active filters')).toHaveTextContent('Team: Ops')
 })
 
-test('the sidebar spells out what TPS stands for', async () => {
+test('the sidebar shows the TPS wordmark and what it stands for', async () => {
   mockApi({ 'GET /report/overview/services': () => ({ ...empty, service_rollup: ROLLUP }) })
   renderApp('/services')
-  // Two lines beside the 48 px mark, read as one phrase; the bold initials spell TPS.
-  const line = await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'Technology Portfolio & Strategy')
-  expect([...line.querySelectorAll('.font-semibold')].map((e) => e.textContent).join('')).toBe('TPS')
+  // "TPS" semibold over the full name, which reads as one phrase over its two lines.
+  const mark = await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === 'TPSTechnology Portfolio& Strategy')
+  expect([...mark.querySelectorAll('.font-semibold')].map((e) => e.textContent)).toEqual(['TPS'])
+  expect(mark.querySelector('.text-text-muted')?.textContent).toBe('Technology Portfolio& Strategy')
 })

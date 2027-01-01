@@ -100,14 +100,13 @@ export function AppShell() {
         <div className="space-y-3 p-3">
           <div className="flex items-center gap-2 pt-1">
             <AppMark />
-            {/* The name spelled out on two lines, its initials larger and bold so they read
-                as TPS. */}
-            <p className="min-w-0 text-sm leading-tight font-medium">
-              <span className="block">
-                <Initial>T</Initial>echnology <Initial>P</Initial>ortfolio{' '}
-              </span>
-              <span className="block">
-                & <Initial>S</Initial>trategy
+            {/* The wordmark: "TPS" in one size and weight, the full name under it in muted
+                12 px, broken after "Portfolio" so it fits beside the mark. */}
+            <p className="min-w-0">
+              <span className="block text-lg leading-tight font-semibold tracking-[0.02em]">TPS</span>
+              <span className="block text-xs leading-snug text-text-muted">
+                <span className="block">Technology Portfolio</span>
+                <span className="block">& Strategy</span>
               </span>
             </p>
           </div>
@@ -176,9 +175,4 @@ export function AppShell() {
       <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
     </div>
   )
-}
-
-/** A large bold initial in the sidebar name ("Technology Portfolio & Strategy" → TPS). */
-function Initial({ children }: { children: string }) {
-  return <span className="text-xl leading-none font-semibold">{children}</span>
 }
