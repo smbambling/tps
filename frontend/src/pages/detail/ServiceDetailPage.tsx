@@ -16,7 +16,7 @@ import {
   WorkFacts,
 } from '@/components/report/detail'
 import { groupBySoftwareSet } from '@/lib/installations'
-import { platformHref } from '@/lib/routes'
+import { platformHref, newAcceptanceHref } from '@/lib/routes'
 import { LinkButton } from '@/components/page/LinkButton'
 import { Abbr } from '@/components/report/Abbr'
 
@@ -55,7 +55,17 @@ export function ServiceDetailPage() {
         <StatusSummary risk={s} />
       </div>
       <DetailGrid>
-        <Section title="Needs attention">
+        <Section
+          title="Needs attention"
+          actions={
+            // D-96: the create steps, this record's findings ticked.
+            d.findings.length > 0 && (
+              <LinkButton size="sm" variant="outline" to={newAcceptanceHref([{ kind: 'service', id: s.service_id }])}>
+                Accept risk…
+              </LinkButton>
+            )
+          }
+        >
           <FindingList findings={d.findings} />
         </Section>
         <Section title="Where to focus">

@@ -1,13 +1,15 @@
 import { Fragment } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { useLabels } from '@/api/queries'
 import type { FocusGroup, FocusKind, FocusLikely, FocusMember, FocusRow, FocusWhy, Page } from '@/api/types'
+import { AcceptanceChip } from '@/components/acceptance/acceptance'
 import { CellTip, NameLink } from '@/components/page/CellTip'
+import { RowMenu } from '@/components/table/toolkit'
 import { Button } from '@/components/ui/button'
 import { formatMonth, plural } from '@/lib/format'
 import { RECORD_KIND_TEXT } from '@/lib/kinds'
-import { itemHref, listHref } from '@/lib/routes'
+import { itemHref, listHref, newAcceptanceHref } from '@/lib/routes'
 import { cn } from '@/lib/utils'
 
 import { Abbr } from './Abbr'
@@ -116,6 +118,7 @@ export function WhereToFocus({
               <col className="w-[13%] @max-3xl:w-0" />
               <col className="w-0 @max-3xl:w-[20%] @max-xl:w-[22%]" />
               <col className="w-[12%] @max-3xl:w-[17%] @max-xl:w-[22%]" />
+              <col className="w-10" />
             </colgroup>
             <thead>
               <tr>
@@ -144,6 +147,9 @@ export function WhereToFocus({
                 </th>
                 <th scope="col" className={TH}>
                   <ColumnHeader tip={TOOLTIPS.focusOldest}>Oldest</ColumnHeader>
+                </th>
+                <th scope="col" className={cn(TH, 'px-1')}>
+                  <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -239,7 +245,7 @@ type Upgrades = { platforms: number; services: number }
 const NOUN: Record<FocusKind, string> = { all: 'record', platform: 'platform', service: 'service' }
 
 /** Every cell of a row, the narrow Assessment one included (only Documentation and Observability or it shows). */
-const COLUMNS = 8
+const COLUMNS = 9
 
 /** Rows before "Show all" (domain/priorities.py FOCUS_FIRST), for the button's words. */
 const FIRST = 5
@@ -295,7 +301,7 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
         <span>{criticality}</span>
       </td>
       <td className={TD}>
-        {r.why.length === 0 && !r.likely_unsupported ? (
+        {r.why.length === 0 && !r.likely_unsupported && !r.acceptances?.length ? (
           <None />
         ) : (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -303,6 +309,8 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
               <Why key={w.code} why={w} />
             ))}
             {r.likely_unsupported && <Likely likely={r.likely_unsupported} />}
+            {/* D-96: a covered finding keeps its row; the chip only says it is accepted. */}
+            {r.acceptances?.map((a) => <AcceptanceChip key={a.acceptance_id} acceptance={a} />)}
           </div>
         )}
       </td>
@@ -321,8 +329,34 @@ function Row({ row: r, open, onToggle }: { row: FocusRow; open: boolean; onToggl
       <td className={cn(TD, 'text-xs')}>
         <Oldest row={r} />
       </td>
+      <td className={cn(TD, 'px-1 py-1.5')}>
+        <AcceptMenu row={r} title={title} />
+      </td>
     </tr>
   )
+}
+
+/**
+ * D-96: Accept risk… opens the create steps on the row's records; a folded row offers all its
+ * platforms, then each one. Only rows with Support findings or Likely unsupported versions.
+ */
+function AcceptMenu({ row: r, title }: { row: FocusRow; title: string }) {
+  const navigate = useNavigate()
+  if (r.why.length === 0 && !r.likely_unsupported) return null
+  const items =
+    r.members.length > 0
+      ? [
+          {
+            label: `Accept risk on ${plural(r.members.length, 'platform')}…`,
+            onSelect: () => navigate(newAcceptanceHref(r.members.map((m) => ({ kind: 'platform', id: m.item_id })))),
+          },
+          ...r.members.map((m) => ({
+            label: `Accept risk on ${m.display_name}…`,
+            onSelect: () => navigate(newAcceptanceHref([{ kind: 'platform', id: m.item_id }])),
+          })),
+        ]
+      : [{ label: 'Accept risk…', onSelect: () => navigate(newAcceptanceHref([{ kind: r.item_type, id: r.item_id }])) }]
+  return <RowMenu label={title} items={items} />
 }
 
 /** A folded row's member (D-57): its own link and Oldest, under the row. */
@@ -341,6 +375,7 @@ function MemberRow({ member: m }: { member: FocusMember }) {
       <td className={cn(TD, 'text-xs')}>
         <Oldest row={m} />
       </td>
+      <td className={TD} />
     </tr>
   )
 }

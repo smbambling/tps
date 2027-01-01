@@ -9,6 +9,10 @@ import { useCallback } from 'react'
 
 import { api } from './client'
 import type {
+  AcceptableFindings,
+  AcceptanceDetail,
+  AcceptanceList,
+  AcceptanceState,
   CatalogBuild,
   CustomerFacing,
   CatalogEntry,
@@ -177,6 +181,36 @@ export const usePriorities = (p: PrioritiesParams) =>
           roadmap_sort: p.roadmap_sort && p.roadmap_sort !== 'default' ? p.roadmap_sort : undefined,
         },
       }),
+    ...keep,
+  })
+
+// --- D-96: risk acceptances (under the report key: every save rebuilds the snapshot) ---
+
+/** The Manage page: search, State and team, filtered by the backend. */
+export const useAcceptances = (p: { q?: string; state?: AcceptanceState; team_id?: string }) =>
+  useQuery({
+    queryKey: [...keys.report, 'acceptances', p],
+    queryFn: () => api<AcceptanceList>('/acceptances', { query: { ...p } }),
+    ...keep,
+  })
+
+export const useAcceptance = (id: string | undefined) =>
+  useQuery({
+    queryKey: [...keys.report, 'acceptance', id],
+    queryFn: () => api<AcceptanceDetail>(`/acceptances/${encodeURIComponent(id!)}`),
+    enabled: !!id,
+  })
+
+/** The findings the records can accept (`platform:x`, repeated for a folded row's members). */
+export const useAcceptableFindings = (records: string[]) =>
+  useQuery({
+    queryKey: [...keys.report, 'acceptable-findings', records],
+    queryFn: () => {
+      const q = new URLSearchParams()
+      for (const r of records) q.append('record', r)
+      return api<AcceptableFindings>(`/acceptances/findings?${q}`)
+    },
+    enabled: records.length > 0,
     ...keep,
   })
 

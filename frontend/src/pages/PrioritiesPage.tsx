@@ -6,6 +6,7 @@ import type { FocusKind, FocusRule, RoadmapSort } from '@/api/types'
 import { PageHeader, SearchInput, Toolbar } from '@/components/page/Page'
 import { EmptyNoMatches, EmptyNothing, LoadFailed, Skeleton, SkeletonBlock } from '@/components/page/States'
 import { CellTip } from '@/components/page/CellTip'
+import { AcceptedRiskPanel } from '@/components/acceptance/AcceptedRiskPanel'
 import { DataGapsLine } from '@/components/report/home'
 import { SupportRoadmapPanel } from '@/components/report/roadmap'
 import { TOOLTIPS } from '@/components/report/tooltips'
@@ -171,6 +172,8 @@ export function PrioritiesPage() {
             onQuarters={(keys) => update({ roadmap_quarters: keys.join(',') })}
             onSort={(s) => update({ roadmap_sort: s === 'default' ? '' : s })}
           />
+          {/* D-96: between the Support roadmap and Where to focus. */}
+          {data.accepted_risk && <AcceptedRiskPanel data={data.accepted_risk} team_id={state.team_id} />}
           <div className="space-y-2">
             <Toolbar>
               <SearchInput

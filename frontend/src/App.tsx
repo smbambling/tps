@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeQueryClient } from '@/lib/queryClient'
+import { AcceptancesPage } from '@/pages/AcceptancesPage'
 import { AssessmentsPage } from '@/pages/AssessmentsPage'
 import { CatalogPage } from '@/pages/CatalogPage'
 import { CompletedWorkPage } from '@/pages/CompletedWorkPage'
@@ -23,6 +24,7 @@ import { SettingsPage } from '@/pages/SettingsPage'
 import { PlatformDetailPage } from '@/pages/detail/PlatformDetailPage'
 import { ProductDetailPage } from '@/pages/detail/ProductDetailPage'
 import { ServiceDetailPage } from '@/pages/detail/ServiceDetailPage'
+import { AcceptanceEditorPage } from '@/pages/edit/AcceptanceEditorPage'
 import { PlatformEditorPage } from '@/pages/edit/PlatformEditorPage'
 import { ServiceEditorPage } from '@/pages/edit/ServiceEditorPage'
 import { CatalogEditorPage } from '@/pages/edit/CatalogEditorPage'
@@ -47,6 +49,9 @@ export const routes = createRoutesFromElements(
     <Route path="catalog/:id" element={<CatalogEditorPage />} />
     <Route path="jira" element={<JiraPage />} />
     <Route path="missing-data" element={<MissingDataPage />} />
+    {/* D-96: risk acceptances (Manage); `new` is the create steps. */}
+    <Route path="acceptances" element={<AcceptancesPage />} />
+    <Route path="acceptances/:id" element={<AcceptanceEditorPage />} />
     <Route path="help" element={<HelpPage />} />
     <Route path="platforms/:id" element={<PlatformDetailPage />} />
     <Route path="services/:id" element={<ServiceDetailPage />} />

@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { ApiError, BlockedError, ConflictError, STALE_MESSAGE } from '@/api/client'
 import { invalidateAfterWrite, previewChange, saveChange } from '@/api/queries'
 import type { EditFlow } from './useEditFlow'
-import type { ChangePreview, ChangeRequest, ImpactWarning, TargetType } from '@/api/types'
+import type { ChangePreview, ChangeRequest, ChangeTarget, ImpactWarning } from '@/api/types'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -208,7 +208,7 @@ export function RemoveDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  targetType: TargetType
+  targetType: ChangeTarget
   targetId: string
   baseRevision: number
   name: string

@@ -860,11 +860,11 @@ Planned 2027-01-01 (user), after M83; its own session. Backend only; the pages a
 
 ## M85: Risk acceptance, pages (D-96)
 Planned 2027-01-01 (user), after M84; its own session. Facts only; every state, placement and count from the backend.
-- [ ] Priorities: the Accepted risk panel between the Support roadmap and Where to focus (the roadmap's grid with Ended first, rows linking to the editor, its empty state), Where to focus's "Accepted until …" / "Acceptance ended …" chip with its hover, Accept risk… in a row's ⋯ menu (a folded row offers its members). Tests
-- [ ] Create steps in the main section (Findings with checkboxes, pre-ticked; Name, reason, end date; the D-4 preview), the editor (`/acceptances/<id>`: Details, Findings, History tabs, `SaveBar`, `useUnsavedGuard`, 409 "This record changed. Reload it.", removal under More actions), Accept risk… on a record page's findings. Tests
-- [ ] Manage: the Risk acceptances page (search, State filter, team; view state and URL; the three empty states). Tests
-- [ ] Docs: DESIGN, the help page (what an acceptance is and is not), tooltips, `terms.ts`, `.claude/rules/ui-design-system.md`; DECISIONS D-96 built note (pages)
-- [ ] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the Accepted risk panel, a row's chip and hover, the create steps with several findings across a folded row, the editor's History, the Manage list)
+- [x] Priorities: the Accepted risk panel between the Support roadmap and Where to focus (the roadmap's grid with Ended first, rows linking to the editor, its empty state), Where to focus's "Accepted until …" / "Acceptance ended …" chip with its hover, Accept risk… in a row's ⋯ menu (a folded row offers its members). Tests
+- [x] Create steps in the main section (Findings with checkboxes, pre-ticked; Name, reason, end date; the D-4 preview), the editor (`/acceptances/<id>`: Details, Findings, History tabs, `SaveBar`, `useUnsavedGuard`, 409 "This record changed. Reload it.", removal under More actions), Accept risk… on a record page's findings. Tests
+- [x] Manage: the Risk acceptances page (search, State filter, team; view state and URL; the three empty states). Tests
+- [x] Docs: DESIGN, the help page (what an acceptance is and is not), tooltips, `terms.ts`, `.claude/rules/ui-design-system.md`; DECISIONS D-96 built note (pages)
+- [x] Review checklist (DESIGN.md §10) with light-theme screenshots at 768, 1024 and 1440 (the Accepted risk panel, a row's chip and hover, the create steps with several findings across a folded row, the editor's History, the Manage list): PASS after two fixes: the Where to focus chip was cut to "Accepted u…" at 1024 (now wraps between words), and the Manage table's Findings column collapsed at 768 (Renewals now hides after Saved); no page scrolls sideways at any width; the panel folds at 1024 as the Support roadmap does
 
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.

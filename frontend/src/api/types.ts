@@ -281,7 +281,9 @@ export interface Service extends ServiceDraft {
 
 export type TargetType = 'platform' | 'service' | 'software_product' | 'team'
 /** Previews also cover settings edited outside the inventory pipeline (D-26). */
-export type PreviewTarget = TargetType | 'jira_drivers' | 'jira_projects' | 'environments'
+/** D-96: risk acceptances go through `/changes` too, outside the inventory records. */
+export type ChangeTarget = TargetType | 'risk_acceptance'
+export type PreviewTarget = ChangeTarget | 'jira_drivers' | 'jira_projects' | 'environments'
 export type Operation = 'upsert' | 'remove'
 
 export interface FieldDiff {
@@ -305,7 +307,7 @@ export interface SharedProfileChoice {
 }
 
 export interface ChangeRequest {
-  target_type: TargetType
+  target_type: ChangeTarget
   target_id: string
   operation: Operation
   base_revision: number
@@ -771,6 +773,8 @@ export interface FocusRow {
   members: FocusMember[]
   /** D-91 §4: CVEs In NVD's range on the record's own software (a fold: its first platform's); null without stored reads. */
   cves?: CveCounts | null
+  /** D-96: risk acceptances (not Closed) covering a finding on the row; display only. */
+  acceptances?: RowAcceptance[]
 }
 
 /** D-53: "2 past end", its versions for the hover. */
@@ -1695,6 +1699,8 @@ export interface PrioritiesView {
   focus_page: Page
   focus_groups: FocusGroup[]
   roadmap: SupportRoadmap
+  /** D-96: the Accepted risk panel (team only). */
+  accepted_risk?: AcceptedRiskPanel | null
   /** Records with upgrade work (the list pages' Upgrades due filter), whatever their rule. */
   upgrade_platform_count: number
   upgrade_service_count: number
@@ -2220,4 +2226,145 @@ export interface CpeCandidates {
   query: string
   candidates: CpeCandidate[]
   message: string | null
+}
+
+// --- D-96: risk acceptances (schemas/acceptances.py, acceptance_views.py) ---
+// States, placement and counts are the backend's (domain/acceptances.py); never computed here.
+
+export type AcceptanceState = 'active' | 'ended' | 'closed'
+export type AcceptanceFindingType = 'support' | 'likely_unsupported'
+export type AcceptedAs = FindingCode | 'likely_unsupported'
+
+/** A covered finding: record, finding type and the product's release line, never the code. */
+export interface FindingKey {
+  record_kind: RecordKind
+  record_id: string
+  finding_type: AcceptanceFindingType
+  product_id: string
+  line: string
+}
+
+/** The `/changes/preview` payload for target `risk_acceptance`. */
+export interface RiskAcceptanceDraft {
+  acceptance_id: string
+  name: string
+  reason: string
+  accepted_until: string
+  findings: FindingKey[]
+}
+
+export interface AcceptableFinding {
+  key: FindingKey
+  code: AcceptedAs
+  record_name: string
+  team_id: string | null
+  label: string
+  text: string
+  support_ends_band: SupportEndsBand | null
+  support_end_date: string | null
+  /** Acceptances (not Closed) already covering it, by name. */
+  accepted_by: string[]
+}
+
+export interface AcceptableFindings {
+  meta: SnapshotMeta
+  findings: AcceptableFinding[]
+  unknown: string[]
+}
+
+export interface AcceptanceFinding {
+  key: FindingKey
+  record_name: string
+  label: string
+  /** False: No longer needed (the finding is gone). */
+  present: boolean
+  code: AcceptedAs | null
+  accepted_as: AcceptedAs
+  text: string
+  accepted_while: string | null
+}
+
+export interface AcceptanceHistory {
+  revision: number
+  accepted_until: string
+  reason: string
+  findings: string[]
+  saved_by: string
+  saved_at: string
+}
+
+export interface AcceptanceSummary {
+  acceptance_id: string
+  name: string
+  reason: string
+  accepted_until: string
+  state: AcceptanceState
+  /** "Accepted until 2027-06-30", "Acceptance ended …", "Closed". */
+  text: string
+  finding_count: number
+  present_count: number
+  no_longer_needed_count: number
+  record_count: number
+  team_ids: string[]
+  renewals: number
+  first_accepted: string
+  created_by: string
+  updated_by: string
+  updated_at: string
+  revision: number
+}
+
+export interface AcceptanceDetail extends AcceptanceSummary {
+  meta: SnapshotMeta
+  findings: AcceptanceFinding[]
+  /** Earlier versions, newest first. */
+  history: AcceptanceHistory[]
+}
+
+export interface AcceptanceList {
+  meta: SnapshotMeta
+  q: string
+  state: AcceptanceState | null
+  team_id: string | null
+  /** Acceptances for the team before the search and State. */
+  total: number
+  /** Counts after the search, per state. */
+  states: { state: AcceptanceState; count: number }[]
+  items: AcceptanceSummary[]
+}
+
+/** Where to focus: an acceptance covering a finding on the row (display only). */
+export interface RowAcceptance {
+  acceptance_id: string
+  name: string
+  reason: string
+  accepted_until: string
+  state: 'active' | 'ended'
+  text: string
+  created_by: string
+  updated_by: string
+  renewals: number
+  first_accepted: string
+  record_ids: string[]
+  covered: string[]
+  others: string[]
+}
+
+export interface AcceptedRiskRow {
+  acceptance_id: string
+  name: string
+  accepted_until: string
+  state: 'active' | 'ended'
+  column_key: string
+  text: string
+  present_count: number
+  record_count: number
+}
+
+export interface AcceptedRiskPanel {
+  /** `ended`, the four quarters ("2027-Q1"), then `later`. */
+  columns: { key: string; label: string }[]
+  rows: AcceptedRiskRow[]
+  active_count: number
+  ended_count: number
 }

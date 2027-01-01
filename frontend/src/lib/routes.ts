@@ -83,3 +83,16 @@ export const roadmapHref = (team_id: string, quarter = '') =>
 export const vulnerabilitiesHref = (where: string, hash = '') =>
   `/vulnerabilities?${new URLSearchParams({ where, q: '', exploited: '', critical: '', outside: '', open: '' })}${hash}`
 export const workHref = (team_id: string) => `/work?${new URLSearchParams({ team_id, q: '', work_type: 'all' })}`
+
+// --- D-96: risk acceptances (Manage) ---
+export const ACCEPTANCES = '/acceptances'
+export const acceptanceHref = (id: string, tab?: 'findings' | 'history') =>
+  `${ACCEPTANCES}/${encodeURIComponent(id)}${tab ? `?tab=${tab}` : ''}`
+/** The create steps, started on records (`platform:x`; a folded row's members repeat it). */
+export const newAcceptanceHref = (records: { kind: 'platform' | 'service'; id: string }[]) => {
+  const q = new URLSearchParams()
+  for (const r of records) q.append('record', `${r.kind}:${r.id}`)
+  return `${ACCEPTANCES}/new?${q}`
+}
+/** Priorities at the Accepted risk panel for a team. */
+export const acceptedRiskHref = (team_id: string) => `${PRIORITIES}?${new URLSearchParams({ team_id })}#accepted-risk`

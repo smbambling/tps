@@ -137,7 +137,7 @@ test('Show all pages at ten; groups are on view without a toggle (D-58), no Jira
   // An observability row (D-60, D-63): Support empty, Documentation always, Observability cited; Oldest None.
   const rrdp = within(section).getByRole('row', { name: /RRDP/ })
   const cells = within(rrdp).getAllByRole('cell')
-  expect(cells.map((c) => c.textContent)).toEqual(['Critical', '—None', '—', 'Not assessed', 'None', 'No obs., Docs not assessed', 'None'])
+  expect(cells.map((c) => c.textContent)).toEqual(['Critical', '—None', '—', 'Not assessed', 'None', 'No obs., Docs not assessed', 'None', ''])
   expect(within(rrdp).getByLabelText('Not assessed')).toHaveClass('text-text-muted')
   expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({
     focus_page: '2',
@@ -294,10 +294,10 @@ test('platforms alike share a row titled by the versions they share, "N platform
   expect(names).toHaveAttribute('tabindex', '0')
   // The Why count is per record, the same for every member.
   expect(within(fleet).getByText('2 past end')).toBeInTheDocument()
-  // One record keeps its kind line and no chevron.
+  // One record keeps its kind line and no chevron (its only button is the ⋯ menu, D-96).
   const one = within(section).getByRole('row', { name: /^vm01/ })
   expect(one).toHaveTextContent('Platform')
-  expect(within(one).queryByRole('button')).toBeNull()
+  expect(within(one).queryByRole('button', { name: /^Expand/ })).toBeNull()
   expect(section).toHaveTextContent('Showing 5 of 6 rows (9 of 12 records)')
   expect(within(section).getByRole('button', { name: 'Show all 12' })).toBeInTheDocument()
 })

@@ -325,7 +325,7 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
       <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={`Actions for ${label}`} />}>
         <EllipsisIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
+      <DropdownMenuContent align="end" className="w-auto min-w-44 max-w-80">
         {items.map((i) => (
           <DropdownMenuItem key={i.label} onClick={i.onSelect} className={cn(i.destructive && 'text-error')}>
             {i.label}

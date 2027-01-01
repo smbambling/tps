@@ -46,6 +46,8 @@ const NAV: Record<Area, NavItem[]> = {
     { to: '/catalog', label: 'Catalog', key: 'catalog' },
     { to: '/jira', label: 'Jira import', key: null },
     { to: '/missing-data', label: 'Missing data', key: 'missing-data' },
+    // D-96: every risk acceptance; each opens its editor.
+    { to: '/acceptances', label: 'Risk acceptances', key: 'acceptances' },
   ],
 }
 

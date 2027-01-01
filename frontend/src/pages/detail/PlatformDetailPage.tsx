@@ -16,7 +16,7 @@ import {
 } from '@/components/report/detail'
 import { LIST_TEAM } from '@/components/report/listState'
 import { preservedSearch } from '@/hooks/usePreservedViewState'
-import { serviceHref } from '@/lib/routes'
+import { serviceHref, newAcceptanceHref } from '@/lib/routes'
 import { LinkButton } from '@/components/page/LinkButton'
 
 import { BackLink, DetailState } from './DetailShell'
@@ -44,7 +44,17 @@ export function PlatformDetailPage() {
         <StatusSummary risk={p} />
       </div>
       <DetailGrid>
-        <Section title="Needs attention">
+        <Section
+          title="Needs attention"
+          actions={
+            // D-96: the create steps, this record's findings ticked.
+            d.findings.length > 0 && (
+              <LinkButton size="sm" variant="outline" to={newAcceptanceHref([{ kind: 'platform', id: p.platform_id }])}>
+                Accept risk…
+              </LinkButton>
+            )
+          }
+        >
           <FindingList findings={d.findings} />
         </Section>
         <Section title="Where to focus">

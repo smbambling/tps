@@ -36,6 +36,10 @@ export const ABBREVIATIONS = [
 ] as const satisfies readonly Term[]
 
 export const TERMS = [
+  { id: 'risk-acceptance', term: 'Risk acceptance', text: "A team's recorded decision to accept one or more Support findings or Likely unsupported versions until a date, with a reason. It never changes a finding, a rule, Where to focus's order or any count, and never hides a finding." },
+  { id: 'accepted-until', term: 'Accepted until', text: "A risk acceptance's end date, after the assessment date when saved. Where to focus's chip reads \"Accepted until 2027-06-30\" while it is Active." },
+  { id: 'acceptance-ended', term: 'Ended (acceptance)', text: 'A risk acceptance whose end date has passed while a finding it covers is still there. Where to focus reads "Acceptance ended …" in the warning tone; there are no reminders.' },
+  { id: 'no-longer-needed', term: 'No longer needed', text: 'A finding an acceptance covered that the report no longer has, after an upgrade or a removal. An acceptance with every finding No longer needed is Closed.' },
   { id: 'platform', term: 'Platform', text: 'A host, cluster, appliance or external platform that software and services run on. Its risk is never inherited from the services it hosts.' },
   { id: 'layered-platform', term: 'Layered platform', text: 'A platform whose OS and software layers are separate, such as RHEL with K3s. Each layer keeps its own evidence.' },
   { id: 'integrated-platform', term: 'Integrated platform', text: 'A platform built on one suite, such as OpenShift. It does not expand into repeated rows.' },

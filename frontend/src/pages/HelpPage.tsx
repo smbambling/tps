@@ -52,6 +52,7 @@ export function HelpPage() {
           <BaseImages />
           <WhereToFocus />
           <SupportRoadmapSection />
+          <RiskAcceptanceSection />
           <UpgradesDueSection />
           <UnplannedWorkSection />
           <CustomerFacingSection />
@@ -689,6 +690,47 @@ function SupportRoadmapSection() {
         Roadmap at a glance, on Summary, counts records (platforms and services, each once) with software past end, then
         records with a support end in each quarter of the roadmap. Past end opens Where to focus on Priorities; the other
         tiles open the Support roadmap with that quarter picked.
+      </p>
+    </Section>
+  )
+}
+
+function RiskAcceptanceSection() {
+  return (
+    <Section
+      id="risk-acceptance"
+      lead="A risk acceptance records that a team accepts one or more findings until a date, and why. It is a decision, not evidence: it never changes a finding, a status, a rule, Where to focus's order or any count, and it never hides a finding."
+    >
+      <p>
+        <span className="font-medium">What it covers.</span> Support findings (Support ended, EOL, Ends soon, Extended)
+        and Likely unsupported versions, the findings in Where to focus's Support column. Not CVEs and not assessment
+        gaps: those are fixed by upgrading or by assessing. Each acceptance has a name, a reason and a required end date
+        (Accepted until), and covers the findings ticked for it, on one record or across records and teams.
+      </p>
+      <p>
+        <span className="font-medium">How a finding is kept.</span> By its record, its type and the product's release
+        line ("CentOS 7 on irrd.sea"), never its status: Ends soon turning Support ended stays covered, and a patch in
+        the same line keeps it. An upgrade that removes the finding makes it No longer needed; a move to another line
+        past its end is a new finding, not covered. New findings never join by themselves, even on a covered record.
+      </p>
+      <p>
+        <span className="font-medium">States.</span> Active while the end date is ahead and a finding it covers is still
+        there; Ended once the date has passed with a finding still there (the warning tone); Closed when every finding is
+        No longer needed. There are no reminders and no limit on renewals.
+      </p>
+      <p>
+        <span className="font-medium">Where it shows.</span> On Priorities only. Where to focus keeps every row in its
+        place and adds "Accepted until 2027-06-30" (or "Acceptance ended …") to the row, its hover naming the
+        acceptance, the reason, who accepted it, its renewals and the other findings it covers. The Accepted risk panel,
+        between the Support roadmap and Where to focus, lists each acceptance that is not Closed by its end date: Ended
+        first, then this quarter, the next three and later. Summary never shows acceptances.
+      </p>
+      <p>
+        <span className="font-medium">Accepting and renewing.</span> Accept risk… in a Where to focus row's menu (a
+        folded row offers all its platforms or each one) or on a record page's Needs attention opens the steps: tick the
+        findings, give the name, reason and end date, and review the change. An edit renews it in place, changing the end
+        date, the reason or the findings; every save keeps the previous version in its History. Risk acceptances, under
+        Manage, lists every one.
       </p>
     </Section>
   )

@@ -14,6 +14,7 @@ export const HELP_SECTIONS = {
   'base-images': 'Container images and builds',
   'where-to-focus': 'Where to focus rules',
   'support-roadmap': 'Support roadmap',
+  'risk-acceptance': 'Risk acceptance',
   'upgrades-due': 'Upgrade work and the Upgrades due filter',
   'unplanned-work': 'Unplanned work and By team',
   'customer-facing': 'Customer-facing and Internal-facing exposure',
@@ -42,7 +43,7 @@ export const HELP_GROUPS: { title: string; sections: (keyof typeof HELP_SECTIONS
   { title: 'Software and images', sections: ['software-sets', 'base-images'] },
   {
     title: 'Report pages',
-    sections: ['where-to-focus', 'support-roadmap', 'upgrades-due', 'unplanned-work', 'customer-facing', 'assessments', 'vulnerabilities'],
+    sections: ['where-to-focus', 'support-roadmap', 'risk-acceptance', 'upgrades-due', 'unplanned-work', 'customer-facing', 'assessments', 'vulnerabilities'],
   },
   { title: 'Reference', sections: ['terms'] },
 ]
@@ -207,6 +208,22 @@ export const TOOLTIPS = {
   focusCves: {
     text: "Kept CVEs In NVD's range on the record's software (a service's service software without its operating systems, a platform's own layers), each once, with the exploited (KEV) count after the triangle; a platform never counts the services it hosts. It never changes a row's order or rule: In range is a lead to check.",
     help: 'where-to-focus',
+  },
+  acceptedRisk: {
+    text: 'Risk your teams accepted until a date, placed by that date: Ended first, then this quarter, the next three and later. An acceptance is a decision, not evidence: it never changes a finding, a rule, the order or a count.',
+    help: 'risk-acceptance',
+  },
+  acceptanceFindings: {
+    text: 'Support findings and Likely unsupported versions on the records you started from, never CVEs or assessment gaps. A finding is kept by record, type and release line: a patch in the line stays covered, an upgrade makes it No longer needed.',
+    help: 'risk-acceptance',
+  },
+  acceptanceState: {
+    text: 'Active while its end date is ahead and a finding it covers is still there; Ended once the date has passed with a finding still there. Closed when every finding it covers is gone.',
+    help: 'risk-acceptance',
+  },
+  acceptanceHistory: {
+    text: 'Each save that changed the acceptance keeps the version before it: its end date, reason, findings, who saved it and when. A renewal is a save that moved the end date later.',
+    help: 'risk-acceptance',
   },
   focusExploited: {
     text: "Only the records here with a CVE from CISA's KEV catalog In NVD's range on their own software. Records with exploited CVEs but no work on this list are on the Vulnerabilities page.",

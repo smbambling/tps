@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 
 import { ApiError, BlockedError, ConflictError } from '@/api/client'
 import { invalidateAfterWrite, previewChange, saveChange } from '@/api/queries'
-import type { ChangePreview, ChangeRequest, SaveResult, SharedProfileChoice, TargetType } from '@/api/types'
+import type { ChangePreview, ChangeRequest, ChangeTarget, SaveResult, SharedProfileChoice } from '@/api/types'
 
 export interface SavedToast {
   title: string
@@ -123,7 +123,7 @@ export function useSaveFlow<R>(opts: {
 
 /** Inventory records (platforms, services, teams, catalog products) via /changes. */
 export function useEditFlow(opts: {
-  targetType: TargetType
+  targetType: ChangeTarget
   targetId: string
   baseRevision: number
   payload: object | null
