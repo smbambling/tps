@@ -636,8 +636,8 @@ function WhereToFocus() {
         gives both.
       </p>
       <p>
-        CVEs, after Support, counts the kept CVEs In NVD&apos;s range on the record&apos;s own software, each once: a
-        service&apos;s instances, or a platform&apos;s own layers (never the services it hosts). The triangle and the
+        CVEs, after Support, counts the kept CVEs In NVD&apos;s range on the record&apos;s software, each once: a
+        service&apos;s service software, or a platform&apos;s own layers (never the services it hosts). The triangle and the
         number after it are the exploited ones, from CISA&apos;s KEV catalog; Can&apos;t tell and the date of the last
         read are in the hover, and each count opens the Vulnerabilities page for that record. Platforms share a row
         only when their CVE counts match too. The counts never move a record or change its rule: In NVD&apos;s range
@@ -666,7 +666,7 @@ function SupportRoadmapSection() {
   return (
     <Section
       id="support-roadmap"
-      lead="The Support roadmap, on Priorities, shows which support ends fall in each of the next four calendar quarters, then later. Software already past its support end is in Where to focus instead."
+      lead="The Support roadmap, on Priorities, shows which support ends fall in this calendar quarter and each of the next three, then later. Software already past its support end is in Where to focus instead."
     >
       <p>
         A row with no support end ahead is left out. Each service is a row of its own, counting only its own
@@ -676,8 +676,8 @@ function SupportRoadmapSection() {
         they host.
       </p>
       <p>
-        Each quarter names the versions (major.minor) whose support ends in it, with the date;
-        an end later in the current quarter sits in the first column. A service row opens the service; a platform row
+        Each quarter names the versions (major.minor) whose support ends in it, with the date. The first column
+        is the current quarter, from today to its end; an end already past is in Where to focus. A service row opens the service; a platform row
         opens Platforms filtered to its software. The row's muted line also counts software with no support date.
       </p>
       <p>
@@ -768,7 +768,7 @@ function CustomerFacingSection() {
   return (
     <Section
       id="customer-facing"
-      lead="Customer-facing exposure, on Summary, lists the services marked customer-facing, most critical first; Internal-facing exposure beside it lists the services marked No. A service's own software and its host platforms are shown side by side, never combined."
+      lead="Customer-facing exposure, on Summary, lists the services marked customer-facing, most critical first; Internal-facing exposure under it lists the services marked No. A service's own software and its host platforms are shown side by side, never combined."
     >
       <p>
         Customer-facing is a service field (Yes, No or Not assessed, on the service's Details tab), Not assessed until
@@ -777,15 +777,16 @@ function CustomerFacingSection() {
         Services still Not assessed are in neither list: each panel links to them on Missing data.
       </p>
       <p>
-        Each row has two columns that are never combined. Own software is the service's own installations, each product
-        once at its most-at-risk installation, shown by the service's own status. Host platforms counts the platforms its
-        instances run on that have software past its support end ("2 of 2 EOL"). Host software never counts against the
+        Each row has two groups that are never combined, each with Support and CVEs. Service software is what the
+        service&apos;s instances run, container contents included: its Support is the worst status among those versions
+        and how many versions have it. Host platforms is the platforms those instances run on: its Support counts the
+        hosts that have software past its support end ("2 of 2 EOL"). Host software never counts against the
         service, and a service's software never makes its host EOL. The versions and their support ends are in each
         cell's hover.
       </p>
       <p>
-        Own CVEs and Host CVEs count the CVEs on the Vulnerabilities page that are In NVD&apos;s range for the versions
-        the service runs, or for its host platforms&apos; own software, each CVE once; the triangle and number after it
+        The two CVEs columns count the CVEs on the Vulnerabilities page that are In NVD&apos;s range for the versions
+        the service software runs, or for its host platforms&apos; own software, each CVE once; the triangle and number after it
         are the exploited ones in CISA&apos;s KEV catalog. Can&apos;t tell is never counted: its CVEs are named in the
         hover with the date vulnerabilities were last read. Software with no CPE shows as not checked, and software
         never read as Not read yet, never as none. Each count opens the Vulnerabilities page narrowed to that service

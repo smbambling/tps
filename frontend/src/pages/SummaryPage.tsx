@@ -54,8 +54,8 @@ function ReadLine({ assessed, dates }: { assessed: string; dates: ReadDates }) {
 
 /**
  * Summary, the leadership view (D-46, D-53, D-55, D-91): how exposed we are, and when it gets
- * worse. Roadmap at a glance beside Unplanned work, Risk by criticality beside By team, then
- * Customer-facing beside Internal-facing exposure (with their CVE counts). Every number comes
+ * worse. Roadmap at a glance beside Unplanned work, then Customer-facing and Internal-facing exposure
+ * beside each other (with their CVE counts), then Risk by criticality beside By team (D-93). Every number comes
  * from `GET /report/home` (domain/home.py, domain/vulnerabilities.py); this page only lays it out.
  */
 export function SummaryPage() {
@@ -108,13 +108,13 @@ export function SummaryPage() {
               <SkeletonBlock lines={4} />
               <SkeletonBlock lines={4} />
             </div>
-            <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
-              <SkeletonBlock lines={6} />
-              <SkeletonBlock lines={6} />
-            </div>
             <div className="grid gap-4 xl:grid-cols-2">
-              <SkeletonBlock lines={6} />
-              <SkeletonBlock lines={6} />
+              <SkeletonBlock lines={5} />
+              <SkeletonBlock lines={5} />
+            </div>
+            <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
+              <SkeletonBlock lines={5} />
+              <SkeletonBlock lines={5} />
             </div>
           </div>
         )
@@ -140,10 +140,7 @@ export function SummaryPage() {
             <UnplannedWorkPanel data={data.unplanned} team_id={state.team_id} jiraRead={data.read_dates.jira} />
           </div>
           {/* D-91 §1: side by side from 1280 (M69): at 1024 the band heads and exposure cells had no room. */}
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <RiskByCriticalityPanel rows={data.risk_by_criticality} team_id={state.team_id} />
-            <ByTeamPanel rows={data.by_team} team_id={state.team_id} jiraRead={data.read_dates.jira} />
-          </div>
+          {/* D-93: the exposure panels come second, halves from 1280; each row's panels share its height. */}
           <div className="grid gap-4 xl:grid-cols-2">
             <ExposurePanel
               id="home-customer-facing"
@@ -164,6 +161,11 @@ export function SummaryPage() {
               expanded={state.internal_all === '1'}
               onExpand={(on) => update({ internal_all: on ? '1' : '' })}
             />
+          </div>
+          {/* D-91 §1: side by side from 1280 (M69); compact rows (D-93). */}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <RiskByCriticalityPanel rows={data.risk_by_criticality} team_id={state.team_id} />
+            <ByTeamPanel rows={data.by_team} team_id={state.team_id} jiraRead={data.read_dates.jira} />
           </div>
         </>
       )}

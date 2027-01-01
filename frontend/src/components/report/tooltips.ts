@@ -205,7 +205,7 @@ export const TOOLTIPS = {
     help: 'where-to-focus',
   },
   focusCves: {
-    text: "Kept CVEs In NVD's range on the record's own software, each once, with the exploited (KEV) count after the triangle; a platform never counts the services it hosts. It never changes a row's order or rule: In range is a lead to check.",
+    text: "Kept CVEs In NVD's range on the record's software (a service's service software, a platform's own layers), each once, with the exploited (KEV) count after the triangle; a platform never counts the services it hosts. It never changes a row's order or rule: In range is a lead to check.",
     help: 'where-to-focus',
   },
   focusExploited: {
@@ -225,7 +225,7 @@ export const TOOLTIPS = {
     help: 'where-to-focus',
   },
   supportRoadmap: {
-    text: 'Which support ends fall in the next four calendar quarters and later; software already past its end is in Where to focus. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',
+    text: 'Which support ends fall in this calendar quarter, the next three and later; software already past its end is in Where to focus. Services are one row each; platforms are grouped by their OS and orchestration software, counting only their own software.',
     help: 'support-roadmap',
   },
   roadmapQuarters: {
@@ -267,7 +267,7 @@ export const TOOLTIPS = {
     text: 'Narrows the table to platforms or services; Completed work by month keeps every record of the team.',
   },
   roadmapGlance: {
-    text: 'Records with software past its support end today, then records whose support ends fall in each of the next four calendar quarters. A record counts once per tile; Past end opens Where to focus on Priorities, the others the Support roadmap at that quarter.',
+    text: 'Records with software past its support end today, then records whose support ends fall in this calendar quarter and each of the next three. A record counts once per tile; Past end opens Where to focus on Priorities, the others the Support roadmap at that quarter.',
     help: 'support-roadmap',
   },
   unplannedWork: {
@@ -304,23 +304,27 @@ export const TOOLTIPS = {
     text: 'Jira tickets resolved in the last 12 calendar months, by work type, each counted once however many records it is attributed to. Counts only, never effort or staffing.',
   },
   customerFacing: {
-    text: "Services marked customer-facing, most critical first, with their own software's support status and CVEs beside their host platforms'. The two are never combined: host software never counts against the service.",
+    text: "Services marked customer-facing, most critical first, with their service software's support status and CVEs beside their host platforms'. The two are never combined: host software never counts against the service.",
     help: 'customer-facing',
   },
   internalFacing: {
     text: "Services with Customer-facing No, in the same columns and order as Customer-facing exposure. Services still Not assessed are in neither list.",
     help: 'customer-facing',
   },
+  exposureServiceSupport: {
+    text: "The worst support status among the versions this service's instances run, container contents included, and how many versions have it. The versions are in the hover; the host platforms' software is never counted here.",
+    help: 'customer-facing',
+  },
   exposureOwnCves: {
-    text: "Kept CVEs In NVD's range for the versions this service runs, each once, with the exploited (KEV) count after the triangle. Can't tell is in the hover, not the count; each count opens the Vulnerabilities page for the service.",
+    text: "Kept CVEs In NVD's range for the versions this service's software runs, each once, with the exploited (KEV) count after the triangle. Can't tell is in the hover, not the count; each count opens the Vulnerabilities page for the service.",
     help: 'customer-facing',
   },
   exposureHostCves: {
-    text: "Kept CVEs In NVD's range on the own software of the platforms this service runs on, each once; never added to Own CVEs. In range is a lead to check: distro packages often carry a fix without changing the version.",
+    text: "Kept CVEs In NVD's range on the own software of the platforms this service runs on, each once; never added to the service software's CVEs. In range is a lead to check: distro packages often carry a fix without changing the version.",
     help: 'customer-facing',
   },
   customerFacingHosts: {
-    text: "The platforms this service's instances run on that have software past its support end, of all its hosts. Shown beside the service's own status, never added to it.",
+    text: "The platforms this service's instances run on that have software past its support end, of all its hosts. Shown beside the service software's status, never added to it.",
     help: 'customer-facing',
   },
   missingBaseImageDistro: {

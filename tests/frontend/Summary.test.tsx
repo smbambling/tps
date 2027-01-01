@@ -56,7 +56,7 @@ test('Roadmap at a glance: past end, four quarters and later, Past end opens Whe
   expect(screen.queryByRole('region', { name: /^Platforms most at risk/ })).toBeNull()
 })
 
-test('Customer-facing exposure keeps own software and host platforms apart, in the backend\'s order', async () => {
+test('Customer-facing exposure keeps service software and host platforms apart, in the backend\'s order', async () => {
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
   await ready()
@@ -64,12 +64,13 @@ test('Customer-facing exposure keeps own software and host platforms apart, in t
   // D-53: it replaces Status by service.
   expect(screen.queryByRole('region', { name: /^Status by service/ })).toBeNull()
   expect(panel).toHaveTextContent('2 of 3 services')
-  const rows = within(panel).getAllByRole('row').slice(1)
+  // Two head rows (M81): the groups, then Support and CVEs under each.
+  const rows = within(panel).getAllByRole('row').slice(2)
   // The backend's order: criticality first, so RRDP (Critical) leads IRRd though IRRd is EOL.
   expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['RRDPCritical', 'IRRdHigh'])
   const [rrdp, irrd] = rows
   expect(within(irrd).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
-  // Own software: the service's own band and count, the versions in the hover.
+  // Service software's Support: the service's own band and count, the versions in the hover.
   expect(
     within(irrd).getByLabelText(
       'EOL: PostgreSQL 9.0 ended 2015-10-08, Python 3.9 in python:3.9.18-slim ended 2025-10-31. Unknown: IRRd 4.2, no date.',
@@ -206,7 +207,7 @@ test('By team: each team opens Priorities for it; Unassigned names its records w
   expect(within(panel).getByRole('link', { name: 'irrd.sea' })).toHaveAttribute('href', '/edit/service/irrd-sea')
 })
 
-test('Summary rows: Risk by criticality beside By team, then Customer-facing beside Internal-facing exposure (D-91 §1)', async () => {
+test('Summary rows: Roadmap at a glance, then Customer-facing beside Internal-facing exposure, then Risk by criticality beside By team, compact (D-93)', async () => {
   mockApi({ 'GET /report/home': () => homeView() })
   renderApp('/')
   await ready()
@@ -217,11 +218,24 @@ test('Summary rows: Risk by criticality beside By team, then Customer-facing bes
   expect(regions).toEqual([
     'home-glance',
     'home-unplanned',
-    'home-risk',
-    'home-teams',
     'home-customer-facing',
     'home-internal-facing',
+    'home-risk',
+    'home-teams',
   ])
+  // The exposure panels share a row (halves from 1280) at the standard 40 px rows; Risk by
+  // criticality and By team share the row below, compact.
+  const facing = screen.getByRole('region', { name: /^Customer-facing exposure/ })
+  const internal = screen.getByRole('region', { name: /^Internal-facing exposure/ })
+  expect(facing.parentElement).toBe(internal.parentElement)
+  expect(facing.parentElement).toHaveClass('xl:grid-cols-2')
+  expect(within(facing).getAllByRole('row')[2].querySelector('td')).toHaveClass('h-10')
+  const risk = screen.getByRole('region', { name: /^Risk by criticality/ })
+  expect(risk.parentElement).toBe(screen.getByRole('region', { name: /^By team/ }).parentElement)
+  expect(risk.parentElement).toHaveClass('xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')
+  expect(within(risk).getAllByRole('row')[1].querySelector('td')).toHaveClass('h-8')
+  const teams = screen.getByRole('region', { name: /^By team/ })
+  expect(within(teams).getAllByRole('row')[1].querySelector('td')).toHaveClass('h-8')
 })
 
 test("the exposure panels' CVE columns render the backend's counts with links to the filtered Vulnerabilities page (D-91 §3)", async () => {
@@ -229,15 +243,21 @@ test("the exposure panels' CVE columns render the backend's counts with links to
   renderApp('/')
   await ready()
   const panel = screen.getByRole('region', { name: /^Customer-facing exposure/ })
+  // M81: a two-level head, the groups over Support and CVEs, each sub-head named with its group.
   expect(within(panel).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
     'Service',
-    'Own software',
-    'Own CVEs',
+    'Service software',
     'Host platforms',
-    'Host CVEs',
+    'Support',
+    'CVEs',
+    'Support',
+    'CVEs',
   ])
-  const [rrdp, irrd] = within(panel).getAllByRole('row').slice(1)
-  const own = within(irrd).getByRole('link', { name: /^2 CVEs in NVD's range on IRRd's own software/ })
+  expect(within(panel).getByLabelText(/^Service software support: The worst support status/)).toBeInTheDocument()
+  expect(within(panel).getByLabelText(/^Host platforms CVEs: /)).toBeInTheDocument()
+  expect(within(panel).getByRole('columnheader', { name: 'Service software' })).toHaveAttribute('colspan', '2')
+  const [rrdp, irrd] = within(panel).getAllByRole('row').slice(2)
+  const own = within(irrd).getByRole('link', { name: /^2 CVEs in NVD's range on IRRd's service software/ })
   expect(own).toHaveTextContent('2in range')
   expect(own.getAttribute('aria-label')).toContain("Can't tell: 1 (CVE-2025-0001). Vulnerabilities read 2027-01-01.")
   expect(own).toHaveAttribute('href', '/vulnerabilities?where=service%3Airrd&q=&exploited=&critical=&outside=&open=')
@@ -349,7 +369,7 @@ test("a CVE count names a product whose last read failed, with the read kept (D-
   renderApp('/')
   await ready()
   const panel = screen.getByRole('region', { name: /^Customer-facing exposure/ })
-  const own = within(panel).getByRole('link', { name: /^2 CVEs in NVD's range on IRRd's own software/ })
+  const own = within(panel).getByRole('link', { name: /^2 CVEs in NVD's range on IRRd's service software/ })
   expect(own.getAttribute('aria-label')).toContain(
     'Python: last read failed (NVD returned 503), kept from the read of 2026-12-10.',
   )

@@ -7,12 +7,12 @@ describe the platforms' own software only, never the services they host (and a s
 row never inherits its hosts', domain-invariants). A build's contents count on the service
 that runs it (D-73).
 
-Each row gives its support ends ahead (Amber and Green bands) placed in the four calendar
-quarters after the assessment date's quarter, then "2028+". Ends later in the assessment
-date's own quarter fall in the first column, so nothing between today and the timeline is
-lost. A row with no support end ahead is left out (D-54): past-end software is listed by
-Upgrades due. Versions are major.minor (`report.version_label`), each counted once per
-row. The glance still counts the records with software past end.
+Each row gives its support ends ahead (Amber and Green bands) placed in four calendar
+quarters, the assessment date's own quarter first (D-94; its column holds the ends from
+the assessment date to the quarter's end), then "2028+". A row with no support end ahead
+is left out (D-54): past-end software is listed by Upgrades due. Versions are
+major.minor (`report.version_label`), each counted once per row. The glance still counts
+the records with software past end.
 
 Quarter chips and the sort (D-62): each column has a stable key ("2027-Q1", `later`); the
 picked keys narrow the columns, the rows (those with an end in a picked column) and the
@@ -62,14 +62,14 @@ def _quarter_start(year: int, q: int) -> date:
 
 
 def quarters(on: date) -> tuple[list[RoadmapQuarter], date, str]:
-    """The four calendar quarters after `on`'s quarter, the first day after them and the
-    label for the rest ("2028+", or "Q2 2028+" when the cut is mid-year). A quarter in the
-    year the timeline starts in is labelled without its year ("Q1"); later years keep it
-    ("Q1 2028")."""
+    """Four calendar quarters starting with `on`'s own quarter (D-94), the first day after
+    them and the label for the rest ("2028+", or "Q2 2028+" when the cut is mid-year). A
+    quarter in the year the timeline starts in is labelled without its year ("Q1"); later
+    years keep it ("Q1 2028")."""
     current = (on.month - 1) // 3 + 1
-    first_year = _quarter_start(on.year, current + 1).year
+    first_year = on.year
     out: list[RoadmapQuarter] = []
-    for n in range(1, QUARTERS + 1):
+    for n in range(QUARTERS):
         start = _quarter_start(on.year, current + n)
         end = _quarter_start(on.year, current + n + 1) - timedelta(days=1)
         q = f"Q{(start.month - 1) // 3 + 1}"

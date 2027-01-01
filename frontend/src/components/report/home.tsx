@@ -217,19 +217,19 @@ export function ByTeamPanel({
         <table className="w-full table-fixed text-[13px]">
           <thead>
             <tr>
-              <th scope="col" className={cn(TH, 'w-[32%]')}>
+              <th scope="col" className={cn(TH_COMPACT, 'w-[32%]')}>
                 Team
               </th>
-              <th scope="col" className={cn(TH, 'text-right')}>
+              <th scope="col" className={cn(TH_COMPACT, 'text-right')}>
                 Records
               </th>
-              <th scope="col" className={cn(TH, 'text-right')}>
+              <th scope="col" className={cn(TH_COMPACT, 'text-right')}>
                 EOL
               </th>
-              <th scope="col" className={cn(TH, 'text-right')}>
+              <th scope="col" className={cn(TH_COMPACT, 'text-right')}>
                 Ends soon
               </th>
-              <th scope="col" className={cn(TH, 'w-[28%] text-right')}>
+              <th scope="col" className={cn(TH_COMPACT, 'w-[28%] text-right')}>
                 {/* D-91 §1: the window moves into the hover. */}
                 <CellTip inline text={[`Unplanned share of tickets resolved ${range}.`, jiraNote(jiraRead)].filter(Boolean).join(' ')}>
                   Unplanned
@@ -240,7 +240,7 @@ export function ByTeamPanel({
           <tbody>
             {rows.map((r) => (
               <tr key={r.team_id}>
-                <th scope="row" className={cn(TD, 'text-left font-medium')}>
+                <th scope="row" className={cn(TD_COMPACT, 'text-left font-medium')}>
                   <Link
                     to={prioritiesHref(r.team_id)}
                     className="hover:underline"
@@ -250,18 +250,18 @@ export function ByTeamPanel({
                     {r.display_name}
                   </Link>
                 </th>
-                <td className={cn(TD, 'text-right font-mono tabular-nums')}>
+                <td className={cn(TD_COMPACT, 'text-right font-mono tabular-nums')}>
                   <span aria-label={kindSplit(r)} title={kindSplit(r)}>
                     {r.record_count}
                   </span>
                 </td>
-                <td className={cn(TD, 'text-right')}>
+                <td className={cn(TD_COMPACT, 'text-right')}>
                   <BandCount n={r.eol_count} band="red" />
                 </td>
-                <td className={cn(TD, 'text-right')}>
+                <td className={cn(TD_COMPACT, 'text-right')}>
                   <BandCount n={r.ends_soon_count} band="amber" />
                 </td>
-                <td className={cn(TD, 'text-right')}>
+                <td className={cn(TD_COMPACT, 'text-right')}>
                   {r.work.ticket_count === 0 ? (
                     <span className="text-text-muted">No tickets</span>
                   ) : (
@@ -305,11 +305,11 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
         <table className="w-full table-fixed text-[13px]">
           <thead>
             <tr>
-              <th scope="col" className={cn(TH, 'w-[24%]')}>
+              <th scope="col" className={cn(TH_COMPACT, 'w-[24%]')}>
                 Criticality
               </th>
               {bands.map((b) => (
-                <th key={b} scope="col" className={cn(TH, 'text-right leading-tight whitespace-normal')}>
+                <th key={b} scope="col" className={cn(TH_COMPACT, 'text-right leading-tight whitespace-normal')}>
                   {label('SupportEndsBand', b)}
                 </th>
               ))}
@@ -320,11 +320,11 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
               const crit = label('BusinessCriticality', r.business_criticality)
               return (
                 <tr key={r.business_criticality}>
-                  <th scope="row" className={cn(TD, 'text-left font-medium')}>
+                  <th scope="row" className={cn(TD_COMPACT, 'text-left font-medium')}>
                     {crit}
                   </th>
                   {r.cells.map((c) => (
-                    <td key={c.band} className={cn(TD, 'text-right font-mono tabular-nums')}>
+                    <td key={c.band} className={cn(TD_COMPACT, 'text-right font-mono tabular-nums')}>
                       {c.count === 0 ? (
                         <span className="text-text-muted" aria-label={`0 ${crit} ${label('SupportEndsBand', c.band)}`}>
                           0
@@ -514,8 +514,9 @@ const BANDS: [SupportEndsBand, keyof ReportRollup][] = [
 ]
 
 
-/** The service's own status: its band and the products in it; the versions in the hover. */
-function OwnSoftware({ row }: { row: ExposureRow }) {
+/** Service software's support: the worst band of what the service's instances run and the
+ *  versions in it; all the versions in the hover. */
+function ServiceSoftware({ row }: { row: ExposureRow }) {
   const { label } = useLabels()
   if (row.versions.length === 0) return <span className="text-text-muted">No software</span>
   const n = row.software[BANDS.find(([b]) => b === row.support_ends_band)![1]]
@@ -658,7 +659,7 @@ export function CveCell({
 
 const EXPOSURE_SHOWN = 5
 
-/** Services marked customer-facing (or No, D-91 §2): own software beside host platforms, never
+/** Services marked customer-facing (or No, D-91 §2): service software beside host platforms, never
  *  combined (D-50, D-53), each with its CVE counts (D-91 §3). `limit` shows the first 5 with
  *  "Show all N". */
 export function ExposurePanel({
@@ -711,22 +712,39 @@ export function ExposurePanel({
         <>
           <div className="@container">
             <table className="w-full table-fixed text-[13px]">
+              {/* M81 (user): a two-level head; the groups name whose software, the columns what is counted. */}
               <thead>
                 <tr>
-                  <th scope="col" className={cn(TH, 'w-[26%]')}>
+                  <th scope="col" rowSpan={2} className={cn(TH, 'w-[26%] pb-2 align-bottom')}>
                     Service
                   </th>
+                  <th scope="colgroup" colSpan={2} className={cn(GROUP_TH, 'border-r')}>
+                    Service software
+                  </th>
+                  <th scope="colgroup" colSpan={2} className={GROUP_TH}>
+                    Host platforms
+                  </th>
+                </tr>
+                <tr>
                   <th scope="col" className={cn(TH, EXPOSURE_TH)}>
-                    Own software
+                    <ColumnHeader tip={TOOLTIPS.exposureServiceSupport} name="Service software support">
+                      Support
+                    </ColumnHeader>
+                  </th>
+                  <th scope="col" className={cn(TH, EXPOSURE_TH, 'border-r')}>
+                    <ColumnHeader tip={TOOLTIPS.exposureOwnCves} name="Service software CVEs">
+                      CVEs
+                    </ColumnHeader>
                   </th>
                   <th scope="col" className={cn(TH, EXPOSURE_TH)}>
-                    <ColumnHeader tip={TOOLTIPS.exposureOwnCves}>Own CVEs</ColumnHeader>
+                    <ColumnHeader tip={TOOLTIPS.customerFacingHosts} name="Host platforms support">
+                      Support
+                    </ColumnHeader>
                   </th>
                   <th scope="col" className={cn(TH, EXPOSURE_TH)}>
-                    <ColumnHeader tip={TOOLTIPS.customerFacingHosts}>Host platforms</ColumnHeader>
-                  </th>
-                  <th scope="col" className={cn(TH, EXPOSURE_TH)}>
-                    <ColumnHeader tip={TOOLTIPS.exposureHostCves}>Host CVEs</ColumnHeader>
+                    <ColumnHeader tip={TOOLTIPS.exposureHostCves} name="Host platforms CVEs">
+                      CVEs
+                    </ColumnHeader>
                   </th>
                 </tr>
               </thead>
@@ -744,10 +762,10 @@ export function ExposurePanel({
                       </span>
                     </th>
                     <td className={TD}>
-                      <OwnSoftware row={r} />
+                      <ServiceSoftware row={r} />
                     </td>
-                    <td className={TD}>
-                      <CveCell counts={r.own_cves} whose={`${r.display_name}'s own software`} />
+                    <td className={cn(TD, 'border-r')}>
+                      <CveCell counts={r.own_cves} whose={`${r.display_name}'s service software`} />
                     </td>
                     <td className={TD}>
                       <HostPlatforms row={r} />
@@ -786,5 +804,11 @@ export function ExposurePanel({
 
 const TH = 'h-[34px] whitespace-nowrap bg-surface-muted px-3 text-left text-xs font-medium text-text-muted @max-xl:px-2'
 const TD = 'h-10 truncate border-t px-3 @max-xl:px-2'
+/** D-93: Risk by criticality and By team, the compact rows below the exposure panels. */
+// Heads wrap between words rather than clip when the panels are narrow.
+const TH_COMPACT = 'h-7 whitespace-normal leading-tight bg-surface-muted px-3 py-1 text-left text-xs font-medium text-text-muted @max-xl:px-2'
+const TD_COMPACT = 'h-8 truncate border-t px-3 @max-xl:px-2'
+/** The exposure head's group row (M81): whose software, over Support and CVEs. */
+const GROUP_TH = 'h-7 bg-surface-muted px-3 pt-1.5 text-left text-xs font-semibold text-text @max-xl:px-2'
 /** Exposure heads wrap between words in a half-width panel rather than truncate. */
 const EXPOSURE_TH = 'leading-tight whitespace-normal [&_.truncate]:whitespace-normal'

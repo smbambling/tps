@@ -530,17 +530,17 @@ class RoadmapChip(StrictModel):
 
 
 class SupportRoadmap(StrictModel):
-    """Support roadmap (D-53, D-54, D-62): which support ends fall in the next four
-    calendar quarters and later; rows with no support end ahead are left out. Narrowed to
-    the picked quarters (none picked: every column). Dates and counts."""
+    """Support roadmap (D-53, D-54, D-62, D-94): which support ends fall in the assessment
+    date's calendar quarter, the next three and later; rows with no support end ahead are
+    left out. Narrowed to the picked quarters (none picked: every column). Dates and counts."""
 
     chips: list[RoadmapChip] = Field(
         description="Every column in order, for the quarter chips (none picked: All)."
     )
     sort: RoadmapSort = Field(description="`soonest`: each group by its earliest shown end.")
     quarters: list[RoadmapQuarter] = Field(
-        description="The picked calendar quarters of the four after the assessment date's "
-        "quarter; the first also holds ends later in the assessment date's own quarter."
+        description="The picked calendar quarters of four starting with the assessment date's "
+        "own quarter (D-94), which holds the ends from the assessment date to its end."
     )
     later_shown: bool = Field(description="The later column is picked (or nothing is).")
     later_label: str = Field(description='"2028+".')

@@ -80,7 +80,7 @@ test('the CVEs column after Support shows the backend counts with links to the r
   const section = await screen.findByRole('region', { name: /^Where to focus/ })
   const head = within(section).getAllByRole('columnheader').map((h) => h.textContent)
   expect(head.indexOf('CVEs')).toBe(head.indexOf('Support') + 1)
-  expect(within(section).getByLabelText(/^CVEs: Kept CVEs In NVD's range on the record's own software/)).toBeInTheDocument()
+  expect(within(section).getByLabelText(/^CVEs: Kept CVEs In NVD's range on the record's software \(a service's service software, a platform's own layers\)/)).toBeInTheDocument()
   const vm = within(section).getByRole('row', { name: /^sea-vm/ })
   const link = within(vm).getByRole('link', { name: /^16 CVEs in NVD's range on sea-vm, 2 exploited/ })
   expect(link).toHaveAttribute('href', expect.stringContaining('/vulnerabilities?where=platform%3Asea-vm'))
