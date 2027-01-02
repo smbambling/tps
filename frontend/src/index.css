@@ -38,6 +38,11 @@
     --color-success-subtle: var(--success-subtle);
     --color-neutral: var(--neutral);
     --color-neutral-subtle: var(--neutral-subtle);
+    /* The mark's risk-matrix bands (AppMark, favicon.svg): brand colours, never a status. */
+    --color-mark-low: var(--mark-low);
+    --color-mark-moderate: var(--mark-moderate);
+    --color-mark-high: var(--mark-high);
+    --color-mark-extreme: var(--mark-extreme);
 
     /* shadcn aliases */
     --color-foreground: var(--text);
@@ -105,6 +110,10 @@
     --success-subtle: #ECFDF3;
     --neutral: #475467;
     --neutral-subtle: #F2F4F7;
+    --mark-low: #12B76A;
+    --mark-moderate: #FAC515;
+    --mark-high: #F38744;
+    --mark-extreme: #D92D20;
     --radius: 8px;
 }
 

@@ -1,35 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="1 1 30 30">
-  <!-- TPS mark (DESIGN.md §3): a report page with a folded corner, a radar at the top (two
-       rings, a sweep with a faint primary trail, an error-tone blip set into the outer ring)
-       and two report rows in the primary and success tones, on a transparent background.
-       Same drawing as AppMark.tsx. A dark browser theme switches to the dark token values so
-       the outlines stay visible on a dark tab bar. -->
+  <!-- TPS mark (DESIGN.md §3): a report page with a folded corner holding a 4×4 risk matrix,
+       its cells in the mark's four bands (the mark-low, moderate, high and extreme tokens in index.css)
+       from the bottom left to the top right, on a transparent background. Same drawing as
+       AppMark.tsx. A dark browser theme lightens the outline so it stays visible on a dark
+       tab bar; the bands keep their colours. -->
   <style>
-    .o { stroke: #111827; } .d { fill: #111827; }
-    .p { stroke: #2F5BEA; } .t { fill: #2F5BEA; } .s { stroke: #067647; } .e { fill: #B42318; }
-    @media (prefers-color-scheme: dark) {
-      .o { stroke: #E5E7EB; } .d { fill: #E5E7EB; }
-      .p { stroke: #6C8CF5; } .t { fill: #6C8CF5; } .s { stroke: #32D583; } .e { fill: #F97066; }
-    }
+    .o { stroke: #111827; }
+    .l { fill: #12B76A; } .m { fill: #FAC515; } .h { fill: #F38744; } .e { fill: #D92D20; }
+    @media (prefers-color-scheme: dark) { .o { stroke: #E5E7EB; } }
   </style>
-  <defs>
-    <mask id="tps-blip" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
-      <rect width="32" height="32" fill="#fff"/>
-      <circle cx="16.96" cy="8.08" r="1.95" fill="#000"/>
-    </mask>
-  </defs>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path class="o" stroke-width="2.5" d="M7.5 2.5H20L26.5 9V27.5A2 2 0 0 1 24.5 29.5H7.5A2 2 0 0 1 5.5 27.5V4.5A2 2 0 0 1 7.5 2.5Z"/>
-    <path class="o" stroke-width="2.5" d="M20 2.5V7A2 2 0 0 0 22 9H26.5"/>
-    <path class="t" stroke="none" opacity="0.2" d="M16 13.5L16 8A5.5 5.5 0 0 1 19.89 9.61Z"/>
-    <g class="o" mask="url(#tps-blip)">
-      <circle cx="16" cy="13.5" r="5.5" stroke-width="2.25"/>
-      <circle cx="16" cy="13.5" r="2.5" stroke-width="1.75"/>
-    </g>
-    <path class="o" stroke-width="2" d="M16 13.5L19.89 9.61"/>
-    <circle class="d" cx="16" cy="13.5" r="1" stroke="none"/>
-    <circle class="e" cx="16.96" cy="8.08" r="1.2" stroke="none"/>
-    <path class="p" stroke-width="2.25" d="M10 23H22"/>
-    <path class="s" stroke-width="2.25" d="M10 26H16.5"/>
+  <g class="o" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7.5 2.5H20L26.5 9V27.5A2 2 0 0 1 24.5 29.5H7.5A2 2 0 0 1 5.5 27.5V4.5A2 2 0 0 1 7.5 2.5Z"/>
+    <path d="M20 2.5V7A2 2 0 0 0 22 9H26.5"/>
   </g>
+  <rect class="m" x="8.5" y="11.5" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="h" x="12.4" y="11.5" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="e" x="16.3" y="11.5" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="e" x="20.2" y="11.5" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="l" x="8.5" y="15.4" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="m" x="12.4" y="15.4" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="h" x="16.3" y="15.4" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="e" x="20.2" y="15.4" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="l" x="8.5" y="19.3" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="m" x="12.4" y="19.3" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="m" x="16.3" y="19.3" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="h" x="20.2" y="19.3" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="l" x="8.5" y="23.2" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="l" x="12.4" y="23.2" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="l" x="16.3" y="23.2" width="3.3" height="3.3" rx="0.6"/>
+  <rect class="m" x="20.2" y="23.2" width="3.3" height="3.3" rx="0.6"/>
 </svg>
