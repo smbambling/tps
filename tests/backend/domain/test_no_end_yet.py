@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from report_fixtures import TODAY, inst, lifecycle, platform, snap
+from report_fixtures import TODAY, inst, lifecycle, platform, service, snap
 
 from tps.domain import home, policy, report, support_roadmap
 from tps.domain.evaluate import EvidenceIndex
@@ -84,3 +84,28 @@ def test_the_support_roadmap_and_glance_leave_it_out():
     assert all(r.no_date_count == 0 and not support_roadmap.ahead(r) for r in rows)
     tiles = support_roadmap.glance(s, team_id=None)
     assert all(t.record_count == 0 for t in tiles)
+
+
+def test_exposure_panels_read_no_end_yet_as_supported():
+    """D-100: an active line is no risk to the service; its own band keeps No end yet."""
+    s = snap(
+        [platform("vm", [inst("os", "rhel", "9.4", is_os_layer=True)])],
+        [
+            service(
+                "rrdp",
+                {"p": [inst("n", "nginx", "1.30.9"), inst("os", "rhel", "9.4")]},
+                [("rrdp-a", "vm", "p")],
+                customer_facing="yes",
+            )
+        ],
+        evidence=EvidenceIndex(
+            lifecycle={
+                "nginx": [OPEN_130],
+                "rhel": [lifecycle("rhel", "9", date(2032, 5, 31), is_supported=True)],
+            }
+        ),
+    )
+    (row,) = home.home_view(s, team_id=None).customer_facing.rows
+    assert row.support_ends_band == "open"
+    assert (row.support_shown_band, row.support_shown_count) == ("green", 2)
+    assert sorted(v.support_ends_band for v in row.versions) == ["green", "open"]

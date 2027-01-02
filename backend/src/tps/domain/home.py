@@ -44,6 +44,7 @@ from tps.schemas.snapshot import (
     EvaluatedInstallation,
     EvaluatedPlatform,
     EvaluatedService,
+    ReportRollup,
     ReportSnapshot,
 )
 
@@ -317,6 +318,8 @@ def exposure_row(
 ) -> ExposureRow:
     own = [i for inst in s.instances for i in inst.installations if not i.support_from_images]
     host_ids = dict.fromkeys(inst.hosting_platform_id for inst in s.instances)
+    software = report.software_counts(own)
+    shown, shown_count = _support_shown(s.support_ends_band, software)
     hosts = sorted(
         (_host(platforms[h]) for h in host_ids if h in platforms),
         key=lambda h: h.display_name.lower(),
@@ -326,7 +329,9 @@ def exposure_row(
         display_name=s.display_name,
         business_criticality=s.assessment.business_criticality,
         support_ends_band=s.support_ends_band,
-        software=report.software_counts(own),
+        support_shown_band=shown,
+        support_shown_count=shown_count,
+        software=software,
         versions=[_version(i) for i in _worst_per_product(own)],
         hosts=hosts,
         host_past_end_count=sum(1 for h in hosts if h.support_ends_band == SupportEndsBand.RED),
@@ -341,6 +346,23 @@ def exposure_row(
         if vulns
         else None,
     )
+
+
+def _support_shown(band: SupportEndsBand, software: ReportRollup) -> tuple[SupportEndsBand, int]:
+    """D-100: Service software's Support in the exposure panels. No end yet (D-79: supported,
+    no end announced) is no risk to the service, so it reads as Supported there, counted with
+    the Supported products; every other band as it is. Display only: the service's own band,
+    its order and every count elsewhere keep No end yet."""
+    count = {
+        SupportEndsBand.RED: software.red_count,
+        SupportEndsBand.AMBER: software.amber_count,
+        SupportEndsBand.GRAY: software.gray_count,
+        SupportEndsBand.OPEN: software.open_count,
+        SupportEndsBand.GREEN: software.green_count,
+    }
+    if band in (SupportEndsBand.OPEN, SupportEndsBand.GREEN):
+        return SupportEndsBand.GREEN, software.green_count + software.open_count
+    return band, count[band]
 
 
 def customer_facing(

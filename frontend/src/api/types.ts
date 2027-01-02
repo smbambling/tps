@@ -1532,6 +1532,9 @@ export interface ExposureRow {
   display_name: string
   business_criticality: string
   support_ends_band: SupportEndsBand
+  /** D-100: the band and count Service software's Support shows (No end yet read as Supported). */
+  support_shown_band?: SupportEndsBand
+  support_shown_count?: number
   software: ReportRollup
   /** Each own product once, most at risk first. */
   versions: ExposureVersion[]

@@ -86,11 +86,13 @@ test('Customer-facing exposure keeps service software and host platforms apart, 
   expect(within(rrdp).getByLabelText('Unknown: RRDP 1.0, no date, nginx 1.20, no date.')).not.toHaveTextContent('EOL')
 })
 
-test('a service whose worst band is No end yet reads as a muted note in the exposure panels (D-79)', async () => {
+test('a service whose worst band is No end yet reads as Supported in the exposure panels (D-100)', async () => {
   const base = homeView()
   const rrdp = {
     ...base.customer_facing.rows[0],
     support_ends_band: 'open',
+    support_shown_band: 'green',
+    support_shown_count: 2,
     software: { red_count: 0, amber_count: 0, green_count: 1, gray_count: 0, open_count: 1, confirmed_update_count: 0 },
     versions: [
       { name: 'nginx 1.30', support_ends_band: 'open', support_end_date: null, text: 'nginx 1.30 in nginx:1.30.7, no date' },
@@ -101,14 +103,10 @@ test('a service whose worst band is No end yet reads as a muted note in the expo
   renderApp('/')
   await ready()
   const panel = await screen.findByRole('region', { name: /^Customer-facing exposure/ })
+  // The backend's shown band and count; the hover still names No end yet.
   const cell = within(panel).getByLabelText('No end yet: nginx 1.30 in nginx:1.30.7, no date. Supported: RRDP 1.0 ends 2028-01-01.')
-  // A note, not a status flag: the word at every width, no shape, muted.
-  // The word stands where the shape is, the count after it, as on the other rows.
-  expect(cell).toHaveTextContent('No end yet 1')
-  expect(cell).toHaveClass('text-text-muted')
-  expect(cell).not.toHaveClass('text-text')
-  expect(cell.querySelector('svg')).toBeNull()
-  expect(within(cell).getByText('No end yet')).not.toHaveClass('@max-2xl:sr-only')
+  expect(cell).toHaveTextContent('2 Supported')
+  expect(cell).not.toHaveTextContent('No end yet')
 })
 
 test('Customer-facing exposure with no service marked says so and links to Services', async () => {

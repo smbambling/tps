@@ -329,7 +329,7 @@ export const TOOLTIPS = {
     help: 'customer-facing',
   },
   exposureServiceSupport: {
-    text: "The worst support status among the versions this service's instances run, container contents included, and how many versions have it. The versions are in the hover; the host platforms' software is never counted here.",
+    text: "The worst support status among the versions this service's instances run, container contents included (an active line with no end date announced counts as no risk), and how many versions have it. The versions are in the hover; the host platforms' software is never counted here.",
     help: 'customer-facing',
   },
   exposureOwnCves: {

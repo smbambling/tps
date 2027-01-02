@@ -548,15 +548,15 @@ const BANDS: [SupportEndsBand, keyof ReportRollup][] = [
 
 
 /** Service software's support: the worst band of what the service's instances run and the
- *  versions in it; all the versions in the hover. No end yet as the worst band (supported, no
- *  date announced, D-79) is no finding: muted text, "No end yet 1" with the word in the shape's
- *  place, kept at every width, so it reads as a note beside the findings; the hover stays. */
+ *  versions in it; all the versions in the hover. D-100: No end yet (an active line, D-79) is
+ *  no risk to the service, so the backend shows it as Supported, counted with the Supported
+ *  products; the hover still names it. */
 function ServiceSoftware({ row }: { row: ExposureRow }) {
   const { label } = useLabels()
   if (row.versions.length === 0) return <span className="text-text-muted">No software</span>
-  const n = row.software[BANDS.find(([b]) => b === row.support_ends_band)![1]]
-  const band = label('SupportEndsBand', row.support_ends_band)
-  const quiet = row.support_ends_band === 'open'
+  // D-100: the backend's shown band and count (No end yet reads as Supported here).
+  const shown = row.support_shown_band ?? row.support_ends_band
+  const n = row.support_shown_count ?? row.software[BANDS.find(([b]) => b === shown)![1]]
   const hover = BANDS.map(([b]) => {
     const vs = row.versions.filter((v) => v.support_ends_band === b)
     return vs.length ? `${label('SupportEndsBand', b)}: ${vs.map((v) => v.text).join(', ')}.` : ''
@@ -564,22 +564,9 @@ function ServiceSoftware({ row }: { row: ExposureRow }) {
     .filter(Boolean)
     .join(' ')
   return (
-    <CellTip inline text={hover} className={cn(
-        'inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal',
-        quiet ? 'text-text-muted' : RISK_TEXT[row.support_ends_band],
-      )}
-    >
-      {quiet ? (
-        // The word stands where the other rows' shape is, the count after it.
-        <>
-          <span>{band}</span> <span className="font-mono tabular-nums">{n}</span>
-        </>
-      ) : (
-        <>
-          <StatusIcon tone={BAND_TONE[row.support_ends_band]} />
-          <span className="font-mono tabular-nums">{n}</span> <span className={EXPOSURE_WORD}>{band}</span>
-        </>
-      )}
+    <CellTip inline text={hover} className={cn('inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal', RISK_TEXT[shown])}>
+      <StatusIcon tone={BAND_TONE[shown]} />
+      <span className="font-mono tabular-nums">{n}</span> <span className={EXPOSURE_WORD}>{label('SupportEndsBand', shown)}</span>
     </CellTip>
   )
 }

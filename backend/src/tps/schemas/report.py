@@ -609,6 +609,13 @@ class ExposureRow(StrictModel):
     display_name: str
     business_criticality: BusinessCriticality
     support_ends_band: SupportEndsBand = Field(description="The service's own band.")
+    support_shown_band: SupportEndsBand = Field(
+        description="D-100: the band Service software's Support shows: the service's own, with "
+        "No end yet read as Supported (an active line is no risk to the service)."
+    )
+    support_shown_count: int = Field(
+        description="D-100: its products in that band (No end yet counted with Supported)."
+    )
     software: ReportRollup = Field(
         description="The service's own software, each product once at its most-at-risk "
         "installation."
