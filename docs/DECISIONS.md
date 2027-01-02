@@ -824,6 +824,8 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **Colours:** the mark's tokens (D-98 extends them from the mark and favicon to this panel only); the app's status colours are unchanged (user: not switching the app palette, as the logo's lighter shades fail contrast for text and shapes on white).
   - **Not:** a numeric likelihood × consequence score, shading elsewhere (By team, the exposure panels, the list pages), full colour on low cells (10D: green drew the eye as hard as red), plain white behind zeros (10E: the matrix shape vanished).
 
+- **D-99 Rows per page in Where to focus (2027-01-02, user; amends D-51's and D-57's fixed page of 10; built as M88):** once "Show all N" is on, Where to focus offers "Rows per page" 10, 25 or 50 beside the Pager (`domain/priorities.py FOCUS_PAGE_SIZES`, sent as `focus_page_sizes`; the request's `focus_page_size`, any other value paging at 10). The collapsed view stays the first 5, whatever the size. The choice is view state and the URL, a change returning to page 1; links into Priorities (Summary, the list pages) keep it. Pages still count rows, the headings records (D-57). Not: a picker for the collapsed count, an app-wide setting.
+
 ## Open
 
 - **O-6 Summary cards on Home and Overview:** resolved by D-46 (2026-12-27): the cards leave Home; Overview keeps them.

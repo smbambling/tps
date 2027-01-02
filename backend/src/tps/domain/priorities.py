@@ -36,7 +36,8 @@ from tps.schemas.snapshot import ReportSnapshot
 from tps.schemas.vulnerabilities import CveCounts
 
 FOCUS_FIRST = 5  # Where to focus: rows before "Show all N" (D-57)
-FOCUS_PAGE_SIZE = 10  # Where to focus: rows a page once expanded (D-51, D-57)
+FOCUS_PAGE_SIZE = 10  # Where to focus: rows a page once expanded, by default (D-51, D-57)
+FOCUS_PAGE_SIZES = (10, 25, 50)  # D-99: the Rows per page choices once expanded
 
 
 def priorities_view(
@@ -45,6 +46,7 @@ def priorities_view(
     team_id: str | None,
     focus_page: int = 1,
     focus_expanded: bool = False,
+    focus_page_size: int = FOCUS_PAGE_SIZE,
     focus_kind: FocusKind = "all",
     focus_q: str = "",
     focus_rule: FocusRule | None = None,
@@ -65,7 +67,8 @@ def priorities_view(
     exploited = [i for i in items if _exploited(cves.get((i.item_type, i.item_id)))]
     if focus_exploited:
         items = exploited
-    size = FOCUS_PAGE_SIZE if focus_expanded else FOCUS_FIRST
+    per_page = focus_page_size if focus_page_size in FOCUS_PAGE_SIZES else FOCUS_PAGE_SIZE
+    size = per_page if focus_expanded else FOCUS_FIRST
     page = focus_page if focus_expanded else 1
     rows = focus.rows(items, snap.assessment_date, _fold_values(cves))
     last = max(1, -(-len(rows) // size))
@@ -101,6 +104,7 @@ def priorities_view(
         ),
         gaps=_gaps(snap, team_id, vulns),
         focus_expanded=focus_expanded,
+        focus_page_sizes=list(FOCUS_PAGE_SIZES),
         focus_kind=focus_kind,
         focus_q=q,
         focus_rule=focus_rule,

@@ -192,6 +192,7 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
         "record_count",
         "gaps",
         "focus_expanded",
+        "focus_page_sizes",
         "focus_kind",
         "focus_q",
         "focus_rule",
@@ -229,6 +230,10 @@ def test_priorities_and_the_chart_on_completed_work(client, seeded):
     ).json()
     # D-58: an old URL's focus_all is ignored.
     assert "focus_all" not in k and k["focus_page"]["page_size"] == 10
+    w = client.get(
+        "/api/v1/report/priorities", params={"focus_expanded": "true", "focus_page_size": 25}
+    ).json()
+    assert w["focus_page"]["page_size"] == 25  # D-99
     svc = client.get("/api/v1/report/priorities", params={"focus_kind": "service"}).json()
     assert svc["focus_kind"] == "service"
     assert {r["item_type"] for g in svc["focus_groups"] for r in g["rows"]} <= {"service"}

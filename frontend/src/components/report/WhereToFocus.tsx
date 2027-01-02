@@ -7,6 +7,7 @@ import { AcceptanceChip } from '@/components/acceptance/acceptance'
 import { CellTip, NameLink } from '@/components/page/CellTip'
 import { RowMenu } from '@/components/table/toolkit'
 import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { formatMonth, plural } from '@/lib/format'
 import { RECORD_KIND_TEXT } from '@/lib/kinds'
 import { itemHref, listHref, newAcceptanceHref } from '@/lib/routes'
@@ -48,6 +49,8 @@ export function WhereToFocus({
   onPage,
   expanded,
   onExpand,
+  pageSizes = [],
+  onPageSize,
   kind,
   onKind,
   filtered = false,
@@ -65,9 +68,12 @@ export function WhereToFocus({
   onToggle: (id: string) => void
   page: Page
   onPage: (n: number) => void
-  /** "Show all N": every record, paged at 10; otherwise the first five. */
+  /** "Show all N": every record, paged at `page.page_size`; otherwise the first five. */
   expanded: boolean
   onExpand: (v: boolean) => void
+  /** D-99: the backend's Rows per page choices, shown once expanded. */
+  pageSizes?: number[]
+  onPageSize?: (n: number) => void
   /** Kind (D-54): the backend narrows the records; the order is kept. */
   kind: FocusKind
   onKind: (k: FocusKind) => void
@@ -182,7 +188,24 @@ export function WhereToFocus({
           <Button size="sm" variant="outline" onClick={() => onExpand(false)}>
             Show the first {FIRST}
           </Button>
-          <span className="ml-auto">
+          <span className="ml-auto flex flex-wrap items-center gap-3">
+            {pageSizes.length > 1 && onPageSize && (
+              <label className="flex items-center gap-2 text-text-muted">
+                Rows per page
+                <NativeSelect
+                  size="sm"
+                  value={String(page.page_size)}
+                  onChange={(e) => onPageSize(Number(e.target.value))}
+                  className="w-16"
+                >
+                  {pageSizes.map((n) => (
+                    <NativeSelectOption key={n} value={n}>
+                      {n}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </label>
+            )}
             <Pager page={page} onPage={onPage} />
           </span>
         </div>

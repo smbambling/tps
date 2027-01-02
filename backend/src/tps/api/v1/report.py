@@ -188,6 +188,7 @@ def priorities_page(
     team_id: TeamQ = None,
     focus_page: PageQ = 1,
     focus_expanded: bool = False,
+    focus_page_size: PageSizeQ = priorities.FOCUS_PAGE_SIZE,
     focus_kind: FocusKind = "all",
     focus_q: Annotated[str, Query(max_length=200)] = "",
     focus_rule: FocusRule | None = None,
@@ -199,13 +200,15 @@ def priorities_page(
     `focus_q` / `focus_rule` narrow Where to focus (D-61), `focus_exploited` to records with
     a KEV CVE In NVD's range on their own software (D-91 §4, with the CVE counts computed
     when read); `roadmap_quarters` (comma-separated column keys, unknown ones ignored) and
-    `roadmap_sort` the Support roadmap (D-62). D-96: each row's risk acceptances and the
+    `roadmap_sort` the Support roadmap (D-62). `focus_page_size` (10, 25 or 50, else 10) pages
+    Where to focus once expanded (D-99). D-96: each row's risk acceptances and the
     Accepted risk panel (team only), which never change a row's place or counts."""
     return priorities.priorities_view(
         snap,
         team_id=team_id,
         focus_page=focus_page,
         focus_expanded=focus_expanded,
+        focus_page_size=focus_page_size,
         focus_kind=focus_kind,
         focus_q=focus_q,
         focus_rule=focus_rule,

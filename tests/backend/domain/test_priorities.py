@@ -50,6 +50,15 @@ def test_first_five_records_then_show_all_pages_at_ten():
         s, team_id=None, focus_expanded=True, focus_page=99
     )
     assert clamped.focus_page.page == 2
+    # D-99: Rows per page once expanded (10, 25 or 50); any other size pages at 10; the first
+    # five never change.
+    assert every.focus_page_sizes == [10, 25, 50]
+    wide = priorities.priorities_view(s, team_id=None, focus_expanded=True, focus_page_size=25)
+    assert wide.focus_page.page_size == 25 and len(_ids(wide)) == 14
+    odd = priorities.priorities_view(s, team_id=None, focus_expanded=True, focus_page_size=7)
+    assert odd.focus_page.page_size == 10
+    short = priorities.priorities_view(s, team_id=None, focus_page_size=50)
+    assert short.focus_page.page_size == 5
     # Group totals count every page.
     assert first.focus_groups[0].record_count == 14
 

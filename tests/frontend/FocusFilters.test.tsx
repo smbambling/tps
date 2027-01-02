@@ -126,3 +126,35 @@ test('a link from Summary or a list page resets the search and the rule', async 
   expect([p.get('focus_q'), p.get('focus_rule'), p.get('team_id')]).toEqual([null, null, 'ops'])
   expect(screen.getByRole('searchbox', { name: 'Search Where to focus' })).toHaveValue('')
 })
+
+test('once expanded, Rows per page picks the backend’s page size, back to page 1, kept in view state (D-99)', async () => {
+  const api = mockApi({
+    'GET /report/priorities': (c) => {
+      const expanded = c.params.get('focus_expanded') === 'true'
+      const size = expanded ? Number(c.params.get('focus_page_size') ?? 10) : 5
+      return prioritiesView({
+        focus_expanded: expanded,
+        focus_page_sizes: [10, 25, 50],
+        focus_count: 30,
+        focus_row_count: 30,
+        focus_page: { page: Number(c.params.get('focus_page') ?? 1), page_size: size, total: 30 },
+        focus_groups: [{ rule: 'critical_lifecycle', record_count: 30, rows: [VM] }],
+      })
+    },
+  })
+  renderApp('/priorities')
+  await screen.findByRole('button', { name: 'Show all 30' })
+  // Collapsed: the first five, no picker.
+  expect(screen.queryByLabelText('Rows per page')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Show all 30' }))
+  const pick = await screen.findByLabelText('Rows per page')
+  expect(pick).toHaveValue('10')
+  expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+  await waitFor(() => expect(last(api).get('focus_page')).toBe('2'))
+  await userEvent.selectOptions(pick, '25')
+  await waitFor(() => expect(last(api).get('focus_page_size')).toBe('25'))
+  expect(last(api).get('focus_page')).toBe('1')
+  expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
+  expect(JSON.parse(sessionStorage.getItem('tps:view:priorities')!)).toMatchObject({ focus_page_size: '25' })
+})

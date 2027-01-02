@@ -1685,8 +1685,10 @@ export interface PrioritiesView {
   /** The team's platforms and services. */
   record_count: number
   gaps: DataGaps
-  /** "Show all N": every record, paged at 10; otherwise the first 5. */
+  /** "Show all N": every record, paged at `focus_page.page_size`; otherwise the first 5. */
   focus_expanded: boolean
+  /** D-99: the Rows per page choices once expanded (10, 25, 50). */
+  focus_page_sizes?: number[]
   /** Kind (D-54): narrows Where to focus before its counts and paging. */
   focus_kind: FocusKind
   /** Search (D-61), as the backend applied it. */
@@ -1717,6 +1719,8 @@ export interface PrioritiesParams {
   team_id?: string
   focus_page?: number
   focus_expanded?: boolean
+  /** D-99: Rows per page once expanded. */
+  focus_page_size?: number
   focus_kind?: FocusKind
   focus_q?: string
   focus_rule?: FocusRule

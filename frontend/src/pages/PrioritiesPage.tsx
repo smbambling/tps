@@ -21,6 +21,7 @@ const DEFAULTS = {
   team_id: '',
   focus_page: '1',
   focus_expanded: '',
+  focus_page_size: '',
   focus_kind: '',
   focus_open: '',
   focus_q: '',
@@ -33,7 +34,7 @@ const DEFAULTS = {
 /**
  * Priorities (D-53, D-54, D-56): what to fix first, and how. The data gaps line, the Support roadmap
  * (support ends ahead), then Where to focus (the first five records, "Show all N" for the rest, paged
- * at ten, narrowed by Kind; upgrade work below High is its last group, with links to the list pages'
+ * at ten, 25 or 50 from Rows per page (D-99), narrowed by Kind; upgrade work below High is its last group, with links to the list pages'
  * Upgrades due filter; platforms alike share a row, D-57, its open rows kept in the view state). The
  * search and rule chips, in a toolbar just above it, narrow Where to focus only (D-61; the team at the
  * top narrows the whole page); Exploited in range (D-91 §4), after a divider, narrows it to records with a
@@ -65,6 +66,7 @@ export function PrioritiesPage() {
     team_id: state.team_id || undefined,
     focus_page: Number(state.focus_page) || 1,
     focus_expanded: state.focus_expanded === '1',
+    focus_page_size: Number(state.focus_page_size) || undefined,
     focus_kind: kind,
     focus_q: state.focus_q || undefined,
     focus_rule: (state.focus_rule || undefined) as FocusRule | undefined,
@@ -214,6 +216,8 @@ export function PrioritiesPage() {
             onPage={(n) => update({ focus_page: String(n) })}
             expanded={data.focus_expanded}
             onExpand={(v) => update({ focus_expanded: v ? '1' : '', focus_page: '1' })}
+            pageSizes={data.focus_page_sizes ?? []}
+            onPageSize={(n) => update({ focus_page_size: String(n), focus_page: '1' })}
             kind={kind}
             onKind={(k) => update({ focus_kind: k === 'all' ? '' : k, focus_page: '1' })}
             filtered={!!(data.focus_q || data.focus_rule || data.focus_exploited)}

@@ -894,6 +894,11 @@ Planned 2027-01-01 (user), after the production images and compose's `prod` prof
 - [x] Tests: domain matrix and order, Summary panel order and cell classes
 - [x] Docs: DECISIONS D-98, SPEC, DESIGN §3 and Summary, `.claude/rules/ui-design-system.md`
 
+## M88: Rows per page in Where to focus (D-99)
+- [x] Domain and API: `focus_page_size` (10, 25, 50, else 10) once expanded; `focus_page_sizes` in the view; tests
+- [x] Panel: Rows per page select beside the Pager once expanded, in view state and the URL, back to page 1; test
+- [x] Docs: DECISIONS D-99, SPEC, DESIGN, GLOSSARY, `.claude/rules/ui-design-system.md`
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

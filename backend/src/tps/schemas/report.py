@@ -747,13 +747,18 @@ FocusKind = Literal["all", "platform", "service"]  # D-54, D-73
 
 class PrioritiesView(StrictModel):
     """Priorities (D-53, D-54, D-56): the data gaps line, the Support roadmap and Where to
-    focus (first 5 records, or every record paged at 10 with `focus_expanded`, narrowed by
+    focus (first 5 records, or every record paged at 10, 25 or 50 with `focus_expanded`, narrowed by
     `focus_kind`; upgrade work below High is its last group)."""
 
     meta: SnapshotMeta
     record_count: int = Field(description="The team's platforms and services.")
     gaps: DataGaps
-    focus_expanded: bool = Field(description='"Show all N": every record, paged at 10.')
+    focus_expanded: bool = Field(
+        description='"Show all N": every record, paged at `focus_page.page_size` (D-99).'
+    )
+    focus_page_sizes: list[int] = Field(
+        default_factory=list, description="D-99: the Rows per page choices once expanded."
+    )
     focus_kind: FocusKind = Field(description="Kind (D-54): platforms or services only.")
     focus_q: str = Field(description="Search (D-61): name or software, before folding.")
     focus_rule: FocusRule | None = Field(description="Rule chip (D-61): one first rule's group.")
