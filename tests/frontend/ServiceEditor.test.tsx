@@ -313,7 +313,9 @@ test('Helm charts belong to the software block: shared by its instances, copied 
   expect(within(iad).getByLabelText('Chart ingress-nginx')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('checkbox', { name: 'Show installation and chart IDs' }))
   expect(within(sea).getByRole('textbox', { name: 'Chart installation ID' })).toHaveValue('nginx-irrd-sea-instance')
-  expect(within(iad).getByRole('textbox', { name: 'Chart installation ID' })).toHaveValue('nginx')
+  // A saved chart installation's ID is read-only text with a copy button, not a field.
+  expect(within(iad).queryByRole('textbox', { name: 'Chart installation ID' })).not.toBeInTheDocument()
+  expect(within(iad).getByRole('button', { name: 'Copy ID nginx' })).toBeInTheDocument()
 
   // Putting it back replaces its own list, so it asks first.
   await userEvent.selectOptions(within(sea).getByLabelText('Same software as (IRRD SEA)'), within(sea).getByRole('option', { name: 'IRRD IAD' }))
@@ -322,7 +324,8 @@ test('Helm charts belong to the software block: shared by its instances, copied 
   expect(dialog).toHaveTextContent('1 software entry and a Helm chart (ingress-nginx)')
   await userEvent.click(within(dialog).getByRole('button', { name: 'Use the same software' }))
   const merged = await screen.findByRole('region', { name: 'Software on all instances' })
-  expect(within(merged).getAllByRole('textbox', { name: 'Chart installation ID' }).map((i) => (i as HTMLInputElement).value)).toEqual(['nginx'])
+  expect(within(merged).queryByRole('textbox', { name: 'Chart installation ID' })).not.toBeInTheDocument()
+  expect(within(merged).getAllByRole('button', { name: /^Copy ID / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Copy ID nginx'])
 })
 
 test('an instance value from before the list shows as not on the list', async () => {
@@ -353,4 +356,22 @@ test("an empty set's chooser adds a Helm chart; Add container with no builds sho
   expect(within(containers).getByText(/No image builds in the catalog yet/)).toBeInTheDocument()
   expect(within(containers).getByRole('button', { name: 'Add container' })).toBeDisabled()
   expect(within(within(all).getByRole('region', { name: 'Installed directly' })).getByText('Nothing installed on the host outside a container or chart.')).toBeInTheDocument()
+})
+
+test('saved IDs read as text with a copy button; only a new instance gets an ID field', async () => {
+  mockApi({ 'GET /services/irrd': () => SERVICE, 'GET /ids/suggest': () => ({ id: 'irrd-new-instance' }) })
+  renderApp('/edit/service/irrd?tab=instances')
+  expect(await screen.findByRole('button', { name: `Copy ID ${SERVICE.instances[0].instance_id}` })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: `Copy ID ${SERVICE.instances[1].instance_id}` })).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: /^ID of / })).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Add instance' }))
+  expect(await screen.findAllByRole('textbox', { name: /^ID of / })).toHaveLength(1)
+})
+
+test("a saved service's ID is text on the Details tab", async () => {
+  mockApi({ 'GET /services/irrd': () => SERVICE })
+  renderApp('/edit/service/irrd')
+  expect(await screen.findByRole('button', { name: 'Copy ID irrd' })).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: /^ID/ })).not.toBeInTheDocument()
 })

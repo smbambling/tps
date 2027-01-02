@@ -19,6 +19,7 @@ import { RecordPager } from '@/components/inventory/RecordPager'
 import { EMPTY_ASSESSMENT } from '@/components/inventory/marks'
 import { useEditFlow } from '@/components/inventory/useEditFlow'
 import { Advanced } from '@/components/page/Advanced'
+import { SavedIds } from '@/components/page/SavedIds'
 import { LinkButton } from '@/components/page/LinkButton'
 import { SkeletonBlock } from '@/components/page/States'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -295,27 +296,28 @@ function PlatformForm({
               }}
             />
           </div>
-          <Advanced defaultOpen={marks.has('platform_id')}>
-            <TextField
-              label="ID"
-              path="platform_id"
-              marks={marks}
-              value={draft.platform_id}
-              disabled={idLocked}
-              hint={
-                idLocked
-                  ? 'Locked after the first save. Changing it never renames the Jira component.'
-                  : suggest.touched
-                    ? undefined
-                    : 'Generated from the name and category.'
-              }
-              onChange={(v) => {
-                suggest.markTouched()
-                set({ platform_id: v })
-              }}
-              className="max-w-sm"
-            />
-          </Advanced>
+          {idLocked ? (
+            <SavedIds items={[{ id: draft.platform_id }]} />
+          ) : (
+            <Advanced defaultOpen={marks.has('platform_id')}>
+              <TextField
+                label="ID"
+                path="platform_id"
+                marks={marks}
+                value={draft.platform_id}
+                hint={
+                  suggest.touched
+                    ? 'Locked after the first save.'
+                    : 'Generated from the name and category. Locked after the first save.'
+                }
+                onChange={(v) => {
+                  suggest.markTouched()
+                  set({ platform_id: v })
+                }}
+                className="max-w-sm"
+              />
+            </Advanced>
+          )}
         </div>
       )}
 

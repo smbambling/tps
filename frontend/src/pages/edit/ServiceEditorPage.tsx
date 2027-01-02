@@ -19,6 +19,7 @@ import { SharedSetChoice } from '@/components/inventory/SharedSetChoice'
 import { syncSetNames } from '@/components/inventory/softwareSets'
 import { useEditFlow } from '@/components/inventory/useEditFlow'
 import { Advanced } from '@/components/page/Advanced'
+import { SavedIds } from '@/components/page/SavedIds'
 import { LinkButton } from '@/components/page/LinkButton'
 import { SkeletonBlock } from '@/components/page/States'
 import { useEditorTab } from '@/hooks/useEditorTab'
@@ -392,25 +393,24 @@ function ServiceForm({
               onChange={(v) => set({ customer_facing: v as CustomerFacing })}
             />
           </div>
-          <Advanced defaultOpen={marks.has('service_id')}>
-            <TextField
-              label="ID"
-              path="service_id"
-              marks={marks}
-              value={draft.service_id}
-              disabled={idLocked}
-              hint={
-                idLocked
-                  ? 'Locked after the first save. Changing it never renames the Jira component.'
-                  : 'Generated from the name.'
-              }
-              onChange={(v) => {
-                suggest.markTouched()
-                set({ service_id: v })
-              }}
-              className="max-w-sm"
-            />
-          </Advanced>
+          {idLocked ? (
+            <SavedIds items={[{ id: draft.service_id }]} />
+          ) : (
+            <Advanced defaultOpen={marks.has('service_id')}>
+              <TextField
+                label="ID"
+                path="service_id"
+                marks={marks}
+                value={draft.service_id}
+                hint="Generated from the name. Locked after the first save."
+                onChange={(v) => {
+                  suggest.markTouched()
+                  set({ service_id: v })
+                }}
+                className="max-w-sm"
+              />
+            </Advanced>
+          )}
         </div>
       )}
       {tab === 'instances' && (

@@ -147,10 +147,12 @@ test('a 409 shows "This record changed. Reload it." and never retries', async ()
   expect(api.find('POST', '/changes/save')).toHaveLength(1)
 })
 
-test('ID is editable before the first save and locked after', async () => {
+test('ID is editable before the first save and read-only text after', async () => {
   mockApi({ 'GET /platforms/sea-vm': () => PLATFORM })
   renderApp('/edit/platform/sea-vm')
-  expect(await screen.findByLabelText('ID')).toBeDisabled()
+  // Locked: no field, the ID as text with a copy button.
+  expect(await screen.findByRole('button', { name: 'Copy ID sea-vm' })).toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: /^ID/ })).not.toBeInTheDocument()
 })
 
 test('a new platform gets its ID and Jira component suggested from the name until edited', async () => {

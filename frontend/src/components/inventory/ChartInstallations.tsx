@@ -7,6 +7,7 @@ import { NEW_OPTION } from '@/components/catalog/builds'
 import { useNewBuild } from '@/components/catalog/useNewBuild'
 import { useNewChartVersion } from '@/components/catalog/useNewChartVersion'
 import { CellTip } from '@/components/page/CellTip'
+import { SavedIds } from '@/components/page/SavedIds'
 import { TOOLTIPS } from '@/components/report/tooltips'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -167,15 +168,17 @@ export function ChartInstallations({
                   onChange={(v) => setChart(idx, { repo_url_override: v || null })}
                 />
               )}
-              {showIds && (
-                <TextField
-                  label="Chart installation ID"
-                  value={c.chart_installation_id}
-                  disabled={savedChartIds.has(c.chart_installation_id)}
-                  hint={savedChartIds.has(c.chart_installation_id) ? 'Locked after the first save.' : undefined}
-                  onChange={(v) => setChart(idx, { chart_installation_id: v })}
-                />
-              )}
+              {showIds &&
+                (savedChartIds.has(c.chart_installation_id) ? (
+                  <SavedIds items={[{ id: c.chart_installation_id }]} className="self-end pb-2" />
+                ) : (
+                  <TextField
+                    label="Chart installation ID"
+                    value={c.chart_installation_id}
+                    hint="Locked after the first save."
+                    onChange={(v) => setChart(idx, { chart_installation_id: v })}
+                  />
+                ))}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button

@@ -20,6 +20,7 @@ import { TextField } from '@/components/inventory/fields'
 import { RecordPager } from '@/components/inventory/RecordPager'
 import { useEditFlow } from '@/components/inventory/useEditFlow'
 import { Advanced } from '@/components/page/Advanced'
+import { SavedIds } from '@/components/page/SavedIds'
 import { LinkButton } from '@/components/page/LinkButton'
 import { SkeletonBlock } from '@/components/page/States'
 import { Button } from '@/components/ui/button'
@@ -489,19 +490,22 @@ function ProductForm({ product, reload }: { product: SoftwareProduct | null; rel
             <FindSources title="Find it on Artifact Hub" draft={draft} auto onUse={useCandidate} />
           )}
 
-          <Advanced>
-            <TextField
-              label="ID"
-              value={draft.product_id}
-              disabled={base > 0}
-              hint={base > 0 ? 'Locked after the first save.' : 'Generated from the name.'}
-              onChange={(v) => {
-                suggest.markTouched()
-                set({ product_id: v })
-              }}
-              className="max-w-sm"
-            />
-          </Advanced>
+          {base > 0 ? (
+            <SavedIds items={[{ id: draft.product_id }]} />
+          ) : (
+            <Advanced>
+              <TextField
+                label="ID"
+                value={draft.product_id}
+                hint="Generated from the name. Locked after the first save."
+                onChange={(v) => {
+                  suggest.markTouched()
+                  set({ product_id: v })
+                }}
+                className="max-w-sm"
+              />
+            </Advanced>
+          )}
         </div>
       )}
 

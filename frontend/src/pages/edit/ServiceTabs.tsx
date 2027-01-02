@@ -31,6 +31,7 @@ import {
   syncSetNames,
 } from '@/components/inventory/softwareSets'
 import { Advanced } from '@/components/page/Advanced'
+import { SavedIds } from '@/components/page/SavedIds'
 import { EmptyState } from '@/components/page/Page'
 import { Button } from '@/components/ui/button'
 import { TOOLTIPS } from '@/components/report/tooltips'
@@ -274,24 +275,30 @@ export function InstancesTab({
           </Button>
         </>
       )}
-      {draft.instances.length > 0 && (
+      <SavedIds
+        items={draft.instances
+          .filter((i) => savedIds.has(i.instance_id))
+          .map((i) => ({ label: i.display_name || i.instance_id, id: i.instance_id }))}
+      />
+      {draft.instances.some((i) => !savedIds.has(i.instance_id)) && (
         <Advanced defaultOpen={draft.instances.some((i) => marks.has(`instances[${i.instance_id}].instance_id`))}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {draft.instances.map((i, n) => (
-              <TextField
-                key={n}
-                label={`ID of ${i.display_name || `instance ${n + 1}`}`}
-                path={`instances[${i.instance_id}].instance_id`}
-                marks={marks}
-                value={i.instance_id}
-                disabled={savedIds.has(i.instance_id)}
-                hint={savedIds.has(i.instance_id) ? 'Locked after the first save.' : undefined}
-                onChange={(v) => {
-                  typedIds.current.add(v)
-                  setInstance(n, { instance_id: v })
-                }}
-              />
-            ))}
+            {draft.instances.map((i, n) =>
+              savedIds.has(i.instance_id) ? null : (
+                <TextField
+                  key={n}
+                  label={`ID of ${i.display_name || `instance ${n + 1}`}`}
+                  path={`instances[${i.instance_id}].instance_id`}
+                  marks={marks}
+                  value={i.instance_id}
+                  hint="Locked after the first save."
+                  onChange={(v) => {
+                    typedIds.current.add(v)
+                    setInstance(n, { instance_id: v })
+                  }}
+                />
+              ),
+            )}
           </div>
         </Advanced>
       )}
@@ -592,29 +599,37 @@ export function SoftwareTab({ state }: { state: ServiceEditorState }) {
                   value={profile.display_name}
                   onChange={(v) => setProfile(profileIdx, { display_name: v })}
                 />
-                <TextField
-                  label={`Set ID (${users.map((u) => u.instance.display_name).join(', ')})`}
-                  path={`component_profiles[${profile.profile_id}].profile_id`}
-                  marks={marks}
-                  value={profile.profile_id}
-                  disabled={savedProfileIds.has(profile.profile_id)}
-                  hint="Locked after the first save."
-                  onChange={(v) =>
-                    setDraft((d) => ({
-                      ...d,
-                      component_profiles: d.component_profiles.map((p, n) =>
-                        n === profileIdx ? { ...p, profile_id: v } : p,
-                      ),
-                      instances: d.instances.map((i) =>
-                        i.component_profile_id === profile.profile_id ? { ...i, component_profile_id: v } : i,
-                      ),
-                    }))
-                  }
-                />
+                {!savedProfileIds.has(profile.profile_id) && (
+                  <TextField
+                    label={`Set ID (${users.map((u) => u.instance.display_name).join(', ')})`}
+                    path={`component_profiles[${profile.profile_id}].profile_id`}
+                    marks={marks}
+                    value={profile.profile_id}
+                    hint="Locked after the first save."
+                    onChange={(v) =>
+                      setDraft((d) => ({
+                        ...d,
+                        component_profiles: d.component_profiles.map((p, n) =>
+                          n === profileIdx ? { ...p, profile_id: v } : p,
+                        ),
+                        instances: d.instances.map((i) =>
+                          i.component_profile_id === profile.profile_id ? { ...i, component_profile_id: v } : i,
+                        ),
+                      }))
+                    }
+                  />
+                )}
               </div>
             ) : null,
           )}
         </div>
+        <SavedIds
+          items={blocks.flatMap(({ profile }) =>
+            profile && savedProfileIds.has(profile.profile_id)
+              ? [{ label: profile.display_name || profile.profile_id, id: profile.profile_id }]
+              : [],
+          )}
+        />
       </Advanced>
     </div>
   )

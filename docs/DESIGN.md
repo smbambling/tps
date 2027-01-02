@@ -136,6 +136,7 @@ Status icons are inline SVG in a badge (6px radius, subtle fill, 12px text). No 
 
 ## 6. Create, edit, delete
 - **Everything opens in the main section.** No side panels for editing.
+- **IDs (2027-01-01):** before the first save an ID is a field under Advanced ("Generated from the name. Locked after the first save."). After it, the ID is no field: one muted 12 px line, "ID irrd" or "IDs: IAD IRRd irrd-iad-instance  SEA IRRd irrd-sea-instance", each ID in mono text colour with a copy icon button ("Copy ID irrd"), where the field was (`components/page/SavedIds.tsx`): record IDs on Details, instance IDs under the instances table, software set IDs under the Software tab's Advanced, chart installation IDs with "Show installation and chart IDs". Installation IDs stay editable fields (D-52).
 - **Create = short steps** (a step bar plus a sticky bottom bar with Back, Create now and Next):
   - Catalog product: What is it → Where facts come from → Review and save. After saving: Details and Sources tabs. A Helm chart adds Versions after Where facts come from (tabs Details, Sources, Versions); a container image has Builds in place of Sources.
   - Platform: Details → Software → Assessment (optional) → Review.
