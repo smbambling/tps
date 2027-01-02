@@ -67,7 +67,10 @@ test('Customer-facing exposure keeps service software and host platforms apart, 
   // Two head rows (M81): the groups, then Support and CVEs under each.
   const rows = within(panel).getAllByRole('row').slice(2)
   // The backend's order: criticality first, so RRDP (Critical) leads IRRd though IRRd is EOL.
-  expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['RRDPCritical', 'IRRdHigh'])
+  // The name alone (2027-01-02, user): no criticality after it; it is in the name's hover.
+  expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['RRDP', 'IRRd'])
+  await userEvent.hover(within(rows[0]).getByRole('link', { name: 'RRDP' }))
+  expect(await screen.findByText('Criticality: Critical')).toBeInTheDocument()
   const [rrdp, irrd] = rows
   expect(within(irrd).getByRole('link', { name: 'IRRd' })).toHaveAttribute('href', '/services/irrd')
   // Service software's Support: the service's own band and count, the versions in the hover.
@@ -81,6 +84,31 @@ test('Customer-facing exposure keeps service software and host platforms apart, 
   expect(within(rrdp).getByLabelText('a-vm: nothing past end. b-vm: CentOS 7.9 ended 2024-06-30.')).toHaveTextContent('1 of 2 EOL')
   expect(rrdp).not.toHaveTextContent(/\bEOL\b.*\bEOL\b/)
   expect(within(rrdp).getByLabelText('Unknown: RRDP 1.0, no date, nginx 1.20, no date.')).not.toHaveTextContent('EOL')
+})
+
+test('a service whose worst band is No end yet reads as a muted note in the exposure panels (D-79)', async () => {
+  const base = homeView()
+  const rrdp = {
+    ...base.customer_facing.rows[0],
+    support_ends_band: 'open',
+    software: { red_count: 0, amber_count: 0, green_count: 1, gray_count: 0, open_count: 1, confirmed_update_count: 0 },
+    versions: [
+      { name: 'nginx 1.30', support_ends_band: 'open', support_end_date: null, text: 'nginx 1.30 in nginx:1.30.7, no date' },
+      { name: 'RRDP 1.0', support_ends_band: 'green', support_end_date: '2028-01-01', text: 'RRDP 1.0 ends 2028-01-01' },
+    ],
+  }
+  mockApi({ 'GET /report/home': () => homeView({ customer_facing: { ...base.customer_facing, rows: [rrdp] } }) })
+  renderApp('/')
+  await ready()
+  const panel = await screen.findByRole('region', { name: /^Customer-facing exposure/ })
+  const cell = within(panel).getByLabelText('No end yet: nginx 1.30 in nginx:1.30.7, no date. Supported: RRDP 1.0 ends 2028-01-01.')
+  // A note, not a status flag: the word at every width, no shape, muted.
+  // The word stands where the shape is, the count after it, as on the other rows.
+  expect(cell).toHaveTextContent('No end yet 1')
+  expect(cell).toHaveClass('text-text-muted')
+  expect(cell).not.toHaveClass('text-text')
+  expect(cell.querySelector('svg')).toBeNull()
+  expect(within(cell).getByText('No end yet')).not.toHaveClass('@max-2xl:sr-only')
 })
 
 test('Customer-facing exposure with no service marked says so and links to Services', async () => {

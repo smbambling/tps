@@ -548,12 +548,15 @@ const BANDS: [SupportEndsBand, keyof ReportRollup][] = [
 
 
 /** Service software's support: the worst band of what the service's instances run and the
- *  versions in it; all the versions in the hover. */
+ *  versions in it; all the versions in the hover. No end yet as the worst band (supported, no
+ *  date announced, D-79) is no finding: muted text, "No end yet 1" with the word in the shape's
+ *  place, kept at every width, so it reads as a note beside the findings; the hover stays. */
 function ServiceSoftware({ row }: { row: ExposureRow }) {
   const { label } = useLabels()
   if (row.versions.length === 0) return <span className="text-text-muted">No software</span>
   const n = row.software[BANDS.find(([b]) => b === row.support_ends_band)![1]]
   const band = label('SupportEndsBand', row.support_ends_band)
+  const quiet = row.support_ends_band === 'open'
   const hover = BANDS.map(([b]) => {
     const vs = row.versions.filter((v) => v.support_ends_band === b)
     return vs.length ? `${label('SupportEndsBand', b)}: ${vs.map((v) => v.text).join(', ')}.` : ''
@@ -561,9 +564,22 @@ function ServiceSoftware({ row }: { row: ExposureRow }) {
     .filter(Boolean)
     .join(' ')
   return (
-    <CellTip inline text={hover} className={cn('inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal', RISK_TEXT[row.support_ends_band])}>
-      <StatusIcon tone={BAND_TONE[row.support_ends_band]} />
-      <span className="font-mono tabular-nums">{n}</span> <span className={EXPOSURE_WORD}>{band}</span>
+    <CellTip inline text={hover} className={cn(
+        'inline-flex flex-wrap items-center gap-x-1.5 whitespace-normal',
+        quiet ? 'text-text-muted' : RISK_TEXT[row.support_ends_band],
+      )}
+    >
+      {quiet ? (
+        // The word stands where the other rows' shape is, the count after it.
+        <>
+          <span>{band}</span> <span className="font-mono tabular-nums">{n}</span>
+        </>
+      ) : (
+        <>
+          <StatusIcon tone={BAND_TONE[row.support_ends_band]} />
+          <span className="font-mono tabular-nums">{n}</span> <span className={EXPOSURE_WORD}>{band}</span>
+        </>
+      )}
     </CellTip>
   )
 }
@@ -787,14 +803,14 @@ export function ExposurePanel({
                 {rows.map((r) => (
                   <tr key={r.service_id}>
                     <th scope="row" className={cn(TD, 'text-left font-normal')}>
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <NameLink className="font-medium" to={itemHref('service', r.service_id)}>
-                          {r.display_name}
-                        </NameLink>
-                        <span className="shrink-0 text-xs text-text-muted">
-                          {label('BusinessCriticality', r.business_criticality)}
-                        </span>
-                      </span>
+                      {/* 2027-01-02 (user): the name alone, its criticality in the hover; rows stay most critical first. */}
+                      <NameLink
+                        className="font-medium"
+                        to={itemHref('service', r.service_id)}
+                        hint={`Criticality: ${label('BusinessCriticality', r.business_criticality)}`}
+                      >
+                        {r.display_name}
+                      </NameLink>
                     </th>
                     <td className={TD}>
                       <ServiceSoftware row={r} />

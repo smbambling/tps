@@ -46,7 +46,18 @@ export function CellTip({
  * (DESIGN §4: long names truncated with a tooltip). The full name is the link's own
  * text, and a tooltip on hover or focus once it is cut.
  */
-export function NameLink({ to, children, className }: { to: string; children: string; className?: string }) {
+export function NameLink({
+  to,
+  children,
+  className,
+  hint,
+}: {
+  to: string
+  children: string
+  className?: string
+  /** A short fact for the hover ("Criticality: High"), shown whether or not the name is cut. */
+  hint?: string
+}) {
   const ref = useRef<HTMLAnchorElement>(null)
   const [cut, setCut] = useState(false)
   useLayoutEffect(() => {
@@ -60,7 +71,7 @@ export function NameLink({ to, children, className }: { to: string; children: st
     return () => ro.disconnect()
   }, [children])
   const cls = cn('block max-w-[32ch] truncate hover:underline', className)
-  if (!cut)
+  if (!cut && !hint)
     return (
       <Link ref={ref} to={to} className={cls}>
         {children}
@@ -71,7 +82,9 @@ export function NameLink({ to, children, className }: { to: string; children: st
       <TooltipTrigger render={<Link ref={ref} to={to} />} className={cls}>
         {children}
       </TooltipTrigger>
-      <TooltipContent className="max-w-sm [overflow-wrap:anywhere]">{children}</TooltipContent>
+      <TooltipContent className="max-w-sm [overflow-wrap:anywhere]">
+        {hint ? (cut ? `${children}. ${hint}` : hint) : children}
+      </TooltipContent>
     </Tooltip>
   )
 }
