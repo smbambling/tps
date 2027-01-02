@@ -20,6 +20,7 @@ from tps.domain.work_months import latest_groups, tickets_in_window
 from tps.schemas.common import (
     BusinessCriticality,
     CustomerFacing,
+    MatrixBand,
     SummaryStatus,
     SupportEndsBand,
 )
@@ -124,13 +125,30 @@ CRITICALITY_ORDER = (
     BusinessCriticality.LOW,
     BusinessCriticality.NOT_ASSESSED,
 )
+# D-98: risk rises to the right, as on the risk matrix and the TPS mark.
 BAND_ORDER = (
-    SupportEndsBand.RED,
-    SupportEndsBand.AMBER,
+    SupportEndsBand.OPEN,  # D-79: No end yet
     SupportEndsBand.GREEN,
     SupportEndsBand.GRAY,
-    SupportEndsBand.OPEN,  # D-79: its own column after Unknown
+    SupportEndsBand.AMBER,
+    SupportEndsBand.RED,
 )
+
+_L, _M, _H, _E = MatrixBand.LOW, MatrixBand.MODERATE, MatrixBand.HIGH, MatrixBand.EXTREME
+# D-98: each cell's shade, criticality against support-ends band (in BAND_ORDER). Supported
+# and No end yet are low at every criticality; Not assessed has no place on the matrix.
+MATRIX: Mapping[BusinessCriticality, tuple[MatrixBand, ...]] = {
+    BusinessCriticality.CRITICAL: (_L, _L, _H, _H, _E),
+    BusinessCriticality.HIGH: (_L, _L, _M, _H, _E),
+    BusinessCriticality.MODERATE: (_L, _L, _M, _M, _H),
+    BusinessCriticality.LOW: (_L, _L, _L, _L, _M),
+}
+
+
+def matrix_band(crit: BusinessCriticality, band: SupportEndsBand) -> MatrixBand | None:
+    """A Risk by criticality cell's shade (D-98); None for Not assessed."""
+    row = MATRIX.get(crit)
+    return row[BAND_ORDER.index(band)] if row else None
 
 
 def risk_by_criticality(
@@ -150,6 +168,7 @@ def risk_by_criticality(
             cells.append(
                 RiskCell(
                     band=band,
+                    matrix_band=matrix_band(crit, band),
                     count=len(kinds),
                     platform_count=kinds.count("platform"),
                     service_count=kinds.count("service"),

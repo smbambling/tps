@@ -102,6 +102,21 @@ def test_completed_work_by_month_ignores_search_and_work_type():
     assert v.rows == [] and v.by_month.ticket_count == 4
 
 
+def test_risk_matrix_shades_each_cell_by_criticality_and_band():
+    """D-98: the logo's matrix, risk rising to the right and up; Not assessed unshaded."""
+    shades = {
+        r.business_criticality: [c.matrix_band for c in r.cells]
+        for r in home.risk_by_criticality([], [])
+    }
+    assert shades == {
+        "critical": ["low", "low", "high", "high", "extreme"],
+        "high": ["low", "low", "moderate", "high", "extreme"],
+        "moderate": ["low", "low", "moderate", "moderate", "high"],
+        "low": ["low", "low", "low", "low", "moderate"],
+        "not_assessed": [None] * 5,
+    }
+
+
 def test_risk_by_criticality_counts_records_by_criticality_and_band():
     s = snap(
         [
@@ -136,12 +151,12 @@ def test_risk_by_criticality_counts_records_by_criticality_and_band():
         "not_assessed",
     ]
     crit, high, *_, none = rows
-    assert [c.band for c in crit.cells] == ["red", "amber", "green", "gray", "open"]
-    red = crit.cells[0]
+    assert [c.band for c in crit.cells] == ["open", "green", "gray", "amber", "red"]
+    red = crit.cells[-1]
     # The service's own software only: its host (crit-new) is green and never inherited.
     assert (red.count, red.platform_count, red.service_count) == (2, 1, 1)
-    assert crit.cells[2].count == 1 and crit.count == 3
-    assert high.count == 0 and none.cells[0].count == 1
+    assert crit.cells[1].count == 1 and crit.count == 3
+    assert high.count == 0 and none.cells[-1].count == 1
     assert sum(r.count for r in rows) == home.home_view(s, team_id=None).summary.record_count
 
 

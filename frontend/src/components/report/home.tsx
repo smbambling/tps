@@ -4,6 +4,8 @@ import { Link } from 'react-router'
 import { useLabels } from '@/api/queries'
 import type {
   DataGaps,
+  MatrixBand,
+  RiskCell,
   RiskRow,
   TeamRecordRef,
   TeamRow,
@@ -293,7 +295,8 @@ export function ByTeamPanel({
 // --- Risk by criticality (D-53) ---
 
 /** Records by business criticality and their own support-ends band; each count opens the list
- *  holding them (Platforms when any platform has it), filtered to the criticality, band and team. */
+ *  holding them (Platforms when any platform has it), filtered to the criticality, band and team.
+ *  D-98: shaded as a risk matrix from the backend's `matrix_band` (columns rising to EOL). */
 export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; team_id: string }) {
   const { label } = useLabels()
   const bands = rows[0]?.cells.map((c) => c.band) ?? []
@@ -309,7 +312,7 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
                 Criticality
               </th>
               {bands.map((b) => (
-                <th key={b} scope="col" className={cn(TH_COMPACT, 'text-right leading-tight whitespace-normal')}>
+                <th key={b} scope="col" className={cn(TH_COMPACT, 'text-center leading-tight whitespace-normal')}>
                   {label('SupportEndsBand', b)}
                 </th>
               ))}
@@ -324,7 +327,10 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
                     {crit}
                   </th>
                   {r.cells.map((c) => (
-                    <td key={c.band} className={cn(TD_COMPACT, 'text-right font-mono tabular-nums')}>
+                    <td
+                      key={c.band}
+                      className={cn(TD_COMPACT, 'border-l-2 border-l-surface text-center font-mono tabular-nums', matrixCell(c).td)}
+                    >
                       {c.count === 0 ? (
                         <span className="text-text-muted" aria-label={`0 ${crit} ${label('SupportEndsBand', c.band)}`}>
                           0
@@ -336,7 +342,7 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
                             criticality: r.business_criticality,
                             team_id,
                           })}
-                          className={cn('hover:underline', RISK_TEXT[c.band])}
+                          className={cn('hover:underline', matrixCell(c).count)}
                           aria-label={`${c.count} ${crit} ${label('SupportEndsBand', c.band)}: ${kindSplit(c)}`}
                           title={kindSplit(c)}
                         >
@@ -361,6 +367,33 @@ export function RiskByCriticalityPanel({ rows, team_id }: { rows: RiskRow[]; tea
       )}
     </Panel>
   )
+}
+
+/** D-98 (10F): a cell with records in moderate, high or extreme fills with the band's colour;
+ *  low cells and empty ones keep its tint, so only a strong colour says "look here". Not
+ *  assessed (no band) keeps the plain look: EOL and Ends soon counts in their tone. */
+function matrixCell(c: RiskCell): { td: string; count: string } {
+  if (!c.matrix_band) return { td: '', count: RISK_TEXT[c.band] }
+  if (c.count > 0 && c.matrix_band !== 'low') {
+    return {
+      td: MATRIX_FILL[c.matrix_band],
+      count: cn('font-semibold', c.matrix_band === 'extreme' ? 'text-mark-on-extreme' : 'text-mark-on'),
+    }
+  }
+  return { td: MATRIX_TINT[c.matrix_band], count: 'text-text' }
+}
+
+const MATRIX_FILL: Record<MatrixBand, string> = {
+  low: 'bg-mark-low',
+  moderate: 'bg-mark-moderate',
+  high: 'bg-mark-high',
+  extreme: 'bg-mark-extreme',
+}
+const MATRIX_TINT: Record<MatrixBand, string> = {
+  low: 'bg-mark-low-subtle',
+  moderate: 'bg-mark-moderate-subtle',
+  high: 'bg-mark-high-subtle',
+  extreme: 'bg-mark-extreme-subtle',
 }
 
 /** EOL and Ends soon counts in their tone (with the band's shape in the column head). */

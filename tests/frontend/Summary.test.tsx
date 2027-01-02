@@ -130,13 +130,14 @@ test('Risk by criticality counts records by criticality and band; each count ope
   await ready()
   const panel = screen.getByRole('region', { name: /^Risk by criticality/ })
   const [head, ...rows] = within(panel).getAllByRole('row')
-  expect(head).toHaveTextContent('CriticalityEOLEnds soonSupportedUnknown')
+  // D-98: risk rises to the right, as on the risk matrix and the TPS mark.
+  expect(head).toHaveTextContent('CriticalityNo end yetSupportedUnknownEnds soonEOL')
   expect(rows.map((r) => r.textContent)).toEqual([
-    'Critical2001',
-    'High5000',
-    'Moderate0010',
-    'Low0000',
-    'Not assessed1100',
+    'Critical00102',
+    'High00005',
+    'Moderate01000',
+    'Low00000',
+    'Not assessed00011',
   ])
   // A mixed cell opens Platforms (as the summary line does); its name gives both counts.
   expect(within(panel).getByRole('link', { name: '2 Critical EOL: 1 platform, 1 service' })).toHaveAttribute(
@@ -153,6 +154,19 @@ test('Risk by criticality counts records by criticality and band; each count ope
   )
   // Zero is muted text, never a link.
   expect(within(rows[3]).queryByRole('link')).toBeNull()
+  // D-98 (10F): moderate, high and extreme cells with records fill with the band's colour; low
+  // cells (records or not) and empty ones keep its tint; Not assessed stays plain.
+  const cellOf = (row: number, col: number) => rows[row].querySelectorAll('td')[col]
+  expect(cellOf(0, 4)).toHaveClass('bg-mark-extreme')
+  expect(within(cellOf(0, 4)).getByRole('link')).toHaveClass('text-mark-on-extreme', 'font-semibold')
+  expect(cellOf(0, 2)).toHaveClass('bg-mark-high')
+  expect(within(cellOf(0, 2)).getByRole('link')).toHaveClass('text-mark-on')
+  expect(cellOf(0, 3)).toHaveClass('bg-mark-high-subtle')
+  expect(cellOf(2, 1)).toHaveClass('bg-mark-low-subtle')
+  expect(within(cellOf(2, 1)).getByRole('link')).not.toHaveClass('font-semibold')
+  expect(cellOf(3, 4)).toHaveClass('bg-mark-moderate-subtle')
+  expect(cellOf(4, 4).className).not.toMatch(/bg-mark/)
+  expect(within(cellOf(4, 4)).getByRole('link')).toHaveClass('text-error')
   expect(within(panel).getByRole('link', { name: 'Assess them on Missing data' })).toHaveAttribute('href', '/missing-data')
 })
 

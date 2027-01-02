@@ -43,7 +43,7 @@ def test_nginx_1_30_eol_false_is_no_end_yet():
     }
     assert cards["gray"] == 0
     (high,) = [r for r in home.risk_by_criticality(s.platforms, s.services) if r.count]
-    assert [(c.band, c.count) for c in high.cells][-2:] == [("gray", 0), ("open", 1)]
+    assert [(c.band, c.count) for c in high.cells][:3] == [("open", 1), ("green", 0), ("gray", 0)]
     assert report.installation_rollup(p.installations).open_count == 1
     # Risk by criticality's link filters the list to it.
     shown = report.platforms_view(s, team_id=None, page=1, page_size=50, status="open")

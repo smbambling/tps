@@ -38,11 +38,19 @@
     --color-success-subtle: var(--success-subtle);
     --color-neutral: var(--neutral);
     --color-neutral-subtle: var(--neutral-subtle);
-    /* The mark's risk-matrix bands (AppMark, favicon.svg): brand colours, never a status. */
+    /* The risk-matrix bands (D-98): the mark (AppMark, favicon.svg) and Summary's Risk by
+       criticality cells only, never a status. `-subtle` tints an empty or low cell; `-on` is the
+       count on a filled cell. */
     --color-mark-low: var(--mark-low);
     --color-mark-moderate: var(--mark-moderate);
     --color-mark-high: var(--mark-high);
     --color-mark-extreme: var(--mark-extreme);
+    --color-mark-low-subtle: var(--mark-low-subtle);
+    --color-mark-moderate-subtle: var(--mark-moderate-subtle);
+    --color-mark-high-subtle: var(--mark-high-subtle);
+    --color-mark-extreme-subtle: var(--mark-extreme-subtle);
+    --color-mark-on: var(--mark-on);
+    --color-mark-on-extreme: var(--mark-on-extreme);
 
     /* shadcn aliases */
     --color-foreground: var(--text);
@@ -114,6 +122,12 @@
     --mark-moderate: #FAC515;
     --mark-high: #F38744;
     --mark-extreme: #D92D20;
+    --mark-low-subtle: #DCFAE6;
+    --mark-moderate-subtle: #FEF7C3;
+    --mark-high-subtle: #FDEAD7;
+    --mark-extreme-subtle: #FEE4E2;
+    --mark-on: #111827;
+    --mark-on-extreme: #FFFFFF;
     --radius: 8px;
 }
 
@@ -138,6 +152,10 @@
     --success-subtle: #13312A;
     --neutral: #98A2B3;
     --neutral-subtle: #253045;
+    --mark-low-subtle: #13312A;
+    --mark-moderate-subtle: #3A3312;
+    --mark-high-subtle: #3A2A12;
+    --mark-extreme-subtle: #3B1A1A;
 }
 
 @layer base {

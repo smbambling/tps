@@ -93,6 +93,16 @@ class SupportEndsBand(StrEnum):
     OPEN = "open"
 
 
+class MatrixBand(StrEnum):
+    """A Risk by criticality cell's band on the risk matrix (D-98): its criticality against
+    its support-ends band, low to extreme. Shading only: never a score, a rule or an order."""
+
+    LOW = "low"
+    MODERATE = "moderate"
+    HIGH = "high"
+    EXTREME = "extreme"
+
+
 class CurrencyBand(StrEnum):
     """Version currency (D-7). Never red; never combined with the support-ends band."""
 

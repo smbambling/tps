@@ -807,6 +807,23 @@ Settled decisions are listed first; open items follow. Tie-break rule (user): **
   - **Not:** the database in the chart, a single image serving both, separate charts per image, running migrations at app start, a CDN (possible later in front of the frontend), published images or a chart repository (built and pushed by the user's CI; not decided here).
   - **Built in M86 (2027-01-01):** `deploy/helm/tps/` (backend and frontend Deployments and Services, the `tps-migrate` hook Job, optional Ingress and NetworkPolicy, `NOTES.txt`), `ci/full-values.yaml`, `scripts/helm_check.sh` (helm lint --strict, helm template, kubeconform, in containers) and `docs/DEPLOY.md`. Settled while building: both images run with a read-only root filesystem and an emptyDir on `/tmp`, so the frontend's `05-api-proxy.sh` now writes its include to `/tmp/api-proxy.inc` (compose's `prod` profile unchanged in behavior); no ServiceAccount is created and no token is mounted (TPS never calls the API); backend `config` keys left null are not set, so the app's own defaults stay the only copy; the migration Job gets only `DATABASE_URL` (the ConfigMap does not exist yet at pre-install); the migrate NetworkPolicy is a hook with weight -5, deleted with the Job; CloudNativePG's `uri` key is `postgresql://`, which SQLAlchemy reads as psycopg2, so DEPLOY.md builds the `postgresql+psycopg://` Secret from the operator's password (accepting the plain scheme in `config.py` is possible later).
 
+- **D-98 Risk by criticality as a risk matrix (2027-01-02, user; amends D-53's Risk by criticality and the column order of D-79; built as M87):** Summary's Risk by criticality is shaded like a risk matrix, in the TPS mark's four colours (green, yellow, orange, red), so it reads like the mark and like the risk matrix the user shared.
+  - **Column order:** No end yet, Supported, Unknown, Ends soon, EOL: risk rises to the right and, with Critical at the top, up, as on the mark. Rows unchanged (Critical, High, Moderate, Low, Not assessed).
+  - **The matrix (`domain/home.py MATRIX`, each cell's `matrix_band` low / moderate / high / extreme):**
+
+    | | No end yet | Supported | Unknown | Ends soon | EOL |
+    |---|---|---|---|---|---|
+    | Critical | low | low | high | high | extreme |
+    | High | low | low | moderate | high | extreme |
+    | Moderate | low | low | moderate | moderate | high |
+    | Low | low | low | low | low | moderate |
+    | Not assessed | none | none | none | none | none |
+
+  - **Painting (the user picked 10F of six mockups):** a moderate, high or extreme cell holding records fills with the band's colour (`mark-moderate` yellow, `mark-high` orange, `mark-extreme` red), its count semibold in dark text (white on red); low cells, with records or not, and empty cells keep the band's light tint (`mark-*-subtle`), so a strong colour only ever says "records here need attention". Not assessed stays unshaded, its EOL and Ends soon counts in their tone as before. Counts are centred; links, names and hovers unchanged.
+  - **Shading only:** the band is never a score, a number, a rule, a ranking or a filter; it changes no count, no order and nothing in Where to focus. Colour is never alone: the row and column words say what each cell is, and the panel's tooltip names the shading; no legend (DESIGN §2).
+  - **Colours:** the mark's tokens (D-98 extends them from the mark and favicon to this panel only); the app's status colours are unchanged (user: not switching the app palette, as the logo's lighter shades fail contrast for text and shapes on white).
+  - **Not:** a numeric likelihood × consequence score, shading elsewhere (By team, the exposure panels, the list pages), full colour on low cells (10D: green drew the eye as hard as red), plain white behind zeros (10E: the matrix shape vanished).
+
 ## Open
 
 - **O-6 Summary cards on Home and Overview:** resolved by D-46 (2026-12-27): the cards leave Home; Overview keeps them.

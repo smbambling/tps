@@ -325,8 +325,9 @@ export function workByMonth(over: Record<string, unknown> = {}) {
   }
 }
 
-const cell = (band: string, platform_count = 0, service_count = 0, image_count = 0) => ({
+const cell = (band: string, matrix_band: string | null, platform_count = 0, service_count = 0, image_count = 0) => ({
   band,
+  matrix_band,
   count: platform_count + service_count + image_count,
   platform_count,
   image_count,
@@ -338,13 +339,15 @@ const riskRow = (business_criticality: string, cells: ReturnType<typeof cell>[])
   count: cells.reduce((n, c) => n + c.count, 0),
 })
 
-/** Risk by criticality (D-53): Critical 2 EOL (1 platform, 1 service), High 5 EOL, Not assessed 1 Ends soon. */
+/** Risk by criticality (D-53, D-98: No end yet … EOL, shaded as the backend's matrix): Critical
+ *  2 EOL (1 platform, 1 service) and 1 Unknown, High 5 EOL, Moderate 1 Supported, Not assessed
+ *  1 EOL and 1 Ends soon. */
 export const RISK = [
-  riskRow('critical', [cell('red', 1, 1), cell('amber'), cell('green'), cell('gray', 0, 1)]),
-  riskRow('high', [cell('red', 5), cell('amber'), cell('green'), cell('gray')]),
-  riskRow('moderate', [cell('red'), cell('amber'), cell('green', 1), cell('gray')]),
-  riskRow('low', [cell('red'), cell('amber'), cell('green'), cell('gray')]),
-  riskRow('not_assessed', [cell('red', 1), cell('amber', 1), cell('green'), cell('gray')]),
+  riskRow('critical', [cell('open', 'low'), cell('green', 'low'), cell('gray', 'high', 0, 1), cell('amber', 'high'), cell('red', 'extreme', 1, 1)]),
+  riskRow('high', [cell('open', 'low'), cell('green', 'low'), cell('gray', 'moderate'), cell('amber', 'high'), cell('red', 'extreme', 5)]),
+  riskRow('moderate', [cell('open', 'low'), cell('green', 'low', 1), cell('gray', 'moderate'), cell('amber', 'moderate'), cell('red', 'high')]),
+  riskRow('low', [cell('open', 'low'), cell('green', 'low'), cell('gray', 'low'), cell('amber', 'low'), cell('red', 'moderate')]),
+  riskRow('not_assessed', [cell('open', null), cell('green', null), cell('gray', null), cell('amber', null, 1), cell('red', null, 1)]),
 ]
 
 const rv = (product_id: string, name: string, version: string, band: string, end: string | null, count = 1, months: number | null = null) => ({

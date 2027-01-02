@@ -886,6 +886,14 @@ Planned 2027-01-01 (user), after the production images and compose's `prod` prof
 - [x] Docs: `docs/DEPLOY.md` (build and push both images, create the `DATABASE_URL` Secret, a CloudNativePG `Cluster` example for PostgreSQL 17 and the Secret it produces, install and upgrade, rolling back one image, the long-request timeout, keeping TPS internal until sign-in exists, egress); CLAUDE.md's docs list; DECISIONS D-97 built note
 - [ ] Later (user, on a cluster): install on a test cluster with CloudNativePG, load data, upgrade one image, check a refresh through the Ingress
 
+## M87: Risk by criticality as a risk matrix (D-98)
+- [x] Domain: `matrix_band` per cell (`domain/home.py MATRIX`), columns No end yet … EOL; unit test of the whole matrix
+- [x] API: `RiskCell.matrix_band` (null for Not assessed); `RiskRow.cells` in the new order
+- [x] Tokens: `mark-*-subtle`, `mark-on`, `mark-on-extreme` (light; dark tints for later)
+- [x] Panel: 10F painting (fill for moderate, high, extreme with records; tints otherwise; Not assessed plain), counts centred; tooltip names the shading
+- [x] Tests: domain matrix and order, Summary panel order and cell classes
+- [x] Docs: DECISIONS D-98, SPEC, DESIGN §3 and Summary, `.claude/rules/ui-design-system.md`
+
 ## Optional (not scheduled)
 Milestones here are optional and are not part of the numbered sequence. Start one only when the user asks; give it the next M number then.
 

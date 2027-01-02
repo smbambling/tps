@@ -1601,9 +1601,14 @@ export interface CustomerFacingExposure {
   not_assessed_count: number
 }
 
+/** D-98: a Risk by criticality cell's shade on the risk matrix. */
+export type MatrixBand = 'low' | 'moderate' | 'high' | 'extreme'
+
 /** D-53: records of one criticality in one support-ends band. */
 export interface RiskCell {
   band: SupportEndsBand
+  /** D-98: null in the Not assessed row. */
+  matrix_band: MatrixBand | null
   count: number
   platform_count: number
   service_count: number
@@ -1611,7 +1616,7 @@ export interface RiskCell {
 
 export interface RiskRow {
   business_criticality: string
-  /** EOL, Ends soon, Supported, Unknown. */
+  /** D-98: No end yet, Supported, Unknown, Ends soon, EOL (risk rising to the right). */
   cells: RiskCell[]
   count: number
 }

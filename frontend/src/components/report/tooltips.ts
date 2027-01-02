@@ -296,7 +296,7 @@ export const TOOLTIPS = {
     help: 'unplanned-work',
   },
   riskByCriticality: {
-    text: 'Records counted by business criticality and by their own support-ends status, so you see how much risk sits on the systems that matter most. Each count opens the list filtered to it.',
+    text: 'Records counted by business criticality and by their own support-ends status, shaded as a risk matrix: red where critical records are past end, then orange and yellow, green where they are supported. Each count opens the list filtered to it.',
     help: 'statuses',
   },
   dataGaps: {

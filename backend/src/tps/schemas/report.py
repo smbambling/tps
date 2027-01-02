@@ -15,6 +15,7 @@ from .common import (
     FocusRule,
     JiraWorkType,
     LifecycleStatus,
+    MatrixBand,
     ObservabilityCoverage,
     PackageType,
     PlatformCategory,
@@ -639,6 +640,9 @@ class RiskCell(StrictModel):
     """Records of one criticality in one support-ends band (D-53)."""
 
     band: SupportEndsBand
+    matrix_band: MatrixBand | None = Field(
+        description="D-98: the cell's shade on the risk matrix; none in the Not assessed row."
+    )
     count: int
     platform_count: int
     service_count: int
@@ -646,7 +650,9 @@ class RiskCell(StrictModel):
 
 class RiskRow(StrictModel):
     business_criticality: BusinessCriticality
-    cells: list[RiskCell] = Field(description="EOL, Ends soon, Supported, Unknown.")
+    cells: list[RiskCell] = Field(
+        description="D-98: No end yet, Supported, Unknown, Ends soon, EOL (risk rising to the right)."
+    )
     count: int
 
 
